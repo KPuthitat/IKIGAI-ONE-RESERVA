@@ -11,7 +11,7 @@
 
 import { getDb } from "./db";
 import { getMonth, listPositions, advanceMonth, bookingCloseDateFor, audit, daysInMonth, type DutyPosition } from "./special-duty";
-import { isOnRoster } from "./special-duty-rules";
+import { assignDay, checkAssignment, isOnRoster, type RuleResult } from "./special-duty-rules";
 import { sqlNameWithPrefix } from "./name";
 
 type Released = { positionId: number; positionName: string; date: string; userId: number };
@@ -40,6 +40,67 @@ export function releaseInvalidDutyDays(branchId: number, date: string): Released
     audit({ actorId: null, branchId, yearMonth: ym, entity: "day", entityId: r.id, action: "released_by_roster_change", before: { positionId: r.pid, date, userId: r.uid } });
     raise(branchId, ym, "slot_released", `${r.pid}:${date}`, { positionId: r.pid, positionName: r.pname, date });
     out.push({ positionId: r.pid, positionName: r.pname, date, userId: r.uid });
+  }
+  return out;
+}
+
+// ── days released by a roster change can come back (owner 2026-11-30) ─────────────────────────────
+// A roster edit is often delete-then-add (moving someone to another position): for a moment the holder is "not on the roster" and the duty day was
+// deleted for good, although the person is on the roster again right afterwards (HYPO, 27 Nov: two holders lost their day that way and could no
+// longer send evidence). The release is already written to the audit log with the position, date and holder, so: (1) a later roster write that puts the
+// holder back on that date reinstates the day by itself when the slot is still free and the normal rules allow it; (2) the manager can bring back any
+// released day by hand, an exception (past day, holder not on that day's roster) only with their explicit say-so.
+export type ReleasedDay = { auditId: number; at: string; positionId: number; positionName: string; date: string; userId: number; userName: string; holderOnRoster: boolean };
+
+type RelRow = { id: number; at: string; before_json: string };
+const releasedRows = (branchId: number, ym: string): RelRow[] => getDb().prepare(`
+  SELECT a.id, a.at, a.before_json FROM special_duty_audit a
+   WHERE a.branch_id = ? AND a.year_month = ? AND a.action = 'released_by_roster_change'
+     AND NOT EXISTS (SELECT 1 FROM special_duty_audit r WHERE r.action = 'reinstated_after_release' AND r.entity_id = CAST(a.id AS TEXT))
+   ORDER BY a.id DESC`).all(branchId, ym) as RelRow[];
+const parseRel = (r: RelRow) => { try { const j = JSON.parse(r.before_json) as { positionId: number; date: string; userId: number }; return j && j.positionId && j.date && j.userId ? j : null; } catch { return null; } };
+const slotFree = (positionId: number, date: string) => !getDb().prepare("SELECT 1 FROM special_duty_days WHERE position_id = ? AND duty_date = ?").get(positionId, date);
+
+/** Days of the month the roster released and that nobody has taken since — for the manager's "restore" list. */
+export function releasedDays(branchId: number, ym: string): ReleasedDay[] {
+  const out: ReleasedDay[] = [];
+  for (const r of releasedRows(branchId, ym)) {
+    const j = parseRel(r); if (!j || !slotFree(j.positionId, j.date)) continue;
+    const pos = getDb().prepare("SELECT name FROM special_duty_positions WHERE id = ? AND branch_id = ? AND active = 1").get(j.positionId, branchId) as { name: string } | undefined;
+    if (!pos) continue;
+    const u = getDb().prepare("SELECT display_name, nickname_th FROM users WHERE id = ?").get(j.userId) as { display_name: string; nickname_th: string | null } | undefined;
+    out.push({ auditId: r.id, at: r.at, positionId: j.positionId, positionName: pos.name, date: j.date, userId: j.userId,
+      userName: u ? `${u.display_name}${u.nickname_th ? ` (${u.nickname_th})` : ""}` : `#${j.userId}`, holderOnRoster: isOnRoster(j.userId, branchId, j.date) });
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** The manager brings a released day back. Refused when the slot has been taken or the month no longer takes assignments; a past day or a holder who is
+ *  not on that day's roster needs `override` (the manager's explicit exception). */
+export function restoreReleasedDay(args: { branchId: number; yearMonth: string; auditId: number; managerId: number; override?: boolean; asOf?: string }): RuleResult | { ok: false; errors: Array<{ code: string }> } {
+  const row = releasedRows(args.branchId, args.yearMonth).find((r) => r.id === args.auditId);
+  const j = row ? parseRel(row) : null;
+  if (!row || !j) return { ok: false, errors: [{ code: "released_not_found" }] };
+  if (!slotFree(j.positionId, j.date)) return { ok: false, errors: [{ code: "slot_taken" }] };
+  const r = assignDay({ userId: j.userId, branchId: args.branchId, yearMonth: args.yearMonth, positionId: j.positionId, date: j.date, managerId: args.managerId, override: args.override === true, asOf: args.asOf });
+  if (r.ok) audit({ actorId: args.managerId, branchId: args.branchId, yearMonth: args.yearMonth, entity: "released", entityId: args.auditId, action: "reinstated_after_release", after: { ...j, restoredBy: "manager", overridden: "overridden" in r ? r.overridden : [] } });
+  return r;
+}
+
+/** A roster write for `date` has just happened: give back the days released earlier whose holder is on the roster again and whose slot is still free.
+ *  Only what the ordinary assignment rules accept (never a past day, never an exception). */
+export function reinstateReleasedDays(branchId: number, date: string, actorId: number): Array<{ positionId: number; userId: number; date: string }> {
+  const ym = date.slice(0, 7);
+  const month = getMonth(branchId, ym);
+  if (!month.enabled || month.status === "off" || month.status === "awaiting_roster") return [];
+  const out: Array<{ positionId: number; userId: number; date: string }> = [];
+  for (const r of releasedRows(branchId, ym)) {
+    const j = parseRel(r);
+    if (!j || j.date !== date || !slotFree(j.positionId, j.date)) continue;
+    if (!checkAssignment({ userId: j.userId, branchId, yearMonth: ym, positionId: j.positionId, date: j.date }).ok) continue;
+    if (!assignDay({ userId: j.userId, branchId, yearMonth: ym, positionId: j.positionId, date: j.date, managerId: actorId }).ok) continue;
+    audit({ actorId, branchId, yearMonth: ym, entity: "released", entityId: r.id, action: "reinstated_after_release", after: { ...j, restoredBy: "roster" } });
+    out.push(j);
   }
   return out;
 }

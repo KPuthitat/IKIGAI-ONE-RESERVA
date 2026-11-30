@@ -88,6 +88,44 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   })());
   ok("a released slot is open again for others", (() => { const r = R.checkAssignment; return typeof r === "function"; })());
 
+  // released days come back (owner 2026-11-30): the roster screen clears a cell and then adds the person elsewhere, so the day was lost for a moment
+  const hasDay = (uid: number, d: number) => !!db.prepare("SELECT 1 FROM special_duty_days WHERE user_id = ? AND duty_date = ?").get(uid, date(d));
+  ok("clear-then-add on the roster (a move between positions) gives the day back by itself", (() => {
+    roster.deleteAssignment({ branchId: nama, date: date(4), positionId: rosterPos });
+    const lost = !hasDay(waiter, 4);
+    up(waiter, 4, rosterPos2);
+    return lost && hasDay(waiter, 4) && !!db.prepare("SELECT 1 FROM special_duty_audit WHERE action = 'reinstated_after_release' AND after_json LIKE '%\"restoredBy\":\"roster\"%'").get();
+  })());
+  ok("the reinstated day is an ordinary assigned day on the same position", (db.prepare("SELECT p.id AS pid, d.status FROM special_duty_days d JOIN special_duty_positions p ON p.id = d.position_id WHERE d.user_id = ? AND d.duty_date = ?").get(waiter, date(4)) as { pid: number; status: string }).pid === toilet.id);
+  ok("a day someone else has taken meanwhile is not taken back", (() => {
+    roster.deleteAssignment({ branchId: nama, date: date(6), positionId: rosterPos });
+    const other = db.prepare("INSERT INTO special_duty_days (position_id, duty_date, user_id, source, status, assigned_by) VALUES (?, ?, ?, 'assigned', 'assigned', ?)").run(toilet.id, date(6), cook, owner);
+    void other;
+    up(waiter, 6);
+    return !hasDay(waiter, 6) && hasDay(cook, 6);
+  })());
+  ok("the manager's list shows what was released and is still open (holder, position, day, whether the holder is on that day's roster)", (() => {
+    const l = H.releasedDays(nama, YM);
+    const d3 = l.find((x) => x.date === date(3) && x.userId === waiter);
+    return !!d3 && d3.positionName === "ล้างห้องน้ำ" && d3.holderOnRoster === false && !l.some((x) => x.date === date(4) && x.userId === waiter) && !l.some((x) => x.date === date(6));
+  })());
+  ok("restoring a day whose holder is not on that day's roster needs the manager's explicit exception", (() => {
+    const row = H.releasedDays(nama, YM).find((x) => x.date === date(3) && x.userId === waiter)!;
+    const plain = H.restoreReleasedDay({ branchId: nama, yearMonth: YM, auditId: row.auditId, managerId: owner });
+    const forced = H.restoreReleasedDay({ branchId: nama, yearMonth: YM, auditId: row.auditId, managerId: owner, override: true });
+    return plain.ok === false && forced.ok === true && hasDay(waiter, 3);
+  })());
+  ok("a restored day is not offered again, and it is audited with who restored it", (() => !H.releasedDays(nama, YM).some((x) => x.date === date(3) && x.userId === waiter) && !!db.prepare("SELECT 1 FROM special_duty_audit WHERE action = 'reinstated_after_release' AND after_json LIKE '%\"restoredBy\":\"manager\"%'").get())());
+  ok("a day that has already come needs the exception too (past day), and works with it", (() => {
+    const row = H.releasedDays(nama, YM).find((x) => x.date === date(5) && x.userId === waiter)!;
+    const asOf = date(20);
+    const plain = H.restoreReleasedDay({ branchId: nama, yearMonth: YM, auditId: row.auditId, managerId: owner, asOf });
+    const forced = H.restoreReleasedDay({ branchId: nama, yearMonth: YM, auditId: row.auditId, managerId: owner, override: true, asOf });
+    return plain.ok === false && forced.ok === true && hasDay(waiter, 5);
+  })());
+  ok("restoring something that does not exist (or was restored) is refused", H.restoreReleasedDay({ branchId: nama, yearMonth: YM, auditId: 999999, managerId: owner }).ok === false);
+  ok("another branch's manager cannot restore this branch's day", (() => { const row = db.prepare("SELECT id FROM special_duty_audit WHERE action = 'released_by_roster_change' LIMIT 1").get() as { id: number }; return H.restoreReleasedDay({ branchId: hypo, yearMonth: YM, auditId: row.id, managerId: owner }).ok === false; })());
+
   // alerts bookkeeping
   const ids = H.pendingAlerts(nama).map((a) => a.id);
   H.markAlertsNotified(ids);

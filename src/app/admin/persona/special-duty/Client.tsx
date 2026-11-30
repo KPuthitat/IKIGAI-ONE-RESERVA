@@ -9,7 +9,7 @@ type Position = { id: number; slotNo: number; name: string; dailyRate: number; s
 type Row = { id: number; positionId: number; date: string; userId: number; name: string; source: "booked" | "assigned"; status: string; performerName: string | null; reviewNote: string | null; evidenceCount: number; presentAtWork: boolean; replacement: { fromName: string; toName: string; reasonText: string; at: string } | null };
 type Open = { positionId: number; positionName: string; date: string; candidates: number };
 type Summary = { budget: number; approvedDays: number; approvedAmount: number; pendingDays: number; absentDays: number; unfilledDays: number; heldDays: number };
-type Data = { month: { enabled: boolean; status: string; bookingCloseDate: string | null }; positions: Position[]; rows: Row[]; open: Open[]; changes: Array<{ id: number; dayId: number; date: string; positionName: string; requesterName: string; proposedId: number | null; proposedName: string | null; reasonText: string }>; swaps: Array<{ id: number; note: string | null; fromName: string; toName: string; a: { date: string; positionName: string }; b: { date: string; positionName: string } }>; summary: Summary | null; alerts: Array<{ kind: string; text: string }> };
+type Data = { month: { enabled: boolean; status: string; bookingCloseDate: string | null }; positions: Position[]; rows: Row[]; open: Open[]; changes: Array<{ id: number; dayId: number; date: string; positionName: string; requesterName: string; proposedId: number | null; proposedName: string | null; reasonText: string }>; swaps: Array<{ id: number; note: string | null; fromName: string; toName: string; a: { date: string; positionName: string }; b: { date: string; positionName: string } }>; summary: Summary | null; alerts: Array<{ kind: string; text: string }>; released?: Array<{ auditId: number; at: string; positionId: number; positionName: string; date: string; userId: number; userName: string; holderOnRoster: boolean }> };
 type Plan = { suggestions: Array<{ positionName: string; date: string; userName: string }>; unfillable: Open[] };
 
 const MONTHS = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
@@ -227,6 +227,33 @@ export default function Client({ month }: { month: string }) {
             )}
             {["special_published", "in_progress", "settled"].includes(st) && <p className="text-sm text-slate-600">ประกาศตารางแล้ว พนักงานในสาขาเห็นรายชื่อผู้ปฏิบัติงานแต่ไม่เห็นค่าตอบแทน{st !== "settled" && " · ระหว่างเดือนหัวหน้าสาขายังเพิ่มหรือถอนวันที่ยังมาไม่ถึงได้ (กดวันที่ว่างเพื่อมอบหมาย) ระบบแจ้งพนักงานที่เกี่ยวข้องทาง LINE"}</p>}
           </div>
+
+          {(data.released ?? []).length > 0 && (
+            <div className="card space-y-2 !border-amber-400" aria-label="วันที่ถูกปล่อยเพราะตารางเปลี่ยน">
+              <h2 className="font-bold text-slate-800">วันที่ถูกปล่อยเพราะตารางงานเปลี่ยน ({data.released!.length})</h2>
+              <p className="text-sm text-slate-600">เมื่อตารางงานของวันนั้นถูกแก้ แล้วผู้ถือวันไม่มีกะทำงานในวันนั้น ระบบจะถอดวันออกให้ (แม้ตารางถูกแก้กลับภายหลัง เช่น ย้ายตำแหน่ง) กด “คืนวันนี้” เพื่อคืนให้ผู้ถือเดิม พนักงานจะได้รับแจ้งทาง LINE และส่งหลักฐานได้ตามปกติ</p>
+              <ul className="divide-y divide-slate-100">
+                {data.released!.map((r) => {
+                  const past = r.date < new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+                  const exception = past || !r.holderOnRoster;
+                  return (
+                    <li key={r.auditId} className="py-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <span className="w-14 tabular-nums text-slate-500 text-sm font-semibold">{r.date.slice(8, 10)}/{r.date.slice(5, 7)}</span>
+                      <span className="min-w-0 basis-[calc(100%-4rem)] sm:basis-0 sm:flex-1 text-sm"><b>{r.userName}</b> · {r.positionName}<br />
+                        <span className={`ml-2 rounded-full px-2 py-0.5 text-[11px] ${r.holderOnRoster ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-700"}`}>{r.holderOnRoster ? "ตอนนี้มีกะในตารางวันนั้น" : "ไม่มีกะในตารางวันนั้น"}</span>
+                        {past && <span className="ml-1 rounded-full px-2 py-0.5 text-[11px] bg-slate-200 text-slate-700">วันที่ผ่านมาแล้ว</span>}</span>
+                      <button type="button" className={`min-h-[44px] px-4 rounded-xl text-sm font-semibold w-full sm:w-auto ${exception ? "border border-amber-500 text-amber-800 bg-white" : "btn-primary"}`} disabled={busy}
+                        onClick={async () => {
+                          if (exception && !window.confirm(`${r.userName} · ${r.positionName} วันที่ ${r.date}\n${past ? "เป็นวันที่ผ่านมาแล้ว " : ""}${r.holderOnRoster ? "" : "และผู้ถือวันไม่มีกะในตารางวันนั้น "}— ยืนยันคืนวันนี้เป็นกรณียกเว้น?`)) return;
+                          const x = await act({ action: "restore_released", audit_id: r.auditId, override: exception });
+                          x.ok ? done("คืนวันให้แล้ว — พนักงานได้รับแจ้งทาง LINE") : setMsg({ ok: false, text: (x.j.errors?.[0]?.message as string) ?? "คืนไม่สำเร็จ" });
+                        }}>{exception ? "คืนวันนี้ (กรณียกเว้น)" : "คืนวันนี้"}</button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
 
           {data.swaps.length > 0 && (
             <div className="card space-y-2 !border-brand/40">

@@ -7,7 +7,7 @@ import { getMonth, listPositions, setBookingCloseDate, SpecialDutyError } from "
 import { checkAssignment } from "@/lib/special-duty-rules";
 import { closeBooking, dayHolder, fillOpenDays, managerAssign, openDays, publishSchedule, removeDay, startFilling } from "@/lib/special-duty-fill";
 import { bookingOpenFlex, noticeFlex, pushIndividually, pushWithOutcome, schedulePublishedFlex } from "@/lib/special-duty-notify";
-import { audienceReport, AUDIENCE_REASON_TH, bookingAudience, branchHasRoster, openBookingOnPublish } from "@/lib/special-duty-roster";
+import { audienceReport, AUDIENCE_REASON_TH, bookingAudience, branchHasRoster, openBookingOnPublish, releasedDays, restoreReleasedDay } from "@/lib/special-duty-roster";
 import { decideSwap, listPendingForManager, swapNotices, SwapError } from "@/lib/special-duty-swap";
 import { dutyMonthSummary, dutyOwnerAlerts } from "@/lib/special-duty-payout";
 import { assignSubstitute, dayBelongsToBranch, EvidenceError, evidenceFlags, listEvidence, decideDutyChange, listPendingChanges, listSubstituteCandidates, markAbsent, markNotDone, REPLACE_REASONS, replaceDutyWorker, reviewEvidence, reviewTarget } from "@/lib/special-duty-evidence";
@@ -20,6 +20,7 @@ import { sqlNameWithPrefix } from "@/lib/name";
 //   POST {month, action: close_booking | start_filling | suggest | apply_suggestions | assign | remove | publish, ...}
 
 // Why a person does not fit a day, worded for the manager (RULE_TEXT is worded for the employee).
+const RESTORE_TEXT: Record<string, string> = { released_not_found: "ไม่พบรายการที่ถูกปล่อย (อาจคืนไปแล้ว)", slot_taken: "ตำแหน่งนี้ในวันนั้นมีคนลงแล้ว", not_open_for_assignment: "เดือนนี้ปิดรอบแล้วหรือยังไม่เปิดให้มอบหมาย" };
 const WHY_NOT: Record<string, string> = {
   date_in_past: "เป็นวันที่ผ่านมาแล้ว", before_position_start: "ก่อนวันเริ่มของตำแหน่งนี้", not_in_roster: "ไม่มีตารางทำงานวันนั้น", on_leave: "ลาในวันนั้น",
   group_not_eligible: "อยู่นอกกลุ่มงานของตำแหน่งนี้", too_many_per_day: "ได้ตำแหน่งครบจำนวนต่อวันแล้ว", slot_taken: "มีผู้ได้วันนี้แล้ว",
@@ -72,6 +73,7 @@ export async function GET(req: Request) {
     rows: m.enabled ? getManagerView(g.viewer, g.branchId, month.data) : [],
     summary: m.enabled ? dutyMonthSummary(g.branchId, month.data) : null,
     alerts: m.enabled && ["special_published", "in_progress", "settled"].includes(m.status) ? dutyOwnerAlerts(g.branchId, month.data) : [],
+    released: m.enabled && m.status !== "settled" ? releasedDays(g.branchId, month.data) : [],   // days the roster released: the manager can restore them
     swaps: m.enabled ? listPendingForManager(g.branchId, month.data) : [],
     changes: m.enabled ? listPendingChanges(g.branchId, month.data) : [],
     open: m.enabled && (filling || m.status === "booking_open") ? openDays(g.branchId, month.data)
@@ -89,8 +91,8 @@ function missedList(report: ReturnType<typeof audienceReport>, outcome?: Map<num
 
 const Body = z.object({
   month: YM,
-  action: z.enum(["close_booking", "start_filling", "suggest", "apply_suggestions", "assign", "remove", "publish", "approve", "reject", "not_done", "absent", "substitute", "replace", "approve_change", "reject_change", "approve_swap", "reject_swap", "invite_booking", "open_booking", "set_close_date", "audience_check"]),
-  position_id: z.number().int().optional(), date: z.string().optional(), user_id: z.number().int().optional(), override: z.boolean().optional(),
+  action: z.enum(["close_booking", "start_filling", "suggest", "apply_suggestions", "assign", "remove", "restore_released", "publish", "approve", "reject", "not_done", "absent", "substitute", "replace", "approve_change", "reject_change", "approve_swap", "reject_swap", "invite_booking", "open_booking", "set_close_date", "audience_check"]),
+  position_id: z.number().int().optional(), date: z.string().optional(), user_id: z.number().int().optional(), override: z.boolean().optional(), audit_id: z.number().int().positive().optional(),
   close_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), swap_id: z.number().int().optional(), day_id: z.number().int().optional(), allow_unfilled: z.boolean().optional(), note: z.string().max(300).optional(), reason_type: z.enum(REPLACE_REASONS).optional(), request_id: z.number().int().optional()
 });
 
@@ -154,6 +156,23 @@ export async function POST(req: Request) {
           const base = (process.env.NEXT_PUBLIC_PUBLIC_BASE_URL || "").replace(/\/$/, "");
           pushIndividually([line], noticeFlex({ title: "ได้รับมอบหมายตำแหน่งงานค่าตอบแทนพิเศษ", lines: [`${pos.name} · ${d.date}`, pos.startDate ? `ตำแหน่งใหม่เริ่ม ${pos.startDate} · ค่าตอบแทน ${pos.dailyRate.toLocaleString("en-US")} บาท/วัน` : `เพิ่มระหว่างเดือน · ค่าตอบแทน ${pos.dailyRate.toLocaleString("en-US")} บาท/วัน`], url: `${base}/staff/persona/special-duty?month=${ym}`, button: "เปิดดู" }))
             .catch((e) => console.error("mid-month assign push", e));
+        }
+        break;
+      }
+      case "restore_released": {
+        if (!d.audit_id) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
+        const r = restoreReleasedDay({ branchId, yearMonth: ym, auditId: d.audit_id, managerId: actorId, override: d.override === true });
+        if (!r.ok) return NextResponse.json({ ok: false, errors: r.errors.map((e) => ({ ...e, message: RESTORE_TEXT[e.code] ?? (RULE_TEXT as Record<string, string>)[e.code] ?? e.code })) }, { status: 422 });
+        logPersonaAction(actorId, "special_duty.restore_released", d.audit_id);
+        // tell the person: the day they had was taken off and has now been given back
+        const rel = getDb().prepare("SELECT before_json FROM special_duty_audit WHERE id = ? AND branch_id = ?").get(d.audit_id, branchId) as { before_json: string } | undefined;
+        if (rel) {
+          const j = JSON.parse(rel.before_json) as { positionId: number; date: string; userId: number };
+          const pos = listPositions(branchId, ym).find((x) => x.id === j.positionId);
+          const line = (getDb().prepare("SELECT line_user_id AS l FROM users WHERE id = ?").get(j.userId) as { l: string | null } | undefined)?.l ?? null;
+          const base = (process.env.NEXT_PUBLIC_PUBLIC_BASE_URL || "").replace(/\/$/, "");
+          if (pos) pushIndividually([line], noticeFlex({ title: "คืนตำแหน่งงานค่าตอบแทนพิเศษให้แล้ว", lines: [`${pos.name} · ${j.date}`, "วันนี้ถูกถอดออกเพราะตารางงานเปลี่ยน ตอนนี้คืนให้แล้ว ส่งหลักฐานได้ตามปกติ"], url: `${base}/staff/persona/special-duty?month=${ym}`, button: "เปิดดู" }))
+            .catch((e) => console.error("restore push", e));
         }
         break;
       }
