@@ -3,8 +3,8 @@
 // is dropped, and a person with no roster days at all cannot be assessed. None of this is visible until the month is calculated — this check
 // shows it while the roster can still be fixed. READ-ONLY: it never changes the roster or the calculation.
 import { getDb } from "./db";
-import { pairShifts } from "./payroll-compute";
-import { SVC_ELIGIBLE_WHERE } from "./service-charge";
+import { pairShifts, pairShifts as pair, deductBreak } from "./payroll-compute";
+import { SVC_ELIGIBLE_WHERE, computeMonthlySvcSummary, isManualSvcMonth, SVC_MAX_NORMAL_MINUTES, SVC_STAFF_SHARE_RATIO } from "./service-charge";
 
 export type LeakPerson = { userId: number; name: string; employeeCode: string | null };
 export type UnrosteredDay = LeakPerson & {
@@ -99,4 +99,45 @@ export function svcLeakCheck(branchId: number, yearMonth: string, today = new Da
 
   const unrosteredApproved = unrostered.filter((u) => u.approvedRequest);
   return { branchId, yearMonth, today, unrostered, unrosteredApproved, missingPunch, noRoster, next: { yearMonth: next, assignments: nextAssignments, noRoster: nextNoRoster }, total: unrostered.length + missingPunch.length + noRoster.length + nextNoRoster.length };
+}
+
+// ── how much did they lose? (owner 2026-11-30: "ต้องโอนให้น้องคนละเท่าไหร่") ─────────────────────────────────────
+// For every leaked day, what the person would have received had the day counted, by the same rule the calculation uses:
+//   share = day's SVC × 60 % × minutes ÷ (minutes already counted that day + these minutes).
+// An ESTIMATE of the gross share: it leaves out the month-level things (the attendance tier, 3 % withholding, group insurance, food clawback), and for a day with a
+// missing clock-in/out the length of the shift is assumed to be 8 hours until the real time is confirmed. Once the roster/punch is fixed the SVC page shows the exact figure.
+
+export type LostDay = { date: string; kind: "unrostered" | "missing"; minutes: number; assumed: boolean; dayAmount: number; amount: number };
+export type LostPerson = LeakPerson & { days: LostDay[]; total: number };
+
+export function estimateLostSvc(check: LeakCheck): LostPerson[] {
+  if (isManualSvcMonth(check.yearMonth)) return [];
+  const db = getDb();
+  const summary = computeMonthlySvcSummary(check.branchId, check.yearMonth);
+  const counted = new Map<string, { dayAmount: number; totalMinutes: number }>();
+  for (const r of summary.rows) for (const d of r.dailyBreakdown) if (!counted.has(d.date)) counted.set(d.date, { dayAmount: d.dayAmount, totalMinutes: d.totalMinutes });
+  const brk = (db.prepare("SELECT break_threshold_minutes, break_deduction_minutes, long_shift_threshold_minutes, long_shift_break_minutes FROM payroll_settings LIMIT 1").get() as Parameters<typeof deductBreak>[1] | undefined)
+    ?? { break_threshold_minutes: 300, break_deduction_minutes: 30, long_shift_threshold_minutes: 480, long_shift_break_minutes: 60 } as Parameters<typeof deductBreak>[1];
+  const amountOf = (date: string) => (db.prepare("SELECT amount_baht AS a FROM daily_service_charge WHERE branch_id = ? AND date = ?").get(check.branchId, date) as { a: number } | undefined)?.a ?? 0;
+  const minutesOf = (uid: number, date: string): number => {
+    const from = new Date(`${date}T00:00:00+07:00`).toISOString(), to = new Date(`${date}T23:59:59.999+07:00`).toISOString();
+    const es = db.prepare("SELECT user_id, ts, type FROM time_entries WHERE branch_id = ? AND user_id = ? AND ts >= ? AND ts <= ?").all(check.branchId, uid, from, to) as Array<{ user_id: number; ts: string; type: "in" | "out" }>;
+    const total = pair(es).shifts.reduce((s, x) => s + x.durationMinutes, 0);
+    return Math.min(SVC_MAX_NORMAL_MINUTES, deductBreak(total, brk).workedMinutes);
+  };
+  const people = new Map<number, LostPerson>();
+  const add = (p: LeakPerson, date: string, kind: LostDay["kind"]) => {
+    const unrostered = kind === "unrostered";
+    const real = unrostered ? minutesOf(p.userId, date) : 0;
+    const minutes = real > 0 ? real : SVC_MAX_NORMAL_MINUTES, assumed = real <= 0;
+    const c = counted.get(date); const dayAmount = c?.dayAmount ?? amountOf(date);
+    const base = c?.totalMinutes ?? 0;
+    const amount = dayAmount > 0 ? Math.round(dayAmount * SVC_STAFF_SHARE_RATIO * (minutes / (base + minutes)) * 100) / 100 : 0;
+    const e = people.get(p.userId) ?? { userId: p.userId, name: p.name, employeeCode: p.employeeCode, days: [], total: 0 };
+    e.days.push({ date, kind, minutes, assumed, dayAmount, amount }); e.total = Math.round((e.total + amount) * 100) / 100;
+    people.set(p.userId, e);
+  };
+  for (const u of check.unrostered) add(u, u.date, "unrostered");
+  for (const m of check.missingPunch) add(m, m.date, "missing");
+  return [...people.values()].map((p) => ({ ...p, days: p.days.sort((a, b) => a.date.localeCompare(b.date)) })).sort((a, b) => b.total - a.total);
 }
