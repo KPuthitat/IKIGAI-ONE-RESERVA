@@ -155,7 +155,7 @@ export function isManualSvcMonth(yearMonth: string): boolean {
 // they also have a resignation on file. Binds two params IN THIS ORDER: the
 // month's first day (YYYY-MM-01) for the resigned check, then the month end for
 // the hire_date cutoff.
-const SVC_ELIGIBLE_WHERE = `u.role IN ('staff', 'admin')
+export const SVC_ELIGIBLE_WHERE = `u.role IN ('staff', 'admin')
       AND u.receives_service_charge = 1
       AND u.is_test_account = 0
       AND (
