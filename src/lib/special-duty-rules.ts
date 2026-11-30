@@ -148,8 +148,9 @@ export function checkAssignment(args: { userId: number; branchId: number; yearMo
   const month = getMonth(branchId, yearMonth);
   if (!month.enabled) return { ok: false, errors: [{ code: "month_off" }] };
   const pos = listPositions(branchId, yearMonth).find((p) => p.id === positionId);
-  // a mid-month position (has a start date) keeps being assignable after the month is published
-  const open = ["booking_open", "booking_closed", "filling"].includes(month.status) || (!!pos?.startDate && ["special_published", "in_progress"].includes(month.status));
+  // After the schedule is published the manager can still assign during the month (owner 2026-11-30: ลงตารางค่าตอบแทนพิเศษระหว่างเดือนได้) —
+  // any position, from today onward (a past day still needs the manager's explicit override, as before).
+  const open = ["booking_open", "booking_closed", "filling", "special_published", "in_progress"].includes(month.status);
   if (!open) return { ok: false, errors: [{ code: "not_open_for_assignment" }] };
   const user = loadUser(userId, branchId);
   if (!user) return { ok: false, errors: [{ code: "not_in_branch" }] };

@@ -5,7 +5,7 @@ import { getDb, logPersonaAction } from "@/lib/db";
 import { canManage, getManagerView } from "@/lib/special-duty-access";
 import { getMonth, listPositions, setBookingCloseDate, SpecialDutyError } from "@/lib/special-duty";
 import { checkAssignment } from "@/lib/special-duty-rules";
-import { closeBooking, fillOpenDays, managerAssign, openDays, publishSchedule, removeDay, startFilling } from "@/lib/special-duty-fill";
+import { closeBooking, dayHolder, fillOpenDays, managerAssign, openDays, publishSchedule, removeDay, startFilling } from "@/lib/special-duty-fill";
 import { bookingOpenFlex, noticeFlex, pushIndividually, pushWithOutcome, schedulePublishedFlex } from "@/lib/special-duty-notify";
 import { audienceReport, AUDIENCE_REASON_TH, bookingAudience, branchHasRoster, openBookingOnPublish } from "@/lib/special-duty-roster";
 import { decideSwap, listPendingForManager, swapNotices, SwapError } from "@/lib/special-duty-swap";
@@ -75,7 +75,7 @@ export async function GET(req: Request) {
     swaps: m.enabled ? listPendingForManager(g.branchId, month.data) : [],
     changes: m.enabled ? listPendingChanges(g.branchId, month.data) : [],
     open: m.enabled && (filling || m.status === "booking_open") ? openDays(g.branchId, month.data)
-      : m.enabled && ["special_published", "in_progress"].includes(m.status) ? openDays(g.branchId, month.data).filter((o) => listPositions(g.branchId, month.data).find((p) => p.id === o.positionId)?.startDate) : []
+      : m.enabled && ["special_published", "in_progress"].includes(m.status) ? openDays(g.branchId, month.data).filter((o) => o.date >= new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10)) : []
   });
 }
 
@@ -147,20 +147,28 @@ export async function POST(req: Request) {
         if (!d.position_id || !d.date || !d.user_id) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
         const r = managerAssign({ branchId, yearMonth: ym, positionId: d.position_id, date: d.date, userId: d.user_id, managerId: actorId, override: d.override === true });
         if (!r.ok) return NextResponse.json({ ok: false, errors: r.errors.map((e) => ({ ...e, message: RULE_TEXT[e.code] ?? e.code })) }, { status: 422 });
-        // A mid-month position is assigned after the schedule went out: tell only the person who got the day.
+        // Assigned after the schedule went out (a mid-month position, or a change during the month): tell only the person who got the day.
         const pos = listPositions(branchId, ym).find((x) => x.id === d.position_id);
-        if (pos?.startDate && ["special_published", "in_progress"].includes(getMonth(branchId, ym).status)) {
+        if (pos && ["special_published", "in_progress"].includes(getMonth(branchId, ym).status)) {
           const line = (getDb().prepare("SELECT line_user_id AS l FROM users WHERE id = ?").get(d.user_id) as { l: string | null } | undefined)?.l ?? null;
           const base = (process.env.NEXT_PUBLIC_PUBLIC_BASE_URL || "").replace(/\/$/, "");
-          pushIndividually([line], noticeFlex({ title: "ได้รับมอบหมายตำแหน่งงานค่าตอบแทนพิเศษ", lines: [`${pos.name} · ${d.date}`, `ตำแหน่งใหม่เริ่ม ${pos.startDate} · ค่าตอบแทน ${pos.dailyRate.toLocaleString("en-US")} บาท/วัน`], url: `${base}/staff/persona/special-duty?month=${ym}`, button: "เปิดดู" }))
+          pushIndividually([line], noticeFlex({ title: "ได้รับมอบหมายตำแหน่งงานค่าตอบแทนพิเศษ", lines: [`${pos.name} · ${d.date}`, pos.startDate ? `ตำแหน่งใหม่เริ่ม ${pos.startDate} · ค่าตอบแทน ${pos.dailyRate.toLocaleString("en-US")} บาท/วัน` : `เพิ่มระหว่างเดือน · ค่าตอบแทน ${pos.dailyRate.toLocaleString("en-US")} บาท/วัน`], url: `${base}/staff/persona/special-duty?month=${ym}`, button: "เปิดดู" }))
             .catch((e) => console.error("mid-month assign push", e));
         }
         break;
       }
       case "remove": {
         if (!d.day_id) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
+        // Who held the day, to tell them if it is taken back after the schedule went out.
+        const held = dayHolder(d.day_id, branchId);
+        const wasPublished = ["special_published", "in_progress"].includes(getMonth(branchId, ym).status);
         const r = removeDay({ dayId: d.day_id, branchId, managerId: actorId });
         if (!r.ok) return NextResponse.json({ ok: false, error: r.code }, { status: 422 });
+        if (held && wasPublished) {
+          const base = (process.env.NEXT_PUBLIC_PUBLIC_BASE_URL || "").replace(/\/$/, "");
+          pushIndividually([held.lineUserId], noticeFlex({ title: "ยกเลิกการมอบหมายตำแหน่งงานค่าตอบแทนพิเศษ", lines: [`${held.positionName} · ${held.date}`, "หัวหน้าสาขาปรับตารางระหว่างเดือน — วันนี้ไม่ต้องปฏิบัติงานตำแหน่งนี้แล้ว"], url: `${base}/staff/persona/special-duty?month=${ym}`, button: "เปิดดู" }))
+            .catch((e) => console.error("mid-month remove push", e));
+        }
         break;
       }
       case "approve": case "reject": {

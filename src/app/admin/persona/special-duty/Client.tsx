@@ -24,7 +24,7 @@ const HEAD = ["อา.", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส."];
 const DAY_STATUS: Record<string, string> = {
   booked: "รอปฏิบัติงาน", assigned: "รอปฏิบัติงาน", covered: "มีผู้แทน รอปฏิบัติงาน", submitted: "ส่งหลักฐานแล้ว รอตรวจ", approved: "ตรวจรับแล้ว", absent: "ขาดปฏิบัติงาน"
 };
-const ERR: Record<string, string> = { invalid_date: "วันปิดรับไม่ถูกต้อง (ต้องไม่เป็นวันที่ผ่านมาแล้ว และอยู่ภายในเดือนนั้น)", unfilled_days: "ยังมีวันที่ว่างอยู่", invalid_transition: "ขั้นตอนนี้ทำไม่ได้ในสถานะปัจจุบัน", not_removable: "ถอนไม่ได้ เพราะมีการส่งหลักฐานแล้ว", wrong_stage: "ถอนได้ก่อนประกาศตารางเท่านั้น", not_found: "ไม่พบรายการ" };
+const ERR: Record<string, string> = { invalid_date: "วันปิดรับไม่ถูกต้อง (ต้องไม่เป็นวันที่ผ่านมาแล้ว และอยู่ภายในเดือนนั้น)", unfilled_days: "ยังมีวันที่ว่างอยู่", invalid_transition: "ขั้นตอนนี้ทำไม่ได้ในสถานะปัจจุบัน", not_removable: "ถอนไม่ได้ เพราะมีการส่งหลักฐานแล้ว", wrong_stage: "ขั้นตอนนี้ถอนไม่ได้ (เดือนนี้ยังไม่เปิดหรือปิดรอบแล้ว)", past_day: "ถอนวันที่ผ่านมาแล้วไม่ได้ — ใช้ปุ่มระบุคนที่ทำจริงแทน", not_found: "ไม่พบรายการ" };
 
 // A dialog opened right where the manager is working, so reviewing a day never means scrolling back up the page
 // (owner 2026-10-29: เวลากดจะเช็กงาน มันไกลกันเกิน). Click outside or ปิด to dismiss.
@@ -98,8 +98,8 @@ export default function Client({ month }: { month: string }) {
   const st = data.month.status;
   const [y, m] = month.split("-").map(Number);
   const filling = st === "booking_closed" || st === "filling";
-  // a position added mid-month stays assignable after the schedule is published
-  const midEdit = (pid: number) => ["special_published", "in_progress"].includes(st) && !!data.positions.find((x) => x.id === pid)?.startDate;
+  // after the schedule is published the manager can still add or free days that have not come yet (owner 2026-11-30)
+  const midEdit = (_pid: number) => ["special_published", "in_progress"].includes(st);
   const canEdit = st === "booking_open" || filling;   // the back office may add or free days until the schedule is published
   const first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
@@ -225,7 +225,7 @@ export default function Client({ month }: { month: string }) {
                 )}
               </>
             )}
-            {["special_published", "in_progress", "settled"].includes(st) && <p className="text-sm text-slate-600">ประกาศตารางแล้ว พนักงานในสาขาเห็นรายชื่อผู้ปฏิบัติงานแต่ไม่เห็นค่าตอบแทน</p>}
+            {["special_published", "in_progress", "settled"].includes(st) && <p className="text-sm text-slate-600">ประกาศตารางแล้ว พนักงานในสาขาเห็นรายชื่อผู้ปฏิบัติงานแต่ไม่เห็นค่าตอบแทน{st !== "settled" && " · ระหว่างเดือนหัวหน้าสาขายังเพิ่มหรือถอนวันที่ยังมาไม่ถึงได้ (กดวันที่ว่างเพื่อมอบหมาย) ระบบแจ้งพนักงานที่เกี่ยวข้องทาง LINE"}</p>}
           </div>
 
           {data.swaps.length > 0 && (
