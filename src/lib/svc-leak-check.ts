@@ -7,7 +7,11 @@ import { pairShifts } from "./payroll-compute";
 import { SVC_ELIGIBLE_WHERE } from "./service-charge";
 
 export type LeakPerson = { userId: number; name: string; employeeCode: string | null };
-export type UnrosteredDay = LeakPerson & { date: string; clockIn: string | null; clockOut: string | null; approvedRequest: boolean };
+export type UnrosteredDay = LeakPerson & {
+  date: string; clockIn: string | null; clockOut: string | null; approvedRequest: boolean;
+  /** the approved request itself, so the shift can be put on the roster from it */
+  request: { id: number; kind: "extra_shift" | "swap"; positionId: number | null; shiftCodeId: number | null } | null;
+};
 export type MissingPunchDay = LeakPerson & { date: string; kind: "no_out" | "no_in"; clockIn: string | null; clockOut: string | null };
 export type LeakCheck = {
   branchId: number; yearMonth: string; today: string;
@@ -63,7 +67,9 @@ export function svcLeakCheck(branchId: number, yearMonth: string, today = new Da
   const person = (id: number): LeakPerson => ({ userId: id, name: byId.get(id)?.name ?? `#${id}`, employeeCode: byId.get(id)?.code ?? null });
   const ids = staff.map((s) => s.id);
   const rostered = rosterDays(yearMonth, ids);   // any branch — a genuine transfer is not a leak
-  const approved = new Set((db.prepare("SELECT user_id, work_date FROM shift_change_requests WHERE status = 'approved' AND work_date >= ? AND work_date <= ?").all(start, end) as Array<{ user_id: number; work_date: string }>).map((r) => `${r.user_id}:${r.work_date}`));
+  const approved = new Map<string, NonNullable<UnrosteredDay["request"]>>();
+  for (const r of db.prepare("SELECT id, user_id, work_date, kind, position_id, shift_code_id FROM shift_change_requests WHERE status = 'approved' AND (branch_id IS NULL OR branch_id = ?) AND work_date >= ? AND work_date <= ? ORDER BY id").all(branchId, start, end) as Array<{ id: number; user_id: number; work_date: string; kind: "extra_shift" | "swap"; position_id: number | null; shift_code_id: number | null }>)
+    approved.set(`${r.user_id}:${r.work_date}`, { id: r.id, kind: r.kind, positionId: r.position_id, shiftCodeId: r.shift_code_id });
 
   const unrostered: UnrosteredDay[] = [], missingPunch: MissingPunchDay[] = [];
   const byUserDay = new Map<string, Array<{ user_id: number; ts: string; type: "in" | "out" }>>();
@@ -77,7 +83,7 @@ export function svcLeakCheck(branchId: number, yearMonth: string, today = new Da
       if (date < today) missingPunch.push({ ...person(uid), date, kind: unpaired > 0 ? "no_out" : "no_in", clockIn, clockOut });   // today may still be at work
       continue;   // payroll-style: the day is dropped, the no-schedule rule is not stacked on top
     }
-    if (shifts.length > 0 && !rostered.has(key)) unrostered.push({ ...person(uid), date, clockIn, clockOut, approvedRequest: approved.has(key) });
+    if (shifts.length > 0 && !rostered.has(key)) unrostered.push({ ...person(uid), date, clockIn, clockOut, approvedRequest: approved.has(key), request: approved.get(key) ?? null });
   }
   const order = (a: { date: string; name: string }, b: { date: string; name: string }) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name, "th");
   unrostered.sort(order); missingPunch.sort(order);
