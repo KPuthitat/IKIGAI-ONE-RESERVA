@@ -273,6 +273,38 @@ export function recordExtraShiftOnBehalf(a: {
   return { ok: true, id, refNo: `SC${ym}-${id}`, recomputedPeriods: recomputed };
 }
 
+export type RosterFromRequestResult =
+  | { ok: true; recomputedPeriods: number[] }
+  | { ok: false; error: "not_found" | "not_approved" | "user_not_in_branch" | "invalid_slot" | "already_rostered" | "slot_taken" | "user_has_assignment" | "need_slot" };
+
+/** An approved extra-shift / swap request whose shift never reached the roster (the plain "approve" does not write it): put the work-date shift on the
+ *  roster from the request (owner 2026-11-30, Service Charge leak). The position and shift come from the request, or from the admin when the request
+ *  carries none. Only the work date is written — a swap's off-day is left alone. Draft payroll lines covering the date are recomputed, as for an
+ *  admin-recorded extra shift. The caller has checked the admin's PIN. */
+export function rosterFromApprovedRequest(a: { branchId: number; adminId: number; requestId: number; positionId?: number | null; shiftCodeId?: number | null }): RosterFromRequestResult {
+  const db = getDb();
+  const r = db.prepare("SELECT id, user_id, branch_id, work_date, status, position_id, shift_code_id FROM shift_change_requests WHERE id = ?")
+    .get(a.requestId) as { id: number; user_id: number; branch_id: number | null; work_date: string; status: string; position_id: number | null; shift_code_id: number | null } | undefined;
+  if (!r || (r.branch_id != null && r.branch_id !== a.branchId)) return { ok: false, error: "not_found" };
+  if (r.status !== "approved") return { ok: false, error: "not_approved" };
+  if (!db.prepare("SELECT 1 FROM user_branches WHERE user_id = ? AND branch_id = ?").get(r.user_id, a.branchId)) return { ok: false, error: "user_not_in_branch" };
+  const positionId = a.positionId ?? r.position_id, shiftCodeId = a.shiftCodeId ?? r.shift_code_id;
+  if (!positionId || !shiftCodeId) return { ok: false, error: "need_slot" };
+  if (!db.prepare("SELECT 1 FROM roster_positions WHERE id = ? AND branch_id = ? AND active = 1").get(positionId, a.branchId)
+    || !db.prepare("SELECT 1 FROM shift_codes WHERE id = ? AND branch_id = ? AND active = 1 AND kind = 'work'").get(shiftCodeId, a.branchId)) return { ok: false, error: "invalid_slot" };
+  const hasWork = db.prepare(`SELECT 1 FROM roster_assignments ra JOIN shift_codes sc ON sc.id = ra.shift_code_id WHERE ra.user_id = ? AND ra.branch_id = ? AND ra.assignment_date = ? AND sc.kind = 'work'`).get(r.user_id, a.branchId, r.work_date);
+  if (hasWork) return { ok: false, error: "already_rostered" };
+  if (userPositionOnDate(a.branchId, r.user_id, r.work_date) != null) return { ok: false, error: "user_has_assignment" };   // e.g. a day-off row: the admin decides in the roster
+  if (occupiedPositionIdsOnDate(a.branchId, r.work_date).includes(positionId)) return { ok: false, error: "slot_taken" };
+  upsertAssignment({ branchId: a.branchId, date: r.work_date, positionId, userId: r.user_id, shiftCodeId, actingUserId: a.adminId });
+  recordPublish(a.branchId, r.work_date.slice(0, 7), "edit", a.adminId, null);
+  const recomputed: number[] = [];
+  for (const p of db.prepare("SELECT id FROM payroll_periods WHERE status = 'draft' AND period_start <= ? AND period_end >= ?").all(r.work_date, r.work_date) as Array<{ id: number }>) {
+    try { recomputeLine(db, p.id, r.user_id); recomputed.push(p.id); } catch { /* no line for this person in that period / not draft — skip */ }
+  }
+  return { ok: true, recomputedPeriods: recomputed };
+}
+
 export function shiftRequestKindLabel(kind: ShiftRequestKind): string {
   return KIND_TH[kind];
 }

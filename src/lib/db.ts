@@ -3846,6 +3846,8 @@ function runMigrations(db: Database.Database): void {
     if (!cols("purchase_request_items").includes("inventa_item_id")) db.exec("ALTER TABLE purchase_request_items ADD COLUMN inventa_item_id INTEGER");
     if (!cols("purchase_orders").includes("stock_applied_at")) db.exec("ALTER TABLE purchase_orders ADD COLUMN stock_applied_at TEXT");
   }
+  // Daily Service Charge leak alert (owner 2026-11-30): one LINE card per branch per day at most, when something would make people fall out of SVC.
+  db.exec(`CREATE TABLE IF NOT EXISTS svc_leak_alert_log (branch_id INTEGER NOT NULL, sent_date TEXT NOT NULL, total INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (branch_id, sent_date));`);
   // Quotation comparison (owner 2026-11-27): unless the thing is the only one of its kind, a purchase needs rival quotes — each scored on price and on other
   // benefits (0–100 %), weighed against each other; the team and the executives pick the winner. Quotes belong to a memo or to a PR (scope) and are copied
   // to the PR when it is opened from the memo. purchasing_settings holds the on/off switch for the rule.

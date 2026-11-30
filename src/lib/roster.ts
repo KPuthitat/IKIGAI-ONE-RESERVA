@@ -16,7 +16,7 @@
 // unchanged for branches that haven't filled in a roster yet.
 
 import { getDb } from "./db";
-import { releaseInvalidDutyDays } from "./special-duty-roster";
+import { releaseInvalidDutyDays, reinstateReleasedDays } from "./special-duty-roster";
 import { timeToMinutes } from "./time";
 import type {
   ShiftCode,
@@ -794,6 +794,7 @@ export function upsertAssignment(args: {
       WHERE id = ?
     `).run(args.userId, args.shiftCodeId, args.actingUserId, nowIso, existing.id);
     releaseInvalidDutyDays(args.branchId, args.date);
+    reinstateReleasedDays(args.branchId, args.date, args.actingUserId);   // a holder who is back on the roster gets the day back (owner 2026-11-30)
     return { id: existing.id, created: false };
   }
   const info = db.prepare(`
@@ -802,6 +803,7 @@ export function upsertAssignment(args: {
     VALUES (?, ?, ?, ?, ?, ?, ?)
   `).run(args.branchId, args.date, args.positionId, args.userId, args.shiftCodeId, args.actingUserId, nowIso);
   releaseInvalidDutyDays(args.branchId, args.date);
+  reinstateReleasedDays(args.branchId, args.date, args.actingUserId);
   return { id: Number(info.lastInsertRowid), created: true };
 }
 

@@ -13,6 +13,7 @@ import { getDb, type Branch, type Booking } from "@/lib/db";
 import { notifyReleasedResults, notifyRevisedResults } from "@/lib/annual-checkup-notify";
 import { upcomingBirthdays, birthdayReminderFlex, birthdayReminderSent, markBirthdayReminderSent } from "@/lib/birthday-reminder";
 import { runSpecialDutyDaily } from "@/lib/special-duty-cron";
+import { runSvcLeakAlertDaily } from "@/lib/svc-leak-alert";
 import { runGoalDigestWeekly } from "@/lib/corporate-goal";
 import { sendMissingOutLetters } from "@/lib/missing-out";
 import { postDueRecurringExpenses, listDueUnpaidBills, markBillsReminded } from "@/lib/accounta-db";
@@ -197,6 +198,15 @@ async function runCron(): Promise<NextResponse> {
   } catch (e) {
     console.error("cron special duty error", e);
     reportError(e, "cron special duty", {});
+  }
+
+  // ── Service Charge leak alert (owner 2026-11-30): people about to fall out of SVC — once a day per branch, at its pending-digest time ──
+  let svcLeakAlerts: { sent: number; checked: number } | null = null;
+  try {
+    svcLeakAlerts = await runSvcLeakAlertDaily({ today: todayBkk, hhmm: nowHhmmBkk });
+  } catch (e) {
+    console.error("cron svc leak alert error", e);
+    reportError(e, "cron svc leak alert", {});
   }
 
   // ── Corporate goal: Monday sales-vs-target digest to the executive group(s) (owner 2026-11-22) ──
@@ -680,6 +690,7 @@ async function runCron(): Promise<NextResponse> {
     insigna_churn: insignaChurn,
     inventa_expiry_alerts_sent: inventaExpiryAlertsSent,
     special_duty: specialDuty,
+    svc_leak_alerts: svcLeakAlerts,
     missing_out_letters: missingOutLetters
   });
 }

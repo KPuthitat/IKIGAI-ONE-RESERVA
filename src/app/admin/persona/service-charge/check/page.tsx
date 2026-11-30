@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
+import { hasAdminPin } from "@/lib/admin-pin";
+import { listPositions, listShiftCodes } from "@/lib/roster";
+import RosterFixButton from "./RosterFixButton";
 import { getDb, type Branch } from "@/lib/db";
 import { getLang } from "@/lib/lang-server";
 import { t } from "@/lib/i18n";
@@ -38,6 +41,9 @@ export default function SvcCheckPage({ searchParams }: { searchParams: { month?:
   const month = /^\d{4}-\d{2}$/.test(searchParams.month ?? "") ? (searchParams.month as string) : nowYm;
   const c = svcLeakCheck(branch.id, month);
   const roster = (ym: string) => `/admin/persona/roster?month=${ym}`;
+  const posOpts = listPositions(branch.id).map((p) => ({ id: p.id, label: p.title }));
+  const shiftOpts = listShiftCodes(branch.id).filter((s) => s.kind === "work").map((s) => ({ id: s.id, label: `${s.code}${s.name ? ` · ${s.name}` : ""} (${s.start_time}–${s.end_time})` }));
+  const needsPin = hasAdminPin(user.id);
 
   return (
     <div className="space-y-4">
@@ -63,7 +69,7 @@ export default function SvcCheckPage({ searchParams }: { searchParams: { month?:
         effect="วันนั้นไม่ได้ SVC เลย ระบบตัดทิ้งพร้อมข้อความ “ลงเวลาวันที่ไม่มีกะในตาราง”"
         fix={`ถ้าเป็นวันที่ทำงานจริง ให้ลงกะวันนั้นในตารางงาน (${branch.name}) แล้ว SVC คำนวณใหม่เองเมื่อเปิดหน้านี้อีกครั้ง ถ้าไม่ใช่ ให้ตรวจเรื่องการลงเวลา`}>
         <ul className="divide-y divide-slate-100 text-sm">
-          {c.unrostered.map((u) => <li key={`${u.userId}:${u.date}`} className="py-2 flex flex-wrap items-center gap-x-3 gap-y-1"><span className="w-16 tabular-nums text-slate-500">{dm(u.date)}</span>{who(u)}<span className="text-slate-500 tabular-nums">เข้า {u.clockIn ?? "—"} · ออก {u.clockOut ?? "—"}</span>{u.approvedRequest && <span className="chip bg-sky-100 text-sky-800 text-[11px]">มีคำขอเพิ่มกะอนุมัติแล้ว แต่ยังไม่อยู่ในตาราง</span>}</li>)}
+          {c.unrostered.map((u) => <li key={`${u.userId}:${u.date}`} className="py-2 flex flex-wrap items-center gap-x-3 gap-y-1"><span className="w-16 tabular-nums text-slate-500">{dm(u.date)}</span>{who(u)}<span className="text-slate-500 tabular-nums">เข้า {u.clockIn ?? "—"} · ออก {u.clockOut ?? "—"}</span>{u.approvedRequest && <span className="chip bg-sky-100 text-sky-800 text-[11px]">มีคำขอเพิ่มกะอนุมัติแล้ว แต่ยังไม่อยู่ในตาราง</span>}{u.request && <RosterFixButton requestId={u.request.id} defaultPositionId={u.request.positionId} defaultShiftCodeId={u.request.shiftCodeId} positions={posOpts} shifts={shiftOpts} needsPin={needsPin} />}</li>)}
         </ul>
       </Section>
 
