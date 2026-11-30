@@ -122,10 +122,17 @@ export function managerAssign(args: { branchId: number; yearMonth: string; posit
   return r;
 }
 
-export type RemoveResult = { ok: true } | { ok: false; code: "not_found" | "not_removable" | "wrong_stage" };
+/** Who holds a day (for telling them when it is taken back) — null when the day is not this branch's. */
+export function dayHolder(dayId: number, branchId: number): { date: string; positionName: string; lineUserId: string | null } | null {
+  const r = getDb().prepare(`SELECT d.duty_date AS date, p.name AS pname, u.line_user_id AS line FROM special_duty_days d JOIN special_duty_positions p ON p.id = d.position_id JOIN users u ON u.id = d.user_id
+     WHERE d.id = ? AND p.branch_id = ?`).get(dayId, branchId) as { date: string; pname: string; line: string | null } | undefined;
+  return r ? { date: r.date, positionName: r.pname, lineUserId: r.line } : null;
+}
 
-/** Free a booked/assigned day. Allowed until the schedule is published, and before any evidence is submitted. */
-export function removeDay(args: { dayId: number; branchId: number; managerId: number }): RemoveResult {
+export type RemoveResult = { ok: true } | { ok: false; code: "not_found" | "not_removable" | "wrong_stage" | "past_day" };
+
+/** Free a booked/assigned day. Allowed before any evidence is submitted — until the schedule is published freely, afterwards only for days that have not come yet. */
+export function removeDay(args: { dayId: number; branchId: number; managerId: number; asOf?: string }): RemoveResult {
   const db = getDb();
   const row = db.prepare(`
     SELECT d.id, d.status, d.user_id AS uid, d.duty_date AS date, d.source, p.id AS pid, p.year_month AS ym, p.start_date AS sd
@@ -133,8 +140,10 @@ export function removeDay(args: { dayId: number; branchId: number; managerId: nu
   `).get(args.dayId, args.branchId) as { id: number; status: string; uid: number; date: string; source: string; pid: number; ym: string; sd: string | null } | undefined;
   if (!row) return { ok: false, code: "not_found" };
   const m = getMonth(args.branchId, row.ym);
-  // a mid-month position (start date) can still be re-planned after the schedule is published
-  if (!["booking_open", "booking_closed", "filling"].includes(m.status) && !(row.sd && ["special_published", "in_progress"].includes(m.status))) return { ok: false, code: "wrong_stage" };
+  // After the schedule is published a day can still be re-planned during the month (owner 2026-11-30) — but only a day that has not come yet.
+  const published = ["special_published", "in_progress"].includes(m.status);
+  if (!["booking_open", "booking_closed", "filling"].includes(m.status) && !published) return { ok: false, code: "wrong_stage" };
+  if (published && row.date < (args.asOf ?? bkkToday())) return { ok: false, code: "past_day" };
   if (!["booked", "assigned"].includes(row.status)) return { ok: false, code: "not_removable" };
   db.prepare("DELETE FROM special_duty_days WHERE id = ?").run(row.id);
   audit({ actorId: args.managerId, branchId: args.branchId, yearMonth: row.ym, entity: "assignment", entityId: row.id, action: "remove",
