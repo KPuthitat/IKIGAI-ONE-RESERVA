@@ -196,6 +196,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             ]
           : []),
         { href: "/admin/persona/service-charge", label: t(lang, "admin.persona.nav.svc") },
+        { href: "/admin/persona/service-charge/check", label: "ตรวจตกหล่น Service Charge" },
         { href: "/admin/persona/referrals", label: "ค่าแนะนำพนักงาน" },
         ...(canModule(user, "quality.manage") ? [{ href: "/admin/persona/quality", label: "เอกสารคุณภาพ (WI/WP)" }] : []),
         { href: "/admin/persona/mealpass", label: "MEALPASS Portal" },

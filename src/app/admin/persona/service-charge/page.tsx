@@ -154,6 +154,12 @@ export default function AdminServiceChargePage({
           </p>
         </div>
         <Link
+          href={`/admin/persona/service-charge/check?month=${month}`}
+          className="text-xs px-3 py-1.5 rounded border border-amber-400 text-amber-800 hover:bg-amber-50 whitespace-nowrap font-medium min-h-[36px] inline-flex items-center"
+        >
+          ตรวจตกหล่นก่อนปิดเดือน →
+        </Link>
+        <Link
           href={`/admin/persona/service-charge/company?month=${month}`}
           className="text-xs px-3 py-1.5 rounded border border-brand/40 text-brand hover:bg-brand/5 whitespace-nowrap font-medium"
         >
