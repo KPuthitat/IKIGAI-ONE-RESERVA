@@ -171,8 +171,7 @@ export function deleteLink(id: number, actor: Actor, today = todayBkk()): void {
 
 /** For the picker: people who could be linked into `targetBranchId` — members of branches of OTHER companies, found by employee code. Only code and name leave the source company. */
 export function searchLinkablePeople(targetBranchId: number, query: string): Array<{ userId: number; employeeCode: string | null; name: string; sourceBranches: Array<{ id: number; name: string }> }> {
-  const q = query.trim();
-  if (q.length < 2) return [];
+  const q = query.trim();   // empty = list everyone linkable (the picker shows the whole list up front)
   const ct = companyOf(targetBranchId);
   const rows = getDb().prepare(`
     SELECT u.id, u.employee_code AS code, COALESCE(u.title_prefix, '') || u.display_name AS name
@@ -180,7 +179,7 @@ export function searchLinkablePeople(targetBranchId: number, query: string): Arr
      WHERE u.status IN ('active', 'pending_invite') AND COALESCE(u.is_test_account, 0) = 0 AND u.role IN ('staff', 'admin')
        AND (u.employee_code LIKE ? OR u.display_name LIKE ?)
        AND EXISTS (SELECT 1 FROM user_branches ub JOIN branches b ON b.id = ub.branch_id WHERE ub.user_id = u.id AND (b.company_id IS NOT ? OR b.company_id IS NULL))
-     ORDER BY u.employee_code COLLATE NOCASE LIMIT 15`).all(`${q}%`, `%${q}%`, ct) as Array<{ id: number; code: string | null; name: string }>;
+     ORDER BY u.employee_code COLLATE NOCASE LIMIT 300`).all(`${q}%`, `%${q}%`, ct) as Array<{ id: number; code: string | null; name: string }>;
   return rows.map((r) => ({ userId: r.id, employeeCode: r.code, name: r.name, sourceBranches:
     (getDb().prepare(`SELECT b.id, b.name FROM user_branches ub JOIN branches b ON b.id = ub.branch_id WHERE ub.user_id = ? AND (b.company_id IS NOT ? OR b.company_id IS NULL) ORDER BY b.name`).all(r.id, ct) as Array<{ id: number; name: string }>) }));
 }

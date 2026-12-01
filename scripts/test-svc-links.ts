@@ -125,6 +125,13 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("the source branch's admins see the link status (read-only)", LK.linksOutOfBranchStatus(gro, "2026-11-20").length === 2);
   db.prepare("DELETE FROM roster_assignments WHERE branch_id = ? AND user_id IN (?, ?)").run(hypo, g5, g7);
 
+  console.log("picker");
+  const all = LK.searchLinkablePeople(hypo, "");
+  ok("an empty search lists every person of other companies (the picker shows them up front)", all.length === 3 && all.every((x) => x.sourceBranches.some((b) => b.id === gro)));
+  ok("only code + name + branches are returned, never anything else", all.every((x) => Object.keys(x).sort().join() === "employeeCode,name,sourceBranches,userId"));
+  ok("people of the target's own company are not listed", !all.some((x) => x.userId === h1));
+  ok("a code filter still narrows", LK.searchLinkablePeople(hypo, "GAF-05").length === 1);
+
   console.log("closed months");
   db.prepare("INSERT INTO svc_payout_batches (branch_id, year_month, status) VALUES (?, '2026-11', 'finalized')").run(hypo);
   ok("a finalized month cannot be edited (ending the link)", throws(() => LK.updateLink(l5, { effectiveTo: "2026-11-15" }, ikActor, "2026-12-01"), "month_closed"));
