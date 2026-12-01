@@ -5,6 +5,8 @@ import { createSession } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { decryptSecret } from "@/lib/secret-vault";
 import { rateLimit } from "@/lib/rate-limit";
+import { cookies } from "next/headers";
+import { LINE_REG_COOKIE, verifyLineReg } from "@/lib/line-reg-token";
 
 // POST /api/persona/self-register
 //
@@ -35,7 +37,8 @@ import { rateLimit } from "@/lib/rate-limit";
 //     the final backstop.
 
 const Body = z.object({
-  accessToken: z.string().min(20).max(2048),
+  // Either the LIFF accessToken (inside the LINE app) or, from a normal browser, the signed cookie set after a LINE QR login.
+  accessToken: z.string().min(20).max(2048).optional(),
   national_id: z.string().min(8).max(20),
   dob: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   username: z.string().trim().min(3).max(40),
@@ -78,7 +81,12 @@ export async function POST(req: Request) {
   // (1) Verify the LIFF accessToken → real, current userId. An invalid /
   //     expired token returns 401 from LINE here too.
   let lineUserId: string;
-  try {
+  const viaCookie = !d.accessToken;
+  if (viaCookie) {
+    const id = verifyLineReg(cookies().get(LINE_REG_COOKIE)?.value);
+    if (!id) return NextResponse.json({ error: "invalid_line_token" }, { status: 401 });
+    lineUserId = id;
+  } else try {
     const r = await fetch("https://api.line.me/v2/profile", {
       headers: { Authorization: `Bearer ${d.accessToken}` },
       cache: "no-store"
@@ -172,6 +180,7 @@ export async function POST(req: Request) {
   }
 
   // Auto-login the freshly-activated employee.
+  if (viaCookie) cookies().set(LINE_REG_COOKIE, "", { path: "/", maxAge: 0 });
   createSession(targetId, null);
   return NextResponse.json({ ok: true });
 }

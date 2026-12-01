@@ -14,9 +14,12 @@ export async function GET(req: Request) {
   if (!lineLoginConfigured()) {
     return NextResponse.redirect(`${base}/login?error=line_unavailable`);
   }
-  const next = new URL(req.url).searchParams.get("next") ?? "";
+  const sp = new URL(req.url).searchParams;
+  const next = (sp.get("next") ?? "").replace(/\|/g, "");
+  // mode=register: a browser (not the LINE app) proves its LINE identity by QR scan, then continues to /persona/register
+  const mode = sp.get("mode") === "register" ? "register" : "login";
   const state = crypto.randomBytes(16).toString("hex");
-  cookies().set("line_login_state", `${state}|${next}`, {
+  cookies().set("line_login_state", `${state}|${next}|${mode}`, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
