@@ -3277,6 +3277,17 @@ function runMigrations(db: Database.Database): void {
       PRIMARY KEY(company_id, year_month)
     );
   `);
+  // 50 ทวิ withholding certificates (owner 2026-12-01): the admin's per-company/year release switch — employees can download their own
+  // certificate only after the accountant has checked the figures and released the year. (The address comes from the profile's house address.)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS wht_cert_release (
+      company_id  INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+      tax_year    INTEGER NOT NULL,
+      released_by INTEGER REFERENCES users(id),
+      released_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (company_id, tax_year)
+    );
+  `);
   // Which branches are pooled (owner 2026-12-01): JSON array of branch ids; NULL = every branch of the company (the original behaviour).
   {
     const spCols = new Set((db.prepare("PRAGMA table_info(svc_shared_pool)").all() as Array<{ name: string }>).map((c) => c.name));

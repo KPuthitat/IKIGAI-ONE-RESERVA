@@ -72,6 +72,7 @@
     "test:memos": "node --import tsx scripts/test-memos.ts",
     "test:svc-leak": "node --import tsx scripts/test-svc-leak-check.ts",
     "test:svc-pool-branches": "node --import tsx scripts/test-svc-pool-branches.ts",
+    "test:wht-cert-data": "node --import tsx scripts/test-wht-cert-data.ts",
     "test:wht-cert": "node --import tsx scripts/test-wht-cert.ts",
     "test:svc-lost": "node --import tsx scripts/test-svc-lost.ts",
     "test:svc-links": "node --import tsx scripts/test-svc-links.ts",
