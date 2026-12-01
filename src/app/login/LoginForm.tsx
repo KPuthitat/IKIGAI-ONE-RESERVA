@@ -251,8 +251,11 @@ export default function LoginForm({
             เข้าสู่ระบบด้วย LINE
           </a>
           <p className="text-[11px] text-slate-400 text-center mt-1.5">
-            แตะครั้งเดียว ไม่ต้องจำรหัส (สำหรับบัญชีที่ผูก LINE ไว้แล้ว)
+            บนคอมจะแสดง QR ให้สแกนด้วย LINE · ไม่ต้องจำรหัส (สำหรับบัญชีที่ผูก LINE ไว้แล้ว)
           </p>
+          <a href={apiUrl("/persona/register")} className="block text-center text-xs text-slate-500 underline mt-3">
+            พนักงานใหม่? ลงทะเบียนด้วย LINE
+          </a>
         </>
       )}
     </>
