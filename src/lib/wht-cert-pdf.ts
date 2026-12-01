@@ -1,6 +1,6 @@
 // หนังสือรับรองการหักภาษี ณ ที่จ่าย ตามมาตรา 50 ทวิ (owner 2026-12-01) — SAMPLE for the accountant to check.
 // A4 portrait, laid out like the Revenue Department form: ฉบับที่ 1 (for the payee) + ฉบับที่ 2 (kept by the payer),
-// one page each. pdfkit + LINE Seed Sans TH (same setup as the other PDFs). Pure: the caller passes every figure.
+// one page each. pdfkit + TH Sarabun New (the font of the original form; public/fonts). Pure: the caller passes every figure.
 
 import PDFDocument from "pdfkit";
 import path from "node:path";
@@ -24,8 +24,8 @@ export type WhtCertData = {
   sample?: boolean;
 };
 
-const FONT_REG = path.join(process.cwd(), "public", "fonts", "LINESeedSansTH-Regular.ttf");
-const FONT_BOLD = path.join(process.cwd(), "public", "fonts", "LINESeedSansTH-Bold.ttf");
+const FONT_REG = path.join(process.cwd(), "public", "fonts", "THSarabunNew-Regular.ttf");
+const FONT_BOLD = path.join(process.cwd(), "public", "fonts", "THSarabunNew-Bold.ttf");
 const INK = "#111111", MUTED = "#555555";
 const money = (n: number) => { const [b, s] = n.toFixed(2).split("."); return { baht: Number(b).toLocaleString("en-US"), satang: s }; };
 
@@ -36,7 +36,7 @@ const ROWS: Array<{ code: WhtIncomeRow["code"]; text: string; indent: number }> 
   { code: "3", text: "3. ค่าแห่งลิขสิทธิ์ ฯลฯ ตามมาตรา 40 (3)", indent: 0 },
   { code: "4a", text: "4. (ก) ดอกเบี้ย ฯลฯ ตามมาตรา 40 (4) (ก)", indent: 0 },
   { code: "4b", text: "(ข) เงินปันผล เงินส่วนแบ่งกำไร ฯลฯ ตามมาตรา 40 (4) (ข)", indent: 12 },
-  { code: "5", text: "5. การจ่ายเงินได้ที่ต้องหักภาษี ณ ที่จ่าย ตามคำสั่งกรมสรรพากรที่ออกตามมาตรา 3 เตรส เช่น รางวัล ส่วนลดหรือประโยชน์ ฯลฯ", indent: 0 },
+  { code: "5", text: "5. การจ่ายเงินได้ที่ต้องหักภาษี ณ ที่จ่าย ตามคำสั่งกรมสรรพากรที่ออกตามมาตรา 3 เตรส เช่น รางวัล ส่วนลด ฯลฯ", indent: 0 },
   { code: "6", text: "6. อื่น ๆ (ระบุ)", indent: 0 }
 ];
 
@@ -66,13 +66,16 @@ export function generateWhtCertPdf(d: WhtCertData): Promise<Buffer> {
       doc.on("end", () => resolve(Buffer.concat(chunks)));
       doc.on("error", reject);
       doc.registerFont("th", FONT_REG); doc.registerFont("th-b", FONT_BOLD);
+      // TH Sarabun New sets small for its point size — scale every size so it reads like the original form.
+      const fs = doc.fontSize.bind(doc) as (n: number) => PDFKit.PDFDocument;
+      (doc as unknown as { fontSize: (n: number) => PDFKit.PDFDocument }).fontSize = (n: number) => fs(n * 1.1);
 
       for (const copy of [1, 2] as const) {
         if (copy === 2) doc.addPage();
         const L = 28, R = doc.page.width - 28, W = R - L;
         doc.fillColor(INK);
         doc.font("th-b").fontSize(8.5).text(`ฉบับที่ ${copy}`, L, 22, { continued: true }).font("th").text(copy === 1 ? "  (สำหรับผู้ถูกหักภาษี ณ ที่จ่าย ใช้แนบพร้อมกับแบบแสดงรายการภาษี)" : "  (สำหรับผู้ถูกหักภาษี ณ ที่จ่าย เก็บไว้เป็นหลักฐาน)", { lineBreak: false });
-        if (d.sample) doc.font("th-b").fontSize(8).fillColor("#b00020").text("ตัวอย่างสำหรับตรวจสอบ — ข้อมูลสมมติ ไม่ใช่เอกสารจริง", L, 22, { width: W, align: "right", lineBreak: false }).fillColor(INK);
+        if (d.sample) doc.font("th-b").fontSize(8).fillColor("#b00020").text("ตัวอย่างสำหรับตรวจสอบ — ข้อมูลสมมติ ไม่ใช่เอกสารจริง", L, 10, { width: W, align: "center", lineBreak: false }).fillColor(INK);
 
         let y = 36;
         doc.lineWidth(0.8).rect(L, y, W, 760).stroke();
@@ -83,7 +86,7 @@ export function generateWhtCertPdf(d: WhtCertData): Promise<Buffer> {
         const party = (top: number, title: string, p: { name: string; taxId: string; address: string }) => {
           doc.lineWidth(0.6).rect(L + 6, top, W - 12, 78).stroke();
           doc.font("th-b").fontSize(9.5).text(title, L + 12, top + 5, { lineBreak: false });
-          doc.font("th").fontSize(8.5).text("เลขประจำตัวประชาชน/ผู้เสียภาษีอากร (13 หลัก)*", R - 296, top + 5, { lineBreak: false });
+          doc.font("th").fontSize(8.5).text("เลขประจำตัวประชาชน/ผู้เสียภาษีอากร (13 หลัก)*", R - 372, top + 5, { lineBreak: false });
           digitBoxes(doc, p.taxId, R - 205, top + 17);
           doc.font("th-b").fontSize(10).text(`ชื่อ  ${p.name}`, L + 12, top + 30, { width: W - 40, lineBreak: false, ellipsis: true });
           doc.font("th").fontSize(8).fillColor(MUTED).text("(ให้ระบุว่าเป็น บุคคล นิติบุคคล บริษัท สมาคม หรือคณะบุคคล)", L + 24, top + 43, { lineBreak: false }).fillColor(INK);
@@ -110,9 +113,9 @@ export function generateWhtCertPdf(d: WhtCertData): Promise<Buffer> {
         doc.lineWidth(0.6);
         doc.rect(cx[0], ty, cx[4] - cx[0], 30).stroke();
         doc.font("th-b").fontSize(9.5).text("ประเภทเงินได้พึงประเมินที่จ่าย", cx[0], ty + 9, { width: cx[1] - cx[0], align: "center", lineBreak: false });
-        doc.font("th-b").fontSize(8.5).text("วัน เดือน หรือปีภาษี ที่จ่าย", cx[1], ty + 4, { width: cx[2] - cx[1], align: "center" });
-        doc.text("จำนวนเงินที่จ่าย", cx[2], ty + 9, { width: cx[3] - cx[2], align: "center", lineBreak: false });
-        doc.text("ภาษีที่หักและนำส่งไว้", cx[3], ty + 4, { width: cx[4] - cx[3], align: "center" });
+        doc.font("th-b").fontSize(7.8).text("วัน เดือน หรือปีภาษี ที่จ่าย", cx[1], ty + 4, { width: cx[2] - cx[1], align: "center" });
+        doc.fontSize(7.8).text("จำนวนเงินที่จ่าย", cx[2], ty + 9, { width: cx[3] - cx[2], align: "center", lineBreak: false });
+        doc.fontSize(7).text("ภาษีที่หักและ\nนำส่งไว้", cx[3], ty + 4, { width: cx[4] - cx[3], align: "center" });
         for (const x of cx.slice(1, 4)) doc.moveTo(x, ty).lineTo(x, ty + 30 + 208 + 22).stroke();
         let ry = ty + 30;
         const rowH = [30, 30, 30, 22, 22, 44, 30];
@@ -144,7 +147,7 @@ export function generateWhtCertPdf(d: WhtCertData): Promise<Buffer> {
         // funds
         doc.rect(cx[0], ry, cx[4] - cx[0], 20).stroke();
         const f = (n: number) => { const m = money(n); return `${m.baht}.${m.satang}`; };
-        doc.font("th-b").fontSize(8.5).text("เงินที่จ่ายเข้า", cx[0] + 6, ry + 6, { continued: true }).font("th").text(`  กบข./กสจ./กองทุนสงเคราะห์ครูโรงเรียนเอกชน ${f(d.funds.gpf)} บาท   กองทุนประกันสังคม ${f(d.funds.sso)} บาท   กองทุนสำรองเลี้ยงชีพ ${f(d.funds.provident)} บาท`, { lineBreak: false });
+        doc.font("th-b").fontSize(8).text("เงินที่จ่ายเข้า", cx[0] + 6, ry + 6, { continued: true }).font("th").fontSize(7.2).text(`  กบข./กสจ./ครูเอกชน ${f(d.funds.gpf)} บาท   กองทุนประกันสังคม ${f(d.funds.sso)} บาท   กองทุนสำรองเลี้ยงชีพ ${f(d.funds.provident)} บาท`, { lineBreak: false });
         ry += 28;
 
         // payer mode
@@ -164,8 +167,8 @@ export function generateWhtCertPdf(d: WhtCertData): Promise<Buffer> {
         doc.fontSize(8.5).text(`วันที่ ${d.issuedDate}`, sx, ry + 42, { lineBreak: false });
         doc.circle(cx[4] - 36, ry + 34, 24).dash(2, { space: 2 }).stroke().undash();
         doc.fontSize(7).text("ประทับตรา\nนิติบุคคล\n(ถ้ามี)", cx[4] - 60, ry + 24, { width: 48, align: "center" });
-        ry += 78;
-        doc.font("th").fontSize(7.5).fillColor(MUTED).text("หมายเหตุ  เลขประจำตัวผู้เสียภาษีอากร (13 หลัก)* หมายถึง  1. กรณีบุคคลธรรมดาไทย ให้ใช้เลขประจำตัวประชาชนของกรมการปกครอง  2. กรณีนิติบุคคล ให้ใช้เลขทะเบียนนิติบุคคลของกรมพัฒนาธุรกิจการค้า  3. กรณีอื่น ๆ นอกเหนือจาก 1. และ 2. ให้ใช้เลขประจำตัวผู้เสียภาษีอากร (13 หลัก) ของกรมสรรพากร", cx[0], ry, { width: cx[4] - cx[0] });
+        ry += 80;
+        doc.font("th").fontSize(6.8).fillColor(MUTED).text("หมายเหตุ  เลขประจำตัวผู้เสียภาษีอากร (13 หลัก)* หมายถึง  1. กรณีบุคคลธรรมดาไทย ให้ใช้เลขประจำตัวประชาชนของกรมการปกครอง  2. กรณีนิติบุคคล ให้ใช้เลขทะเบียนนิติบุคคลของกรมพัฒนาธุรกิจการค้า  3. กรณีอื่น ๆ นอกเหนือจาก 1. และ 2. ให้ใช้เลขประจำตัวผู้เสียภาษีอากร (13 หลัก) ของกรมสรรพากร", cx[0], ry, { width: cx[4] - cx[0] });
       }
       doc.end();
     } catch (e) { reject(e); }
