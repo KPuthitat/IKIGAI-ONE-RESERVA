@@ -1,3 +1,4 @@
+import { crossBranchShiftWarning } from "@/lib/svc-links";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionUser, userHasBranch } from "@/lib/auth";
@@ -78,7 +79,7 @@ export async function POST(req: Request) {
     r.created ? "roster.assignment.create" : "roster.assignment.update",
     r.id
   );
-  return NextResponse.json({ ok: true, id: r.id, created: r.created });
+  return NextResponse.json({ ok: true, id: r.id, created: r.created, warning: crossBranchShiftWarning(d.user_id, d.date, user.activeBranchId) });
 }
 
 export async function DELETE(req: Request) {

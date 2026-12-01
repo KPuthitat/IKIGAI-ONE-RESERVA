@@ -205,6 +205,7 @@ export default function RosterClient({
       if (!res.ok || !j.ok) { setErr(j.error ?? t("common.error")); return; }
       setEditing(null);
       refresh();
+      if (j.warning) window.alert(`⚠ ${j.warning}`);
     } finally {
       setBusy(false);
     }
