@@ -10,7 +10,7 @@ import { adminGate, errorResponse, NoticeBody } from "@/lib/policy-notices-api";
 
 export async function GET() {
   const g = adminGate(); if ("error" in g) return g.error;
-  const { staff, branches } = loadPickerStaff(g.user.activeBranchId ?? null);
+  const { staff, branches } = loadPickerStaff(g.user.activeBranchId ?? null, { allCompanies: true });
   const me = getDb().prepare(`SELECT ${sqlNameWithPrefix("u")} AS name FROM users u WHERE u.id = ?`).get(g.user.id) as { name: string } | undefined;
   return NextResponse.json({ ok: true, notices: listForAdmin(), staff, branches, me: me?.name ?? "" });
 }

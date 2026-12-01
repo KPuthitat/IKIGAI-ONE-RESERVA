@@ -15,13 +15,16 @@ export type StaffLite = {
 export type BranchLite = { id: number; name: string };
 
 /** Company of the admin's active branch → all its branches, each person once under their primary branch. */
-export function loadPickerStaff(activeBranchId: number | null): { staff: StaffLite[]; branches: BranchLite[] } {
+export function loadPickerStaff(activeBranchId: number | null, opts: { allCompanies?: boolean } = {}): { staff: StaffLite[]; branches: BranchLite[] } {
   const db = getDb();
   const companyId = activeBranchId
     ? (db.prepare("SELECT company_id FROM branches WHERE id = ?").get(activeBranchId) as { company_id: number | null } | undefined)?.company_id ?? null
     : null;
 
-  const branches: BranchLite[] = companyId != null
+  // allCompanies (policy notices, owner 2026-12-01): every branch of every company, grouped by company, so an announcement can reach all affiliations.
+  const branches: BranchLite[] = opts.allCompanies
+    ? (db.prepare("SELECT id, name FROM branches ORDER BY COALESCE(company_id, 1e9), display_order, name").all() as BranchLite[])
+    : companyId != null
     ? (db.prepare("SELECT id, name FROM branches WHERE company_id = ? ORDER BY display_order, name").all(companyId) as BranchLite[])
     : activeBranchId
       ? (db.prepare("SELECT id, name FROM branches WHERE id = ?").all(activeBranchId) as BranchLite[])
