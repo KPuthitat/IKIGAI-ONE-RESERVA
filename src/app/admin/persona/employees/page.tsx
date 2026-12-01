@@ -255,13 +255,13 @@ function SvcLinkStrip({ branchId, canManage }: { branchId: number; canManage: bo
     <div className="card text-xs text-slate-600 space-y-1.5">
       {canManage && (
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <span>นับ SVC ข้ามสาขา: พนักงานจากบริษัทอื่นที่ถูกเพิ่มเข้ากองนี้ <b>{into.length}</b> คน</span>
-          <Link href="/admin/persona/svc-links" className="text-brand underline">จัดการ →</Link>
+          <span>ผู้ร่วมรับเซอร์วิสชาร์จข้ามบริษัท: พนักงานต่างบริษัทที่ร่วมคำนวณในสาขานี้ <b>{into.length}</b> คน</span>
+          <Link href="/admin/persona/svc-links" className="text-brand underline">กำหนด/แก้ไข →</Link>
         </div>
       )}
       {out.length > 0 && (
         <div>
-          เดือนนี้พนักงานสาขานี้ที่ชั่วโมงไปนับกอง SVC ของสาขาอื่น (อ่านอย่างเดียว):{" "}
+          พนักงานของสาขานี้ที่ชั่วโมงการทำงานถูกนำไปคำนวณเซอร์วิสชาร์จของสาขาอื่นในเดือนนี้ (แสดงเพื่อทราบเท่านั้น):{" "}
           {out.map((l) => `${l.employeeCode ?? ""} ${l.userName} → ${l.targetBranchName}`).join(", ")}
         </div>
       )}
