@@ -184,3 +184,24 @@ export function searchLinkablePeople(targetBranchId: number, query: string): Arr
   return rows.map((r) => ({ userId: r.id, employeeCode: r.code, name: r.name, sourceBranches:
     (getDb().prepare(`SELECT b.id, b.name FROM user_branches ub JOIN branches b ON b.id = ub.branch_id WHERE ub.user_id = ? AND (b.company_id IS NOT ? OR b.company_id IS NULL) ORDER BY b.name`).all(r.id, ct) as Array<{ id: number; name: string }>) }));
 }
+
+/** Same-day clash check for the roster page (owner 2026-12-01): does this person already have a WORK shift at a DIFFERENT branch that day?
+ *  Generic wording for everyone (no branch/time leaves another company); a person who is SVC-linked to/from this branch gets the branch name and shift time,
+ *  because their hours at the other branch feed this branch's pool. */
+export function crossBranchShiftWarning(userId: number, date: string, activeBranchId: number): string | null {
+  const rows = getDb().prepare(`
+    SELECT ra.branch_id AS bid, b.name AS bname, sc.start_time AS st, sc.end_time AS et
+      FROM roster_assignments ra JOIN shift_codes sc ON sc.id = ra.shift_code_id JOIN branches b ON b.id = ra.branch_id
+     WHERE ra.user_id = ? AND ra.assignment_date = ? AND sc.kind = 'work' AND ra.branch_id <> ?`).all(userId, date, activeBranchId) as Array<{ bid: number; bname: string; st: string | null; et: string | null }>;
+  if (rows.length === 0) return null;
+  const link = linkOn(userId, date);
+  const linked = link && (link.targetBranchId === activeBranchId || link.sourceBranchId === activeBranchId);
+  if (!linked) return "พนักงานคนนี้มีกะที่สาขาอื่นในวันเดียวกันแล้ว — ตรวจสอบว่าเวลาไม่ซ้อนกัน";
+  const o = rows.find((r) => r.bid === link.sourceBranchId || r.bid === link.targetBranchId) ?? rows[0];
+  return `พนักงานคนนี้มีกะที่ ${o.bname} ในวันเดียวกัน (${o.st ?? "?"}–${o.et ?? "?"}) และชั่วโมงที่นั่นถูกนับกอง SVC ร่วมกัน — ตรวจสอบว่าเวลาไม่ซ้อนกัน`;
+}
+
+/** Read-only status for the SOURCE branch's admins: which of their people currently count at another company's SVC pool. */
+export function linksOutOfBranchStatus(sourceBranchId: number, today = todayBkk()): SvcLink[] {
+  return (getDb().prepare(`${SELECT} WHERE l.source_branch_id = ? AND l.effective_from <= ? AND (l.effective_to IS NULL OR l.effective_to >= ?) ORDER BY u.display_name`).all(sourceBranchId, lastDay(ymOf(today)), `${ymOf(today)}-01`) as Row[]).map(toLink);
+}

@@ -7,6 +7,7 @@ import EmployeesClient, { type EmployeeRow } from "./EmployeesClient";
 import AccountActions from "./AccountActions";
 import EmployeeExportDialog from "./EmployeeExportDialog";
 import { listEmployeeScopes, employeeFieldOptions } from "@/lib/employee-export";
+import { canManageSvcLinks, listLinksForTarget, linksOutOfBranchStatus } from "@/lib/svc-links";
 import { hireOffersFor, type HireOffer } from "@/lib/recruita-offer";
 
 export const dynamic = "force-dynamic";
@@ -187,6 +188,7 @@ export default function AdminEmployeesPage({
           fields={employeeFieldOptions().filter((f) => canSeePayroll || !f.sensitive)}
         />
       </div>
+      <SvcLinkStrip branchId={branch.id} canManage={canManageSvcLinks({ id: user.id, role: user.role, adminBranchIds: user.adminBranchIds }, branch.id)} />
       <AccountActions
         branchId={branch.id}
         canCreateAdmin={user.role === "super_admin"}
@@ -239,6 +241,30 @@ export default function AdminEmployeesPage({
         // can't see the data. Hiding the inputs entirely is cleaner.
         canViewPayroll={canSeePayroll}
       />
+    </div>
+  );
+}
+
+/** Cross-company SVC links (owner 2026-12-01): who from OTHER companies counts into this branch's pool (managers only), and — read-only —
+ *  which of this branch's own people count at another branch's pool. */
+function SvcLinkStrip({ branchId, canManage }: { branchId: number; canManage: boolean }) {
+  const into = canManage ? listLinksForTarget(branchId) : [];
+  const out = linksOutOfBranchStatus(branchId);
+  if (!canManage && out.length === 0) return null;
+  return (
+    <div className="card text-xs text-slate-600 space-y-1.5">
+      {canManage && (
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <span>นับ SVC ข้ามสาขา: พนักงานจากบริษัทอื่นที่ถูกเพิ่มเข้ากองนี้ <b>{into.length}</b> คน</span>
+          <Link href="/admin/persona/svc-links" className="text-brand underline">จัดการ →</Link>
+        </div>
+      )}
+      {out.length > 0 && (
+        <div>
+          เดือนนี้พนักงานสาขานี้ที่ชั่วโมงไปนับกอง SVC ของสาขาอื่น (อ่านอย่างเดียว):{" "}
+          {out.map((l) => `${l.employeeCode ?? ""} ${l.userName} → ${l.targetBranchName}`).join(", ")}
+        </div>
+      )}
     </div>
   );
 }

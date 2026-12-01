@@ -509,6 +509,11 @@ export default function CompanyServiceChargePage({
                           <td className="py-2 pr-3">
                             <div className="font-medium text-slate-800 flex items-center gap-1.5 flex-wrap">
                               <span>{r.displayName}</span>
+                              {r.linkedFrom && (
+                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-100 text-sky-700">
+                                  ลงเวลาที่ {r.linkedFrom.branchName}
+                                </span>
+                              )}
                               {r.taxMode === "wht" && (
                                 <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700">
                                   หัก ณ ที่จ่าย

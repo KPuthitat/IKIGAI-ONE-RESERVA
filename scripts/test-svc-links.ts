@@ -114,6 +114,17 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("shared mode: payouts total the same shares", near(shr.rows.reduce((t, r) => t + r.grossAllocation, 0), 1800));
   db.prepare("DELETE FROM svc_shared_pool").run();
 
+  console.log("roster clash warning");
+  const posH2 = Number(db.prepare("INSERT INTO roster_positions (branch_id, title) VALUES (?, 'b')").run(hypo).lastInsertRowid);
+  const posH3 = Number(db.prepare("INSERT INTO roster_positions (branch_id, title) VALUES (?, 'c')").run(hypo).lastInsertRowid);
+  roster(hypo, posH2, sH, g5, "2026-11-10"); roster(hypo, posH3, sH, g7, "2026-11-10");
+  const w5 = LK.crossBranchShiftWarning(g5, "2026-11-10", hypo), w7 = LK.crossBranchShiftWarning(g7, "2026-11-10", hypo);
+  ok("a linked person's clash names the other branch and the shift time", !!w5 && w5.includes("GROGGY AND FRIENDS") && w5.includes("09:00"));
+  ok("an unlinked person's clash is generic — no branch or time leaves the other company", !!w7 && !w7.includes("GROGGY") && !w7.includes("09:00"));
+  ok("no warning when there is no shift elsewhere", LK.crossBranchShiftWarning(h1, "2026-11-10", hypo) === null);
+  ok("the source branch's admins see the link status (read-only)", LK.linksOutOfBranchStatus(gro, "2026-11-20").length === 2);
+  db.prepare("DELETE FROM roster_assignments WHERE branch_id = ? AND user_id IN (?, ?)").run(hypo, g5, g7);
+
   console.log("closed months");
   db.prepare("INSERT INTO svc_payout_batches (branch_id, year_month, status) VALUES (?, '2026-11', 'finalized')").run(hypo);
   ok("a finalized month cannot be edited (ending the link)", throws(() => LK.updateLink(l5, { effectiveTo: "2026-11-15" }, ikActor, "2026-12-01"), "month_closed"));
