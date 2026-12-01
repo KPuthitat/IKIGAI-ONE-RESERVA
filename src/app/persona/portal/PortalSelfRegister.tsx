@@ -12,7 +12,7 @@ export default function PortalSelfRegister({
   getAccessToken,
   onDone
 }: {
-  getAccessToken: () => string | null;
+  getAccessToken?: () => string | null;   // omitted in a normal browser: identity comes from the LINE QR-login cookie
   onDone: () => void;
 }) {
   const [natId, setNatId] = useState("");
@@ -32,8 +32,8 @@ export default function PortalSelfRegister({
     if (password.length < 6) { setErr("รหัสผ่านอย่างน้อย 6 ตัวอักษร"); return; }
     if (pin && !/^\d{4}$/.test(pin)) { setErr("PIN ต้องเป็นตัวเลข 4 หลัก"); return; }
 
-    const accessToken = getAccessToken();
-    if (!accessToken) {
+    const accessToken = getAccessToken ? getAccessToken() : undefined;
+    if (getAccessToken && !accessToken) {
       setErr("ดึงข้อมูล LINE ไม่ได้ — กรุณาเปิดหน้านี้ผ่านแอป LINE");
       return;
     }
@@ -43,7 +43,7 @@ export default function PortalSelfRegister({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          accessToken,
+          ...(accessToken ? { accessToken } : {}),
           national_id: natId,
           dob,
           username: username.trim(),
@@ -57,7 +57,7 @@ export default function PortalSelfRegister({
           no_match: "ไม่พบข้อมูลพนักงาน — ตรวจสอบเลขบัตรประชาชน + วันเกิด ให้ตรงกับที่แจ้งไว้ หรือติดต่อแอดมิน",
           username_taken: "ชื่อผู้ใช้นี้มีคนใช้แล้ว ลองอันอื่นครับ",
           line_already_registered: "บัญชี LINE นี้ลงทะเบียนไว้แล้ว — กดเข้าระบบได้เลย",
-          invalid_line_token: "เซสชัน LINE หมดอายุ — ปิดหน้านี้แล้วเปิดใหม่ในแอป LINE",
+          invalid_line_token: "เซสชัน LINE หมดอายุ — กลับไปสแกน LINE ใหม่อีกครั้ง (หรือเปิดใหม่ในแอป LINE)",
           already_claimed: "บัญชีนี้เพิ่งถูกลงทะเบียนไปแล้ว",
           invalid_national_id: "เลขบัตรประชาชนไม่ถูกต้อง"
         };
