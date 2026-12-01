@@ -43,22 +43,22 @@ export default function SvcLinksClient({ initial }: { initial: Link[] }) {
     }
   }
   async function end(l: Link) {
-    const d = window.prompt("สิ้นสุดวันที่ (YYYY-MM-DD)", l.effectiveTo ?? "");
+    const d = window.prompt("วันที่สิ้นสุด (ปปปป-ดด-วว)", l.effectiveTo ?? "");
     if (d) await call("PATCH", { id: l.id, effectiveTo: d });
   }
   async function remove(l: Link) {
-    if (window.confirm(`ลบการตั้งค่าของ ${l.employeeCode ?? ""} ${l.userName}?`)) await call("DELETE", undefined, `?id=${l.id}`);
+    if (window.confirm(`ยืนยันการลบรายการของ ${l.employeeCode ?? ""} ${l.userName}?`)) await call("DELETE", undefined, `?id=${l.id}`);
   }
 
   return (
     <div className="space-y-4">
       <div className="card space-y-3">
-        <h2 className="font-bold text-sm">เพิ่มพนักงาน</h2>
+        <h2 className="font-bold text-sm">เพิ่มพนักงานผู้ร่วมรับเซอร์วิสชาร์จ</h2>
         <div className="flex gap-2">
-          <input className="input flex-1" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void search(); }} placeholder="ค้นหาด้วยรหัสพนักงาน เช่น GAF-05" />
+          <input className="input flex-1" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void search(); }} placeholder="ค้นหาด้วยรหัสพนักงาน เช่น GAF-05 หรือชื่อ" />
           <button className="btn" onClick={() => void search()} disabled={q.trim().length < 2}>ค้นหา</button>
         </div>
-        {people && people.length === 0 && <p className="text-xs text-slate-500">ไม่พบพนักงานจากบริษัทอื่น</p>}
+        {people && people.length === 0 && <p className="text-xs text-slate-500">ไม่พบพนักงานของบริษัทอื่นตามคำค้น</p>}
         {people && people.length > 0 && !pick && (
           <ul className="divide-y border rounded-lg">
             {people.map((p) => (
@@ -74,15 +74,15 @@ export default function SvcLinksClient({ initial }: { initial: Link[] }) {
           <div className="space-y-2 border rounded-lg p-3 bg-slate-50">
             <p className="text-sm"><b>{pick.employeeCode}</b> {pick.name}</p>
             <div className="grid sm:grid-cols-3 gap-2">
-              <label className="text-xs">สาขาที่ลงเวลา
+              <label className="text-xs">สาขาต้นทาง (ที่ลงเวลา)
                 <select className="input" value={src} onChange={(e) => setSrc(Number(e.target.value))}>
                   {pick.sourceBranches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
                 </select>
               </label>
-              <label className="text-xs">เริ่มมีผล<input type="date" className="input" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
-              <label className="text-xs">สิ้นสุด (ไม่บังคับ)<input type="date" className="input" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+              <label className="text-xs">วันที่มีผล<input type="date" className="input" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+              <label className="text-xs">วันที่สิ้นสุด (ถ้ามี)<input type="date" className="input" value={to} onChange={(e) => setTo(e.target.value)} /></label>
             </div>
-            <input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="หมายเหตุ (ไม่บังคับ)" maxLength={300} />
+            <input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="หมายเหตุ (ถ้ามี)" maxLength={300} />
             <div className="flex gap-2">
               <button className="btn" onClick={() => void add()} disabled={busy}>บันทึก</button>
               <button className="text-xs text-slate-500 underline" onClick={() => setPick(null)}>ยกเลิก</button>
@@ -93,15 +93,15 @@ export default function SvcLinksClient({ initial }: { initial: Link[] }) {
       </div>
 
       <div className="card overflow-x-auto">
-        <h2 className="font-bold text-sm mb-2">รายการที่ตั้งไว้ ({links.length})</h2>
-        {links.length === 0 ? <p className="text-xs text-slate-500">ยังไม่มี</p> : (
+        <h2 className="font-bold text-sm mb-2">รายการที่กำหนดไว้ ({links.length})</h2>
+        {links.length === 0 ? <p className="text-xs text-slate-500">ยังไม่มีรายการที่กำหนดไว้</p> : (
           <table className="w-full text-sm">
-            <thead><tr className="text-left text-xs text-slate-500"><th className="py-1">พนักงาน</th><th>ลงเวลาที่</th><th>เริ่ม</th><th>สิ้นสุด</th><th>หมายเหตุ</th><th /></tr></thead>
+            <thead><tr className="text-left text-xs text-slate-500"><th className="py-1">พนักงาน</th><th>สาขาต้นทาง</th><th>วันที่มีผล</th><th>วันที่สิ้นสุด</th><th>หมายเหตุ</th><th /></tr></thead>
             <tbody>
               {links.map((l) => (
                 <tr key={l.id} className="border-t">
                   <td className="py-1.5"><b>{l.employeeCode ?? "—"}</b> {l.userName}</td>
-                  <td>{l.sourceBranchName}</td><td>{l.effectiveFrom}</td><td>{l.effectiveTo ?? "ไม่กำหนด"}</td>
+                  <td>{l.sourceBranchName}</td><td>{l.effectiveFrom}</td><td>{l.effectiveTo ?? "ไม่ระบุ"}</td>
                   <td className="text-xs text-slate-500">{l.note}</td>
                   <td className="text-right whitespace-nowrap">
                     <button className="text-xs underline mr-3" onClick={() => void end(l)}>กำหนดวันสิ้นสุด</button>
