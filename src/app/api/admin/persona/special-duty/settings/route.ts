@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getSessionUser } from "@/lib/auth";
 import { getDb, logPersonaAction } from "@/lib/db";
 import { canManage } from "@/lib/special-duty-access";
-import { addMidMonthPosition, disableMonth, enableMonth, getMonth, listBranchConfig, listConfig, listPositions, savePosition, setBranchConfig, setConfig, SpecialDutyError, WORK_GROUPS } from "@/lib/special-duty";
+import { addMidMonthPosition, copyPositionsFromPrevious, disableMonth, enableMonth, getMonth, listBranchConfig, listConfig, listPositions, savePosition, setBranchConfig, setConfig, SpecialDutyError, WORK_GROUPS } from "@/lib/special-duty";
 import { bookingAudience } from "@/lib/special-duty-roster";
 import { bookingOpenFlex, pushIndividually } from "@/lib/special-duty-notify";
 import { viewerOf } from "@/lib/special-duty-viewer";
@@ -39,7 +39,7 @@ export async function GET(req: Request) {
 }
 
 const Body = z.object({
-  action: z.enum(["set_config", "set_branch_config", "enable_month", "disable_month", "save_position", "add_mid_month_position"]),
+  action: z.enum(["set_config", "set_branch_config", "enable_month", "disable_month", "save_position", "add_mid_month_position", "copy_previous"]),
   key: z.string().optional(), value: z.number().nullable().optional(),
   branch_id: z.number().int().optional(), month: YM.optional(),
   slot_no: z.number().int().min(1).max(3).optional(), name: z.string().trim().min(1).max(80).optional(),
@@ -88,6 +88,11 @@ export async function POST(req: Request) {
       const m = disableMonth({ branchId: d.branch_id, yearMonth: d.month, actorId: user.id });
       logPersonaAction(user.id, "special_duty.disable", d.branch_id);
       return NextResponse.json({ ok: true, month: m });
+    }
+    if (d.action === "copy_previous") {
+      const r = copyPositionsFromPrevious({ branchId: d.branch_id, yearMonth: d.month, actorId: user.id });
+      logPersonaAction(user.id, "special_duty.copy_previous", d.branch_id);
+      return NextResponse.json({ ok: true, ...r });
     }
     if (d.action === "add_mid_month_position") {
       if (!d.name || !d.start_date) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
