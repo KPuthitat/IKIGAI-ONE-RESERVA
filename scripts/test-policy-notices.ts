@@ -166,6 +166,17 @@ const IMG_DIR = path.join(process.cwd(), "data", "test-policy-images"); fs.rmSyn
   ok("the pick is locked once sent", code(() => P.saveRecipients(cu, [a])) === "locked");
   const cuFu = P.createFollowUp(cu, owner);
   ok("a follow-up inherits the picked audience", P.recipientIdsFor(cuFu).join() === String(admin) && P.getNotice(cuFu)!.audienceMode === "custom");
+  // the picker reaches every affiliation (owner 2026-12-01)
+  const { loadPickerStaff } = await import("../src/lib/staff-picker");
+  const coA = Number(db.prepare("INSERT INTO companies (name_th) VALUES ('A')").run().lastInsertRowid), coB = Number(db.prepare("INSERT INTO companies (name_th) VALUES ('B')").run().lastInsertRowid);
+  db.prepare("UPDATE branches SET company_id = ? WHERE id = ?").run(coA, nama); db.prepare("UPDATE branches SET company_id = ? WHERE id = ?").run(coB, hypo);
+  const grp = Number(db.prepare("INSERT INTO branches (slug,name,company_id) VALUES ('grp','GRP',?)").run(coB).lastInsertRowid);
+  const other = mk("otherco", grp);
+  const own = loadPickerStaff(nama), all = loadPickerStaff(nama, { allCompanies: true });
+  ok("the default picker stays within the admin's company", !own.staff.some((x) => x.id === other) && !own.branches.some((b) => b.id === grp));
+  ok("allCompanies lists every branch and the people of other companies", all.branches.some((b) => b.id === grp) && all.branches.some((b) => b.id === hypo) && all.staff.some((x) => x.id === other && x.branchId === grp));
+  const xc = P.createNotice({ title: "x", purpose: "x", meetingAt: null, location: "x", announcer: "x", branchId: null, ackDeadline: null }, owner);
+  ok("a notice can be addressed to people of several companies", code(() => P.saveRecipients(xc, [other, a])) === null);
   fs.rmSync(IMG_DIR, { recursive: true, force: true });
   cleanup(); process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error(e); cleanup(); process.exit(1); });
