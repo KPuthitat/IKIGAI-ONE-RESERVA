@@ -31,6 +31,7 @@ import { approvedEarlyLeaveKeys } from "./early-leave";
 import { LATE_GRACE_MINUTES, SC_INELIGIBILITY_THRESHOLD } from "./late-detection";
 import { approvedExcusedDatesForMonth } from "./late-excusals";
 import { computeSvcAttendance, svcAttendanceApplies, type SvcAttendance } from "./svc-attendance";
+import { linkSpansIntoBranch, linkSpansOutOfBranch, dateInSpan, type LinkSpan } from "./svc-links";
 import { dutyFeeGrossByBranchUser } from "./special-duty-payout";
 import {
   shiftStartByDateForUserMonth,
@@ -296,6 +297,8 @@ function decideSvcPenalty(i: {
 export type MonthlySvcRow = {
   userId: number;
   displayName: string;
+  /** Set when this person's hours at ANOTHER company's branch count in this pool (owner 2026-12-01) — shown as "ลงเวลาที่ <branch>". */
+  linkedFrom?: { branchId: number; branchName: string } | null;
   employmentType: string | null;
   shiftStartTime: string | null;
   // Worked
@@ -495,8 +498,13 @@ function addDayYmd(ymd: string): string {
  *  the roster, mirroring the payroll engine (payroll-compute.ts ~1047). SVC
  *  minutes are then clamped to these windows so they match paid minutes. */
 function buildScheduledByUser(
-  branchId: number, start: string, end: string
+  branchId: number, start: string, end: string, link?: { into: LinkSpan[]; out: LinkSpan[] }
 ): Map<number, Map<string, ScheduledShift[]>> {
+  type RosterRow = {
+    user_id: number; assignment_date: string;
+    start_time: string; end_time: string;
+    break_start: string | null; break_end: string | null;
+  };
   const rows = getDb().prepare(`
     SELECT ra.user_id, ra.assignment_date,
            sc.start_time, sc.end_time, sc.break_start, sc.break_end
@@ -504,11 +512,20 @@ function buildScheduledByUser(
     JOIN shift_codes sc ON sc.id = ra.shift_code_id
     WHERE ra.branch_id = ? AND ra.assignment_date >= ? AND ra.assignment_date <= ?
       AND sc.kind = 'work'
-  `).all(branchId, start, end) as Array<{
-    user_id: number; assignment_date: string;
-    start_time: string; end_time: string;
-    break_start: string | null; break_end: string | null;
-  }>;
+  `).all(branchId, start, end) as RosterRow[];
+  // Cross-company link (owner 2026-12-01): a linked person's shifts come from the SOURCE branch's roster, only on the days of the link; the days a person
+  // is linked AWAY from this branch are left out, so this branch's pool does not also count them.
+  if (link) {
+    for (const sp of link.into) {
+      rows.push(...getDb().prepare(`
+        SELECT ra.user_id, ra.assignment_date, sc.start_time, sc.end_time, sc.break_start, sc.break_end
+        FROM roster_assignments ra JOIN shift_codes sc ON sc.id = ra.shift_code_id
+        WHERE ra.branch_id = ? AND ra.user_id = ? AND ra.assignment_date >= ? AND ra.assignment_date <= ? AND sc.kind = 'work'
+      `).all(sp.sourceBranchId, sp.userId, sp.from, sp.to) as RosterRow[]);
+    }
+  }
+  const dropped = link ? rows.filter((r) => !link.out.some((sp) => sp.userId === r.user_id && dateInSpan(sp, r.assignment_date))) : rows;
+  rows.length = 0; rows.push(...dropped);
   const byUser = new Map<number, Map<string, ScheduledShift[]>>();
   for (const r of rows) {
     if (!r.start_time || !r.end_time || r.start_time === r.end_time) continue;
@@ -541,6 +558,43 @@ function netScheduledMinutes(w: ScheduledShift): number {
     brk = (new Date(w.breakEndTs).getTime() - new Date(w.breakStartTs).getTime()) / 60000;
   }
   return Math.max(0, gross - brk);
+}
+
+// ── cross-company links in the engine (owner 2026-12-01) ─────────────────────────────────────────────────────────
+// Both engines (the per-branch one and the one behind the shared-pool company view) call these so a linked person is treated the same everywhere.
+type TimeEntry = { user_id: number; ts: string; type: "in" | "out" };
+const spanIso = (sp: { from: string; to: string }) => ({ a: new Date(`${sp.from}T00:00:00+07:00`).toISOString(), b: new Date(`${sp.to}T23:59:59.999+07:00`).toISOString() });
+const bkkDateOf = (ts: string) => new Date(new Date(ts).getTime() + 7 * 3600_000).toISOString().slice(0, 10);
+
+/** This branch's punches, plus the linked people's punches at their source branch (on the days of the link), minus the days of people linked away. */
+function entriesWithLinks(entries: TimeEntry[], into: LinkSpan[], out: LinkSpan[]): TimeEntry[] {
+  const kept = out.length === 0 ? entries.slice() : entries.filter((e) => !out.some((sp) => sp.userId === e.user_id && dateInSpan(sp, bkkDateOf(e.ts))));
+  for (const sp of into) {
+    const { a, b } = spanIso(sp);
+    kept.push(...getDb().prepare("SELECT user_id, ts, type FROM time_entries WHERE branch_id = ? AND user_id = ? AND ts >= ? AND ts <= ?").all(sp.sourceBranchId, sp.userId, a, b) as TimeEntry[]);
+  }
+  return kept;
+}
+
+/** SVC-eligible metadata of the linked people (same filter as everyone else), so they join the staff list without being members of the branch. */
+function linkedStaffMeta(into: LinkSpan[], start: string, end: string): StaffMeta[] {
+  const ids = [...new Set(into.map((s) => s.userId))];
+  if (ids.length === 0) return [];
+  return getDb().prepare(`
+    SELECT u.id AS userId, u.display_name AS displayName, u.employment_type AS employmentType, u.shift_start_time AS shiftStartTime, u.weekly_off_days AS weeklyOffDays,
+           COALESCE(u.track_attendance, 1) AS trackAttendance, u.salary_tax_mode AS taxMode, u.sso_start_month AS ssoStartMonth, u.title_prefix AS titlePrefix,
+           u.employee_code AS employeeCode, u.hire_date AS hireDate, u.group_insurance_start_month AS groupInsuranceStartMonth
+      FROM users u WHERE u.id IN (${ids.map(() => "?").join(",")}) AND ${SVC_ELIGIBLE_WHERE}
+  `).all(...ids, start, end) as StaffMeta[];
+}
+
+/** Attendance criteria (ขาด/ลา/สาย) of the linked people are judged on their OWN roster and punches at the source branch (owner 2026-12-01). */
+function linkedAttendance(into: LinkSpan[], yearMonth: string): Map<number, SvcAttendance> {
+  const out = new Map<number, SvcAttendance>();
+  const bySource = new Map<number, number[]>();
+  for (const s of into) { const l = bySource.get(s.sourceBranchId) ?? []; if (!l.includes(s.userId)) l.push(s.userId); bySource.set(s.sourceBranchId, l); }
+  for (const [branchId, userIds] of bySource) for (const [uid, a] of computeSvcAttendance({ branchIds: [branchId], yearMonth, userIds })) out.set(uid, a);
+  return out;
 }
 
 type BreakSettings = Pick<PayrollSettings,
@@ -775,6 +829,16 @@ export function computeMonthlySvcSummary(
     visitorIds.add(v.userId);
     staff.push(v);
   }
+  // Cross-company links (owner 2026-12-01): people whose hours at another company's branch count in THIS pool join the staff list; people linked AWAY
+  // from this branch have those days left out below.
+  const linkInto = linkSpansIntoBranch(branchId, yearMonth);
+  const linkOut = linkSpansOutOfBranch(branchId, yearMonth);
+  const linkedFromBy = new Map<number, { branchId: number; branchName: string }>();
+  for (const sp of linkInto) if (!linkedFromBy.has(sp.userId)) linkedFromBy.set(sp.userId, { branchId: sp.sourceBranchId, branchName: sp.sourceBranchName });
+  for (const m of linkedStaffMeta(linkInto, start, end)) {
+    if (!staff.some((x) => x.userId === m.userId)) staff.push(m);
+    visitorIds.delete(m.userId);   // judged on the source roster, not as a mid-day transfer
+  }
   // Tax mode by ACCRUAL month: someone now on SSO but who joined later is still
   // WHT for SVC earned before they entered SSO (owner 2026-09-03).
   for (const s of staff) s.taxMode = svcEffectiveTaxMode(s.taxMode, s.ssoStartMonth, yearMonth);
@@ -783,15 +847,15 @@ export function computeMonthlySvcSummary(
     return emptySummary(branchId, yearMonth, totalCollected, daysInMonth, dailyRows.length);
   }
 
-  // 3. Time entries for the month at this branch
-  const entries = db.prepare(`
+  // 3. Time entries for the month at this branch (plus the linked people's punches at their source branch)
+  const entries = entriesWithLinks(db.prepare(`
     SELECT user_id, ts, type FROM time_entries
     WHERE branch_id = ? AND ts >= ? AND ts <= ?
   `).all(branchId, monthStartIso, monthEndIso) as
-    Array<{ user_id: number; ts: string; type: "in" | "out" }>;
+    Array<{ user_id: number; ts: string; type: "in" | "out" }>, linkInto, linkOut);
 
   // 3b. Scheduled shift windows (roster → shift_codes) for the branch/month.
-  const scheduledByUser = buildScheduledByUser(branchId, start, end);
+  const scheduledByUser = buildScheduledByUser(branchId, start, end, { into: linkInto, out: linkOut });
 
   // 3b2. Approved OT (owner 2026-07-21) — same source payroll uses. Extends the
   //      worked window past the shift end up to requested_until on approved days.
@@ -993,6 +1057,7 @@ export function computeMonthlySvcSummary(
   const fallbackScheduledMinutes = daysInMonth * assumedShift;
   const userIds = staff.map((s) => s.userId);
   const rosterScheduledByUser = scheduledMinutesByUserForMonth(branchId, yearMonth, userIds);
+  for (const [uid, from] of linkedFromBy) rosterScheduledByUser.set(uid, scheduledMinutesByUserForMonth(from.branchId, yearMonth, [uid]).get(uid) ?? 0);
 
   // WHT rate for the payout — same 3% payroll uses (payroll_settings.wht_rate),
   // falling back to 0.03 if settings are missing (owner 2026-07-21).
@@ -1011,7 +1076,9 @@ export function computeMonthlySvcSummary(
     const ids = co != null
       ? (db.prepare("SELECT id FROM branches WHERE company_id = ?").all(co) as Array<{ id: number }>).map((b) => b.id)
       : [branchId];
-    return computeSvcAttendance({ branchIds: ids, yearMonth, userIds: staff.map((x) => x.userId) });
+    const own = computeSvcAttendance({ branchIds: ids, yearMonth, userIds: staff.filter((x) => !linkedFromBy.has(x.userId)).map((x) => x.userId) });
+    for (const [uid, a] of linkedAttendance(linkInto, yearMonth)) own.set(uid, a);   // linked people: judged on their source roster
+    return own;
   })();
 
   const rows: MonthlySvcRow[] = staff.map((s) => {
@@ -1021,7 +1088,9 @@ export function computeMonthlySvcSummary(
     // hours "late" against their morning shift and wrongly forfeit their share
     // (owner 2026-08-02). Here they only collect the pool for minutes worked.
     const isVisitor = visitorIds.has(s.userId);
-    const rosterShiftByDate = shiftStartByDateForUserMonth(branchId, s.userId, yearMonth);
+    const linkedFrom = linkedFromBy.get(s.userId) ?? null;
+    const isLinked = linkedFrom != null;
+    const rosterShiftByDate = shiftStartByDateForUserMonth(linkedFrom?.branchId ?? branchId, s.userId, yearMonth);
     const rosterMin = rosterScheduledByUser.get(s.userId) ?? 0;
     const scheduledMinutes = rosterMin > 0 ? rosterMin : fallbackScheduledMinutes;
 
@@ -1081,7 +1150,7 @@ export function computeMonthlySvcSummary(
     // branch) — the deduction is a personal per-month figure and is taken at the
     // person's own branch, so applying it here too would double it (same guard as
     // group insurance).
-    const otherItems = isVisitor ? [] : (deductionsByUser.get(s.userId) ?? []);
+    const otherItems = (isVisitor || isLinked) ? [] : (deductionsByUser.get(s.userId) ?? []);   // a linked person's personal deductions are taken by their own company
     const rawOther = round2(otherItems.reduce((sum, x) => sum + x.amount, 0));
     const afterFood = round2(grossForNet - foodClawback);
     const otherDeductions = forfeited ? 0 : Math.min(rawOther, Math.max(0, afterFood));
@@ -1095,7 +1164,7 @@ export function computeMonthlySvcSummary(
     // home). The start month is a PAYOUT round, not the accrual month (owner 2026-08-20:
     // "เริ่มหักเดือนสิงหาคม" = the August payout = July's SVC), so compare against this
     // accrual month's payout month.
-    const groupInsurance = (isVisitor || forfeited) ? 0 : groupInsuranceDeduction({
+    const groupInsurance = (isVisitor || isLinked || forfeited) ? 0 : groupInsuranceDeduction({
       employmentType: s.employmentType,
       startMonth: s.groupInsuranceStartMonth,
       yearMonth: computePayoutDate(yearMonth).slice(0, 7),
@@ -1111,6 +1180,7 @@ export function computeMonthlySvcSummary(
     return {
       userId: s.userId,
       displayName,
+      linkedFrom,
       employmentType: s.employmentType,
       shiftStartTime: s.shiftStartTime,
       totalMinutesWorked: a.minutesWorked,
@@ -1200,6 +1270,7 @@ export type CompanySvcRow = {
   userId: number;
   displayName: string;
   employmentType: string | null;
+  linkedFrom?: { branchId: number; branchName: string } | null;   // clocks at another company's branch (owner 2026-12-01)
   // แยกให้เห็นว่าได้จากสาขาไหนเท่าไหร่ (owner 2026-08-18)
   byBranch: CompanySvcBranchShare[];
   // Company-level roll-up (judged once across all branches)
@@ -1418,6 +1489,7 @@ type BranchSvcContext = {
   lateByUser: Map<number, { lateMinutes: number; anyComputable: boolean }>;
   rosterScheduledByUser: Map<number, number>;         // real roster minutes (0 if none)
   forfeitedFromResign: Set<number>;
+  linkedFromBy: Map<number, { branchId: number; branchName: string }>;   // people whose hours at another company's branch count here (owner 2026-12-01)
 };
 
 function computeBranchSvcContext(branchId: number, yearMonth: string): BranchSvcContext {
@@ -1484,16 +1556,25 @@ function computeBranchSvcContext(branchId: number, yearMonth: string): BranchSvc
     visitorIds.add(v.userId);
     staff.push(v);
   }
+  // 2c. Cross-company links (owner 2026-12-01) — same as computeMonthlySvcSummary.
+  const linkInto = linkSpansIntoBranch(branchId, yearMonth);
+  const linkOut = linkSpansOutOfBranch(branchId, yearMonth);
+  const linkedFromBy = new Map<number, { branchId: number; branchName: string }>();
+  for (const sp of linkInto) if (!linkedFromBy.has(sp.userId)) linkedFromBy.set(sp.userId, { branchId: sp.sourceBranchId, branchName: sp.sourceBranchName });
+  for (const m of linkedStaffMeta(linkInto, start, end)) {
+    if (!staff.some((x) => x.userId === m.userId)) staff.push(m);
+    visitorIds.delete(m.userId);
+  }
   // Accrual-month tax mode (owner 2026-09-03) — see computeMonthlySvcSummary.
   for (const s of staff) s.taxMode = svcEffectiveTaxMode(s.taxMode, s.ssoStartMonth, yearMonth);
 
   // 3. Time entries + roster windows + OT + break settings.
-  const entries = db.prepare(`
+  const entries = entriesWithLinks(db.prepare(`
     SELECT user_id, ts, type FROM time_entries
     WHERE branch_id = ? AND ts >= ? AND ts <= ?
   `).all(branchId, monthStartIso, monthEndIso) as
-    Array<{ user_id: number; ts: string; type: "in" | "out" }>;
-  const scheduledByUser = buildScheduledByUser(branchId, start, end);
+    Array<{ user_id: number; ts: string; type: "in" | "out" }>, linkInto, linkOut);
+  const scheduledByUser = buildScheduledByUser(branchId, start, end, { into: linkInto, out: linkOut });
   const otByUser = new Map<number, Map<string, string>>();
   for (const r of db.prepare(`
     SELECT user_id, work_date, requested_until FROM ot_requests
@@ -1588,11 +1669,12 @@ function computeBranchSvcContext(branchId: number, yearMonth: string): BranchSvc
   }
   const userIds = staff.map((s) => s.userId);
   const rosterScheduledByUser = scheduledMinutesByUserForMonth(branchId, yearMonth, userIds);
+  for (const [uid, from] of linkedFromBy) rosterScheduledByUser.set(uid, scheduledMinutesByUserForMonth(from.branchId, yearMonth, [uid]).get(uid) ?? 0);
   const excusedByUser = approvedExcusedDatesForMonth(db, yearMonth);
   const lateByUser = new Map<number, { lateMinutes: number; anyComputable: boolean }>();
   for (const s of staff) {
     const isVisitor = visitorIds.has(s.userId);
-    const rosterShiftByDate = shiftStartByDateForUserMonth(branchId, s.userId, yearMonth);
+    const rosterShiftByDate = shiftStartByDateForUserMonth(linkedFromBy.get(s.userId)?.branchId ?? branchId, s.userId, yearMonth);
     let lateMinutes = 0;
     let anyComputable = false;
     for (const ev of (isVisitor ? [] : (insByUser.get(s.userId) ?? []))) {
@@ -1619,7 +1701,7 @@ function computeBranchSvcContext(branchId: number, yearMonth: string): BranchSvc
 
   return {
     totalCollected, amountByDate, staff, memberIds, visitorIds, workedByDay,
-    otUserDates, redeemedFood, lateByUser, rosterScheduledByUser, forfeitedFromResign
+    otUserDates, redeemedFood, lateByUser, rosterScheduledByUser, forfeitedFromResign, linkedFromBy
   };
 }
 
@@ -1728,6 +1810,19 @@ function attachDayLedgers(rows: CompanySvcRow[], branchIds: number[], yearMonth:
       AND ra.user_id IN (${ph}) ${bClause}
   `).all(start, end, ...ids, ...branchIds) as Array<{ uid: number; d: string }>) {
     let s = workByUser.get(r.uid); if (!s) { s = new Set(); workByUser.set(r.uid, s); } s.add(r.d);
+  }
+
+  // Linked people (owner 2026-12-01): their working days are rostered at the source branch.
+  for (const row of rows) {
+    if (!row.linkedFrom) continue;
+    for (const r of db.prepare(`
+      SELECT DISTINCT ra.assignment_date AS d
+      FROM roster_assignments ra JOIN shift_codes sc ON sc.id = ra.shift_code_id
+      WHERE sc.kind = 'work' AND ra.assignment_date >= ? AND ra.assignment_date <= ?
+        AND ra.user_id = ? AND ra.branch_id = ?
+    `).all(start, end, row.userId, row.linkedFrom.branchId) as Array<{ d: string }>) {
+      let s = workByUser.get(row.userId); if (!s) { s = new Set(); workByUser.set(row.userId, s); } s.add(r.d);
+    }
   }
 
   const leaveByUser = new Map<number, Set<string>>();
@@ -1877,7 +1972,7 @@ export function computeCompanySvcSummaryShared(companyId: number, yearMonth: str
       if (!dayMap) continue;
       for (const [userId, mins] of dayMap) {
         if (mins <= 0) continue;
-        if (!memberIdsCompany.has(userId) && !ctx.visitorIds.has(userId)) continue;
+        if (!memberIdsCompany.has(userId) && !ctx.visitorIds.has(userId) && !ctx.linkedFromBy.has(userId)) continue;
         rawUnits.push({ userId, branchId: branch.id, minutes: mins });
         combinedByUser.set(userId, (combinedByUser.get(userId) ?? 0) + mins);
       }
@@ -1980,9 +2075,16 @@ export function computeCompanySvcSummaryShared(companyId: number, yearMonth: str
 
   const exemptedSet = listSvcForfeitExemptions(yearMonth);
   const deductionsByUser = listSvcDeductionsByUser(yearMonth);
+  const linkedBy = new Map<number, { branchId: number; branchName: string }>();
+  for (const { ctx } of contexts) for (const [uid, f] of ctx.linkedFromBy) if (!linkedBy.has(uid)) linkedBy.set(uid, f);
   const attendanceByUser = svcAttendanceApplies(yearMonth)
-    ? computeSvcAttendance({ branchIds: branches.map((b) => b.id), yearMonth, userIds: [...accByUser.keys()] })
+    ? computeSvcAttendance({ branchIds: branches.map((b) => b.id), yearMonth, userIds: [...accByUser.keys()].filter((u) => !linkedBy.has(u)) })
     : new Map<number, SvcAttendance>();
+  if (svcAttendanceApplies(yearMonth)) {
+    const bySrc = new Map<number, number[]>();
+    for (const [uid, f] of linkedBy) if (accByUser.has(uid)) { const l = bySrc.get(f.branchId) ?? []; l.push(uid); bySrc.set(f.branchId, l); }
+    for (const [bid, uids] of bySrc) for (const [uid, at] of computeSvcAttendance({ branchIds: [bid], yearMonth, userIds: uids })) attendanceByUser.set(uid, at);
+  }
   const rows: CompanySvcRow[] = [...accByUser.keys()].map((userId) => {
     const a = accByUser.get(userId)!;
     const meta = metaByUser.get(userId);
@@ -2009,10 +2111,11 @@ export function computeCompanySvcSummaryShared(companyId: number, yearMonth: str
       skipGroupInsurance: !memberIdsCompany.has(userId),
       exempted: exemptedSet.has(userId),
       attendance: attendanceByUser.get(userId) ?? null,
-      otherDeductionItems: deductionsByUser.get(userId) ?? [],
+      otherDeductionItems: linkedBy.has(userId) ? [] : (deductionsByUser.get(userId) ?? []),
       yearMonth, whtRate
     });
-  }).sort((x, y) => y.netPayout - x.netPayout);
+  }).map((r) => (linkedBy.has(r.userId) ? { ...r, linkedFrom: linkedBy.get(r.userId)! } : r))
+    .sort((x, y) => y.netPayout - x.netPayout);
 
   attachDayLedgers(rows, branches.map((b) => b.id), yearMonth);
 
@@ -2106,11 +2209,14 @@ export function computeCompanySvcSummary(companyId: number, yearMonth: string): 
   const daysInMonth = new Date(Date.UTC(yyyy, mm, 0)).getUTCDate();
   const fallbackScheduled = daysInMonth * 8 * 60;
   const userIds = [...accByUser.keys()];
+  const linkedBy = new Map<number, { branchId: number; branchName: string }>();
+  for (const { summary } of perBranch) for (const r of summary.rows) if (r.linkedFrom && !linkedBy.has(r.userId)) linkedBy.set(r.userId, r.linkedFrom);
   const rosterMinByUser = new Map<number, number>();
   for (const b of branches) {
     const m = scheduledMinutesByUserForMonth(b.id, yearMonth, userIds);
     for (const [uid, mins] of m) rosterMinByUser.set(uid, (rosterMinByUser.get(uid) ?? 0) + mins);
   }
+  for (const [uid, f] of linkedBy) rosterMinByUser.set(uid, scheduledMinutesByUserForMonth(f.branchId, yearMonth, [uid]).get(uid) ?? 0);
   // Meta for the single group-insurance recompute + company membership. A person
   // who is a member of NO branch in this company (a cross-company visitor whose
   // punches only appear as transfer-ins) must NOT have the ฿350 GI withheld here —
@@ -2137,8 +2243,13 @@ export function computeCompanySvcSummary(companyId: number, yearMonth: string): 
   const exemptedSet = listSvcForfeitExemptions(yearMonth);
   const deductionsByUser = listSvcDeductionsByUser(yearMonth);
   const attendanceByUser = svcAttendanceApplies(yearMonth)
-    ? computeSvcAttendance({ branchIds: branches.map((b) => b.id), yearMonth, userIds })
+    ? computeSvcAttendance({ branchIds: branches.map((b) => b.id), yearMonth, userIds: userIds.filter((u) => !linkedBy.has(u)) })
     : new Map<number, SvcAttendance>();
+  if (svcAttendanceApplies(yearMonth)) {
+    const bySrc = new Map<number, number[]>();
+    for (const [uid, f] of linkedBy) { const l = bySrc.get(f.branchId) ?? []; l.push(uid); bySrc.set(f.branchId, l); }
+    for (const [bid, uids] of bySrc) for (const [uid, at] of computeSvcAttendance({ branchIds: [bid], yearMonth, userIds: uids })) attendanceByUser.set(uid, at);
+  }
   const rows: CompanySvcRow[] = userIds.map((userId) => {
     const a = accByUser.get(userId)!;
     return rollupCompanyRow({
@@ -2152,10 +2263,11 @@ export function computeCompanySvcSummary(companyId: number, yearMonth: string): 
       skipGroupInsurance: !companyMemberIds.has(userId),
       exempted: exemptedSet.has(userId),
       attendance: attendanceByUser.get(userId) ?? null,
-      otherDeductionItems: deductionsByUser.get(userId) ?? [],
+      otherDeductionItems: linkedBy.has(userId) ? [] : (deductionsByUser.get(userId) ?? []),
       yearMonth, whtRate
     });
-  }).sort((x, y) => y.netPayout - x.netPayout);
+  }).map((r) => (linkedBy.has(r.userId) ? { ...r, linkedFrom: linkedBy.get(r.userId)! } : r))
+    .sort((x, y) => y.netPayout - x.netPayout);
 
   attachDayLedgers(rows, branches.map((b) => b.id), yearMonth);
 
@@ -2600,6 +2712,7 @@ export function companySvcRowForUser(
     userId: cr.userId,
     displayName: cr.displayName,
     employmentType: cr.employmentType,
+    linkedFrom: cr.linkedFrom ?? null,
     shiftStartTime: null,
     totalMinutesWorked: cr.byBranch.reduce((s, b) => s + b.minutesWorked, 0),
     daysWorked: cr.byBranch.reduce((s, b) => s + b.daysWorked, 0),

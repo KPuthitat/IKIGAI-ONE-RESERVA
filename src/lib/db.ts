@@ -3188,6 +3188,38 @@ function runMigrations(db: Database.Database): void {
       UNIQUE(branch_id, year_month)
     );
   `);
+  // Service Charge across companies (owner 2026-12-01): bar staff of GROGGY AND FRIENDS (ศาลาชิลล์) who work at HYPOPLARAEMIA clock and are rostered on the
+  // GROGGY side. One row per (person, period) makes their GROGGY minutes count in the target branch's SVC pool. Additive only; the periods of one person
+  // never overlap, and only months that are still open can be touched (see lib/svc-links.ts).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS svc_branch_links (
+      id               INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id          INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      source_branch_id INTEGER NOT NULL REFERENCES branches(id),
+      target_branch_id INTEGER NOT NULL REFERENCES branches(id),
+      effective_from   TEXT NOT NULL,
+      effective_to     TEXT,
+      note             TEXT,
+      created_by       INTEGER REFERENCES users(id),
+      created_at       TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_by       INTEGER REFERENCES users(id),
+      updated_at       TEXT,
+      CHECK (source_branch_id <> target_branch_id),
+      CHECK (effective_to IS NULL OR effective_to >= effective_from)
+    );
+    CREATE INDEX IF NOT EXISTS idx_svc_links_target ON svc_branch_links(target_branch_id, effective_from);
+    CREATE INDEX IF NOT EXISTS idx_svc_links_user ON svc_branch_links(user_id);
+    CREATE TABLE IF NOT EXISTS svc_branch_link_audit (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      link_id     INTEGER,
+      user_id     INTEGER,
+      action      TEXT NOT NULL,
+      before_json TEXT,
+      after_json  TEXT,
+      by_user_id  INTEGER,
+      at          TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
   // finalize step (owner 2026-07-21): the batch now flows draft→finalized→paid→
   // posted (3 explicit steps). Add finalized_* to tables created before this
   // (PR #6 shipped only draft/posted). status has no CHECK so the new values need

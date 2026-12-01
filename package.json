@@ -72,6 +72,7 @@
     "test:memos": "node --import tsx scripts/test-memos.ts",
     "test:svc-leak": "node --import tsx scripts/test-svc-leak-check.ts",
     "test:svc-lost": "node --import tsx scripts/test-svc-lost.ts",
+    "test:svc-links": "node --import tsx scripts/test-svc-links.ts",
     "test:line-reg": "node --import tsx scripts/test-line-reg-token.ts",
     "test:svc-leak-alert": "node --import tsx scripts/test-svc-leak-alert.ts",
     "test:quotes": "node --import tsx scripts/test-quotes.ts",
