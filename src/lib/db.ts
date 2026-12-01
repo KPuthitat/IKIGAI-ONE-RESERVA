@@ -3277,6 +3277,11 @@ function runMigrations(db: Database.Database): void {
       PRIMARY KEY(company_id, year_month)
     );
   `);
+  // Which branches are pooled (owner 2026-12-01): JSON array of branch ids; NULL = every branch of the company (the original behaviour).
+  {
+    const spCols = new Set((db.prepare("PRAGMA table_info(svc_shared_pool)").all() as Array<{ name: string }>).map((c) => c.name));
+    if (!spCols.has("branch_ids")) db.exec("ALTER TABLE svc_shared_pool ADD COLUMN branch_ids TEXT");
+  }
   // svc_gross_overrides (owner 2026-09-03) — a hand-entered GROSS ("ยอดก่อนโอน")
   // for one person in a company-wide month, overriding the pooled-split base when
   // the real transfer didn't match (ลืมบวก/ลืมหัก). The system re-derives WHT/net

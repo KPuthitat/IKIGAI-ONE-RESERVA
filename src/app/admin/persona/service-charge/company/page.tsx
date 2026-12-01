@@ -17,6 +17,7 @@ import {
   computeCompanySvcSummary,
   companySvcPayoutState,
   isSharedSvcMonth,
+  sharedPoolBranchIds,
   isManualSvcMonth,
   svcPayoutIsCompanyWide,
   listSvcLineReviews,
@@ -89,6 +90,8 @@ export default function CompanyServiceChargePage({
 
   const summary = computeCompanySvcSummary(branchRow.company_id, month);
   const shared = isSharedSvcMonth(branchRow.company_id, month);
+  const companyBranches = db.prepare("SELECT id, name FROM branches WHERE company_id = ? ORDER BY display_order, name").all(branchRow.company_id) as Array<{ id: number; name: string }>;
+  const pooledIds = sharedPoolBranchIds(branchRow.company_id, month) ?? companyBranches.map((b) => b.id);
   const manual = isManualSvcMonth(month);
   const canManagePayout = userCanViewPayroll(user);
   // "ตรวจแล้ว" sign-off state per person for this month (owner 2026-09-20).
@@ -250,7 +253,7 @@ export default function CompanyServiceChargePage({
 
       {/* รวมกอง toggle — computed months only (manual months have no hours to split) */}
       {!manual && (
-        <SharedPoolToggle yearMonth={month} shared={shared} canEdit={canManagePayout} />
+        <SharedPoolToggle yearMonth={month} shared={shared} canEdit={canManagePayout} branches={companyBranches} pooledIds={pooledIds} />
       )}
 
       {/* Company-wide close → pay → post to ACCOUNTA (split per branch) */}

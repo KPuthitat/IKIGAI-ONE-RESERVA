@@ -71,6 +71,7 @@
     "test:health-ldl": "node --import tsx scripts/test-health-ldl.ts",
     "test:memos": "node --import tsx scripts/test-memos.ts",
     "test:svc-leak": "node --import tsx scripts/test-svc-leak-check.ts",
+    "test:svc-pool-branches": "node --import tsx scripts/test-svc-pool-branches.ts",
     "test:svc-lost": "node --import tsx scripts/test-svc-lost.ts",
     "test:svc-links": "node --import tsx scripts/test-svc-links.ts",
     "test:line-reg": "node --import tsx scripts/test-line-reg-token.ts",

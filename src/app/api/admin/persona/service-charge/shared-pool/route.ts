@@ -17,7 +17,9 @@ import { setSharedSvcMonth, isManualSvcMonth } from "@/lib/service-charge";
 
 const Body = z.object({
   year_month: z.string().regex(/^\d{4}-\d{2}$/, "invalid_month"),
-  shared: z.boolean()
+  shared: z.boolean(),
+  // Which branches are pooled (owner 2026-12-01); omitted / all branches = the whole company
+  branch_ids: z.array(z.number().int().positive()).max(50).nullable().optional()
 });
 
 export async function POST(req: Request) {
@@ -69,7 +71,8 @@ export async function POST(req: Request) {
     companyId,
     yearMonth: parsed.data.year_month,
     shared: parsed.data.shared,
-    userId: user.id
+    userId: user.id,
+    branchIds: parsed.data.branch_ids ?? null
   });
   logPersonaAction(
     user.id,
