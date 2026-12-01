@@ -8,17 +8,21 @@ import { useRouter } from "next/navigation";
 // weighted by hours — so a worker at a branch with no SVC entered (e.g. a new HYPO)
 // still gets a share. Per-month, flippable by any payroll-access admin.
 export default function SharedPoolToggle({
-  yearMonth, shared, canEdit
+  yearMonth, shared, canEdit, branches, pooledIds
 }: {
   yearMonth: string;
   shared: boolean;
   canEdit: boolean;
+  branches: Array<{ id: number; name: string }>;
+  pooledIds: number[];
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [sel, setSel] = useState<number[]>(pooledIds);
+  const dirty = [...sel].sort().join() !== [...pooledIds].sort().join();
 
-  async function flip(next: boolean) {
+  async function flip(next: boolean, branchIds?: number[]) {
     if (busy) return;
     setBusy(true);
     setErr(null);
@@ -26,7 +30,7 @@ export default function SharedPoolToggle({
       const res = await fetch("/api/admin/persona/service-charge/shared-pool", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ year_month: yearMonth, shared: next })
+        body: JSON.stringify({ year_month: yearMonth, shared: next, ...(branchIds ? { branch_ids: branchIds } : {}) })
       });
       if (!res.ok) {
         const j = await res.json().catch(() => ({}));
@@ -75,6 +79,25 @@ export default function SharedPoolToggle({
           </span>
         )}
       </div>
+      {shared && branches.length > 1 && (
+        <div className="mt-3 pt-3 border-t border-slate-200">
+          <div className="text-xs font-semibold text-slate-700 mb-1.5">รวมกองสาขาไหนบ้าง</div>
+          <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+            {branches.map((b) => (
+              <label key={b.id} className="inline-flex items-center gap-1.5 text-sm text-slate-700">
+                <input type="checkbox" disabled={!canEdit || busy} checked={sel.includes(b.id)}
+                  onChange={(e) => setSel((s) => (e.target.checked ? [...s, b.id] : s.filter((x) => x !== b.id)))} />
+                {b.name}
+              </label>
+            ))}
+          </div>
+          <p className="text-[11px] text-slate-500 mt-1.5">สาขาที่ไม่ติ๊กจะคิดกองของตัวเอง ไม่ปนกับสาขาอื่น (ต้องเลือกอย่างน้อย 2 สาขา)</p>
+          {canEdit && dirty && (
+            <button type="button" disabled={busy || sel.length < 2} onClick={() => flip(true, sel)}
+              className="mt-2 btn-primary !py-1.5 !px-4 text-sm disabled:opacity-50">บันทึกสาขาที่รวมกอง</button>
+          )}
+        </div>
+      )}
       {err && (
         <div className="text-xs text-rose-600 mt-2">
           บันทึกไม่สำเร็จ ({err}) — ลองใหม่อีกครั้ง

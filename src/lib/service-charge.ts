@@ -1444,18 +1444,28 @@ export function isSharedSvcMonth(companyId: number, yearMonth: string): boolean 
   ).get(companyId, yearMonth);
 }
 
-/** Turn the company-wide shared-pool toggle on/off for a (company, month). */
+/** Branches that are pooled in a shared month (owner 2026-12-01). null = every branch of the company. Branches left out keep their own pool. */
+export function sharedPoolBranchIds(companyId: number, yearMonth: string): number[] | null {
+  const r = getDb().prepare("SELECT branch_ids AS b FROM svc_shared_pool WHERE company_id = ? AND year_month = ?").get(companyId, yearMonth) as { b: string | null } | undefined;
+  if (!r?.b) return null;
+  try { const a = JSON.parse(r.b) as unknown; return Array.isArray(a) ? a.filter((x): x is number => Number.isInteger(x)) : null; } catch { return null; }
+}
+
+/** Turn the company-wide shared-pool toggle on/off for a (company, month). `branchIds` limits the pool to those branches (null/omitted = all). */
 export function setSharedSvcMonth(args: {
-  companyId: number; yearMonth: string; shared: boolean; userId: number;
+  companyId: number; yearMonth: string; shared: boolean; userId: number; branchIds?: number[] | null;
 }): void {
   const db = getDb();
   if (args.shared) {
+    const all = (db.prepare("SELECT id FROM branches WHERE company_id = ?").all(args.companyId) as Array<{ id: number }>).map((b) => b.id);
+    const sel = args.branchIds ? [...new Set(args.branchIds)].filter((id) => all.includes(id)).sort((a, b) => a - b) : null;
+    const stored = sel && sel.length > 0 && sel.length < all.length ? JSON.stringify(sel) : null;   // everything selected = the original all-branches mode
     db.prepare(`
-      INSERT INTO svc_shared_pool (company_id, year_month, enabled_by_user_id, enabled_at)
-      VALUES (?, ?, ?, ?)
+      INSERT INTO svc_shared_pool (company_id, year_month, enabled_by_user_id, enabled_at, branch_ids)
+      VALUES (?, ?, ?, ?, ?)
       ON CONFLICT(company_id, year_month) DO UPDATE SET
-        enabled_by_user_id = excluded.enabled_by_user_id, enabled_at = excluded.enabled_at
-    `).run(args.companyId, args.yearMonth, args.userId, new Date().toISOString());
+        enabled_by_user_id = excluded.enabled_by_user_id, enabled_at = excluded.enabled_at, branch_ids = excluded.branch_ids
+    `).run(args.companyId, args.yearMonth, args.userId, new Date().toISOString(), stored);
   } else {
     db.prepare("DELETE FROM svc_shared_pool WHERE company_id = ? AND year_month = ?")
       .run(args.companyId, args.yearMonth);
@@ -1880,6 +1890,9 @@ export function computeCompanySvcSummaryShared(companyId: number, yearMonth: str
 
   const contexts = branches.map((b) => ({ branch: b, ctx: computeBranchSvcContext(b.id, yearMonth) }));
   const branchNameById = new Map(branches.map((b) => [b.id, b.name]));
+  // Only the selected branches pool with each other (owner 2026-12-01); the others keep their own pool (placed workers only, no orphan floating).
+  const poolIds = sharedPoolBranchIds(companyId, yearMonth);
+  const inPool = (branchId: number) => poolIds == null || poolIds.includes(branchId);
 
   // Company roster + membership (member of ANY branch → not a cross-company visitor).
   const memberIdsCompany = new Set<number>();
@@ -1999,7 +2012,7 @@ export function computeCompanySvcSummaryShared(companyId: number, yearMonth: str
         let arr = placedByBranch.get(u.branchId);
         if (!arr) { arr = []; placedByBranch.set(u.branchId, arr); }
         arr.push(u);
-      } else if (memberIdsCompany.has(u.userId)) {
+      } else if (memberIdsCompany.has(u.userId) && inPool(u.branchId)) {
         orphanUnits.push(u);
       }
     }
@@ -2015,10 +2028,11 @@ export function computeCompanySvcSummaryShared(companyId: number, yearMonth: str
       const placedMin = placed.reduce((s, u) => s + u.minutes, 0);
       // จำนวนพนักงานที่หารกองนี้ (ตัวหาร): คนประจำสาขา + คนข้ามสาขา (orphan) ที่มา
       // ร่วมหารด้วยเมื่อวันนั้นมีนาทีทำงานจริง.
-      const headcount = placedMin > 0 ? placed.length + (orphanMinTotal > 0 ? orphanUnits.length : 0) : 0;
+      const orphanShare = inPool(branchId) ? orphanMinTotal : 0;   // a branch outside the pool takes no floating members
+      const headcount = placedMin > 0 ? placed.length + (orphanShare > 0 ? orphanUnits.length : 0) : 0;
       return {
         branchId, amount, placed, staffPoolB: amount * SVC_STAFF_SHARE_RATIO,
-        divisor: placedMin > 0 ? placedMin + orphanMinTotal : 0,
+        divisor: placedMin > 0 ? placedMin + orphanShare : 0,
         headcount
       };
     });
@@ -2040,7 +2054,7 @@ export function computeCompanySvcSummaryShared(companyId: number, yearMonth: str
       const a = ensureAcc(u.userId);
       let total = 0;
       for (const bc of branchCalc) {
-        if (bc.divisor <= 0) continue;
+        if (bc.divisor <= 0 || !inPool(bc.branchId)) continue;
         const s = bc.staffPoolB * (u.minutes / bc.divisor);
         if (s <= 0) continue;
         total += s;
