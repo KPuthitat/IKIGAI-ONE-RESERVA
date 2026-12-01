@@ -1,3 +1,4 @@
+import { canManageSvcLinks } from "@/lib/svc-links";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getSessionUser, userCanViewPayroll, canModule, isAdminCapable, isAdminUnlocked } from "@/lib/auth";
@@ -197,6 +198,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           : []),
         { href: "/admin/persona/service-charge", label: t(lang, "admin.persona.nav.svc") },
         { href: "/admin/persona/service-charge/check", label: "ตรวจตกหล่น Service Charge" },
+        ...(user.activeBranchId && canManageSvcLinks({ id: user.id, role: user.role, adminBranchIds: user.adminBranchIds }, user.activeBranchId) ? [{ href: "/admin/persona/svc-links", label: "กำหนดผู้ร่วมรับเซอร์วิสชาร์จข้ามบริษัท" }] : []),
         { href: "/admin/persona/referrals", label: "ค่าแนะนำพนักงาน" },
         ...(canModule(user, "quality.manage") ? [{ href: "/admin/persona/quality", label: "เอกสารคุณภาพ (WI/WP)" }] : []),
         { href: "/admin/persona/mealpass", label: "MEALPASS Portal" },
