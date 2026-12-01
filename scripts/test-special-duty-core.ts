@@ -108,6 +108,15 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("a closing day cannot be set when booking is not open", throws(() => D.setBookingCloseDate({ branchId: hypo, yearMonth: "2026-12", date: "2026-11-28", actorId: owner, asOf: NOW }), "invalid_transition"));
   // switching off
   ok("a month can be switched off while nothing is booked", (() => { D.enableMonth({ branchId: hypo, yearMonth: "2027-04", actorId: owner, asOf: NOW }); return D.disableMonth({ branchId: hypo, yearMonth: "2027-04", actorId: owner }).status === "off" && D.monthBudget(hypo, "2027-04") === 0; })());
+  // copy last month's settings (owner 2026-12-01)
+  const cpb = Number(db.prepare("INSERT INTO branches (slug,name) VALUES ('cpb','CPB')").run().lastInsertRowid);
+  P(cpb, "2026-11", 1, "ล้างจาน", { dailyRate: 180, eligibleGroups: ["kitchen"] }); P(cpb, "2026-11", 2, "ล้างห้องน้ำ", { active: false });
+  P(cpb, "2026-12", 3, "เก่า");
+  const cp = D.copyPositionsFromPrevious({ branchId: cpb, yearMonth: "2026-12", actorId: owner, asOf: NOW });
+  const dec = D.listPositions(cpb, "2026-12");
+  ok("copy takes the latest earlier month's positions slot for slot (name, rate, groups, on/off)", cp.fromMonth === "2026-11" && cp.copied === 2 && dec.find((x) => x.slotNo === 1)?.name === "ล้างจาน" && dec.find((x) => x.slotNo === 1)?.dailyRate === 180 && dec.find((x) => x.slotNo === 2)?.active === false);
+  ok("a slot the source does not have is left alone", dec.find((x) => x.slotNo === 3)?.name === "เก่า");
+  ok("nothing to copy from → refused", throws(() => D.copyPositionsFromPrevious({ branchId: hypo, yearMonth: "2026-12", actorId: owner, asOf: NOW }), "no_previous_month"));
   ok("every change is in the audit log with who / what / before / after", (db.prepare("SELECT COUNT(*) n FROM special_duty_audit WHERE actor_user_id = ? AND (before_json IS NOT NULL OR after_json IS NOT NULL)").get(owner) as { n: number }).n >= 10);
   cleanup(); process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error(e); cleanup(); process.exit(1); });

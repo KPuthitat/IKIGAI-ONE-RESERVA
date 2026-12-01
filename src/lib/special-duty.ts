@@ -293,6 +293,20 @@ export function savePosition(args: {
   return shapePos(after);
 }
 
+/** Copy the positions of the most recent EARLIER month (that has any) into this month — name, details, rate, groups, on/off — slot for slot
+ *  (owner 2026-12-01 "ใช้การตั้งค่าจากเดือนที่แล้ว"). Slots the source month does not have are left alone. Same lock/past-month rules as savePosition. */
+export function copyPositionsFromPrevious(args: { branchId: number; yearMonth: string; actorId: number; asOf?: string }): { fromMonth: string; copied: number } {
+  const { branchId, yearMonth, actorId } = args;
+  if (!isMonth(yearMonth)) throw new SpecialDutyError("invalid_month");
+  const src = getDb().prepare("SELECT MAX(year_month) AS m FROM special_duty_positions WHERE branch_id = ? AND year_month < ?").get(branchId, yearMonth) as { m: string | null };
+  if (!src.m) throw new SpecialDutyError("no_previous_month", "no earlier month has positions to copy");
+  const from = listPositions(branchId, src.m);
+  getDb().transaction(() => {
+    for (const p of from) savePosition({ branchId, yearMonth, slotNo: p.slotNo, actorId, name: p.name, description: p.description, dailyRate: p.dailyRate, eligibleGroups: p.eligibleGroups, active: p.active, asOf: args.asOf });
+  })();
+  return { fromMonth: src.m, copied: from.length };
+}
+
 const MID_MONTH_OK: DutyMonthStatus[] = ["booking_closed", "filling", "special_published", "in_progress"];
 
 /** Add a position in the middle of the month, after the start-of-month booking has closed

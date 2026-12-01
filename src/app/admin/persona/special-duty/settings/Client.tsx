@@ -38,7 +38,7 @@ const CONFIG_LABEL: Record<string, string> = {
 const ERR_TH: Record<string, string> = {
   month_in_past: "ไม่สามารถเปิดใช้เดือนที่ผ่านมาแล้ว", has_bookings: "ปิดใช้เดือนนี้ไม่ได้ เพราะมีการเลือกหรือมอบหมายวันแล้ว", month_settled: "เดือนนี้ปิดรอบแล้ว",
   positions_locked: "แก้ตำแหน่งไม่ได้แล้ว เพราะเปิดให้เลือกวันแล้ว (พนักงานเห็นค่าตอบแทนไปแล้ว)", invalid_group: "กลุ่มงานไม่ถูกต้อง", invalid_rate: "ค่าตอบแทนไม่ถูกต้อง",
-  name_required: "กรุณาใส่ชื่อตำแหน่ง", mid_month_not_allowed: "เพิ่มตำแหน่งกลางเดือนได้หลังปิดรับเลือกวันต้นเดือนแล้วเท่านั้น", no_free_slot: "สาขานี้มีตำแหน่งครบจำนวนสูงสุดแล้ว (ไม่เกิน 3)", invalid_date: "วันที่เริ่มต้องอยู่ในเดือนนี้", date_in_past: "วันที่เริ่มต้องไม่เป็นวันที่ผ่านมาแล้ว", max_positions_capped: "ระบบรองรับสูงสุด 3 ตำแหน่งต่อสาขา", invalid_value: "ค่าที่ใส่ไม่ถูกต้อง", forbidden: "ไม่มีสิทธิ์ทำรายการนี้"
+  name_required: "กรุณาใส่ชื่อตำแหน่ง", mid_month_not_allowed: "เพิ่มตำแหน่งกลางเดือนได้หลังปิดรับเลือกวันต้นเดือนแล้วเท่านั้น", no_free_slot: "สาขานี้มีตำแหน่งครบจำนวนสูงสุดแล้ว (ไม่เกิน 3)", invalid_date: "วันที่เริ่มต้องอยู่ในเดือนนี้", date_in_past: "วันที่เริ่มต้องไม่เป็นวันที่ผ่านมาแล้ว", max_positions_capped: "ระบบรองรับสูงสุด 3 ตำแหน่งต่อสาขา", invalid_value: "ค่าที่ใส่ไม่ถูกต้อง", forbidden: "ไม่มีสิทธิ์ทำรายการนี้", no_previous_month: "ไม่มีเดือนก่อนหน้าที่ตั้งตำแหน่งไว้ให้คัดลอก"
 };
 const shift = (ym: string, by: number) => { const [y, m] = ym.split("-").map(Number); return new Date(Date.UTC(y, m - 1 + by, 1)).toISOString().slice(0, 7); };
 
@@ -116,6 +116,14 @@ export default function Client({ month, branch }: { month: string; branch: numbe
             ? <button type="button" className="btn-primary" disabled={busy || data.positions.length === 0} onClick={() => window.confirm("เปิดใช้ตำแหน่งงานค่าตอบแทนพิเศษของสาขานี้ในเดือนนี้ใช่หรือไม่ เมื่อประกาศตารางงานระบบจะเปิดให้พนักงานเลือกวันและแจ้งผ่าน LINE") && post({ action: "enable_month", branch_id: data.branchId, month }, "เปิดใช้เดือนนี้เรียบร้อยแล้ว")}>เปิดใช้เดือนนี้</button>
             : <button type="button" className="btn-secondary" disabled={busy} onClick={() => window.confirm("ปิดใช้เดือนนี้ใช่หรือไม่ (ทำได้เฉพาะเมื่อยังไม่มีการเลือกหรือมอบหมายวัน)") && post({ action: "disable_month", branch_id: data.branchId, month }, "ปิดใช้เดือนนี้แล้ว")}>ปิดใช้เดือนนี้</button>}
         </div>
+        {editable && (
+          <div className="flex items-center gap-2 flex-wrap">
+            <button type="button" className="btn-secondary !py-1.5" disabled={busy}
+              onClick={() => window.confirm("ใช้ตำแหน่ง ค่าตอบแทน และกลุ่มงานจากเดือนล่าสุดที่เคยตั้งไว้ใช่หรือไม่ ตำแหน่งที่มีเลขลำดับเดียวกันในเดือนนี้จะถูกแทนที่") && post({ action: "copy_previous", branch_id: data.branchId, month }, "คัดลอกการตั้งค่าจากเดือนก่อนหน้าแล้ว")}>
+              ใช้การตั้งค่าจากเดือนที่แล้ว
+            </button>
+          </div>
+        )}
         {!data.month.enabled && data.positions.length === 0 && <p className="text-xs text-slate-500">กำหนดอย่างน้อยหนึ่งตำแหน่งด้านล่างก่อนเปิดใช้ ถ้าเดือนก่อนหน้ามีตำแหน่งอยู่แล้ว ระบบคัดลอกให้ตอนเปิดใช้</p>}
       </section>
 
@@ -162,8 +170,8 @@ export default function Client({ month, branch }: { month: string; branch: numbe
           existing={data.positions.filter((x) => x.startDate)} onSave={(body) => post({ action: "add_mid_month_position", branch_id: data.branchId, month, ...body }, "เพิ่มตำแหน่งกลางเดือนแล้ว — ไปที่หน้าผู้จัดการเพื่อมอบหมายผู้ปฏิบัติงาน")} />
       )}
 
-      <section className="card space-y-3">
-        <h2 className="font-bold text-slate-800">เกณฑ์ของสาขานี้ <span className="text-sm font-normal text-slate-500">({data.branches.find((b) => b.id === data.branchId)?.name})</span></h2>
+      <details className="card group">
+        <summary className="font-bold text-slate-800 cursor-pointer select-none">เกณฑ์ของสาขานี้ <span className="text-sm font-normal text-slate-500">({data.branches.find((b) => b.id === data.branchId)?.name})</span><span className="ml-2 text-xs font-normal text-slate-400 group-open:hidden">กดเพื่อแสดง</span></summary>
         <p className="text-sm text-slate-500">แต่ละสาขาตั้งค่าของตัวเองได้ ไม่กระทบสาขาอื่น ถ้าไม่ตั้ง สาขานี้ใช้ค่ากลางที่แสดงข้างล่างแต่ละรายการ การเปลี่ยนมีผลกับการคำนวณต่อจากนี้ และบันทึกประวัติไว้</p>
         {Object.keys(data.branchConfig).map((k) => {
           const c = data.branchConfig[k];
@@ -181,11 +189,11 @@ export default function Client({ month, branch }: { month: string; branch: numbe
             </div>
           );
         })}
-      </section>
+      </details>
 
       {data.isOwner && data.config && (
-        <section className="card space-y-3">
-          <h2 className="font-bold text-slate-800">ค่ากลาง <span className="text-sm font-normal text-slate-500">(เฉพาะเจ้าของ)</span></h2>
+        <details className="card group">
+          <summary className="font-bold text-slate-800 cursor-pointer select-none">ค่ากลาง <span className="text-sm font-normal text-slate-500">(เฉพาะเจ้าของ)</span></summary>
           <p className="text-sm text-slate-500">ใช้กับสาขาที่ไม่ได้ตั้งค่าของตัวเอง การเปลี่ยนมีผลกับการคำนวณต่อจากนี้ และบันทึกประวัติไว้</p>
           {Object.keys(data.config).map((k) => (
             <div key={k} className="flex items-center justify-between gap-3 border-t border-[color:var(--card-border)] pt-2.5 first:border-0 first:pt-0">
@@ -194,7 +202,7 @@ export default function Client({ month, branch }: { month: string; branch: numbe
               <button type="button" className="btn-secondary !py-1.5 !px-4" disabled={busy || cfg[k] === String(data.config![k]) || cfg[k] === ""} onClick={() => post({ action: "set_config", key: k, value: Number(cfg[k]) }, "บันทึกเกณฑ์แล้ว")}>บันทึก</button>
             </div>
           ))}
-        </section>
+        </details>
       )}
     </div>
   );
