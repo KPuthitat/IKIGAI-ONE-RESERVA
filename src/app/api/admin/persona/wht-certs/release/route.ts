@@ -2,10 +2,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionUser, userCanViewPayroll, userHasBranch } from "@/lib/auth";
 import { getDb, logPersonaAction } from "@/lib/db";
-import { setWhtYearReleased } from "@/lib/wht-cert-data";
+import { setWhtMonthReleased } from "@/lib/wht-cert-data";
 
-// POST {year, released} — let employees download their own 50 ทวิ for that year (after the accountant has checked the figures).
-const Body = z.object({ year: z.number().int().min(2020).max(2100), released: z.boolean() });
+// POST {ym, mode: "monthly" | "each" | null} — let employees download their own 50 ทวิ for that month (null = take it back).
+const Body = z.object({ ym: z.string().regex(/^\d{4}-\d{2}$/), mode: z.enum(["monthly", "each"]).nullable() });
 
 export async function POST(req: Request) {
   const user = getSessionUser();
@@ -17,7 +17,7 @@ export async function POST(req: Request) {
   if (!p.success) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
   const companyId = (getDb().prepare("SELECT company_id AS c FROM branches WHERE id = ?").get(branchId) as { c: number | null } | undefined)?.c ?? null;
   if (companyId == null) return NextResponse.json({ error: "no_company" }, { status: 400 });
-  setWhtYearReleased(companyId, p.data.year, p.data.released, user.id);
-  logPersonaAction(user.id, p.data.released ? "wht_cert.release" : "wht_cert.unrelease", companyId);
+  setWhtMonthReleased(companyId, p.data.ym, p.data.mode, user.id);
+  logPersonaAction(user.id, p.data.mode ? "wht_cert.release" : "wht_cert.unrelease", companyId);
   return NextResponse.json({ ok: true });
 }
