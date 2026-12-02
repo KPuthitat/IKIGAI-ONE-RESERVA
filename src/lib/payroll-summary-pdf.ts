@@ -106,16 +106,17 @@ export function generatePayrollSummaryPdf(
       };
 
       // ── Rollup table (final per-person) ─────────────────────────
-      // 11 numeric columns (เบี้ยประชุม added 2026-10-01, ตำแหน่งงานค่าตอบแทนพิเศษ 2026-10-11) — narrower cells so the
+      // 12 numeric columns (จ่ายนอกรอบ added 2026-12-02, เบี้ยประชุม added 2026-10-01, ตำแหน่งงานค่าตอบแทนพิเศษ 2026-10-11) — narrower cells so the
       // name column keeps a readable width on the landscape page.
-      const ruNum = 56;
-      const ruName = contentW - 11 * ruNum;
+      const ruNum = 52;
+      const ruName = contentW - 12 * ruNum;
       const ruCols = [
         { label: "ชื่อ", w: ruName, align: "left" as const },
         { label: "ค่าตอบแทน", w: ruNum, align: "right" as const },
         { label: "เซอร์วิสชาร์จ", w: ruNum, align: "right" as const },
         { label: "เบี้ยประชุม", w: ruNum, align: "right" as const },
         { label: "ตำแหน่งงานค่าตอบแทนพิเศษ", w: ruNum, align: "right" as const },
+        { label: "จ่ายนอกรอบ (กรณีพิเศษ)", w: ruNum, align: "right" as const },
         { label: "ยอดก่อนหัก", w: ruNum, align: "right" as const },
         { label: "ประกันสังคม (หัก)", w: ruNum, align: "right" as const },
         { label: "ภาษี (หัก)", w: ruNum, align: "right" as const },
@@ -133,13 +134,14 @@ export function generatePayrollSummaryPdf(
         cell(baht(t.svcGross), ruX(2), ruNum, "right", { font: "th-b", size: 8.5, color: VIOLET });
         cell(baht(t.mtgGross), ruX(3), ruNum, "right", { font: "th-b", size: 8.5, color: VIOLET });
         cell(baht(t.dutyGross), ruX(4), ruNum, "right", { font: "th-b", size: 8.5, color: VIOLET });
-        cell(baht(t.income), ruX(5), ruNum, "right", { font: "th-b", size: 8.5 });
-        cell(deduct(t.sso), ruX(6), ruNum, "right", { font: "th-b", size: 8.5, color: RED });
-        cell(deduct(t.tax), ruX(7), ruNum, "right", { font: "th-b", size: 8.5, color: RED });
-        cell(deduct(t.gi), ruX(8), ruNum, "right", { font: "th-b", size: 8.5, color: RED });
-        cell(deduct(t.other), ruX(9), ruNum, "right", { font: "th-b", size: 8.5, color: RED });
-        cell(deduct(t.deduction), ruX(10), ruNum, "right", { font: "th-b", size: 8.5, color: RED });
-        cell(baht(t.take), ruX(11), ruNum, "right", { font: "th-b", size: 8.5, color: GREEN });
+        cell(baht(t.specialGross), ruX(5), ruNum, "right", { font: "th-b", size: 8.5, color: VIOLET });
+        cell(baht(t.income), ruX(6), ruNum, "right", { font: "th-b", size: 8.5 });
+        cell(deduct(t.sso), ruX(7), ruNum, "right", { font: "th-b", size: 8.5, color: RED });
+        cell(deduct(t.tax), ruX(8), ruNum, "right", { font: "th-b", size: 8.5, color: RED });
+        cell(deduct(t.gi), ruX(9), ruNum, "right", { font: "th-b", size: 8.5, color: RED });
+        cell(deduct(t.other), ruX(10), ruNum, "right", { font: "th-b", size: 8.5, color: RED });
+        cell(deduct(t.deduction), ruX(11), ruNum, "right", { font: "th-b", size: 8.5, color: RED });
+        cell(baht(t.take), ruX(12), ruNum, "right", { font: "th-b", size: 8.5, color: GREEN });
         y += 15;
       };
 
@@ -156,13 +158,14 @@ export function generatePayrollSummaryPdf(
         cell(baht(r.svcGross), ruX(2), ruNum, "right", { size: 8.5, color: r.svcGross > 0 ? VIOLET : "#999" });
         cell(baht(r.mtgGross), ruX(3), ruNum, "right", { size: 8.5, color: r.mtgGross > 0 ? VIOLET : "#999" });
         cell(baht(r.dutyGross), ruX(4), ruNum, "right", { size: 8.5, color: r.dutyGross > 0 ? VIOLET : "#999" });
-        cell(baht(r.income), ruX(5), ruNum, "right", { size: 8.5, font: "th-b" });
-        cell(deduct(r.sso), ruX(6), ruNum, "right", { size: 8.5, color: r.sso > 0 ? RED : "#999" });
-        cell(deduct(r.tax), ruX(7), ruNum, "right", { size: 8.5, color: r.tax > 0 ? RED : "#999" });
-        cell(deduct(r.gi), ruX(8), ruNum, "right", { size: 8.5, color: r.gi > 0 ? RED : "#999" });
-        cell(deduct(r.other), ruX(9), ruNum, "right", { size: 8.5, color: r.other > 0 ? RED : "#999" });
-        cell(deduct(r.deduction), ruX(10), ruNum, "right", { size: 8.5, color: r.deduction > 0 ? RED : "#999" });
-        cell(baht(r.take), ruX(11), ruNum, "right", { size: 8.5, font: "th-b", color: r.take >= 0 ? GREEN : RED });
+        cell(baht(r.specialGross), ruX(5), ruNum, "right", { size: 8.5, color: r.specialGross > 0 ? VIOLET : "#999" });
+        cell(baht(r.income), ruX(6), ruNum, "right", { size: 8.5, font: "th-b" });
+        cell(deduct(r.sso), ruX(7), ruNum, "right", { size: 8.5, color: r.sso > 0 ? RED : "#999" });
+        cell(deduct(r.tax), ruX(8), ruNum, "right", { size: 8.5, color: r.tax > 0 ? RED : "#999" });
+        cell(deduct(r.gi), ruX(9), ruNum, "right", { size: 8.5, color: r.gi > 0 ? RED : "#999" });
+        cell(deduct(r.other), ruX(10), ruNum, "right", { size: 8.5, color: r.other > 0 ? RED : "#999" });
+        cell(deduct(r.deduction), ruX(11), ruNum, "right", { size: 8.5, color: r.deduction > 0 ? RED : "#999" });
+        cell(baht(r.take), ruX(12), ruNum, "right", { size: 8.5, font: "th-b", color: r.take >= 0 ? GREEN : RED });
         doc.font("th").fontSize(8.5).fillColor("#222").text(r.name, ruX(0) + 3, top, { width: ruName - 6 });
         doc.font("th").fontSize(7).fillColor("#999").text(sub, ruX(0) + 3, top + nameH + 1, { width: ruName - 6 });
         y = top + rowH;

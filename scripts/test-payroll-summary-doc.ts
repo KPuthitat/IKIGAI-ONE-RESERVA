@@ -115,6 +115,27 @@ process.env.DATABASE_PATH = TMP;
   const pdf = await generatePayrollSummaryPdf(doc, "6 ก.ย. 2569 12:00", "ส่งบัญชี");
   ok("PDF เริ่มด้วย %PDF", Buffer.isBuffer(pdf) && pdf.subarray(0, 4).toString() === "%PDF");
 
+  console.log("\nจ่ายนอกรอบ (กรณีพิเศษ) — owner 2026-12-02:");
+  const sp = (uid: number, kind: string, cat: string | null, on: string, amt: number, voided = false) => db.prepare(
+    "INSERT INTO staff_special_payments (user_id, kind, category, paid_on, amount, reason, created_by, voided_at, void_reason) VALUES (?,?,?,?,?,?,?,?,?)")
+    .run(uid, kind, cat, on, amt, "เซอร์วิสชาร์จตกสำรวจ", ftC, voided ? "2026-09-30" : null, voided ? "ทดสอบ" : null);
+  sp(ftC, "aid", "other", "2026-09-30", 1895.78);          // paid in September, outside any round → its own column
+  sp(ftC, "aid", null, "2026-09-12", 100, true);           // cancelled → ignored
+  sp(ftC, "advance", null, "2026-09-12", 500);              // an advance is not income → ignored
+  const doc2 = doclib.buildPayrollSummaryDoc("2026-09", { kind: "all" });
+  const rC = doc2.companies[0].branches.find((b) => b.branchName === "HYPOPLARAEMIA")!.rollup.find((r) => r.name.includes("สมศักดิ์"))!;
+  ok("แสดงในคอลัมน์ใหม่ 1,895.78 (ไม่ใช่เซอร์วิสชาร์จ)", Math.abs(rC.specialGross - 1895.78) < 0.01 && rC.svcGross === 0);
+  ok("ไม่นับรายการที่ยกเลิก และไม่นับเบิกล่วงหน้า", Math.abs(rC.specialGross - 1895.78) < 0.01);
+  ok("ยอดก่อนหัก/สุทธิ รวมยอดที่โอนนอกรอบ (30,000 + 1,895.78)", Math.abs(rC.income - 31895.78) < 0.01 && Math.abs(rC.take - (29250 + 1895.78)) < 0.01);
+  ok("ยอดรวมสาขา/บริษัทรวมด้วย", Math.abs(doc2.companies[0].totals.specialGross - 1895.78) < 0.01 && Math.abs(doc2.companies[0].totals.take - (56980 + 1895.78)) < 0.01);
+  ok("คนที่ไม่มียอดนอกรอบไม่เปลี่ยน", doc2.companies[0].branches.find((b) => b.branchName === "NAMA PASTA SRIRACHA")!.rollup.every((r) => r.specialGross === 0));
+  // already folded into a round paid this month → not counted twice
+  db.prepare("UPDATE payroll_lines SET special_payment = 1895.78, gross_pay = gross_pay + 1895.78, net_pay = net_pay WHERE user_id = ?").run(ftC);
+  const rC2 = doclib.buildPayrollSummaryDoc("2026-09", { kind: "all" }).companies[0].branches.find((b) => b.branchName === "HYPOPLARAEMIA")!.rollup.find((r) => r.name.includes("สมศักดิ์"))!;
+  ok("ถ้ารอบเงินเดือนของเดือนนั้นนำไปรวมแล้ว (special_payment) ไม่นับซ้ำ", rC2.specialGross === 0);
+  const csv2 = doclib.renderPayrollSummaryCsv(doc2, "x");
+  ok("CSV/XLSX/PDF มีคอลัมน์ใหม่", csv2.includes("จ่ายนอกรอบ (กรณีพิเศษ)") && Buffer.isBuffer(renderPayrollSummaryXlsx(doc2, "x", null)) && (await generatePayrollSummaryPdf(doc2, "x", null)).subarray(0, 4).toString() === "%PDF");
+
   console.log("\nempty month → no throw:");
   const empty = doclib.buildPayrollSummaryDoc("2026-01", { kind: "all" });
   ok("เดือนว่าง → 0 บริษัท", empty.companies.length === 0);
