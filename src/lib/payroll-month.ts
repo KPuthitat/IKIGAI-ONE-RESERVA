@@ -48,12 +48,18 @@ export type MonthPerson = {
   mtgGross: number; mtgWht: number; mtgNet: number;
   // ตำแหน่งงานค่าตอบแทนพิเศษ paid with the same round (owner 2026-10-11)
   dutyGross: number; dutyWht: number; dutyNet: number;
+  // จ่ายนอกรอบ / กรณีพิเศษ (owner 2026-12-02): aid + "กรณีอื่นๆ" transferred in this month OUTSIDE any pay round (e.g. SVC leak-check payouts), so they are
+  // not inside `comp`. Whatever a round paying this month already folded in (its special_payment) is NOT counted again here. Taxed later, in the round that
+  // folds it. Kept out of `income`/`take` (the payslips read those); the summary surfaces use incomeAll / takeAll.
+  specialGross: number;
   // derived
   income: number;                    // comp + svcGross + mtgGross + dutyGross
   tax: number;                       // taxWage + svcWht + mtgWht + dutyWht
   gi: number;                        // svcGi
   ded: number;                       // sso + tax + gi + inRound
   take: number;                      // income − ded  (= payrollNet + svcNet + mtgNet + dutyNet)
+  incomeAll: number;                 // income + specialGross
+  takeAll: number;                   // take + specialGross (= what really left the bank this month, matches the statement)
 };
 
 export type MonthBranch = { branchId: number; branchName: string; companyId: number | null; companyName: string | null };
@@ -89,7 +95,7 @@ type PayrollAgg = {
   user_id: number; display_name: string; title_prefix: string | null; company_id: number | null;
   employment_type: "pt" | "ft" | null; salary_tax_mode_snapshot: "sso" | "wht" | null;
   total_gross: number; total_sso: number; total_tax: number; total_net: number; period_count: number;
-  total_drink: number; total_mealpass: number; total_unpaid_days: number; total_base_cut: number;
+  total_drink: number; total_mealpass: number; total_unpaid_days: number; total_base_cut: number; total_special: number;
 };
 
 export function monthlyPayrollRollup(db: Database.Database, month: string): MonthRollup {
@@ -151,7 +157,8 @@ export function monthlyPayrollRollup(db: Database.Database, month: string): Mont
            SUM(pl.drink_deductions)    AS total_drink,
            SUM(pl.mealpass_deductions) AS total_mealpass,
            SUM(CASE WHEN pl.employment_type = 'ft' THEN pl.unpaid_leave_days ELSE 0 END) AS total_unpaid_days,
-           SUM(pl.unpaid_leave_deduction) AS total_base_cut
+           SUM(pl.unpaid_leave_deduction) AS total_base_cut,
+           SUM(pl.special_payment) AS total_special
     FROM payroll_lines pl
     JOIN payroll_periods pp ON pl.period_id = pp.id
     JOIN branches b ON b.id = pp.branch_id
@@ -190,8 +197,8 @@ export function monthlyPayrollRollup(db: Database.Database, month: string): Mont
     homeBranch: homeByUser.get(userId) ?? null, hasPayroll: false,
     comp: 0, sso: 0, taxWage: 0, payrollNet: 0, periodCount: 0,
     drink: 0, mealpass: 0, otherDed: 0, inRound: 0, unpaidDays: 0, unpaidCut: 0,
-    svcGross: 0, svcWht: 0, svcGi: 0, svcNet: 0, mtgGross: 0, mtgWht: 0, mtgNet: 0, dutyGross: 0, dutyWht: 0, dutyNet: 0,
-    income: 0, tax: 0, gi: 0, ded: 0, take: 0
+    svcGross: 0, svcWht: 0, svcGi: 0, svcNet: 0, mtgGross: 0, mtgWht: 0, mtgNet: 0, dutyGross: 0, dutyWht: 0, dutyNet: 0, specialGross: 0,
+    income: 0, tax: 0, gi: 0, ded: 0, take: 0, incomeAll: 0, takeAll: 0
   });
   for (const r of payroll) {
     const p = blank(r.user_id, r.company_id, r.display_name, r.title_prefix, r.employment_type, r.salary_tax_mode_snapshot ?? null);
@@ -226,6 +233,24 @@ export function monthlyPayrollRollup(db: Database.Database, month: string): Mont
     p.dutyGross = round2(p.dutyGross + d.dutyGross); p.dutyWht = round2(p.dutyWht + d.dutyWht); p.dutyNet = round2(p.dutyNet + d.dutyNet);
     byKey.set(k, p);
   }
+  // Special payments (aid / กรณีอื่นๆ) transferred this month outside a round — filed under the person's home (primary-branch) company.
+  const foldedByUser = new Map<number, number>();
+  for (const r of payroll) foldedByUser.set(r.user_id, round2((foldedByUser.get(r.user_id) ?? 0) + (r.total_special ?? 0)));
+  for (const l of db.prepare(`
+    SELECT sp.user_id AS uid, SUM(sp.amount) AS s, u.display_name AS dn, u.title_prefix AS tp, u.employment_type AS et, u.salary_tax_mode AS tm,
+           (SELECT b.company_id FROM branches b WHERE b.id = COALESCE(
+              (SELECT branch_id FROM user_branches WHERE user_id = sp.user_id AND is_primary = 1 LIMIT 1),
+              (SELECT MIN(branch_id) FROM user_branches WHERE user_id = sp.user_id))) AS company_id
+      FROM staff_special_payments sp JOIN users u ON u.id = sp.user_id
+     WHERE sp.kind = 'aid' AND sp.voided_at IS NULL AND sp.paid_on >= ? AND sp.paid_on <= ?
+     GROUP BY sp.user_id`).all(from, to) as Array<{ uid: number; s: number; dn: string; tp: string | null; et: string | null; tm: "sso" | "wht" | null; company_id: number | null }>) {
+    const extra = round2(Math.max(0, l.s - (foldedByUser.get(l.uid) ?? 0)));
+    if (extra <= 0) continue;
+    const k = `${l.uid}|${l.company_id ?? "null"}`;
+    const p = byKey.get(k) ?? blank(l.uid, l.company_id, l.dn, l.tp, l.et, l.tm);
+    p.specialGross = extra;
+    byKey.set(k, p);
+  }
   // Synthesised rows carry no title_prefix from the SVC/meeting source — look it up.
   const prefixOf = db.prepare("SELECT title_prefix FROM users WHERE id = ?");
   for (const p of byKey.values()) {
@@ -238,6 +263,8 @@ export function monthlyPayrollRollup(db: Database.Database, month: string): Mont
     p.gi = p.svcGi;
     p.ded = round2(p.sso + p.tax + p.gi + p.inRound);
     p.take = round2(p.income - p.ded);
+    p.incomeAll = round2(p.income + p.specialGross);
+    p.takeAll = round2(p.take + p.specialGross);
   }
 
   const rank = (t: string | null) => (t === "ft" ? 0 : t === "pt" ? 1 : 2);
