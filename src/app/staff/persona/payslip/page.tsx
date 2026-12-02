@@ -48,7 +48,10 @@ export default function StaffPayslipListPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-bold text-slate-800">สลิปเงินเดือนของฉัน</h1>
-        <Link href="/staff/persona" className="text-sm text-brand hover:underline">← ลงเวลา</Link>
+        <div className="flex items-center gap-3 text-sm">
+          <Link href="/staff/persona/wht-cert" className="text-slate-500 underline">ภาษี 50 ทวิ</Link>
+          <Link href="/staff/persona" className="text-sm text-brand hover:underline">← ลงเวลา</Link>
+        </div>
       </div>
       <p className="text-sm text-slate-500 -mt-2">
         เปิดดูรายละเอียดค่าตอบแทนแต่ละรอบ พร้อมวิธีคำนวณและตารางลงเวลารายวัน · แสดงเฉพาะรอบที่ทำจ่ายแล้ว
