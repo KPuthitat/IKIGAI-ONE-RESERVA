@@ -133,6 +133,18 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("a payment recorded before the round existed is included when it is built (12,500 gross, 375 tax, net 12,500 − 375 − 500)", near(o.gross_pay, 12500) && near(o.tax_amount, 375) && near(o.net_pay, 12500 - 375 - 500));
   ok("it is not counted in other months' rounds", id2 > 0 && near((line(w2)?.gross_pay ?? 0), 0));
 
+  // export for the accountant (owner 2026-12-02)
+  {
+    const EX = await import("../src/lib/special-payments-export");
+    const d = EX.buildSpecialPaymentsExport("2026-09", () => true);
+    ok("export lists the month's payments with type labels, ordered by payment date", d.rows.length > 0 && d.rows.every((r, i) => i === 0 || d.rows[i - 1].paidOn <= r.paidOn));
+    ok("cancelled rows are listed but flagged and left out of the totals", d.rows.some((r) => r.status.startsWith("ยกเลิกแล้ว")) && near(d.totals.amount, d.rows.filter((r) => r.status === "ปกติ").reduce((t, r) => t + r.amount, 0)));
+    ok("totals by type add up to the grand total", near(d.totals.byType.reduce((t, x) => t + x.amount, 0), d.totals.amount) && d.people.reduce((t, p) => t + p.count, 0) === d.totals.count);
+    ok("a person the viewer may not pay is left out", EX.buildSpecialPaymentsExport("2026-09", () => false).rows.length === 0);
+    const x = EX.renderSpecialPaymentsXlsx(d, "x"), c = EX.renderSpecialPaymentsCsv(d);
+    ok("renders an xlsx and a BOM-prefixed csv", x.subarray(0, 2).toString() === "PK" && c.startsWith("\uFEFFลำดับ"));
+  }
+
   console.log(failed ? `\n${failed} FAILED` : "\nAll checks passed");
   cleanup();
   process.exit(failed ? 1 : 0);
