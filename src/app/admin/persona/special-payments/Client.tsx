@@ -33,6 +33,7 @@ export default function Client({ month, today, staff, payments }: { month: strin
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [limit, setLimit] = useState<Limit | null>(null);
+  const [justAdded, setJustAdded] = useState<number | null>(null);
   const [voiding, setVoiding] = useState<number | null>(null);
   const [voidReason, setVoidReason] = useState("");
   const [voidPin, setVoidPin] = useState("");
@@ -56,9 +57,11 @@ export default function Client({ month, today, staff, payments }: { month: strin
       setMsg({ ok: false, text: (j.message ?? "บันทึกไม่สำเร็จ") + (j.available != null && j.error === "advance_exceeds_limit" ? ` (เบิกได้อีกไม่เกิน ${money(j.available)} บาท)` : "") });
       return;
     }
-    setMsg({ ok: true, text: "บันทึกรายการเรียบร้อยแล้ว ระบบนำเข้ารอบเงินเดือนที่ครอบคลุมวันที่นี้ให้โดยอัตโนมัติ" });
-    setAmount(""); setReason(""); setPin("");
-    router.refresh();
+    // Saved: the form clears (no banner), and the new row is shown in the history below — in the month of its payment date (owner 2026-12-02).
+    setUserId(""); setAmount(""); setReason(""); setPin(""); setMsg(null);
+    if (j.id) setJustAdded(Number(j.id));
+    const savedMonth = paidOn.slice(0, 7);
+    if (savedMonth !== month) router.push(`?month=${savedMonth}`); else router.refresh();
   }
 
   async function doVoid(id: number) {
@@ -144,10 +147,10 @@ export default function Client({ month, today, staff, payments }: { month: strin
         {payments.length === 0 ? <EmptyState className="border-0 shadow-none">ยังไม่มีรายการในเดือนนี้</EmptyState> : (
           <ul className="divide-y divide-slate-100">
             {payments.map((p) => (
-              <li key={p.id} className={`py-3 text-sm ${p.voidedAt ? "opacity-60" : ""}`}>
+              <li key={p.id} className={`py-3 text-sm ${p.voidedAt ? "opacity-60" : ""} ${p.id === justAdded ? "bg-emerald-50 -mx-2 px-2 rounded-lg" : ""}`}>
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <div className="font-medium text-slate-900">{p.userName} · {p.other ? KIND.other : KIND[p.kind]}</div>
+                    <div className="font-medium text-slate-900">{p.userName} · {p.other ? KIND.other : KIND[p.kind]}{p.id === justAdded && <span className="ml-2 text-[11px] font-semibold text-emerald-700">เพิ่มล่าสุด</span>}</div>
                     <div className="text-slate-500">{fmtDate(p.paidOn)}</div>
                     <div className="text-slate-700 mt-0.5">{p.reason}</div>
                     {p.voidedAt && <div className="text-rose-700 mt-0.5">ยกเลิกแล้ว: {p.voidReason}</div>}
