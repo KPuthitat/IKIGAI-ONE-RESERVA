@@ -12,7 +12,12 @@ export type StaffOption = { id: number; name: string; type: string | null };
 const MONTHS = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
 const fmtDate = (iso: string) => { const [y, m, d] = iso.split("-").map(Number); return `${d} ${MONTHS[m - 1]} ${y + 543}`; };
 const money = (n: number) => n.toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const KIND = { aid: "การช่วยเหลือ", advance: "เบิกล่วงหน้า" } as const;
+const KIND = { aid: "การช่วยเหลือ", advance: "เบิกล่วงหน้า", other: "กรณีอื่นๆ" } as const;
+const KIND_HINT = {
+  aid: "จ่ายเพิ่ม นับเป็นรายได้และคิดภาษีตามประเภทของพนักงาน",
+  advance: "เบิกจากเงินที่ทำได้จริงแล้วในเดือนนี้ ภาษีคิดจากยอดเต็ม",
+  other: "การจ่ายนอกรอบกรณีอื่น ๆ นับเป็นรายได้และคิดภาษีเหมือนการช่วยเหลือ ระบุรายละเอียดในช่องเหตุผล"
+} as const;
 const shiftMonth = (ym: string, by: number) => { const [y, m] = ym.split("-").map(Number); const d = new Date(Date.UTC(y, m - 1 + by, 1)); return d.toISOString().slice(0, 7); };
 
 type Limit = { earned: number; taken: number; available: number; basis: string; workedDays: number };
@@ -20,7 +25,7 @@ type Limit = { earned: number; taken: number; available: number; basis: string; 
 export default function Client({ month, today, staff, payments }: { month: string; today: string; staff: StaffOption[]; payments: SpecialPayment[] }) {
   const router = useRouter();
   const [userId, setUserId] = useState<number | "">("");
-  const [kind, setKind] = useState<"aid" | "advance">("aid");
+  const [kind, setKind] = useState<"aid" | "advance" | "other">("aid");
   const [paidOn, setPaidOn] = useState(today);
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");
@@ -84,12 +89,12 @@ export default function Client({ month, today, staff, payments }: { month: strin
       <section className="card">
         <FormSection title="เพิ่มรอบจ่ายกรณีพิเศษ">
           <p className="text-sm text-slate-500">เลือกประเภทการจ่าย</p>
-          <div className="grid sm:grid-cols-2 gap-2.5">
-            {(["aid", "advance"] as const).map((k) => (
+          <div className="grid sm:grid-cols-3 gap-2.5">
+            {(["aid", "advance", "other"] as const).map((k) => (
               <button key={k} type="button" onClick={() => setKind(k)} aria-pressed={kind === k}
                 className={`rounded-2xl border-[1.5px] px-4 py-3 text-left transition ${kind === k ? "border-brand bg-brand/10" : "border-[color:var(--card-border)] bg-white hover:bg-[color:var(--surface-field)]"}`}>
                 <span className={`block font-bold ${kind === k ? "text-brand-dark" : "text-slate-800"}`}>{KIND[k]}</span>
-                <span className="block text-xs font-normal text-slate-500 mt-0.5">{k === "aid" ? "จ่ายเพิ่ม นับเป็นรายได้และคิดภาษีตามประเภทของพนักงาน" : "เบิกจากเงินที่ทำได้จริงแล้วในเดือนนี้ ภาษีคิดจากยอดเต็ม"}</span>
+                <span className="block text-xs font-normal text-slate-500 mt-0.5">{KIND_HINT[k]}</span>
               </button>
             ))}
           </div>
@@ -116,7 +121,7 @@ export default function Client({ month, today, staff, payments }: { month: strin
           )}
           <Field label="เหตุผล">
             <textarea rows={2} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)}
-              placeholder={kind === "aid" ? "เช่น เงินช่วยเหลือพนักงานกรณีทางบ้านประสบอุทกภัย" : "เช่น ขอเบิกเงินล่วงหน้า หักจากเงินเดือนสิ้นเดือน"} />
+              placeholder={kind === "advance" ? "เช่น ขอเบิกเงินล่วงหน้า หักจากเงินเดือนสิ้นเดือน" : kind === "other" ? "ระบุประเภทและรายละเอียดของการจ่าย เช่น โบนัสพิเศษประจำเดือน" : "เช่น เงินช่วยเหลือพนักงานกรณีทางบ้านประสบอุทกภัย"} />
           </Field>
           <Field label="PIN ผู้ดูแลระบบ" className="sm:max-w-[14rem]">
             <input type="password" inputMode="numeric" autoComplete="off" value={pin} onChange={(e) => setPin(e.target.value)} />
@@ -133,7 +138,7 @@ export default function Client({ month, today, staff, payments }: { month: strin
           <button type="button" className="btn-secondary !py-1 !px-3 whitespace-nowrap" onClick={() => router.push(`?month=${shiftMonth(month, 1)}`)}>เดือนถัดไป</button>
         </div>
         <div className="grid grid-cols-2 gap-2 text-sm">
-          <div className="kpi kpi-ok"><div className="kpi-label">เงินช่วยเหลือพิเศษรวม</div><div className="text-lg font-extrabold tabular-nums text-slate-800">{money(totalAid)} บาท</div></div>
+          <div className="kpi kpi-ok"><div className="kpi-label">เงินช่วยเหลือและกรณีอื่นๆ รวม</div><div className="text-lg font-extrabold tabular-nums text-slate-800">{money(totalAid)} บาท</div></div>
           <div className="kpi kpi-info"><div className="kpi-label">เบิกล่วงหน้ารวม</div><div className="text-lg font-extrabold tabular-nums text-slate-800">{money(totalAdv)} บาท</div></div>
         </div>
         {payments.length === 0 ? <EmptyState className="border-0 shadow-none">ยังไม่มีรายการในเดือนนี้</EmptyState> : (
@@ -142,7 +147,7 @@ export default function Client({ month, today, staff, payments }: { month: strin
               <li key={p.id} className={`py-3 text-sm ${p.voidedAt ? "opacity-60" : ""}`}>
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <div className="font-medium text-slate-900">{p.userName} · {KIND[p.kind]}</div>
+                    <div className="font-medium text-slate-900">{p.userName} · {p.other ? KIND.other : KIND[p.kind]}</div>
                     <div className="text-slate-500">{fmtDate(p.paidOn)}</div>
                     <div className="text-slate-700 mt-0.5">{p.reason}</div>
                     {p.voidedAt && <div className="text-rose-700 mt-0.5">ยกเลิกแล้ว: {p.voidReason}</div>}

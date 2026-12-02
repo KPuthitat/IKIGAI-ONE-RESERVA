@@ -19,6 +19,8 @@ import { loadPayrollSettings, pairShifts } from "./payroll-compute";
 import { bkkDateIso } from "./time";
 
 export type PaymentKind = "aid" | "advance";
+/** What the admin picks: 'other' (กรณีอื่นๆ) is calculated exactly like 'aid' and only labelled differently. */
+export type PaymentInput = PaymentKind | "other";
 export type PaymentErrorCode =
   | "user_invalid" | "user_not_active" | "amount_invalid" | "reason_required" | "date_invalid" | "date_in_future"
   | "period_finalized" | "line_reviewed" | "advance_not_available" | "advance_exceeds_limit" | "not_found" | "already_voided";
@@ -32,15 +34,15 @@ const todayBkk = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0
 const isIso = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
 
 export type SpecialPayment = {
-  id: number; userId: number; userName: string; kind: PaymentKind; paidOn: string; amount: number; reason: string;
+  id: number; userId: number; userName: string; kind: PaymentKind; other: boolean; paidOn: string; amount: number; reason: string;
   createdBy: number; createdAt: string; voidedAt: string | null; voidReason: string | null;
 };
 
-type Row = { id: number; user_id: number; name: string; kind: PaymentKind; paid_on: string; amount: number; reason: string;
+type Row = { id: number; user_id: number; name: string; kind: PaymentKind; category: string | null; paid_on: string; amount: number; reason: string;
   created_by: number; created_at: string; voided_at: string | null; void_reason: string | null };
 
 const toPayment = (r: Row): SpecialPayment => ({
-  id: r.id, userId: r.user_id, userName: r.name, kind: r.kind, paidOn: r.paid_on, amount: r.amount, reason: r.reason,
+  id: r.id, userId: r.user_id, userName: r.name, kind: r.kind, other: r.category === "other", paidOn: r.paid_on, amount: r.amount, reason: r.reason,
   createdBy: r.created_by, createdAt: r.created_at, voidedAt: r.voided_at, voidReason: r.void_reason
 });
 
@@ -49,7 +51,7 @@ export function listPayments(filter: { yearMonth?: string; userId?: number } = {
   if (filter.yearMonth) { where.push("substr(p.paid_on, 1, 7) = ?"); args.push(filter.yearMonth); }
   if (filter.userId) { where.push("p.user_id = ?"); args.push(filter.userId); }
   return (getDb().prepare(`
-    SELECT p.id, p.user_id, TRIM(COALESCE(u.title_prefix, '') || ' ' || COALESCE(u.display_name, '')) AS name, p.kind, p.paid_on, p.amount, p.reason,
+    SELECT p.id, p.user_id, TRIM(COALESCE(u.title_prefix, '') || ' ' || COALESCE(u.display_name, '')) AS name, p.kind, p.category, p.paid_on, p.amount, p.reason,
            p.created_by, p.created_at, p.voided_at, p.void_reason
       FROM staff_special_payments p JOIN users u ON u.id = p.user_id
      ${where.length ? "WHERE " + where.join(" AND ") : ""}
@@ -106,7 +108,7 @@ function assertSettleable(db: Database.Database, userId: number, paidOn: string)
   }
 }
 
-export function recordPayment(args: { userId: number; kind: PaymentKind; paidOn: string; amount: number; reason: string; actorId: number }): number {
+export function recordPayment(args: { userId: number; kind: PaymentInput; paidOn: string; amount: number; reason: string; actorId: number }): number {
   const db = getDb();
   const reason = (args.reason ?? "").trim();
   if (reason.length < 3) throw new PaymentError("reason_required");
@@ -118,16 +120,18 @@ export function recordPayment(args: { userId: number; kind: PaymentKind; paidOn:
   if (!u || !["staff", "admin"].includes(u.role)) throw new PaymentError("user_invalid");
   if (["disabled", "resigned", "terminated"].includes(u.status)) throw new PaymentError("user_not_active");
 
+  const kind: PaymentKind = args.kind === "other" ? "aid" : args.kind;
+  const category = args.kind === "other" ? "other" : null;
   let id = 0;
   db.transaction(() => {
     assertSettleable(db, args.userId, args.paidOn);
-    if (args.kind === "advance") {
+    if (kind === "advance") {
       const lim = advanceLimit(args.userId, args.paidOn);
       if (lim.basis === "none") throw new PaymentError("advance_not_available", { available: 0 });
       if (amount > lim.available) throw new PaymentError("advance_exceeds_limit", { available: lim.available });
     }
-    id = Number(db.prepare("INSERT INTO staff_special_payments (user_id, kind, paid_on, amount, reason, created_by) VALUES (?,?,?,?,?,?)")
-      .run(args.userId, args.kind, args.paidOn, amount, reason, args.actorId).lastInsertRowid);
+    id = Number(db.prepare("INSERT INTO staff_special_payments (user_id, kind, category, paid_on, amount, reason, created_by) VALUES (?,?,?,?,?,?,?)")
+      .run(args.userId, kind, category, args.paidOn, amount, reason, args.actorId).lastInsertRowid);
     foldForUserDate(db, args.userId, args.paidOn);
   })();
   return id;

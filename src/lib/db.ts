@@ -5309,6 +5309,12 @@ function runMigrations(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_special_payments_user_date
       ON staff_special_payments(user_id, paid_on);
   `);
+  // category (owner 2026-12-02): "กรณีอื่นๆ" — a third kind of special payment that is treated exactly like aid (income, taxed with the line, netted off the
+  // transfer) but shown under its own name. Stored as kind 'aid' + category 'other', so the kind CHECK and every calculation stay untouched. NULL = ordinary.
+  {
+    const spCols = new Set((db.prepare("PRAGMA table_info(staff_special_payments)").all() as Array<{ name: string }>).map((c) => c.name));
+    if (!spCols.has("category")) db.exec("ALTER TABLE staff_special_payments ADD COLUMN category TEXT");
+  }
   // "ตรวจแล้ว" review sign-off (owner 2026-08-03) — auto-cleared on any line change.
   if (!plNames.has("reviewed_at")) {
     db.exec("ALTER TABLE payroll_lines ADD COLUMN reviewed_at TEXT");
