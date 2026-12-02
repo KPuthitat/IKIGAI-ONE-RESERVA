@@ -140,6 +140,11 @@ export default function Client({ month, today, staff, payments }: { month: strin
           <h2 className="font-semibold text-slate-800">เดือน{MONTHS[m - 1]} {y + 543}</h2>
           <button type="button" className="btn-secondary !py-1 !px-3 whitespace-nowrap" onClick={() => router.push(`?month=${shiftMonth(month, 1)}`)}>เดือนถัดไป</button>
         </div>
+        <div className="flex items-center justify-end gap-2 text-xs flex-wrap">
+          <span className="text-slate-500">ส่งสรุปให้บัญชี (ใช้ตรวจกับ statement):</span>
+          <a className="btn-secondary !py-1 !px-3" href={apiUrl(`/api/admin/persona/special-payments/export?month=${month}&format=xlsx`)}>ดาวน์โหลด Excel</a>
+          <a className="btn-secondary !py-1 !px-3" href={apiUrl(`/api/admin/persona/special-payments/export?month=${month}&format=csv`)}>CSV</a>
+        </div>
         <div className="grid grid-cols-2 gap-2 text-sm">
           <div className="kpi kpi-ok"><div className="kpi-label">เงินช่วยเหลือและกรณีอื่นๆ รวม</div><div className="text-lg font-extrabold tabular-nums text-slate-800">{money(totalAid)} บาท</div></div>
           <div className="kpi kpi-info"><div className="kpi-label">เบิกล่วงหน้ารวม</div><div className="text-lg font-extrabold tabular-nums text-slate-800">{money(totalAdv)} บาท</div></div>
