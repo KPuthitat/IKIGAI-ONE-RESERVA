@@ -70,6 +70,19 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("a second draw may only use what is left (4,000 − 2,000 = 2,000)", near(SP.advanceLimit(wht, "2026-09-11").available, 2000) && throws(() => SP.recordPayment({ userId: wht, kind: "advance", paidOn: "2026-09-11", amount: 2000.01, reason: "อีกครั้ง", actorId: owner }), "advance_exceeds_limit"));
   ok("…and a draw that exactly fits is accepted", (() => { const id = SP.recordPayment({ userId: wht, kind: "advance", paidOn: "2026-09-11", amount: 2000, reason: "เต็มวงเงิน", actorId: owner }); SP.voidPayment({ id, reason: "ทดสอบ", actorId: owner }); return true; })());
 
+  // "กรณีอื่นๆ" (owner 2026-12-02): counted exactly like aid, only labelled differently
+  {
+    const before = line(wht)!;
+    const oid = SP.recordPayment({ userId: wht, kind: "other", paidOn: "2026-09-12", amount: 500, reason: "โบนัสพิเศษประจำเดือน", actorId: owner });
+    const after = line(wht)!;
+    const row = SP.listPayments({ yearMonth: "2026-09" }).find((x) => x.id === oid)!;
+    ok("other: stored as an aid with the other label", row.kind === "aid" && row.other === true);
+    ok("other: income +500 and taxed like aid (3 % = 15), netted off the transfer", near(after.special_payment - before.special_payment, 500) && near(after.special_tax - before.special_tax, 15) && near(after.special_paid_out - before.special_paid_out, 500));
+    ok("other: no advance limit applies", throws(() => SP.recordPayment({ userId: wht, kind: "other", paidOn: "2026-09-12", amount: 0, reason: "ทดสอบ", actorId: owner }), "amount_invalid") && SP.recordPayment({ userId: wht, kind: "other", paidOn: "2026-09-12", amount: 99999, reason: "เกินวงเงินเบิก", actorId: owner }) > 0);
+    ok("other: voiding restores the line", (() => { for (const x of SP.listPayments({ yearMonth: "2026-09" })) if (x.other && !x.voidedAt) SP.voidPayment({ id: x.id, reason: "ยกเลิกทดสอบ", actorId: owner }); const z = line(wht)!; return near(z.special_payment, before.special_payment); })());
+  }
+
+
   ok("pure advance for a withholding person: tax on the FULL pay (12,000 → 360), net = 12,000 − 360 − 2,000", (() => {
     SP.voidPayment({ id: aid, reason: "ยกเลิกเพื่อทดสอบ", actorId: owner });
     const x = line(wht)!; return near(x.gross_pay, 12000) && near(x.tax_amount, 360) && near(x.net_pay, 12000 - 360 - 2000) && x.special_payment === 0;

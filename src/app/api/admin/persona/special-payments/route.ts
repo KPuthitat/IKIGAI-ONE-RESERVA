@@ -20,7 +20,7 @@ export async function GET(req: Request) {
 
 const Body = z.object({
   user_id: z.number().int().positive(),
-  kind: z.enum(["aid", "advance"]),
+  kind: z.enum(["aid", "advance", "other"]),
   paid_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   amount: z.number().positive().max(1_000_000),
   reason: z.string().trim().min(3).max(300),
