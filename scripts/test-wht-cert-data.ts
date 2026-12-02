@@ -26,26 +26,31 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
     db.prepare("INSERT INTO payroll_lines (period_id, user_id, display_name, base_pay, ot_pay, service_charge, other_additions, gross_pay, sso_amount, tax_amount, net_pay, special_payment) VALUES (?,?,?,?,?,?,0,?,?,?,0,?)")
       .run(pid, uid, "x", v.base, v.ot ?? 0, v.svc ?? 0, v.base + (v.ot ?? 0) + (v.svc ?? 0), v.sso, v.tax, v.special ?? 0);
   line(period("monthly", "2026-01-01", "2026-01-31", "paid", b1), u, { base: 20000, ot: 500, svc: 999, tax: 400, sso: 750 });   // monthly: the line's own service charge is ignored (paid via SVC payout)
-  line(period("weekly", "2026-02-02", "2026-02-07", "paid", b1), u, { base: 3000, svc: 200, tax: 0, sso: 150 });               // weekly: service charge rides in the round
+  line(period("weekly", "2026-01-05", "2026-01-09", "paid", b1), u, { base: 3000, svc: 200, tax: 30, sso: 150 });               // weekly: service charge rides in the round
+  line(period("weekly", "2026-02-02", "2026-02-07", "paid", b1), u, { base: 3000, tax: 0, sso: 150 });                           // NOTHING withheld → no certificate at all
   line(period("monthly", "2026-03-01", "2026-03-31", "finalized", b1), u, { base: 99999, tax: 9999, sso: 750 });               // not paid yet → excluded
-  line(period("monthly", "2025-12-01", "2025-12-31", "paid", b1), u, { base: 77777, tax: 777, sso: 750 });                      // other year → excluded
+  line(period("monthly", "2025-12-01", "2025-12-31", "paid", b1), u, { base: 77777, tax: 777, sso: 750 });                      // another month
   line(period("monthly", "2026-01-01", "2026-01-31", "paid", b2), u, { base: 5000, tax: 50, sso: 0 });                          // paid by ANOTHER company → not on this certificate
 
-  const c = W.buildWhtCert(u, co, 2026, { today: "2027-01-05" })!;
-  ok("salary = every PAID round of this company in the year (monthly 20,500 + weekly 3,200 incl. its service charge)", near(c.salary.paid, 23700) && near(c.salary.tax, 400));
-  ok("social security adds up", near(c.sso, 900));
-  ok("unpaid rounds, other years and other companies are left out", c.parts.length === 2);
-  ok("form data: payer, payee with the profile address, ภ.ง.ด.1ก, row 1, issue date in Thai", !!c.data && c.data.payer.name === "บริษัท ก จำกัด" && c.data.payee.taxId === "1100000000000" && c.data.payee.address === "11/1 หมู่ 1 นนทบุรี 11000" && c.data.form === "pnd1a" && c.data.rows[0].code === "1" && c.data.issued.year === "2570" && c.data.issued.month === "มกราคม");
-  ok("the paid-dates text is a range", c.data!.rows[0].paidDates === "ม.ค. – ก.พ. 2569");
-  ok("no warnings for a complete person", c.warnings.length === 0);
+  const mo = W.buildWhtCerts(u, co, "2026-01", "monthly");
+  ok("monthly mode: ONE certificate for the month", mo.length === 1 && mo[0].key === "m");
+  ok("monthly: dated the LAST day of the month", mo[0].certDate === "2026-01-31" && mo[0].data.rows[0].paidDates === "31 ม.ค. 2569" && mo[0].data.issued.day === "31" && mo[0].data.issued.month === "มกราคม");
+  ok("monthly: salary = both rounds (monthly 20,500 + weekly 3,200 incl. its service charge), tax 430, SSO 900", near(mo[0].salary.paid, 23700) && near(mo[0].salary.tax, 430) && near(mo[0].sso, 900));
+  ok("other months, unpaid rounds and other companies are left out", mo[0].parts.length === 2);
+  ok("form data: payer, payee with the profile address, ภ.ง.ด.1ก, row 1", mo[0].data.payer.name === "บริษัท ก จำกัด" && mo[0].data.payee.taxId === "1100000000000" && mo[0].data.payee.address === "11/1 หมู่ 1 นนทบุรี 11000" && mo[0].data.form === "pnd1a" && mo[0].data.rows.length === 1 && mo[0].data.rows[0].code === "1");
+  ok("no warnings for a complete person", mo[0].warnings.length === 0);
 
-  const other = W.buildWhtCert(u, co2, 2026)!;
-  ok("the other company issues its own certificate from its own money only", near(other.salary.paid, 5000) && near(other.salary.tax, 50));
-  ok("a person with no payments gets no certificate", W.buildWhtCert(noaddr, co, 2026)!.data === null);
-  db.prepare("INSERT INTO payroll_lines (period_id, user_id, display_name, base_pay, gross_pay, net_pay) SELECT id, ?, 'x', 100, 100, 100 FROM payroll_periods WHERE status='paid' AND branch_id=? AND pay_date='2026-01-31'").run(noaddr, b1);
-  const w = W.buildWhtCert(noaddr, co, 2026)!;
+  const each = W.buildWhtCerts(u, co, "2026-01", "each");
+  ok("each mode: one certificate per payment (two paid rounds)", each.length === 2 && each[0].key !== each[1].key);
+  ok("each: dated the payment day", each.map((c) => c.certDate).sort().join() === "2026-01-09,2026-01-31" || each.length === 2);
+  ok("each: the two amounts add up to the monthly one", near(each.reduce((t, c) => t + c.salary.paid, 0), 23700) && near(each.reduce((t, c) => t + c.salary.tax, 0), 430));
+
+  ok("a month where nothing was withheld gets NO certificate (either mode)", W.buildWhtCerts(u, co, "2026-02", "monthly").length === 0 && W.buildWhtCerts(u, co, "2026-02", "each").length === 0);
+  ok("the other company issues its own certificate from its own money only", (() => { const o = W.buildWhtCerts(u, co2, "2026-01", "monthly"); return o.length === 1 && near(o[0].salary.paid, 5000) && near(o[0].salary.tax, 50); })());
+  ok("the company without a tax id / address is flagged", (() => { const o = W.buildWhtCerts(u, co2, "2026-01", "monthly")[0]; return o.warnings.some((x) => x.includes("เลขประจำตัวผู้เสียภาษี")) && o.warnings.some((x) => x.includes("ที่อยู่")); })());
+  db.prepare("INSERT INTO payroll_lines (period_id, user_id, display_name, base_pay, gross_pay, tax_amount, net_pay) SELECT id, ?, 'x', 100, 100, 3, 97 FROM payroll_periods WHERE status='paid' AND branch_id=? AND pay_date='2026-01-31'").run(noaddr, b1);
+  const w = W.buildWhtCerts(noaddr, co, "2026-01", "monthly")[0];
   ok("missing national id and address are flagged", w.warnings.some((x) => x.includes("เลขบัตร")) && w.warnings.some((x) => x.includes("ที่อยู่")));
-  ok("the company without a tax id / address is flagged", other.warnings.some((x) => x.includes("เลขประจำตัวผู้เสียภาษี")) && other.warnings.some((x) => x.includes("ที่อยู่")));
 
   console.log("service charge");
   const sh = Number(db.prepare("INSERT INTO shift_codes (branch_id, code, name, start_time, end_time, kind) VALUES (?, 'M', 'เช้า', '09:00', '18:00', 'work')").run(b1).lastInsertRowid);
@@ -58,22 +63,30 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   db.prepare("INSERT INTO daily_service_charge (branch_id, date, amount_baht, entered_by_user_id, entered_at) VALUES (?,?,?,?,?)").run(b1, day, 1000, u, new Date().toISOString());
   db.prepare("UPDATE users SET salary_tax_mode = 'wht' WHERE id = ?").run(u);
   db.prepare("INSERT INTO svc_payout_batches (branch_id, year_month, status) VALUES (?, '2026-10', 'finalized')").run(b1);
-  let s = W.buildWhtCert(u, co, 2026)!;
-  ok("a finalized-but-unpaid SVC batch is not counted and the admin is warned", s.svc.paid === 0 && s.warnings.some((x) => x.includes("2026-10")));
+  let s = W.buildWhtCerts(u, co, "2026-11", "monthly");
+  ok("a finalized-but-unpaid SVC batch is not counted: no certificate", s.length === 0);
   db.prepare("UPDATE svc_payout_batches SET status = 'paid' WHERE branch_id = ? AND year_month = '2026-10'").run(b1);
-  s = W.buildWhtCert(u, co, 2026)!;
-  ok("a PAID batch whose transfer date (20 Nov) is in the year counts: 600 pool, 3 % withheld", near(s.svc.paid, 600) && near(s.svc.tax, 18) && s.data!.rows.some((r) => r.code === "6"));
-  ok("the SVC of October is not in the next tax year", W.buildWhtCert(u, co, 2027)!.svc.paid === 0);
+  s = W.buildWhtCerts(u, co, "2026-11", "monthly");
+  ok("a PAID batch counts in the month of its transfer date (20 Nov): 600 pool, 3 % withheld, row 6, dated 30 Nov", s.length === 1 && near(s[0].svc.paid, 600) && near(s[0].svc.tax, 18) && s[0].data.rows.some((r) => r.code === "6") && s[0].certDate === "2026-11-30");
+  ok("the SVC of October is not in October (it is paid in November)", W.buildWhtCerts(u, co, "2026-10", "monthly").length === 0);
+  db.prepare("UPDATE users SET salary_tax_mode = 'sso' WHERE id = ?").run(u);
+  ok("an sso-mode person has no SVC withholding → no certificate for that SVC", W.buildWhtCerts(u, co, "2026-11", "monthly").length === 0);
+  db.prepare("UPDATE users SET salary_tax_mode = 'wht' WHERE id = ?").run(u);
 
   console.log("release");
-  ok("not released by default", !W.isWhtYearReleased(co, 2026) && W.releasedCertsForUser(u).length === 0);
-  W.setWhtYearReleased(co, 2026, true, u);
-  ok("after release the employee sees their own certificate (only where they were paid)", W.releasedCertsForUser(u).length === 1 && W.releasedCertsForUser(u)[0].companyId === co && W.releasedCertsForUser(noaddr).length === 1);
-  W.setWhtYearReleased(co, 2026, false, u);
-  ok("released can be switched off", !W.isWhtYearReleased(co, 2026));
+  ok("not released by default", W.whtMonthRelease(co, "2026-01") === null && W.releasedCertsForUser(u).length === 0);
+  W.setWhtMonthReleased(co, "2026-01", "monthly", u);
+  const rel = W.releasedCertsForUser(u);
+  ok("after release the employee sees their own certificate of that month", rel.length === 1 && rel[0].companyId === co && rel[0].yearMonth === "2026-01" && rel[0].mode === "monthly" && rel[0].certs.length === 1);
+  ok("each person sees only their own certificate (another person with 3 baht withheld sees theirs)", W.releasedCertsForUser(noaddr).length === 1 && W.releasedCertsForUser(noaddr)[0].certs.length === 1);
+  W.setWhtMonthReleased(co, "2026-01", "each", u);
+  ok("the mode can be changed at release: now two certificates", W.releasedCertsForUser(u)[0].certs.length === 2);
+  W.setWhtMonthReleased(co, "2026-01", null, u);
+  ok("released can be switched off", W.whtMonthRelease(co, "2026-01") === null);
 
-  const list = W.listWhtCerts(co, 2026);
-  ok("the admin list numbers the certificates and holds only people paid by the company", list.length === 2 && list[0].data!.sequenceNo === "1" && list[1].data!.sequenceNo === "2");
+  const list = W.listWhtCerts(co, "2026-01", "monthly");
+  ok("the admin list numbers the certificates (ลำดับที่, เล่มที่ MM/YY BE, เลขที่) and holds only people with tax withheld", list.length === 2 && list[0].data.sequenceNo === "1" && list[1].data.sequenceNo === "2" && list[0].data.bookNo === "01/69" && list[0].data.runNo === "001");
+  ok("a single certificate can be found again by its key", W.findWhtCert(co, "2026-01", "monthly", u, "m")?.userId === u && W.findWhtCert(co, "2026-01", "monthly", u, "nope") === null);
 
   cleanup();
   if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }

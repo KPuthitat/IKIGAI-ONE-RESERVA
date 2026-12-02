@@ -3287,6 +3287,16 @@ function runMigrations(db: Database.Database): void {
       released_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (company_id, tax_year)
     );
+    -- accountant's rules (2026-12-02): released per MONTH, and the issuing mode is fixed when released:
+    --   'monthly' = one certificate per person per month dated the last day, 'each' = one certificate per payment
+    CREATE TABLE IF NOT EXISTS wht_cert_month_release (
+      company_id  INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+      year_month  TEXT NOT NULL,
+      mode        TEXT NOT NULL DEFAULT 'monthly' CHECK (mode IN ('monthly','each')),
+      released_by INTEGER REFERENCES users(id),
+      released_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (company_id, year_month)
+    );
   `);
   // Which branches are pooled (owner 2026-12-01): JSON array of branch ids; NULL = every branch of the company (the original behaviour).
   {
