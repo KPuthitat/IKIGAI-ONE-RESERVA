@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { apiUrl } from "@/lib/url";
 
@@ -11,6 +12,7 @@ type Data = {
   slots: { status: string; bookingCloseDate: string | null; minDays: number; positions: Position[] } | null;
   mine: Mine[];
   schedule: Array<{ positionName: string; date: string; name: string }> | null;
+  prevPending?: { month: string; count: number } | null;
 };
 
 const MONTHS = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
@@ -18,6 +20,7 @@ const DOW = ["อาทิตย์", "จันทร์", "อังคาร"
 const fmtDate = (iso: string) => { const [y, m, d] = iso.split("-").map(Number); return `${d} ${MONTHS[m - 1]} ${y + 543}`; };
 const fmtShort = (iso: string) => { const [y, m, d] = iso.split("-").map(Number); return `${DOW[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}ที่ ${d}`; };
 const money = (n: number) => n.toLocaleString("th-TH");
+const shiftMonth = (ym: string, by: number) => { const [y, m] = ym.split("-").map(Number); return new Date(Date.UTC(y, m - 1 + by, 1)).toISOString().slice(0, 7); };
 const DUTY_STATUS: Record<string, string> = {
   booked: "รอปฏิบัติงาน", assigned: "รอปฏิบัติงาน", covered: "ท่านเป็นผู้แทน รอปฏิบัติงาน", submitted: "ส่งหลักฐานแล้ว รอผู้จัดการตรวจ",
   approved: "ตรวจรับแล้ว", absent: "บันทึกว่าขาดปฏิบัติงาน"
@@ -101,7 +104,17 @@ export default function Client({ month }: { month: string }) {
       <div>
         <h1 className="text-xl font-bold text-ink">ตำแหน่งงานค่าตอบแทนพิเศษ</h1>
         <p className="text-sm text-slate-500">{title}{data.slots?.bookingCloseDate ? ` · ปิดรับการเลือกวันที่ ${fmtDate(data.slots.bookingCloseDate)}` : ""}</p>
+        <div className="flex gap-2 mt-2 text-xs">
+          <Link href={`?month=${shiftMonth(month, -1)}`} className="chip">‹ เดือนก่อน</Link>
+          <Link href={`?month=${shiftMonth(month, 1)}`} className="chip">เดือนถัดไป ›</Link>
+        </div>
       </div>
+      {data.prevPending && data.prevPending.count > 0 && (
+        <div className="card !border-amber-200 !bg-amber-50 text-sm text-amber-900">
+          เดือน{MONTHS[Number(data.prevPending.month.slice(5)) - 1]} มี <b>{data.prevPending.count} วัน</b>ที่ท่านทำหน้าที่แล้วแต่ยังไม่ได้ส่งหลักฐาน —{" "}
+          <Link href={`?month=${data.prevPending.month}`} className="underline font-semibold">ไปส่งหลักฐานของเดือนนั้น</Link>
+        </div>
+      )}
       {data.slots != null && <div className="card text-sm text-slate-600 space-y-1">
         <p className="font-semibold text-slate-800">วิธีเลือกวัน</p>
         <p>เลือกได้เฉพาะวันที่ท่านมีตารางทำงานปกติ จำนวนวันแนะนำต่อตำแหน่งมีให้ดูแต่ไม่บังคับ เลือกเท่าที่ทำได้</p>

@@ -23,10 +23,20 @@ export async function GET(req: Request) {
   if (!m.enabled) return NextResponse.json({ error: "month_off" }, { status: 409 });
   const mine = getMyDuties(v, branchId, month.data);
   const revealed = ["special_published", "in_progress", "settled"].includes(m.status);
+  // Last month's duties still waiting for the evidence photos (owner 2026-12-02): they can only be sent on LAST month's page, which nothing linked to.
+  const prevYm = (() => { const [y, mo] = month.data.split("-").map(Number); return new Date(Date.UTC(y, mo - 2, 1)).toISOString().slice(0, 7); })();
+  const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+  let prevPending: { month: string; count: number } | null = null;
+  try {
+    if (!revealed && getMonth(branchId, prevYm).enabled) {
+      const n = getMyDuties(v, branchId, prevYm).filter((d) => d.iDoIt && ["booked", "assigned", "covered"].includes(d.status) && d.date <= today).length;
+      if (n > 0) prevPending = { month: prevYm, count: n };
+    }
+  } catch { /* the banner is a convenience — never break the page */ }
   try {
     // Booking stages show the anonymous calendar; once published the names of the own branch are shown instead.
-    if (revealed) return NextResponse.json({ status: m.status, slots: null, mine, schedule: getPublishedSchedule(v, branchId, month.data) });
-    return NextResponse.json({ status: m.status, slots: getAnonymousSlots(v, branchId, month.data), mine, schedule: null });
+    if (revealed) return NextResponse.json({ status: m.status, slots: null, mine, schedule: getPublishedSchedule(v, branchId, month.data), prevPending });
+    return NextResponse.json({ status: m.status, slots: getAnonymousSlots(v, branchId, month.data), mine, schedule: null, prevPending });
   } catch (e) {
     if (e instanceof AccessError) return NextResponse.json({ error: e.code }, { status: e.code === "forbidden" ? 403 : 409 });
     throw e;
