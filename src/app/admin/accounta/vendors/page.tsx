@@ -38,6 +38,10 @@ export default function AccountaVendorsPage() {
           เลขผู้เสียภาษีช่วยให้ OCR จับคู่คู่ค้าได้แม่นขึ้น · รายการ “รอตรวจ” คือคู่ค้าที่ระบบสร้างอัตโนมัติจากบิลที่สแกน
         </p>
       </div>
+      <div className="card flex items-center justify-between gap-3 flex-wrap text-sm">
+        <span className="text-slate-600">ก่อนทำงานกับ vendor ใหม่ ให้ลงทะเบียนและตอบ Check list 8 ข้อ (มี VAT ไหม · เครดิต · วิธีชำระ · แบบบิล · ส่งบิลพร้อมของไหม · เอกสารออนไลน์ไหม · ส่งวันไหน · ถึงในกี่วัน)</span>
+        <Link href="/admin/accounta/vendors/register" className="btn-primary !py-1.5">ลงทะเบียน vendor / Check list →</Link>
+      </div>
       <VendorsClient initialVendors={listVendorsManage(branchId)} />
     </div>
   );
