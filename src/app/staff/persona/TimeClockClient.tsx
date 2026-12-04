@@ -39,7 +39,7 @@ function haversineMetersClient(
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-type Phase = "idle" | "pin" | "saving" | "replace" | "success" | "error" | "ot_ask" | "ot_done" | "owl" | "swap" | "coupon" | "food_warn" | "break_skip_info";
+type Phase = "idle" | "pin" | "saving" | "replace" | "success" | "error" | "ot_ask" | "ot_done" | "owl" | "swap" | "coupon" | "food_warn" | "break_skip_info" | "blocked";
 
 // Meal-coupon pop-up payload from the clock route (owner 2026-07-12).
 type CouponInfo = { food: boolean; drink: boolean; redeemBefore: string };
@@ -458,6 +458,9 @@ function ClockAction({
   // that leaves the ≥8h shift early after redeeming the free lunch.
   const [foodWarn, setFoodWarn] = useState<{ credit: number; workedMinutes: number; workDate: string } | null>(null);
   const [breakSkipInfo, setBreakSkipInfo] = useState<{ breakLabel: string | null } | null>(null);
+  // Forgotten clock-out gate: explain WHY clock-in is blocked and what to do, before sending the
+  // person to the certification / warning-letter page (owner 2026-12-04).
+  const [clockBlock, setClockBlock] = useState<{ workDate: string; href: string; needsCert: boolean } | null>(null);
   const [foodWarnBusy, setFoodWarnBusy] = useState(false);
   const [foodWarnRequested, setFoodWarnRequested] = useState(false);
   // Shift-swap / late-early prompt (owner 2026-06-08).
@@ -733,11 +736,17 @@ function ClockAction({
           // A forgotten clock-out blocks clock-in until the warning letter is acknowledged
           // (owner 2026-11-09). Still no certification for that day → the certification form
           // (it acknowledges the same letter with the PIN); otherwise the letter itself.
-          router.push(
-            data.needsCert || !data.warningId
+          // Explain first (owner 2026-12-04): people were blocked ~26 times over 14 days
+          // without understanding why.
+          setClockBlock({
+            workDate: data.workDate,
+            needsCert: !!data.needsCert || !data.warningId,
+            href: data.needsCert || !data.warningId
               ? `/staff/persona/time-certification?missing=1&type=out&date=${data.workDate}`
               : `/staff/persona/discipline/${data.warningId}`
-          );
+          });
+          setPin("");
+          setPhase("blocked");
           return;
         }
         else if (data.error === "gps_required") setErrorMsg(t("staff.persona.gps.required"));
@@ -1190,6 +1199,39 @@ function ClockAction({
   // ── Break-skip confirmation (owner 2026-09-13) ────
   // Shown on clock-out when today's "work through the break" request is approved.
   // Informational: the break isn't deducted and the over-8h pays as OT.
+  // ── Clock-in blocked by a forgotten clock-out (owner 2026-12-04) ────
+  if (phase === "blocked" && clockBlock) {
+    const [, mm, dd] = clockBlock.workDate.split("-");
+    return (
+      <div className="bg-amber-50 border-2 border-amber-300 rounded-2xl p-4 space-y-3 text-left">
+        <div className="text-base font-bold text-amber-900 text-center">ยังลงเวลาเข้างานไม่ได้</div>
+        <div className="text-sm text-slate-700 leading-relaxed">
+          ระบบไม่พบเวลาออกงานของวันที่ <b>{dd}/{mm}</b> จึงยังลงเวลาเข้างานวันนี้ไม่ได้ ไม่ใช่ระบบขัดข้อง
+        </div>
+        <ol className="text-sm text-slate-700 leading-relaxed list-decimal pl-5 space-y-1">
+          {clockBlock.needsCert && <li>ยื่นรับรองเวลาออกงานของวันที่ {dd}/{mm}</li>}
+          <li>กดรับทราบใบเตือนด้วย PIN</li>
+          <li>กลับมาลงเวลาเข้างานอีกครั้ง (ทำเสร็จแล้วลงเวลาได้ทันที)</li>
+        </ol>
+        <button
+          onClick={() => router.push(clockBlock.href)}
+          className="w-full py-3 rounded-xl bg-brand text-white text-sm font-bold active:scale-95 transition"
+        >
+          {clockBlock.needsCert ? "ไปยื่นรับรองเวลา" : "ไปอ่านและรับทราบใบเตือน"}
+        </button>
+        <button
+          onClick={() => { setPhase("idle"); setClockBlock(null); }}
+          className="w-full py-2 text-sm text-slate-500"
+        >
+          ปิด
+        </button>
+        <div className="text-[11px] text-slate-500 text-center">
+          ถ้าทำไม่สำเร็จ แจ้งหัวหน้าแผนกวันนี้ อย่ารอถึงวันถัดไป
+        </div>
+      </div>
+    );
+  }
+
   if (phase === "break_skip_info" && breakSkipInfo) {
     return (
       <div className="bg-emerald-50 border-2 border-emerald-200 rounded-2xl p-4 space-y-3 text-left">
