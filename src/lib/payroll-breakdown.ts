@@ -13,7 +13,7 @@ import type Database from "better-sqlite3";
 import {
   applyPtGrace, pickScheduled, deductBreak, splitRegularOt, computeOtPay,
   overlaySwapShifts, branchHourlyRateSelect, keepEntryForBranch, loadDayBranchMap,
-  holidayPremiumApplies, loadPayrollSettings, isRestDayWork, loadRestDayWorkDates, REST_DAY_OT_MULT,
+  holidayPremiumApplies, isFtPartialMonth, loadPayrollSettings, isRestDayWork, loadRestDayWorkDates, REST_DAY_OT_MULT,
   type ScheduledShift
 } from "@/lib/payroll-compute";
 import { resolveSiblingPeriods } from "@/lib/payroll-cycle";
@@ -619,9 +619,23 @@ export function buildLineBreakdown(
   // .unpaid_absence). Mirrors the engine's confirmedAbsence deduction. PT has no
   // deduction — an absent PT day is simply unpaid (0), so this stays 0.
   if (ftMonthly && emp?.monthly_salary) {
+    // Hire / resignation months run the engine's own partial-month rule instead.
+    const hl = db.prepare(`SELECT hire_date,
+      (SELECT MIN(d) FROM (
+        SELECT MAX(proposed_last_day) AS d FROM resignation_requests WHERE user_id = users.id AND status = 'approved'
+        UNION ALL SELECT MAX(effective_date) FROM termination_records WHERE user_id = users.id AND status IN ('scheduled','executed')
+      ) WHERE d IS NOT NULL) AS last_day FROM users WHERE id = ?`).get(userId) as { hire_date: string | null; last_day: string | null } | undefined;
+    const ftPartial = isFtPartialMonth(hl?.hire_date ?? null, hl?.last_day ?? null, period.period_start, period.period_end);
     const perDay = round2(emp.monthly_salary / 30);
     for (const day of sortedDays) {
-      if (fieldOvByDate.get(day.date)?.unpaid_absence) day.absenceDeduction = perDay;
+      const flag = fieldOvByDate.get(day.date)?.unpaid_absence;
+      if (flag) { day.absenceDeduction = perDay; continue; }
+      // Auto rule (owner 2026-12-04): a rostered, unclocked, no-leave day ("ขาดงาน")
+      // is deducted unless the admin waived it (flag = 0). Mirrors the engine.
+      if (flag !== 0 && emp.track_attendance !== 0 && !ftPartial
+          && day.pairs.length > 0 && day.pairs.every((p) => p.statusLabel === "ขาดงาน")) {
+        day.absenceDeduction = perDay;
+      }
     }
   }
 
