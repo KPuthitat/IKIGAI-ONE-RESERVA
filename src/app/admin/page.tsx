@@ -9,7 +9,7 @@ import { ADMIN_MODULES } from "@/lib/admin-modules";
 
 export const metadata: Metadata = { title: "ADMIN" };
 
-export default function AdminHomePage() {
+export default function AdminHomePage({ searchParams }: { searchParams?: { error?: string } }) {
   const user = requireAdmin();
   const lang = getLang();
 
@@ -31,6 +31,9 @@ export default function AdminHomePage() {
         <p className="text-sm text-slate-500 mt-1">{t(lang, "portal.adminSubtitle")}</p>
       </div>
 
+      {searchParams?.error === "forbidden_branch" && (
+        <div className="card !border-amber-200 !bg-amber-50 text-sm text-amber-900">บัญชีของคุณไม่มีสิทธิ์เข้าสาขาที่ลิงก์ระบุ — ถ้าต้องการจัดการรายการของสาขานั้น กรุณาขอสิทธิ์จากผู้ดูแลระบบ</div>
+      )}
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
         {cards.map((m) => (
           <HubCard key={m.key} compact href={gate(m.href)} icon={m.icon} tone={m.tone}
