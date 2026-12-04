@@ -469,6 +469,27 @@ console.log("\nขาดงานไม่ลา (แอดมินยืนย
   eq("ธง = 0 → ไม่หัก (ฐานเต็ม)", zero.base_pay, 30000);
 }
 
+// 11g. ขาดงานไม่ลา หักอัตโนมัติ (owner 2026-12-04) — FT เต็มเดือน: มีเวร ไม่ลงเวลา ไม่มีลา = หัก
+//      salary/30/วัน ทุกกรณี; แอดมินยกเว้นรายวันได้ (unpaid_absence = 0); ลาอนุมัติไม่หัก.
+console.log("\nขาดงานไม่ลา หักอัตโนมัติ FT เต็มเดือน (owner 2026-12-04):");
+{
+  const sh = (d: string) => [{ startTs: new Date(`${d}T09:00:00+07:00`).toISOString(), endTs: new Date(`${d}T18:00:00+07:00`).toISOString(), breakStartTs: null, breakEndTs: null }];
+  const sched = new Map([["2026-11-10", sh("2026-11-10")], ["2026-11-11", sh("2026-11-11")], ["2026-11-12", sh("2026-11-12")]]);
+  const run = (opts: { fov?: Map<string, { unpaid_absence?: number | null }>; leave?: Set<string>; emp?: EmployeePayrollSnapshot } = {}) =>
+    computeLineForEmployee({
+      employee: opts.emp ?? ftMonthly(30000), shifts: [], unpaired: 0, leaveDays: 0, unpaidLeaveDays: 0,
+      cycle: "monthly", periodStart: "2026-11-01", periodEnd: "2026-11-30",
+      settings: SETTINGS, holidaySet: new Set<string>(),
+      scheduledByDate: sched, fieldOverridesByDate: opts.fov, leaveDates: opts.leave
+    });
+  eq("3 วันมีเวรไม่ลงเวลา → หัก 3000 → ฐาน 27000", run().base_pay, 27000);
+  eq("3 วัน → unpaid_leave_days = 3", run().unpaid_leave_days, 3);
+  eq("แอดมินยกเว้น 1 วัน → ฐาน 28000", run({ fov: new Map([["2026-11-11", { unpaid_absence: 0 }]]) }).base_pay, 28000);
+  eq("ลาอนุมัติ 1 วัน → ฐาน 28000", run({ leave: new Set(["2026-11-12"]) }).base_pay, 28000);
+  eq("ยืนยัน+ออโต้วันเดียวกัน ไม่นับซ้ำ → ฐาน 27000", run({ fov: new Map([["2026-11-10", { unpaid_absence: 1 }]]) }).base_pay, 27000);
+  eq("ไม่ต้องลงเวลา (exec) → ไม่หัก 30000", run({ emp: { ...ftMonthly(30000), track_attendance: 0 } }).base_pay, 30000);
+}
+
 // 11c. เดือนเปลี่ยนผ่าน weekly: ทุกสัปดาห์จ่ายฐานรายวัน salary/30 × วันในสถานะ.
 //      รอบคร่อมเดือน — กฎ A (owner 2026-08-18): วันของเดือนถัดไปไม่จ่ายในรอบสัปดาห์
 //      (ยกไปรอบเดือนนั้น) → จ่ายเฉพาะวันของเดือนเปลี่ยนผ่าน.
@@ -623,9 +644,9 @@ console.log("\nPhase B: ขาดงานมีกะไม่ลา → หั
   const onLeave = computeLineForEmployee({ ...base, leaveDates: new Set<string>(["2026-08-06"]) });
   eq("08-06 ลาแล้ว → ไม่หักขาดงาน", onLeave.unpaid_leave_days, 0);
   eq("ผลต่างฐาน (ขาด vs ลา) = 30000/30 = 1000", Math.round((onLeave.base_pay - noShow.base_pay) * 100) / 100, 1000);
-  // กลุ่ม 4 (ประจำเต็มเดือน, hire null) → Phase B ไม่แตะ
+  // กลุ่ม 4 (ประจำเต็มเดือน, hire null) → owner 2026-12-04: หักอัตโนมัติด้วย (ดู 11g)
   const g4 = computeLineForEmployee({ ...base, employee: ftMonthly(30000) });
-  eq("ประจำเต็มเดือน (กลุ่ม 4) → ไม่หักขาดงาน", g4.unpaid_leave_days, 0);
+  eq("ประจำเต็มเดือน (กลุ่ม 4) → หักขาดงาน 1 วัน (กฎ 2026-12-04)", g4.unpaid_leave_days, 1);
 }
 
 // N. วันจ่ายสองเท่า (owner 2026-07-21) — พนักงานทุกคนที่ทำงานวันที่ตั้งไว้ ได้ฐาน+OT ×2.

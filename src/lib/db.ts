@@ -7015,6 +7015,27 @@ function runMigrations(db: Database.Database): void {
   if (!supplierCols.some((c) => c.name === "pay_cycle")) {
     db.exec("ALTER TABLE inventa_suppliers ADD COLUMN pay_cycle TEXT");
   }
+  // Vendor registration checklist (owner 2026-12-03) — eight questions asked before working with a vendor, kept ON the shared vendor master
+  // (inventa_suppliers). NULL = not answered. reg_status: NULL = never registered (every old vendor), 'draft' = partly filled, 'pending' = all
+  // eight answered and waiting for an admin, 'approved'. Additive only.
+  {
+    const vc = new Set((db.prepare("PRAGMA table_info(inventa_suppliers)").all() as Array<{ name: string }>).map((c) => c.name));
+    const add = (name: string, ddl: string) => { if (!vc.has(name)) db.exec(`ALTER TABLE inventa_suppliers ADD COLUMN ${name} ${ddl}`); };
+    add("v_vat", "TEXT");                // 'yes' | 'no'                       มี VAT ไหม
+    add("v_credit_days", "INTEGER");     // 0 = no credit, N = N days          เครดิตไหม
+    add("v_pay_methods", "TEXT");        // comma list                         ชำระยังไง
+    add("v_invoice_type", "TEXT");       // tax_invoice|receipt|cash_bill|delivery_note|none   ออกบิลแบบไหน
+    add("v_bill_with_goods", "TEXT");    // 'yes' | 'no'                       ส่งบิลพร้อมสินค้ามาไหม
+    add("v_docs_online", "TEXT");        // 'yes' | 'no'                       เอกสารออนไลน์ไหม
+    add("v_docs_channel", "TEXT");       // free text (LINE / email …)
+    add("v_delivery_days", "TEXT");      // comma list of 0..6 (0 = Sunday)    ส่งวันไหนบ้าง
+    add("v_lead_days", "INTEGER");       // days to arrive                     ถึงในกี่วัน
+    add("reg_status", "TEXT");
+    add("reg_by", "INTEGER REFERENCES users(id)");
+    add("reg_at", "TEXT");
+    add("reg_approved_by", "INTEGER REFERENCES users(id)");
+    add("reg_approved_at", "TEXT");
+  }
   // One-time seed: bring existing ACCOUNTA vendors into the per-branch master,
   // scoped to the branches that actually used them (distinct branch on their
   // bills). Additive + idempotent — only inserts a (branch, name) that's

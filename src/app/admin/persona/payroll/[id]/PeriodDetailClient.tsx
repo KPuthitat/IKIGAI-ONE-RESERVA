@@ -1260,6 +1260,8 @@ type BreakdownDay = {
   otMinutes: number;
   otPay: number;
   pay: number;
+  /** ฿ deducted for ขาดงานไม่ลา (auto, or admin-confirmed); 0 when waived/none. */
+  absenceDeduction?: number;
   edited: boolean;
   override: {
     clock_in: string | null; clock_out: string | null;
@@ -1478,7 +1480,7 @@ function LineEditModal({
     setDayBranchId(vBranch); setDayBranchInit(vBranch);
     const vChoice = (day.pairs.find((p) => p.holidayChoice != null)?.holidayChoice ?? "") as "" | "defer" | "use";
     setDayHolidayChoice(vChoice); setDayHolidayInit(vChoice);
-    const vAbsence = !!ov?.unpaid_absence;
+    const vAbsence = (day.absenceDeduction ?? 0) > 0 || !!ov?.unpaid_absence;
     setDayAbsence(vAbsence); setDayAbsenceInit(vAbsence);
     const vWalkOff = day.pairs.some((p) => p.walkOff);
     const vNote = day.pairs.find((p) => p.note)?.note ?? "";
@@ -2202,7 +2204,7 @@ function LineEditModal({
                                   ? <span className="text-emerald-600">+{fmtMoney(p.pay)}</span>
                                   : <span className="text-[10px] font-sans text-slate-400">อยู่ในเงินเดือน</span>
                               ) : p.statusLabel ? (
-                                (day.override?.unpaid_absence && p.statusLabel === "ขาดงาน") ? (
+                                ((day.absenceDeduction ?? 0) > 0 && p.statusLabel === "ขาดงาน") ? (
                                   // ยืนยันหักค่าจ้างแล้ว — ขาดงานโดยไม่ได้รับค่าจ้าง.
                                   <span className="text-[10px] font-sans font-semibold text-rose-600">ขาดงาน — ไม่ได้รับค่าจ้าง</span>
                                 ) : (
@@ -2388,8 +2390,8 @@ function LineEditModal({
                   <span className="text-[11px] leading-relaxed">
                     <b className="text-rose-700">ขาดงานโดยไม่ลา — หักค่าจ้างสำหรับวันนี้</b> (หักตามฐานเงินเดือน ÷ 30 ต่อวัน)
                     <span className="block text-slate-500">
-                      เลือกเมื่อพนักงานขาดงานโดยไม่แจ้งหรือไม่มีใบลา (รวมถึงวันที่บันทึกเวลาไม่ครบ) · หากพนักงาน
-                      มาปฏิบัติงานจริงแต่มิได้บันทึกเวลา โปรดใช้การรับรองเวลาแทนการหักค่าจ้าง
+                      ระบบหักให้อัตโนมัติเมื่อมีเวรแต่ไม่มีการลงเวลาและไม่มีใบลาอนุมัติ · หากพนักงานมาปฏิบัติงานจริง
+                      แต่มิได้บันทึกเวลา ให้ยกเลิกเครื่องหมายนี้เพื่อยกเว้นการหักค่าจ้างของวันนี้ หรือใช้การรับรองเวลา
                     </span>
                   </span>
                 </label>
