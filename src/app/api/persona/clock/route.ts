@@ -14,7 +14,7 @@ import {
   detectPunchAnomaly, detectScheduleDeviation,
   type OwlPrompt, type DeviationPrompt
 } from "@/lib/attendance-flags";
-import { userHasWorkShiftOn, effectiveShiftStartForUserDate, scheduledShiftMinutesForUserDate, actualWorkedMinutesForUserDate, resolveClockBranchId, openClockInBranchForUserOn } from "@/lib/roster";
+import { userHasWorkShiftOn, effectiveShiftStartForUserDate, scheduledShiftMinutesForUserDate, actualWorkedMinutesForUserDate, resolveClockBranchId, openClockInBranchForUserOn, workShiftLastEndIso, isPastShiftEnd } from "@/lib/roster";
 import { verifyClockCode } from "@/lib/clock-code";
 import { saveClockSelfie } from "@/lib/clock-selfie";
 import { nowBkkMinutes } from "@/lib/time";
@@ -355,6 +355,19 @@ export async function POST(req: Request) {
         { error: "no_shift_today", supervisorName: sup?.name ?? null },
         { status: 403 }
       );
+    }
+
+    // ── Late clock-IN guard (owner 2026-12-04, 0-minute grace) ──────────
+    // A fresh clock-IN once the rostered shift is already over cannot be a real start of work — it
+    // leaves a clock-in with no clock-out (12 Nov: "in" at 21:01 for a 11:00–21:00 shift → blocked
+    // for 14 days). Send the person to certify the forgotten clock-IN (immediate effect) and then
+    // clock OUT. Skipped when an approved extra-shift request covers today (its times are unknown).
+    if (!approvedToday) {
+      const lastEnd = workShiftLastEndIso(user.id, clockBranchId, todayBkk);
+      if (lastEnd && isPastShiftEnd(Date.now(), lastEnd)) {
+        const hhmm = new Date(new Date(lastEnd).getTime() + 7 * 3600_000).toISOString().slice(11, 16);
+        return NextResponse.json({ error: "late_clock_in", shiftEnd: hhmm, workDate: todayBkk }, { status: 409 });
+      }
     }
 
     // ── Forgotten clock-out gate (owner 2026-06-14, rewritten 2026-11-09) ──

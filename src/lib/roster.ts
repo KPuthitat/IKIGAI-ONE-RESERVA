@@ -375,6 +375,45 @@ export function userHasWorkShiftOn(
   return row != null;
 }
 
+function ymdPlusDays(ymd: string, n: number): string {
+  const d = new Date(`${ymd}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10);
+}
+
+/** Pure: ISO instant a shift ends. A shift whose end time is not after its start crosses midnight. */
+export function shiftEndIso(dateBkk: string, startHhmm: string, endHhmm: string): string {
+  const endDate = endHhmm <= startHhmm ? ymdPlusDays(dateBkk, 1) : dateBkk;
+  return new Date(`${endDate}T${endHhmm}:00+07:00`).toISOString();
+}
+
+/** Pure: is `nowMs` at or after the shift end? 0-minute grace (owner 2026-12-04): 21:00 sharp already counts. */
+export function isPastShiftEnd(nowMs: number, endIso: string | null): boolean {
+  return endIso != null && nowMs >= new Date(endIso).getTime();
+}
+
+/** When the LAST rostered work shift of the day ends (ISO), or null when there is no work shift. A confirmed
+ *  shift swap replaces the day's window. Used to refuse a fresh clock-IN after the shift is over
+ *  (owner 2026-12-04: an "in" pressed at 21:01 for a 11:00–21:00 shift became a dangling clock-in). */
+export function workShiftLastEndIso(userId: number, branchId: number, dateBkk: string): string | null {
+  const db = getDb();
+  const swap = db.prepare(
+    "SELECT sched_in, sched_out FROM shift_swap_overrides WHERE user_id = ? AND work_date = ?"
+  ).get(userId, dateBkk) as { sched_in: string; sched_out: string } | undefined;
+  if (swap?.sched_in && swap?.sched_out) return shiftEndIso(dateBkk, swap.sched_in, swap.sched_out);
+  const rows = db.prepare(`
+    SELECT s.start_time AS st, s.end_time AS en
+    FROM roster_assignments a
+    JOIN shift_codes s ON s.id = a.shift_code_id
+    WHERE a.user_id = ? AND a.branch_id = ? AND a.assignment_date = ? AND s.kind = 'work'
+  `).all(userId, branchId, dateBkk) as Array<{ st: string; en: string }>;
+  let best: string | null = null;
+  for (const r of rows) {
+    if (!r.st || !r.en || r.st === r.en) continue;
+    const iso = shiftEndIso(dateBkk, r.st, r.en);
+    if (best == null || iso > best) best = iso;
+  }
+  return best;
+}
+
 /** Distinct WORK-shift dates (kind='work') rostered for a user at a branch
  *  within a Bangkok-month (YYYY-MM). Used by service-charge to accrue days for
  *  attendance-not-tracked executives (owner 2026-07-20) — they get SVC for each
