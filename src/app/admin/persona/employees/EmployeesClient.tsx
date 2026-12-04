@@ -1,5 +1,6 @@
 "use client";
 
+import SalaryHistoryPanel from "./SalaryHistoryPanel";
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -891,6 +892,9 @@ function EditModal({
   const [monthlySalary, setMonthlySalary] = useState<string>(
     employee.monthly_salary == null ? "" : String(employee.monthly_salary)
   );
+  // ประวัติการปรับเงินเดือน (owner 2026-12-04)
+  const [salaryEffectiveDate, setSalaryEffectiveDate] = useState<string>("");
+  const [salaryReason, setSalaryReason] = useState<string>("");
   // pay_cycle is no longer user-selectable: FT = monthly, PT = none
   // (owner 2026-06-09). Coerced at save by employment type.
   const [taxMode, setTaxMode] = useState<"sso" | "wht">(employee.salary_tax_mode ?? "sso");
@@ -1046,6 +1050,12 @@ function EditModal({
     }
   }
 
+  const origMonthly = employee.monthly_salary == null ? "" : String(employee.monthly_salary);
+  const origHourly = employee.hourly_rate == null ? "" : String(employee.hourly_rate);
+  const monthlyChangedNow = canViewPayroll && monthlySalary.trim() !== "" && Number(monthlySalary) !== Number(origMonthly === "" ? NaN : origMonthly);
+  const hourlyChangedNow = canViewPayroll && hourlyRate.trim() !== "" && Number(hourlyRate) !== Number(origHourly === "" ? NaN : origHourly);
+  const salaryChangedNow = monthlyChangedNow || hourlyChangedNow;
+
   async function save() {
     // Two ways to become FT (owner 2026-07-30). A GENUINE PT→FT conversion (was
     // actually 'pt') runs the first-month weekly transition. A BORN-FT hire (from
@@ -1069,6 +1079,10 @@ function EditModal({
       setErr("กรุณาระบุวันที่เริ่มงาน (เพื่อคำนวณเดือนแรกแบบรายวัน) ก่อนบันทึก");
       return;
     }
+    if (salaryChangedNow && !/^\d{4}-\d{2}-\d{2}$/.test(salaryEffectiveDate)) {
+      setErr("กรุณาระบุวันที่มีผลของการปรับเงินเดือน/เรตรายชั่วโมง (เพื่อบันทึกประวัติ)");
+      return;
+    }
     setBusy(true);
     setErr(null);
     try {
@@ -1087,6 +1101,7 @@ function EditModal({
         bank_account: bankAccount.trim() || null,
         hourly_rate: hourlyRate.trim() === "" ? null : Number(hourlyRate),
         monthly_salary: monthlySalary.trim() === "" ? null : Number(monthlySalary),
+        ...(salaryChangedNow ? { salary_effective_date: salaryEffectiveDate, salary_change_reason: salaryReason.trim() || null } : {}),
         // FT is monthly-only (owner 2026-06-09); PT has no pay cycle.
         pay_cycle: employmentType === "ft" ? "monthly" : null,
         salary_tax_mode: taxMode,
@@ -1736,6 +1751,12 @@ function EditModal({
                   </span>
                 </span>
               </label>
+              {canViewPayroll && (employmentType === "ft" || employmentType === "pt") && (
+                <SalaryHistoryPanel employeeId={employee.id} kind={employmentType === "ft" ? "monthly" : "hourly"}
+                  changed={employmentType === "ft" ? monthlyChangedNow : hourlyChangedNow}
+                  current={employmentType === "ft" ? monthlySalary : hourlyRate} original={employmentType === "ft" ? origMonthly : origHourly}
+                  effectiveDate={salaryEffectiveDate} setEffectiveDate={setSalaryEffectiveDate} reason={salaryReason} setReason={setSalaryReason} />
+              )}
               {employmentType === "" && (
                 <p className="text-xs text-amber-700">
                   {t("admin.persona.employees.payRateNeedsType")}

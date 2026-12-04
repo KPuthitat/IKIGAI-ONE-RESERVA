@@ -3277,6 +3277,24 @@ function runMigrations(db: Database.Database): void {
       PRIMARY KEY(company_id, year_month)
     );
   `);
+  // ประวัติการปรับเงินเดือน (owner 2026-12-04): one row per change of the monthly salary (FT) or the hourly rate (PT), with the previous and the new amount,
+  // the date it takes effect, a reason and who recorded it. RECORD ONLY — the pay engine keeps reading users.monthly_salary / hourly_rate.
+  // old_amount NULL = the first pay rate that was ever set. Payroll-access admins only.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS salary_history (
+      id             INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind           TEXT NOT NULL CHECK (kind IN ('monthly','hourly')),
+      old_amount     REAL,
+      new_amount     REAL NOT NULL,
+      effective_date TEXT NOT NULL,
+      reason         TEXT,
+      source         TEXT NOT NULL DEFAULT 'edit' CHECK (source IN ('edit','manual')),
+      recorded_by    INTEGER REFERENCES users(id),
+      recorded_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_salary_history_user ON salary_history(user_id, effective_date DESC, id DESC);
+  `);
   // 50 ทวิ withholding certificates (owner 2026-12-01): the admin's per-company/year release switch — employees can download their own
   // certificate only after the accountant has checked the figures and released the year. (The address comes from the profile's house address.)
   db.exec(`

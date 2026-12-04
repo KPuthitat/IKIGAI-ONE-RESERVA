@@ -5,6 +5,7 @@ import bcrypt from "bcryptjs";
 import { getSessionUser, userCanViewPayroll } from "@/lib/auth";
 import { getDb, logPersonaAction, setUserRoles, type UserRole } from "@/lib/db";
 import { revokeOpenInvites } from "@/lib/invites";
+import { recordSalaryChange } from "@/lib/salary-history";
 
 // PATCH /api/admin/persona/employees/[id] — admin update profile + payroll fields
 // Note: ไม่อนุญาตเปลี่ยน username/password_hash/display_name (sync จาก Payroll).
@@ -30,6 +31,9 @@ const Body = z.object({
   sso_id: z.string().max(20).nullable().optional(),
   hourly_rate: z.number().min(0).nullable().optional(),
   monthly_salary: z.number().min(0).nullable().optional(),
+  // ประวัติการปรับเงินเดือน (owner 2026-12-04): when the monthly salary / hourly rate changes, the date it takes effect and an optional reason are recorded.
+  salary_effective_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  salary_change_reason: z.string().max(300).nullable().optional(),
   pay_cycle: z.enum(["weekly", "monthly"]).nullable().optional(),
   salary_tax_mode: z.enum(["sso", "wht"]).optional(),
   // Group-insurance enrolment month "YYYY-MM" (owner 2026-08-02). "" / null =
@@ -170,6 +174,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (!userCanViewPayroll(user)) {
     delete parsed.data.hourly_rate;
     delete parsed.data.monthly_salary;
+    delete parsed.data.salary_effective_date;
+    delete parsed.data.salary_change_reason;
     delete parsed.data.pay_cycle;
     delete parsed.data.salary_tax_mode;
     delete parsed.data.group_insurance_start_month;
@@ -467,9 +473,15 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (fields.length === 0 && data.pin === undefined && !hasRoleIds && supervisorIds === undefined) {
     return NextResponse.json({ error: "no_fields" }, { status: 400 });
   }
+  // Remember what the pay rates were BEFORE this save, to log an adjustment afterwards (owner 2026-12-04).
+  const before = db.prepare("SELECT monthly_salary AS m, hourly_rate AS h FROM users WHERE id = ?").get(id) as { m: number | null; h: number | null } | undefined;
   if (fields.length > 0) {
     vals.push(id);
     db.prepare(`UPDATE users SET ${fields.join(", ")} WHERE id = ?`).run(...vals);
+  }
+  if (before) {
+    if ("monthly_salary" in data) recordSalaryChange({ userId: id, kind: "monthly", oldAmount: before.m, newAmount: data.monthly_salary ?? null, effectiveDate: data.salary_effective_date, reason: data.salary_change_reason, byUserId: user.id });
+    if ("hourly_rate" in data) recordSalaryChange({ userId: id, kind: "hourly", oldAmount: before.h, newAmount: data.hourly_rate ?? null, effectiveDate: data.salary_effective_date, reason: data.salary_change_reason, byUserId: user.id });
   }
   if (supervisorIds !== undefined) setSupervisors(id, supervisorIds);
   if (hasRoleIds) {
