@@ -175,6 +175,8 @@ export default function TimeCertificationClient({
           kind: "err",
           text: j.error === "already_pending"
             ? t("staff.persona.timeCert.alreadyPending")
+            : j.error === "period_paid" && j.message
+            ? j.message
             : t("common.error")
         });
         return;
@@ -249,6 +251,8 @@ export default function TimeCertificationClient({
             ? "ยังไม่ได้ตั้ง PIN — ตั้ง PIN ที่หน้าโปรไฟล์ก่อน"
             : j.error === "rate_limited"
             ? "ลองบ่อยเกินไป รอสักครู่แล้วลองใหม่"
+            : j.error === "period_paid" && j.message
+            ? j.message
             : t("common.error");
         setMsg({ kind: "err", text: m });
         return;

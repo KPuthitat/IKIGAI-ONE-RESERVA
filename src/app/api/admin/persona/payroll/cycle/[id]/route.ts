@@ -5,6 +5,7 @@ import { getDb } from "@/lib/db";
 import { verifyAdminPin } from "@/lib/admin-pin";
 import { postPayrollToAccounta, removePayrollFromAccounta } from "@/lib/accounta-db";
 import { resolveCompanyCycle } from "@/lib/payroll-cycle";
+import { notifyPayrollPeriodPaid } from "@/lib/payout-notify";
 
 // POST /api/admin/persona/payroll/cycle/[id]
 // Cascade one operation across all sibling per-branch periods of a company
@@ -117,7 +118,13 @@ export async function POST(req: Request, { params }: { params: { id: string } })
       if (s.status !== "finalized") { results.push({ period_id: s.id, branch: s.branch_name, ok: false, skipped: s.status }); continue; }
       const left = untransferred(s.id);
       if (left > 0) { results.push({ period_id: s.id, branch: s.branch_name, ok: false, skipped: `ยังไม่ทำรายการ (เหลือ ${left} คน)` }); continue; }
-      try { stmt.run(user.id, paidAtIso, s.id); results.push({ period_id: s.id, branch: s.branch_name, ok: true }); }
+      try {
+        stmt.run(user.id, paidAtIso, s.id);
+        results.push({ period_id: s.id, branch: s.branch_name, ok: true });
+        // Same LINE "paid" notice as the per-branch ทำจ่าย (owner 2026-12-04: the
+        // company-wide button skipped it). Fire-and-forget, never blocks payout.
+        void notifyPayrollPeriodPaid(s.id);
+      }
       catch (e) { results.push({ period_id: s.id, branch: s.branch_name, ok: false, error: (e as Error).message }); }
     }
     return NextResponse.json({ ok: true, results });

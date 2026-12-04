@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { isWorkDateInPaidPeriod, PAID_PERIOD_LOCKED_MESSAGE } from "@/lib/paid-period-lock";
 
 // POST /api/persona/ot-requests — a staff member records that they had
 // pre-approved OT for a day (entered at clock-out when น้องฮูก asks).
@@ -32,6 +33,10 @@ export async function POST(req: Request) {
   const { work_date, requested_until } = parsed.data;
   const branchId = user.activeBranchId ?? null;
   const db = getDb();
+  // Policy ข้อ 5 (owner 2026-12-04): no OT request for a day in an already-PAID period.
+  if (isWorkDateInPaidPeriod(db, user.id, work_date)) {
+    return NextResponse.json({ error: "period_paid", message: PAID_PERIOD_LOCKED_MESSAGE }, { status: 409 });
+  }
 
   db.prepare(`
     INSERT INTO ot_requests (user_id, branch_id, work_date, requested_until, status, created_at)

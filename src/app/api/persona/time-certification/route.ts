@@ -9,6 +9,7 @@ import bcrypt from "bcryptjs";
 import { rateLimit } from "@/lib/rate-limit";
 import { resolveClockBranchId } from "@/lib/roster";
 import { recomputeLine } from "@/lib/payroll-compute";
+import { isWorkDateInPaidPeriod, PAID_PERIOD_LOCKED_MESSAGE } from "@/lib/paid-period-lock";
 
 // Send the verbal-warning LINE nudge from this offence onward (owner 2026-06-25;
 // same threshold the admin-approve path uses in the decide route).
@@ -70,6 +71,10 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "invalid_body", detail: parsed.error.flatten() }, { status: 400 });
     }
     const { entry_type, work_date, proposed_ts, reason } = parsed.data;
+    // Policy ข้อ 5 (owner 2026-12-04): a day inside an already-PAID period is closed.
+    if (isWorkDateInPaidPeriod(db, user.id, work_date)) {
+      return NextResponse.json({ error: "period_paid", message: PAID_PERIOD_LOCKED_MESSAGE }, { status: 409 });
+    }
     // The proposed time must fall on the work_date (Bangkok), so a staff
     // can't certify a punch onto a different day.
     if (bkkDate(proposed_ts) !== work_date) {
@@ -274,6 +279,11 @@ export async function POST(req: Request) {
   ).get(parsed.data.entry_id) as { id: number; user_id: number; ts: string } | undefined;
   if (!entry || entry.user_id !== user.id) {
     return NextResponse.json({ error: "entry_not_found" }, { status: 404 });
+  }
+  // Policy ข้อ 5: corrections to a day inside an already-PAID period are closed
+  // (check both the punch's own day and the day it would move to).
+  if (isWorkDateInPaidPeriod(db, user.id, bkkDate(entry.ts)) || isWorkDateInPaidPeriod(db, user.id, bkkDate(parsed.data.proposed_ts))) {
+    return NextResponse.json({ error: "period_paid", message: PAID_PERIOD_LOCKED_MESSAGE }, { status: 409 });
   }
   const existingPending = db.prepare(`
     SELECT id FROM time_certifications WHERE entry_id = ? AND status = 'pending'
