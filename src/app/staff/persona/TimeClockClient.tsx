@@ -460,7 +460,7 @@ function ClockAction({
   const [breakSkipInfo, setBreakSkipInfo] = useState<{ breakLabel: string | null } | null>(null);
   // Forgotten clock-out gate: explain WHY clock-in is blocked and what to do, before sending the
   // person to the certification / warning-letter page (owner 2026-12-04).
-  const [clockBlock, setClockBlock] = useState<{ workDate: string; href: string; needsCert: boolean } | null>(null);
+  const [clockBlock, setClockBlock] = useState<{ workDate: string; href: string; needsCert: boolean; lateInEnd?: string } | null>(null);
   const [foodWarnBusy, setFoodWarnBusy] = useState(false);
   const [foodWarnRequested, setFoodWarnRequested] = useState(false);
   // Shift-swap / late-early prompt (owner 2026-06-08).
@@ -744,6 +744,17 @@ function ClockAction({
             href: data.needsCert || !data.warningId
               ? `/staff/persona/time-certification?missing=1&type=out&date=${data.workDate}`
               : `/staff/persona/discipline/${data.warningId}`
+          });
+          setPin("");
+          setPhase("blocked");
+          return;
+        }
+        else if (data.error === "late_clock_in") {
+          // Shift already over (owner 2026-12-04): a fresh "เข้างาน" now would be a clock-in with no
+          // clock-out. Send the person to certify the forgotten clock-IN (immediate) and then clock out.
+          setClockBlock({
+            workDate: data.workDate, needsCert: false, lateInEnd: data.shiftEnd,
+            href: `/staff/persona/time-certification?missing=1&type=in&date=${data.workDate}`
           });
           setPin("");
           setPhase("blocked");
@@ -1200,6 +1211,33 @@ function ClockAction({
   // Shown on clock-out when today's "work through the break" request is approved.
   // Informational: the break isn't deducted and the over-8h pays as OT.
   // ── Clock-in blocked by a forgotten clock-out (owner 2026-12-04) ────
+  if (phase === "blocked" && clockBlock?.lateInEnd) {
+    return (
+      <div className="bg-amber-50 border-2 border-amber-300 rounded-2xl p-4 space-y-3 text-left">
+        <div className="text-base font-bold text-amber-900 text-center">เลยเวลาเลิกงานแล้ว</div>
+        <div className="text-sm text-slate-700 leading-relaxed">
+          เวรวันนี้เลิกเวลา <b>{clockBlock.lateInEnd} น.</b> การกด "เข้างาน" ตอนนี้จะกลายเป็นเวลาเข้าที่ไม่มีเวลาออก
+          และจะทำให้ลงเวลาวันถัดไปไม่ได้
+        </div>
+        <div className="text-sm text-slate-700 leading-relaxed">
+          ถ้าวันนี้ลืมกดเข้างานตอนเช้า ให้ <b>รับรองเวลาเข้า</b> (มีผลทันที) แล้วกลับมากด <b>ออกงาน</b>
+        </div>
+        <button
+          onClick={() => router.push(clockBlock.href)}
+          className="w-full py-3 rounded-xl bg-brand text-white text-sm font-bold active:scale-95 transition"
+        >
+          ไปรับรองเวลาเข้า
+        </button>
+        <button
+          onClick={() => { setPhase("idle"); setClockBlock(null); }}
+          className="w-full py-2 text-sm text-slate-500"
+        >
+          ปิด
+        </button>
+      </div>
+    );
+  }
+
   if (phase === "blocked" && clockBlock) {
     const [, mm, dd] = clockBlock.workDate.split("-");
     return (
