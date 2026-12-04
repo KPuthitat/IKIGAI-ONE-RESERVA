@@ -46,6 +46,63 @@ export function missingOutClockInGate(userId: number, branchId: number, todayBkk
   return { warningId: w.id, workDate: w.workDate, needsCert: open && !hasMissingOutCert(userId, w.workDate) };
 }
 
+export type RepeatedBlock = {
+  lapseId: number; userId: number; branchId: number; workDate: string; blockedAttempts: number;
+  staffName: string; titlePrefix: string | null; managerLineUserId: string | null; managerName: string | null;
+};
+
+/** Lapses still unacknowledged whose owner was blocked on a LATER Bangkok day than the first block
+ *  (i.e. blocked on 2+ different days) and whose manager has not been told yet. */
+export function repeatedBlockCandidates(): RepeatedBlock[] {
+  const rows = getDb().prepare(
+    `SELECT l.id AS lapseId, l.user_id AS userId, l.branch_id AS branchId, l.work_date AS workDate,
+            l.blocked_attempts AS blockedAttempts, u.display_name AS staffName, u.title_prefix AS titlePrefix,
+            m.line_user_id AS managerLineUserId, m.display_name AS managerName
+       FROM missing_out_lapses l
+       JOIN users u ON u.id = l.user_id
+       LEFT JOIN users m ON m.id = u.reports_to_user_id
+      WHERE l.acknowledged_at IS NULL AND l.hod_notified_at IS NULL
+        AND l.blocked_attempts >= 2 AND l.last_blocked_at IS NOT NULL
+        AND date(l.last_blocked_at, '+7 hours') > date(l.detected_at, '+7 hours')
+        AND u.status NOT IN ('disabled', 'resigned')`
+  ).all() as RepeatedBlock[];
+  return rows;
+}
+
+/** Cron (5 min): tell each blocked person's direct manager — once per lapse — that the person is still
+ *  blocked from clocking in on a second day, with the unlock steps, so it is fixed the same day. */
+export async function notifyManagersOfRepeatedBlocks(): Promise<{ found: number; sent: number }> {
+  const db = getDb();
+  const cand = repeatedBlockCandidates();
+  const platform = getPlatformChannel();
+  let sent = 0;
+  for (const c of cand) {
+    const mark = () => db.prepare("UPDATE missing_out_lapses SET hod_notified_at = CURRENT_TIMESTAMP WHERE id = ?").run(c.lapseId);
+    if (!c.managerLineUserId || !platform || !isChannelReady(platform) || !platform.channel_token) {
+      // No reachable manager: record it so the cron does not retry every tick.
+      console.warn(`[missing-out] no manager LINE for user#${c.userId} (lapse ${c.lapseId}) — repeated block not notified`);
+      mark();
+      continue;
+    }
+    const [, mm, dd] = c.workDate.split("-");
+    const who = nameWithPrefix(c.titlePrefix, c.staffName);
+    const text =
+      `⚠️ ${who} ลงเวลาเข้างานไม่ได้ ${c.blockedAttempts} ครั้งแล้ว (ต่อเนื่องหลายวัน)\n` +
+      `สาเหตุ: ไม่มีเวลาออกงานของวันที่ ${dd}/${mm} ระบบจึงบล็อกการลงเวลาเข้า (ไม่ใช่ระบบขัดข้อง)\n\n` +
+      `ขอให้ช่วยพาพนักงานทำวันนี้:\n` +
+      `1) ยื่นรับรองเวลาออกงานของวันที่ ${dd}/${mm}\n` +
+      `2) กดรับทราบใบเตือนด้วย PIN\n` +
+      `เมื่อเสร็จ ลงเวลาได้ทันที`;
+    try {
+      const r = await sendLinePush(platform.channel_token, { to: c.managerLineUserId, messages: [{ type: "text", text }] });
+      if (!r.ok) { console.warn(`[missing-out] manager push failed lapse ${c.lapseId}: ${r.status} ${r.error}`); continue; }
+      mark();
+      sent++;
+    } catch (e) { console.warn("[missing-out] manager notify failed:", e); }
+  }
+  return { found: cand.length, sent };
+}
+
 function addDays(iso: string, n: number): string {
   const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10);
 }

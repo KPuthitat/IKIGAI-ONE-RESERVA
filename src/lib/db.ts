@@ -3097,6 +3097,15 @@ function runMigrations(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_missing_out_lapses_branch ON missing_out_lapses(branch_id, work_date);
     CREATE INDEX IF NOT EXISTS idx_missing_out_lapses_warning ON missing_out_lapses(warning_id);
   `);
+  // hod_notified_at — set once the direct manager has been told that this person stays blocked
+  // from clocking in on a LATER day (owner 2026-12-04: one staff was blocked 26 times over 14 days
+  // and nobody knew). Additive.
+  {
+    const cols = db.prepare("PRAGMA table_info(missing_out_lapses)").all() as Array<{ name: string }>;
+    if (!cols.some((c) => c.name === "hod_notified_at")) {
+      db.exec("ALTER TABLE missing_out_lapses ADD COLUMN hod_notified_at TEXT");
+    }
+  }
 
   // ── shift_swap_overrides — informal shift swaps confirmed at clock-in ──
   // (owner 2026-06-08). When น้องฮูก detects a staff clocking in far off
