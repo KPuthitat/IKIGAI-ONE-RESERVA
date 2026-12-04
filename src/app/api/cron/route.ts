@@ -370,6 +370,7 @@ async function runCron(): Promise<NextResponse> {
       if (hasPendingItems(digest)) {
         const flex = pendingDigestFlex({
           branchName: branch.name,
+          branchId: branch.id,
           reportDate: todayBkk,
           digest,
           headerColor: branch.brand_color

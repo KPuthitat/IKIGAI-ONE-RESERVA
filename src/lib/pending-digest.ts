@@ -184,6 +184,7 @@ export function hasPendingItems(d: PendingDigest): boolean {
  *  app; overflow past MAX_ROWS_PER_SECTION collapses into "+ N more". */
 export function pendingDigestFlex(args: {
   branchName: string;
+  branchId?: number | null;    // buttons switch the admin to this branch first (owner 2026-12-03)
   reportDate: string;          // YYYY-MM-DD Bangkok
   digest: PendingDigest;
   headerColor?: string | null;
@@ -244,6 +245,8 @@ export function pendingDigestFlex(args: {
   // its own menu — so tapping lands on the right page instead of always the
   // shift-change menu (owner 2026-06-17). Only non-empty sections get a
   // button; a fallback keeps at least one if somehow all are empty.
+  // A card is about ONE branch: /go signs in if needed, switches to that branch, then opens the page.
+  const link = (path: string) => (args.branchId ? `${PUBLIC_BASE}/go?branch=${args.branchId}&to=${encodeURIComponent(path)}` : `${PUBLIC_BASE}${path}`);
   const menuFor = [
     { items: args.digest.shiftChange, label: "ตอบรับคำขอเปลี่ยนเวลางาน", path: "/admin/persona/shift-requests" },
     { items: args.digest.leave, label: "ตอบรับคำขอลางาน", path: "/admin/persona/leave" },
@@ -255,12 +258,12 @@ export function pendingDigestFlex(args: {
     .filter((m) => m.items.length > 0)
     .map((m) => ({
       type: "button", style: "primary", color: headerColor, height: "sm",
-      action: { type: "uri", label: m.label, uri: `${PUBLIC_BASE}${m.path}` }
+      action: { type: "uri", label: m.label, uri: link(m.path) }
     }));
   if (footerButtons.length === 0) {
     footerButtons.push({
       type: "button", style: "primary", color: headerColor, height: "sm",
-      action: { type: "uri", label: "เปิด PERSONA", uri: `${PUBLIC_BASE}/admin/persona/shift-requests` }
+      action: { type: "uri", label: "เปิด PERSONA", uri: link("/admin/persona/shift-requests") }
     });
   }
 
