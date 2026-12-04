@@ -74,6 +74,7 @@
     "test:svc-pool-branches": "node --import tsx scripts/test-svc-pool-branches.ts",
     "test:wht-cert-data": "node --import tsx scripts/test-wht-cert-data.ts",
     "test:go-link": "node --import tsx scripts/test-go-link.ts",
+    "test:vendor-checklist": "node --import tsx scripts/test-vendor-checklist.ts",
     "test:wht-cert": "node --import tsx scripts/test-wht-cert.ts",
     "test:svc-lost": "node --import tsx scripts/test-svc-lost.ts",
     "test:svc-links": "node --import tsx scripts/test-svc-links.ts",
