@@ -15,7 +15,7 @@ import { upcomingBirthdays, birthdayReminderFlex, birthdayReminderSent, markBirt
 import { runSpecialDutyDaily } from "@/lib/special-duty-cron";
 import { runSvcLeakAlertDaily } from "@/lib/svc-leak-alert";
 import { runGoalDigestWeekly } from "@/lib/corporate-goal";
-import { sendMissingOutLetters } from "@/lib/missing-out";
+import { sendMissingOutLetters, notifyManagersOfRepeatedBlocks } from "@/lib/missing-out";
 import { postDueRecurringExpenses, listDueUnpaidBills, markBillsReminded } from "@/lib/accounta-db";
 import {
   notifyCustomer,
@@ -228,6 +228,13 @@ async function runCron(): Promise<NextResponse> {
   } catch (e) {
     console.error("cron missing-out letters error", e);
     reportError(e, "cron missing-out letters", {});
+  }
+  // Tell the manager when someone stays blocked from clocking in on a 2nd day (owner 2026-12-04).
+  try {
+    await notifyManagersOfRepeatedBlocks();
+  } catch (e) {
+    console.error("cron missing-out manager notify error", e);
+    reportError(e, "cron missing-out manager notify", {});
   }
 
   // Multi-time path: check which configured time slots are due for each branch.
