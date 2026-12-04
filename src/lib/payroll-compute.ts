@@ -1455,18 +1455,33 @@ export function computeLineForEmployee(args: {
     // Else: different pay_cycle than this period, or not the primary branch — exclude
   }
 
-  // ขาดงานไม่ลา ที่แอดมิน "ยืนยันหักเงิน" (owner 2026-09-04) — for a FULL-MONTH FT
-  // the auto no-show rule doesn't run (noShowDays = 0), so absences must be
-  // admin-confirmed per day (unpaid_absence flag) before they deduct. Guarded to
-  // full-month monthly FT so it never double-counts the partial/transition auto
-  // no-show above. Each confirmed day cuts salary/30, like ลาไม่รับค่าจ้าง.
+  // ขาดงานไม่ลา — FULL-MONTH FT (owner 2026-12-04, replaces the 2026-09-04
+  // "confirm each day" rule): every scheduled work day with no clock-in and no
+  // approved leave is deducted automatically (salary/30/day), whatever the
+  // employee's status (incl. resigned/terminated with no record yet). The admin
+  // can WAIVE a single day (unpaid_absence = 0, e.g. forgot to tap) and can still
+  // CONFIRM a day the roster doesn't cover (unpaid_absence = 1). The partial /
+  // transition months keep their own auto no-show above, so this is guarded to
+  // full-month monthly FT and never double-counts.
   const isFullMonthFt = e.employment_type === "ft" && cycle === "monthly" && ftCycle === "monthly"
     && !isFtPartialMonth(e.hire_date, e.last_working_day, periodStart, periodEnd);
   let confirmedAbsenceDays = 0;
-  if (isFullMonthFt && fieldOverridesByDate) {
-    for (const [d, ov] of fieldOverridesByDate) {
-      if (ov?.unpaid_absence && d >= periodStart && d <= periodEnd) confirmedAbsenceDays++;
+  if (isFullMonthFt) {
+    const absent = new Set<string>();
+    // Salaried execs (track_attendance = 0) don't punch → no clock proof, never auto-deduct.
+    if (scheduledByDate && e.track_attendance !== 0) {
+      for (const d of scheduledByDate.keys()) {
+        if (d < periodStart || d > periodEnd || daysSet.has(d) || leaveDates?.has(d)) continue;
+        if (fieldOverridesByDate?.get(d)?.unpaid_absence === 0) continue; // admin waived
+        absent.add(d);
+      }
     }
+    if (fieldOverridesByDate) {
+      for (const [d, ov] of fieldOverridesByDate) {
+        if (ov?.unpaid_absence && d >= periodStart && d <= periodEnd) absent.add(d);
+      }
+    }
+    confirmedAbsenceDays = absent.size;
   }
 
   // ลาไม่รับค่าจ้าง (+ ขาดงานไม่ลา, Phase B + ยืนยันหักเอง) — reduce FT base salary/30/day.
