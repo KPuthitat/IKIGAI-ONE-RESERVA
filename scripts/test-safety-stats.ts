@@ -13,7 +13,7 @@ process.env.DATABASE_PATH = TMP;
 
 (async () => {
   const { getDb } = await import("../src/lib/db");
-  const { computeSafetyStats, safetyWindowStart, getSafetyStats, getSafetyClaims, safetyTipFor, SAFETY_TIPS } = await import("../src/lib/safety-stats");
+  const { computeSafetyStats, safetyWindowStart, getSafetyStats, getSafetyClaims, safetyTipFor, SAFETY_TIPS, getSafetyStartDate, setSafetyStartDate, SAFETY_START_DEFAULT } = await import("../src/lib/safety-stats");
   const { redactInsurance, updateReport, IR_CATEGORY_KEYS } = await import("../src/lib/ir-db");
   const db = getDb();
   let passed = 0, failed = 0;
@@ -21,22 +21,33 @@ process.env.DATABASE_PATH = TMP;
 
   const W = "safety.work_accident", O = "safety.offwork_accident";
   console.log("\nwindow:");
-  ok("2026 window starts 1 Dec 2026 (not 1 Jan)", safetyWindowStart("2026-12-05") === "2026-12-01");
-  ok("2027 window resets to 1 Jan 2027", safetyWindowStart("2027-01-01") === "2027-01-01" && safetyWindowStart("2027-06-30") === "2027-01-01");
+  const S = "2026-12-01";
+  ok("2026 window starts at the configured date (not 1 Jan)", safetyWindowStart("2026-12-05", S) === "2026-12-01");
+  ok("2027 window resets to 1 Jan 2027", safetyWindowStart("2027-01-01", S) === "2027-01-01" && safetyWindowStart("2027-06-30", S) === "2027-01-01");
+  ok("a policy that started mid-year counts from that date in its own year", safetyWindowStart("2026-12-05", "2026-03-15") === "2026-03-15");
+  ok("…and resets to 1 Jan the following year", safetyWindowStart("2027-02-01", "2026-03-15") === "2027-01-01");
   ok("categories are registered in the IR vocabulary", IR_CATEGORY_KEYS.includes(W) && IR_CATEGORY_KEYS.includes(O));
 
+  console.log("\nsetting:");
+  ok("unset → falls back to the default start", getSafetyStartDate() === SAFETY_START_DEFAULT);
+  setSafetyStartDate("2026-03-15");
+  ok("saved date is read back", getSafetyStartDate() === "2026-03-15");
+  setSafetyStartDate("garbage");
+  ok("a corrupt value falls back to the default", getSafetyStartDate() === SAFETY_START_DEFAULT);
+  setSafetyStartDate(null);
+
   console.log("\npure stats:");
-  ok("before 1 Dec 2026 → nothing shown", computeSafetyStats([], "2026-11-30") === null);
-  const empty = computeSafetyStats([], "2026-12-05")!;
+  ok("before the start date → nothing shown", computeSafetyStats([], "2026-11-30", S) === null);
+  const empty = computeSafetyStats([], "2026-12-05", S)!;
   ok("no accidents → 0/0 and days counted from the start (4 days on 5 Dec)", empty.workCount === 0 && empty.offworkCount === 0 && empty.daysFree === 4 && empty.lastAccidentDate === null);
   const some = computeSafetyStats([
     { category: W, date: "2026-12-02" }, { category: O, date: "2026-12-03" }, { category: O, date: "2026-12-04" },
     { category: W, date: "2026-11-20" },                      // before the window → ignored
     { category: "general.other", date: "2026-12-04" }         // not an accident category → ignored
-  ], "2026-12-06")!;
+  ], "2026-12-06", S)!;
   ok("counts each type separately inside the window", some.workCount === 1 && some.offworkCount === 2);
   ok("days free = days since the LAST accident (4 Dec → 6 Dec = 2)", some.daysFree === 2 && some.lastAccidentDate === "2026-12-04");
-  const newYear = computeSafetyStats([{ category: W, date: "2026-12-20" }], "2027-01-03")!;
+  const newYear = computeSafetyStats([{ category: W, date: "2026-12-20" }], "2027-01-03", S)!;
   ok("after 1 Jan the old year is not counted (reset) and days restart from 1 Jan", newYear.workCount === 0 && newYear.daysFree === 2);
 
   console.log("\nDB (per branch, real/actual only):");

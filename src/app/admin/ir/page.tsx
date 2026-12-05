@@ -8,8 +8,9 @@ import { nameWithPrefix } from "@/lib/name";
 import {
   trendFor, getIrLineGroupId, IR_SEVERITIES, severityMeta, categoryLabel, statusMeta
 } from "@/lib/ir-db";
-import { getSafetyStats, getSafetyClaims, SAFETY_START } from "@/lib/safety-stats";
+import { getSafetyStats, getSafetyClaims, getSafetyStartDate } from "@/lib/safety-stats";
 import IrLineSettings from "./IrLineSettings";
+import SafetyStartSetting from "./SafetyStartSetting";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "IR · ความเสี่ยง/อุบัติการณ์" };
@@ -69,10 +70,12 @@ export default function IrDashboard() {
       {/* RM LINE group (owner 2026-10-02) */}
       <IrLineSettings initialGroupId={getIrLineGroupId(branchId)} />
 
+      <SafetyStartSetting initialDate={getSafetyStartDate()} />
+
       {/* Staff accidents (shown to every employee on the home page) + insurance claims (admin only) */}
       {safety && (
         <div className="card !p-4">
-          <h2 className="font-semibold text-slate-700">อุบัติเหตุพนักงาน (นับตั้งแต่ {safety.windowStart > SAFETY_START ? safety.windowStart : SAFETY_START} · รีเซ็ต 1 ม.ค.)</h2>
+          <h2 className="font-semibold text-slate-700">อุบัติเหตุพนักงาน (นับตั้งแต่ {safety.windowStart} · รีเซ็ต 1 ม.ค.)</h2>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-2 text-sm">
             <div><div className="text-xs text-slate-500">ในงาน</div><div className="text-2xl font-bold tabular-nums">{safety.workCount}</div></div>
             <div><div className="text-xs text-slate-500">นอกงาน/จราจร</div><div className="text-2xl font-bold tabular-nums">{safety.offworkCount}</div></div>

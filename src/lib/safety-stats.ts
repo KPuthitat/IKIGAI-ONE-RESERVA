@@ -1,15 +1,28 @@
 // Staff accident statistics for the home page (owner 2026-12-05).
 //
 // Two counters — accidents AT work (e.g. knife cuts) and accidents OUTSIDE work (traffic, e.g. a
-// motorcycle fall) — plus "days without an accident". Counting started 1 Dec 2026 and resets every
-// 1 Jan, so the window is the calendar year, but never earlier than SAFETY_START. Source = IR reports
-// in the two safety categories (an actual incident that was not dismissed), per branch.
+// motorcycle fall) — plus "days without an accident". Counting starts on the effective date of the latest
+// insurance policy year (a setting, owner 2026-12-05) and resets every 1 Jan after that year. Source = IR
+// reports in the two safety categories (an actual incident that was not dismissed), per branch.
 
 import { getDb } from "./db";
 import { SAFETY_WORK_KEY, SAFETY_OFFWORK_KEY } from "./ir-vocab";
 
-/** First day ever counted. */
-export const SAFETY_START = "2026-12-01";
+/** Used until the owner sets the real policy date. */
+export const SAFETY_START_DEFAULT = "2026-12-01";
+
+/** The configured first counting day (YYYY-MM-DD), or the default. */
+export function getSafetyStartDate(): string {
+  try {
+    const row = getDb().prepare("SELECT safety_count_start AS d FROM system_settings WHERE id = 1").get() as { d: string | null } | undefined;
+    if (row?.d && /^\d{4}-\d{2}-\d{2}$/.test(row.d)) return row.d;
+  } catch { /* fall through */ }
+  return SAFETY_START_DEFAULT;
+}
+
+export function setSafetyStartDate(date: string | null): void {
+  getDb().prepare("UPDATE system_settings SET safety_count_start = ? WHERE id = 1").run(date);
+}
 
 export type SafetyStats = {
   windowStart: string;          // YYYY-MM-DD the current counting window began
@@ -19,10 +32,11 @@ export type SafetyStats = {
   daysFree: number;             // days since the last accident (or since windowStart when there is none)
 };
 
-/** Counting window start for a Bangkok date: 1 Jan of that year, but not before SAFETY_START. */
-export function safetyWindowStart(todayBkk: string): string {
+/** Counting window start for a Bangkok date: 1 Jan of that year, but never before the configured first day
+ *  (so in the policy's first year it is the policy date, and from the next 1 Jan it resets to 1 Jan). */
+export function safetyWindowStart(todayBkk: string, startDate: string): string {
   const jan1 = `${todayBkk.slice(0, 4)}-01-01`;
-  return jan1 > SAFETY_START ? jan1 : SAFETY_START;
+  return jan1 > startDate ? jan1 : startDate;
 }
 
 function daysBetween(a: string, b: string): number {
@@ -30,9 +44,9 @@ function daysBetween(a: string, b: string): number {
 }
 
 /** Pure: stats from the accident rows (category + occurred date). */
-export function computeSafetyStats(rows: Array<{ category: string; date: string }>, todayBkk: string): SafetyStats | null {
-  if (todayBkk < SAFETY_START) return null;
-  const windowStart = safetyWindowStart(todayBkk);
+export function computeSafetyStats(rows: Array<{ category: string; date: string }>, todayBkk: string, startDate: string): SafetyStats | null {
+  if (todayBkk < startDate) return null;
+  const windowStart = safetyWindowStart(todayBkk, startDate);
   let work = 0, off = 0;
   let last: string | null = null;
   for (const r of rows) {
@@ -49,15 +63,16 @@ export function computeSafetyStats(rows: Array<{ category: string; date: string 
 }
 
 export function getSafetyStats(branchId: number, todayBkk: string): SafetyStats | null {
-  if (todayBkk < SAFETY_START) return null;
+  const startDate = getSafetyStartDate();
+  if (todayBkk < startDate) return null;
   const rows = getDb().prepare(
     `SELECT category, substr(occurred_at, 1, 10) AS date
        FROM ir_reports
       WHERE branch_id = ? AND category IN (?, ?)
         AND incident_type = 'actual' AND status != 'dismissed'
         AND substr(occurred_at, 1, 10) >= ?`
-  ).all(branchId, SAFETY_WORK_KEY, SAFETY_OFFWORK_KEY, safetyWindowStart(todayBkk)) as Array<{ category: string; date: string }>;
-  return computeSafetyStats(rows, todayBkk);
+  ).all(branchId, SAFETY_WORK_KEY, SAFETY_OFFWORK_KEY, safetyWindowStart(todayBkk, startDate)) as Array<{ category: string; date: string }>;
+  return computeSafetyStats(rows, todayBkk, startDate);
 }
 
 export type SafetyClaims = { claims: number; amount: number };
@@ -69,7 +84,7 @@ export function getSafetyClaims(branchId: number, todayBkk: string): SafetyClaim
        FROM ir_reports
       WHERE branch_id = ? AND category IN (?, ?) AND insurance_claimed = 1 AND status != 'dismissed'
         AND substr(occurred_at, 1, 10) >= ?`
-  ).get(branchId, SAFETY_WORK_KEY, SAFETY_OFFWORK_KEY, safetyWindowStart(todayBkk)) as { n: number; amt: number };
+  ).get(branchId, SAFETY_WORK_KEY, SAFETY_OFFWORK_KEY, safetyWindowStart(todayBkk, getSafetyStartDate())) as { n: number; amt: number };
   return { claims: row.n, amount: Math.round(row.amt * 100) / 100 };
 }
 

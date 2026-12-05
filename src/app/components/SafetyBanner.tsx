@@ -1,7 +1,7 @@
-import { getSafetyStats, safetyTipFor, SAFETY_START } from "@/lib/safety-stats";
+import { getSafetyStats, safetyTipFor } from "@/lib/safety-stats";
 
 // Home-page safety banner (owner 2026-12-05): accidents at work / outside work (traffic) counted per
-// branch since 1 Dec 2026, reset every 1 Jan, plus days without an accident and a short safety tip.
+// branch since the policy start date (setting), reset every 1 Jan, plus days without an accident and a short safety tip.
 
 const TH_MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
 function thaiDate(ymd: string): string {
@@ -17,12 +17,11 @@ export default function SafetyBanner({ branchId, branchName }: { branchId: numbe
   if (!stats) return null;
   const clean = stats.workCount === 0 && stats.offworkCount === 0;
   const tone = clean ? "border-emerald-200 bg-emerald-50" : "border-amber-200 bg-amber-50";
-  const since = stats.windowStart > SAFETY_START ? stats.windowStart : SAFETY_START;
   return (
     <section className={`rounded-2xl border ${tone} p-4 space-y-3`} aria-label="สถิติอุบัติเหตุพนักงาน">
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="text-sm font-bold text-slate-800">ความปลอดภัยของพนักงาน{branchName ? ` · ${branchName}` : ""}</h2>
-        <span className="text-[11px] text-slate-500">นับตั้งแต่ {thaiDate(since)}</span>
+        <span className="text-[11px] text-slate-500">นับตั้งแต่ {thaiDate(stats.windowStart)}</span>
       </div>
       <div className="text-center">
         <div className="text-4xl font-bold text-slate-800 leading-none">{stats.daysFree}</div>

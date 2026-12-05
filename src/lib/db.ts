@@ -4222,6 +4222,11 @@ function runMigrations(db: Database.Database): void {
   if (!ssCols.some((c) => c.name === "default_escalation_hours")) {
     db.exec("ALTER TABLE system_settings ADD COLUMN default_escalation_hours INTEGER NOT NULL DEFAULT 24");
   }
+  // safety_count_start (owner 2026-12-05) — first day the staff-accident statistics count from
+  // (the effective date of the latest insurance policy year). Resets every 1 Jan after that year.
+  if (!ssCols.some((c) => c.name === "safety_count_start")) {
+    db.exec("ALTER TABLE system_settings ADD COLUMN safety_count_start TEXT");
+  }
   // improper_resignation_consequences (2026-05-27) — owner-authored
   // free-text shown to staff when they file a resignation, and to
   // admin when they tick "forfeit SVC" on approval. Single canonical
