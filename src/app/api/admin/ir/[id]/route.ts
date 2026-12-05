@@ -27,7 +27,8 @@ const PatchBody = z.object({
   due_date: dateStr.nullable().optional(),
   discussed_at: dateStr.nullable().optional(),
   insurance_claimed: z.boolean().optional(),
-  insurance_amount: z.number().min(0).max(100_000_000).nullable().optional()
+  insurance_amount: z.number().min(0).max(100_000_000).nullable().optional(),
+  lost_days: z.number().int().min(0).max(365).optional()
 }).strict();
 
 function ctx() {
@@ -66,7 +67,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     dueDate: d.due_date,
     discussedAt: d.discussed_at,
     insuranceClaimed: d.insurance_claimed,
-    insuranceAmount: d.insurance_amount
+    insuranceAmount: d.insurance_amount,
+    lostDays: d.lost_days
   }, user.id);
   if (!report) return NextResponse.json({ error: "not_found" }, { status: 404 });
   // The case just reached closed / dismissed → tell the reporter on LINE

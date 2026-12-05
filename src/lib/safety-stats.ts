@@ -24,12 +24,50 @@ export function setSafetyStartDate(date: string | null): void {
   getDb().prepare("UPDATE system_settings SET safety_count_start = ? WHERE id = 1").run(date);
 }
 
+/** Safety-board target ("เป้าหมาย") default: one year without a lost-time accident. */
+export const SAFETY_TARGET_DEFAULT = 365;
+
+export function getSafetyTargetDays(): number {
+  try {
+    const row = getDb().prepare("SELECT safety_target_days AS t FROM system_settings WHERE id = 1").get() as { t: number | null } | undefined;
+    if (row?.t != null && Number.isInteger(row.t) && row.t >= 1 && row.t <= 3650) return row.t;
+  } catch { /* fall through */ }
+  return SAFETY_TARGET_DEFAULT;
+}
+
+export function setSafetyTargetDays(days: number): void {
+  getDb().prepare("UPDATE system_settings SET safety_target_days = ? WHERE id = 1").run(days);
+}
+
+/** The standard "สถิติความปลอดภัย" board (lost-time accidents only). */
+export type SafetyBoard = {
+  lastLostTimeDate: string | null;   // เกิดอุบัติเหตุถึงขั้นหยุดงานครั้งสุดท้ายเมื่อ
+  operatedDays: number;              // เราทำงานมาแล้ว — days since that accident (the next day is day 1)
+  targetDays: number;                // เป้าหมาย
+  bestRecordDays: number;            // จำนวนวันสูงสุดที่ไม่มีอุบัติเหตุถึงขั้นหยุดงาน
+};
+
+/** Pure: the board from the dates of lost-time accidents. Counting starts at `startDate` and is NOT reset on
+ *  1 Jan — only a new lost-time accident restarts it (the board's own rule). The best record is the longest
+ *  gap between consecutive accidents (or the start, or today), so it is never below the current run. */
+export function computeSafetyBoard(lostTimeDates: string[], todayBkk: string, startDate: string, targetDays: number): SafetyBoard {
+  const dates = lostTimeDates.filter((d) => d >= startDate && d <= todayBkk).sort();
+  const last = dates.length ? dates[dates.length - 1] : null;
+  const operated = daysBetween(last ?? startDate, todayBkk);
+  let best = 0;
+  let prev = startDate;
+  for (const d of dates) { best = Math.max(best, daysBetween(prev, d)); prev = d; }
+  best = Math.max(best, operated);
+  return { lastLostTimeDate: last, operatedDays: operated, targetDays, bestRecordDays: best };
+}
+
 export type SafetyStats = {
   windowStart: string;          // YYYY-MM-DD the current counting window began
   workCount: number;
   offworkCount: number;
   lastAccidentDate: string | null;
   daysFree: number;             // days since the last accident (or since windowStart when there is none)
+  board: SafetyBoard;
 };
 
 /** Counting window start for a Bangkok date: 1 Jan of that year, but never before the configured first day
@@ -44,7 +82,7 @@ function daysBetween(a: string, b: string): number {
 }
 
 /** Pure: stats from the accident rows (category + occurred date). */
-export function computeSafetyStats(rows: Array<{ category: string; date: string }>, todayBkk: string, startDate: string): SafetyStats | null {
+export function computeSafetyStats(rows: Array<{ category: string; date: string }>, todayBkk: string, startDate: string, lostTimeDates: string[] = [], targetDays: number = SAFETY_TARGET_DEFAULT): SafetyStats | null {
   if (todayBkk < startDate) return null;
   const windowStart = safetyWindowStart(todayBkk, startDate);
   let work = 0, off = 0;
@@ -58,7 +96,8 @@ export function computeSafetyStats(rows: Array<{ category: string; date: string 
   }
   return {
     windowStart, workCount: work, offworkCount: off, lastAccidentDate: last,
-    daysFree: daysBetween(last ?? windowStart, todayBkk)
+    daysFree: daysBetween(last ?? windowStart, todayBkk),
+    board: computeSafetyBoard(lostTimeDates, todayBkk, startDate, targetDays)
   };
 }
 
@@ -72,7 +111,15 @@ export function getSafetyStats(branchId: number, todayBkk: string): SafetyStats 
         AND incident_type = 'actual' AND status != 'dismissed'
         AND substr(occurred_at, 1, 10) >= ?`
   ).all(branchId, SAFETY_WORK_KEY, SAFETY_OFFWORK_KEY, safetyWindowStart(todayBkk, startDate)) as Array<{ category: string; date: string }>;
-  return computeSafetyStats(rows, todayBkk, startDate);
+  const lost = getDb().prepare(
+    `SELECT substr(occurred_at, 1, 10) AS d
+       FROM ir_reports
+      WHERE branch_id = ? AND category IN (?, ?)
+        AND incident_type = 'actual' AND status != 'dismissed' AND lost_days >= 1
+        AND substr(occurred_at, 1, 10) >= ?
+      ORDER BY d`
+  ).all(branchId, SAFETY_WORK_KEY, SAFETY_OFFWORK_KEY, startDate) as Array<{ d: string }>;
+  return computeSafetyStats(rows, todayBkk, startDate, lost.map((x) => x.d), getSafetyTargetDays());
 }
 
 export type SafetyClaims = { claims: number; amount: number };

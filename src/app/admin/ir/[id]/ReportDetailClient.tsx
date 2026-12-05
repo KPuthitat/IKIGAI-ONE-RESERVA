@@ -39,6 +39,7 @@ export default function ReportDetailClient({
   const [assignedTo, setAssignedTo] = useState<number | 0>(r.assigned_to ?? 0);
   const [dueDate, setDueDate] = useState(r.due_date ?? "");
   const [discussedAt, setDiscussedAt] = useState(r.discussed_at ?? "");
+  const [lostDays, setLostDays] = useState(String(r.lost_days ?? 0));
   const [insClaimed, setInsClaimed] = useState(r.insurance_claimed === 1);
   const [insAmount, setInsAmount] = useState(r.insurance_amount != null ? String(r.insurance_amount) : "");
   const [busy, setBusy] = useState(false);
@@ -87,6 +88,7 @@ export default function ReportDetailClient({
           assigned_to: assignedTo || null,
           due_date: dueDate || null,
           discussed_at: discussedAt || null,
+          lost_days: Math.max(0, Math.trunc(Number(lostDays) || 0)),
           insurance_claimed: insClaimed,
           insurance_amount: insClaimed && insAmount.trim() !== "" ? Number(insAmount) : null
         })
@@ -179,6 +181,11 @@ export default function ReportDetailClient({
             <Field label="วันที่เข้าประชุมทบทวน" hint="ถ้ามี">
               <input type="date" value={discussedAt} onChange={(e) => setDiscussedAt(e.target.value)} />
             </Field>
+            {category.startsWith("safety.") && (
+              <Field label="หยุดงานกี่วัน" hint="0 = ไม่หยุดงาน · 1 วันขึ้นไปนับเป็น 'อุบัติเหตุถึงขั้นหยุดงาน' บนแผ่นสถิติความปลอดภัย">
+                <input type="number" min={0} max={365} step={1} inputMode="numeric" value={lostDays} onChange={(e) => setLostDays(e.target.value)} />
+              </Field>
+            )}
             {category.startsWith("safety.") && (
               <div className="grid grid-cols-2 gap-2.5">
                 <Field label="เคลมประกันอุบัติเหตุ" hint="เห็นเฉพาะผู้ดูแล">

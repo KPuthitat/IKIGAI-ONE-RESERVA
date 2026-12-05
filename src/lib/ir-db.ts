@@ -56,6 +56,7 @@ export type IrReport = {
   line_sent_at: string | null;       // last push to the RM LINE group (null = never sent)
   insurance_claimed: number;         // staff-accident reports: insurance claim made (0/1) — admin only
   insurance_amount: number | null;   // claim amount (฿)
+  lost_days: number;                 // days off work because of the accident (>= 1 = lost-time accident)
 };
 
 // Another person named in the report. user_id is null for a non-employee.
@@ -425,6 +426,7 @@ export type UpdateReportInput = {
   discussedAt?: string | null;
   insuranceClaimed?: boolean;
   insuranceAmount?: number | null;
+  lostDays?: number;
 };
 
 // Partial update. Stamps reviewed_* the first time it leaves 'new', and
@@ -455,6 +457,7 @@ export function updateReport(
   set("insurance_claimed", patch.insuranceClaimed === undefined ? undefined : (patch.insuranceClaimed ? 1 : 0));
   // An amount only makes sense with a claim: un-ticking the claim clears it.
   set("insurance_amount", patch.insuranceClaimed === false ? null : patch.insuranceAmount);
+  set("lost_days", patch.lostDays === undefined ? undefined : Math.max(0, Math.min(365, Math.trunc(patch.lostDays))));
 
   // First move out of 'new' → stamp who reviewed it.
   if (patch.status && patch.status !== "new" && existing.status === "new" && existing.reviewed_at == null) {

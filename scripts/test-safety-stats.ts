@@ -13,7 +13,7 @@ process.env.DATABASE_PATH = TMP;
 
 (async () => {
   const { getDb } = await import("../src/lib/db");
-  const { computeSafetyStats, safetyWindowStart, getSafetyStats, getSafetyClaims, safetyTipFor, SAFETY_TIPS, getSafetyStartDate, setSafetyStartDate, SAFETY_START_DEFAULT } = await import("../src/lib/safety-stats");
+  const { computeSafetyStats, safetyWindowStart, getSafetyStats, getSafetyClaims, safetyTipFor, SAFETY_TIPS, getSafetyStartDate, setSafetyStartDate, SAFETY_START_DEFAULT, computeSafetyBoard, getSafetyTargetDays, setSafetyTargetDays, SAFETY_TARGET_DEFAULT } = await import("../src/lib/safety-stats");
   const { redactInsurance, updateReport, IR_CATEGORY_KEYS } = await import("../src/lib/ir-db");
   const db = getDb();
   let passed = 0, failed = 0;
@@ -80,6 +80,31 @@ process.env.DATABASE_PATH = TMP;
   ok("redaction does not mutate the stored row", full.insurance_claimed === 1 && full.insurance_amount === 1500);
   const upd = updateReport(knife, b1, { insuranceClaimed: false }, 1);
   ok("un-ticking the claim also clears the amount", upd?.insurance_claimed === 0 && upd?.insurance_amount === null);
+
+  console.log("\nsafety board (lost-time accidents only):");
+  const none = computeSafetyBoard([], "2026-12-10", "2026-12-01", 365);
+  ok("no lost-time accident → no date, operated days count from the start, best = current run", none.lastLostTimeDate === null && none.operatedDays === 9 && none.bestRecordDays === 9 && none.targetDays === 365);
+  const oneLta = computeSafetyBoard(["2026-12-04"], "2026-12-06", "2026-12-01", 365);
+  ok("after an accident the next day is day 1 (accident 4 Dec → 5 Dec = 1, 6 Dec = 2)", oneLta.operatedDays === 2 && computeSafetyBoard(["2026-12-04"], "2026-12-05", "2026-12-01", 365).operatedDays === 1);
+  ok("best record = longest gap, here the 3 days before the accident", oneLta.bestRecordDays === 3);
+  const two = computeSafetyBoard(["2026-12-04", "2026-12-20"], "2026-12-22", "2026-12-01", 365);
+  ok("best record picks the longest of the gaps (3, 16, 2) = 16", two.bestRecordDays === 16 && two.operatedDays === 2 && two.lastLostTimeDate === "2026-12-20");
+  const grown = computeSafetyBoard(["2026-12-04"], "2027-03-01", "2026-12-01", 365);
+  ok("the current run beats an older record and is NOT reset on 1 Jan", grown.operatedDays === 87 && grown.bestRecordDays === 87);
+  ok("an accident before the start date or in the future is ignored", computeSafetyBoard(["2026-11-01", "2027-01-01"], "2026-12-10", "2026-12-01", 365).lastLostTimeDate === null);
+  ok("target default 365, settable, junk falls back", getSafetyTargetDays() === SAFETY_TARGET_DEFAULT && (setSafetyTargetDays(180), getSafetyTargetDays() === 180) && (setSafetyTargetDays(0), getSafetyTargetDays() === SAFETY_TARGET_DEFAULT));
+  setSafetyTargetDays(365);
+
+  console.log("\nDB board (lost_days >= 1 only, per branch):");
+  const lostRep = ins(b1, W, "2026-12-03T14:00", "actual", "new");        // fall: had accident but no days lost
+  db.prepare("UPDATE ir_reports SET lost_days = 2 WHERE id = ?").run(lostRep);
+  const sb = getSafetyStats(b1, "2026-12-05")!;
+  ok("only the report with lost_days >= 1 is the last lost-time accident", sb.board.lastLostTimeDate === "2026-12-03" && sb.board.operatedDays === 2);
+  ok("the accident counters still count every actual accident (work: 2 incl. this one)", sb.workCount === 2);
+  const sb2 = getSafetyStats(b2, "2026-12-05")!;
+  ok("another branch has no lost-time accident", sb2.board.lastLostTimeDate === null && sb2.board.operatedDays === 4);
+  const upd2 = updateReport(lostRep, b1, { lostDays: -5 }, 1);
+  ok("lost days are clamped to >= 0", upd2?.lost_days === 0);
 
   console.log("\ntip:");
   ok("a tip is always returned and rotates by day", SAFETY_TIPS.includes(safetyTipFor("2026-12-05")) && safetyTipFor("2026-12-05") !== safetyTipFor("2026-12-06"));

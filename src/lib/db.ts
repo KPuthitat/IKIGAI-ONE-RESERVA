@@ -1880,6 +1880,8 @@ function runMigrations(db: Database.Database): void {
     // Staff-accident reports (owner 2026-12-05): was an insurance claim made, and for how much. Admin-only.
     add("insurance_claimed", "INTEGER NOT NULL DEFAULT 0");
     add("insurance_amount", "REAL");
+    // Lost-time accident (อุบัติเหตุถึงขั้นหยุดงาน, owner 2026-12-05): days the person stayed off work. >= 1 = lost-time.
+    add("lost_days", "INTEGER NOT NULL DEFAULT 0");
   }
   // Other people named in a report (colleagues involved / witnesses / affected).
   // user_id is NULL for a non-employee (e.g. a customer) typed in by name.
@@ -4243,6 +4245,10 @@ function runMigrations(db: Database.Database): void {
   // (the effective date of the latest insurance policy year). Resets every 1 Jan after that year.
   if (!ssCols.some((c) => c.name === "safety_count_start")) {
     db.exec("ALTER TABLE system_settings ADD COLUMN safety_count_start TEXT");
+  }
+  // safety_target_days (owner 2026-12-05) — the "เป้าหมาย" box of the safety board (default 365 = one year).
+  if (!ssCols.some((c) => c.name === "safety_target_days")) {
+    db.exec("ALTER TABLE system_settings ADD COLUMN safety_target_days INTEGER");
   }
   // improper_resignation_consequences (2026-05-27) — owner-authored
   // free-text shown to staff when they file a resignation, and to
