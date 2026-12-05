@@ -100,6 +100,25 @@ process.env.DATABASE_PATH = TMP;
   const q6 = materialPurchaseQuota(branch, "2026-11-01", null, 0, { target: 250000, targetSource: "analytica", hasForecast: false, days: [] })!;
   ok("falls back to the monthly target as the base", q6.xBasis === "target" && q6.xUsed === 250000 && q6.monthBudget === 112500);
 
+  console.log("\nPR impact (warn + reason, never a block):");
+  const P = await import("../src/lib/purchasing");
+  const now = (cat: string, status: string, total: number) => Number(db.prepare(
+    `INSERT INTO purchase_requests (pr_no, branch_id, kind, category, title, status, total, requested_by, created_at)
+     VALUES (?,?,?,?,?,?,?,?, datetime('now'))`).run(`PR-N${++prSeq}`, branch, "opex", cat, "t", status, total, user).lastInsertRowid);
+  const live = P.getPr(now(GD, "draft", 5000))!;
+  const qi = P.quotaImpact(live);
+  ok("a live material PR of this month gets a quota impact", qi != null && qi.spent >= 5000);
+  ok("no sales/target yet → quota 0 → the PR is over the quota", qi!.over === true && P.budgetImpact(live).over === true && P.budgetImpact(live).quota?.over === true);
+  ok("a PR of another category has no quota impact", P.quotaImpact(P.getPr(now("ค่าใช้จ่ายอื่น", "draft", 100))!) === null);
+  ok("a cancelled PR has none either", P.quotaImpact(P.getPr(now(GD, "cancelled", 100))!) === null);
+  db.prepare("UPDATE branches SET material_quota_enabled = 0 WHERE id = ?").run(branch);
+  ok("branch with the quota off → none", P.quotaImpact(live) === null);
+  db.prepare("UPDATE branches SET material_quota_enabled = 1 WHERE id = ?").run(branch);
+  const old = P.getPr(Number(db.prepare(
+    `INSERT INTO purchase_requests (pr_no, branch_id, kind, category, title, status, total, requested_by, created_at)
+     VALUES (?,?,?,?,?,?,?,?, '2026-01-05 10:00:00')`).run(`PR-O1`, branch, "opex", GD, "t", "draft", 100, user).lastInsertRowid))!;
+  ok("a PR keyed in an earlier month is not judged against this month's quota", P.quotaImpact(old) === null);
+
   db.close?.();
   cleanup();
   console.log(`\n${failed === 0 ? "all purchase-quota checks passed" : `${failed} FAILED`} (${passed} passed)`);
