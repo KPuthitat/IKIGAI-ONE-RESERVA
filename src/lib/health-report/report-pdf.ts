@@ -23,7 +23,7 @@ const longDate = (iso: string | null) => { if (!iso) return "—"; const [y, m, 
 /** LINE Seed Sans TH has no superscripts, ≥ ≤ µ → or the little squares: write them with plain characters so nothing prints as an empty box. */
 const san = (t: string): string => t.replace(/³/g, "^3").replace(/⁶/g, "^6").replace(/²/g, "^2").replace(/≥/g, ">=").replace(/≤/g, "<=").replace(/µ/g, "u").replace(/→/g, "->").replace(/[▪]/g, "•").replace(/◦/g, "o");
 
-export async function generateReportPdf(report: Report, o: { consultUrl: string | null }): Promise<Buffer> {
+export async function generateReportPdf(report: Report, o: { consultUrl: string | null; draft?: boolean }): Promise<Buffer> {
   const qr = o.consultUrl ? await QRCode.toBuffer(o.consultUrl, { margin: 0, width: 240, color: { dark: "#000000", light: "#FFFFFF" } }) : null;
   return new Promise((resolve, reject) => {
     try {
@@ -286,6 +286,13 @@ export async function generateReportPdf(report: Report, o: { consultUrl: string 
         doc.switchToPage(range.start + i);
         doc.page.margins.bottom = 0;
         if (kinds[i] === "page") { n++; footer(n, content); } else footer(null, null);
+        // Draft preview: a clear red band on every page so a draft can never pass for the released booklet.
+        if (o.draft) {
+          doc.save();
+          doc.rect(0, 0, PW, 11).fill(RED);
+          doc.font("th-b").fontSize(6.5).fillColor("#FFFFFF").text("ฉบับร่าง ยังไม่ผ่านการตรวจสอบและยังไม่เปิดผล ห้ามส่งให้ผู้รับการตรวจ", 0, 1.5, { width: PW, align: "center", lineBreak: false });
+          doc.restore();
+        }
       }
       doc.end();
     } catch (e) { reject(e); }

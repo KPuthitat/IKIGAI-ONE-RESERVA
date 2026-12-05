@@ -54,6 +54,7 @@ export default function PersonPage({ params }: { params: { roundId: string; key:
           <Link href={`/staff/health/annual-checkup/${roundId}/person/${params.key}/entry`} className="btn-primary min-h-[48px] inline-flex items-center justify-center text-sm sm:col-span-2">กรอกผลตามหมวดของเล่ม</Link>
           <Link href={`/staff/health/annual-checkup/${roundId}/person/${params.key}/review`} className="btn-secondary min-h-[44px] inline-flex items-center justify-center text-sm">แพทย์ตรวจสอบ / เขียนสรุป</Link>
           {conclusion?.released_at && <a href={`/api/annual-checkup/report-pdf?roundId=${roundId}&subject=${params.key}`} target="_blank" rel="noopener" className="btn-secondary min-h-[44px] inline-flex items-center justify-center text-sm">เล่มผล PDF (A5)</a>}
+          {!conclusion?.released_at && <a href={`/api/annual-checkup/report-pdf?roundId=${roundId}&subject=${params.key}&draft=1`} target="_blank" rel="noopener" className="btn-secondary min-h-[44px] inline-flex items-center justify-center text-sm">ดูตัวอย่างเล่ม (ฉบับร่าง)</a>}
         </div>
       </div>
       {header.kind === "external" && subject.externalId != null && conclusion?.released_at && (

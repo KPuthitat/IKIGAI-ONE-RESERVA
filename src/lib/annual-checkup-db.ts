@@ -1485,6 +1485,61 @@ function collectReportData(roundId: number, subject: AcSubject): ReportData | nu
   return { round: { id: round.id, name: round.name, year_be: round.year_be, exam_date: exam }, person, results, history, notes, conclusion: concl };
 }
 
+// Draft preview (owner 2026-12-05 "อยากดูตัวอย่างเล่มในนกฮูก"): the same booklet built from every result entered so far — draft,
+// verified or released — and the doctor's wording as it stands, so clinic staff can see the book BEFORE release. Waived tests are left
+// out. Never shown to the person: only the clinical draft route reads this, and the PDF carries "ฉบับร่าง" on every page.
+const DRAFT_SQL = `
+  SELECT t.code, t.name_th, r.value_num, r.value_text, r.value_json, r.unit, CASE WHEN r.file_path IS NOT NULL THEN 1 ELSE 0 END AS has_file, r.id AS result_id, r.released_at
+    FROM annual_checkup_orders o JOIN annual_checkup_tests t ON t.id = o.test_id JOIN annual_checkup_results r ON r.order_id = o.id
+   WHERE o.round_id = ? AND o.status <> 'waived' AND `;
+
+function collectDraftReportData(roundId: number, subject: AcSubject): ReportData | null {
+  const db = getDb();
+  const ccol = subject.userId != null ? "user_id" : "external_id";
+  const ocol = subject.userId != null ? "o.user_id" : "o.external_id";
+  const id = (subject.userId ?? subject.externalId) as number;
+  const round = db.prepare("SELECT id, name, year_be, start_date FROM annual_checkup_rounds WHERE id = ?").get(roundId) as { id: number; name: string; year_be: number | null; start_date: string | null } | undefined;
+  if (!round) return null;
+  const concl = db.prepare(`SELECT summary, doctor_comment, released_at FROM annual_checkup_conclusions WHERE round_id = ? AND ${ccol} = ?`).get(roundId, id) as { summary: string | null; doctor_comment: string | null; released_at: string | null } | undefined;
+  const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+  const results = db.prepare(`${DRAFT_SQL} ${ocol} = ? ORDER BY t.sort_no`).all(roundId, id) as ReportResultRow[];
+  const notes = db.prepare(`SELECT section, summary_text, recommendation_text FROM annual_checkup_section_notes WHERE round_id = ? AND ${ccol} = ?`).all(roundId, id) as SectionNote[];
+  let person: ReportData["person"];
+  if (subject.userId != null) {
+    const u = db.prepare("SELECT display_name, title_prefix, employee_code, gender, dob, job_title FROM users WHERE id = ?").get(subject.userId) as { display_name: string; title_prefix: string | null; employee_code: string | null; gender: string | null; dob: string | null; job_title: string | null } | undefined;
+    if (!u) return null;
+    const co = db.prepare("SELECT p.name_th FROM annual_checkup_orders o LEFT JOIN annual_checkup_payers p ON p.id = o.payer_id WHERE o.round_id = ? AND o.user_id = ? LIMIT 1").get(roundId, subject.userId) as { name_th: string | null } | undefined;
+    const br = db.prepare("SELECT b.name FROM user_branches ub JOIN branches b ON b.id = ub.branch_id WHERE ub.user_id = ? ORDER BY ub.branch_id LIMIT 1").get(subject.userId) as { name: string } | undefined;
+    person = { kind: "employee", label: nameWithPrefix(u.title_prefix, u.display_name), sex: u.gender === "male" ? "M" : u.gender === "female" ? "F" : null, dob: u.dob ? u.dob.slice(0, 10) : null, employee_code: u.employee_code, company: co?.name_th ?? null, position: u.job_title, department: br?.name ?? null, user_id: subject.userId };
+  } else {
+    const e = db.prepare("SELECT e.full_name, e.sex, e.dob, p.name_th AS payer FROM annual_checkup_externals e JOIN annual_checkup_payers p ON p.id = e.payer_id WHERE e.id = ?").get(subject.externalId) as { full_name: string | null; sex: "M" | "F" | null; dob: string | null; payer: string } | undefined;
+    if (!e?.full_name) return null;
+    person = { kind: "external", label: e.full_name, sex: e.sex, dob: e.dob ? e.dob.slice(0, 10) : null, employee_code: null, company: e.payer, position: null, department: null, user_id: null };
+  }
+  // Earlier rounds: only what the person was actually given (released), exactly as the real booklet shows them.
+  const history: ReportData["history"] = {};
+  if (subject.userId != null && round.year_be != null) {
+    const prev = db.prepare(`
+      SELECT r.id, r.year_be FROM annual_checkup_conclusions c JOIN annual_checkup_rounds r ON r.id = c.round_id
+       WHERE c.user_id = ? AND c.released_at IS NOT NULL AND r.id <> ? AND r.year_be IS NOT NULL AND r.year_be < ? ORDER BY r.year_be DESC LIMIT 2
+    `).all(subject.userId, roundId, round.year_be) as Array<{ id: number; year_be: number }>;
+    for (const p of prev) if (!history[p.year_be]) history[p.year_be] = db.prepare(`${RELEASED_SQL} o.user_id = ? ORDER BY t.sort_no`).all(p.id, subject.userId) as ReportResultRow[];
+  }
+  const exam = round.start_date ?? today;
+  return {
+    round: { id: round.id, name: round.name, year_be: round.year_be, exam_date: exam }, person, results, history, notes,
+    conclusion: { summary: concl?.summary ?? null, doctor_comment: concl?.doctor_comment ?? null, released_at: concl?.released_at ?? today }
+  };
+}
+
+/** Clinic staff: the booklet as it would print today, before release (see collectDraftReportData). Audited. */
+export function getDraftReportDataClinical(actor: AcActor, roundId: number, subject: AcSubject): ReportData | null {
+  const a = requireRecorder(actor);
+  const d = collectDraftReportData(roundId, subject);
+  if (d) audit(a.id, "subject.view", subjectCols(subject), roundId, null);
+  return d;
+}
+
 /** The signed-in employee's own released report. Audited as a self view. */
 export function getMyReportData(actor: AcActor, roundId: number): ReportData | null {
   const a = loadActor(actor);
