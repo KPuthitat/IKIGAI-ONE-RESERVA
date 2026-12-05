@@ -8,7 +8,7 @@ import { nameWithPrefix } from "@/lib/name";
 import {
   trendFor, getIrLineGroupId, IR_SEVERITIES, severityMeta, categoryLabel, statusMeta
 } from "@/lib/ir-db";
-import { getSafetyStats, getSafetyClaims, getSafetyStartDate } from "@/lib/safety-stats";
+import { getSafetyStats, getSafetyClaims, getSafetyStartDate, getSafetyTargetDays } from "@/lib/safety-stats";
 import IrLineSettings from "./IrLineSettings";
 import SafetyStartSetting from "./SafetyStartSetting";
 
@@ -70,7 +70,7 @@ export default function IrDashboard() {
       {/* RM LINE group (owner 2026-10-02) */}
       <IrLineSettings initialGroupId={getIrLineGroupId(branchId)} />
 
-      <SafetyStartSetting initialDate={getSafetyStartDate()} />
+      <SafetyStartSetting initialDate={getSafetyStartDate()} initialTarget={getSafetyTargetDays()} />
 
       {/* Staff accidents (shown to every employee on the home page) + insurance claims (admin only) */}
       {safety && (
