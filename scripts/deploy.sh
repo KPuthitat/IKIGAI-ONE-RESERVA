@@ -35,12 +35,38 @@
 
 set -euo pipefail
 
+# Run from a private copy (2026-12-05): bash reads a script while it runs, and step 1 below `git pull`s a
+# new version of THIS file over itself, so the rest of a run could be read from the wrong offsets. Re-exec
+# from a copy in /tmp so a pull in the middle of a deploy can never change what is executing.
+if [[ -z "${DEPLOY_SELF_COPY:-}" ]]; then
+  SELF_COPY="$(mktemp /tmp/deploy-run.XXXXXX.sh)"
+  cp "$0" "$SELF_COPY"
+  DEPLOY_SELF_COPY=1 exec bash "$SELF_COPY" "$@"
+fi
+
 APP_DIR="/var/www/reserva"
 PM2_APP="reserva"
 PORT="3010"
 HOST_BIND="127.0.0.1"   # matches ecosystem.config.js HOSTNAME
 
 cd "$APP_DIR"
+
+# ── Step timing (2026-12-05) ─────────────────────────────────────
+# A deploy takes ~15 min on this 1 vCPU / 1 GB droplet. Record how long each phase takes and
+# print a summary at the end, so we can see where the time really goes before changing anything else.
+DEPLOY_T0=$SECONDS
+STEP_T=$SECONDS
+TIMINGS=()
+mark() {   # mark "label" — records the seconds since the previous mark
+  local now=$SECONDS
+  TIMINGS+=("$(printf '%-28s %4ds' "$1" "$((now - STEP_T))")")
+  STEP_T=$now
+}
+print_timings() {
+  echo "==> ⏱  timings"
+  for line in "${TIMINGS[@]}"; do echo "      $line"; done
+  echo "      $(printf '%-28s %4ds' 'TOTAL' "$((SECONDS - DEPLOY_T0))")"
+}
 
 # ── Deploy window pre-flight (2026-05-28) ────────────────────────
 # Owner direction: never silently deploy within 15 min of any
@@ -118,6 +144,8 @@ fi
 # Capture the pre-pull commit so we can tell if dependencies changed.
 PREV_HEAD="$(git rev-parse HEAD 2>/dev/null || echo '')"
 git pull origin main
+mark "git pull"
+NEW_HEAD="$(git rev-parse HEAD 2>/dev/null || echo '')"
 
 # Dependency sync — when a deploy adds/removes an npm package (e.g.
 # pdfkit for the INVENTA PO PDF 2026-06-06, xlsx for Revenue-Share
@@ -135,6 +163,7 @@ git pull origin main
 # when everything is already in sync, so the safety beats the saving.
 echo "    📦 npm install (ensure node_modules matches package-lock)"
 npm install --no-audit --no-fund
+mark "npm install"
 
 # Wipe the stale build cache before rebuilding.
 #
@@ -150,8 +179,27 @@ npm install --no-audit --no-fund
 # extra on this VPS and eliminates the class of bug entirely.
 # node_modules/.cache also gets cleared so webpack persistent cache
 # doesn't retain stale entries.
-echo "==> [2/6] clean rebuild (rm -rf .next + npm run build)"
-rm -rf .next node_modules/.cache
+# Build cache policy (2026-12-05): the slow part of a deploy is the build. Everything in .next EXCEPT
+# .next/cache (webpack / SWC persistent cache) is still wiped, so the stale-manifest bug above cannot
+# come back; keeping the cache lets the next build reuse work for files that did not change.
+# The cache is dropped as well (full clean, as before) when:
+#   • CLEAN_BUILD=1 is set (use it if a deploy ever shows stale-build errors such as entryCSSFiles),
+#   • the dependencies or the Next / build config changed in this pull,
+#   • there is no previous commit to compare with.
+FULL_CLEAN=0
+if [[ "${CLEAN_BUILD:-0}" == "1" ]]; then
+  FULL_CLEAN=1; echo "    CLEAN_BUILD=1 — wiping the build cache too"
+elif [[ -z "$PREV_HEAD" || -z "$NEW_HEAD" ]]; then
+  FULL_CLEAN=1; echo "    no previous commit to compare — wiping the build cache too"
+elif [[ "$PREV_HEAD" != "$NEW_HEAD" ]] && ! git diff --quiet "$PREV_HEAD" "$NEW_HEAD" -- package.json package-lock.json next.config.js tsconfig.json tailwind.config.ts tailwind.config.js postcss.config.js 2>/dev/null; then
+  FULL_CLEAN=1; echo "    dependencies / build config changed — wiping the build cache too"
+fi
+echo "==> [2/6] rebuild (npm run build, $([[ $FULL_CLEAN == 1 ]] && echo 'full clean' || echo 'keeping .next/cache'))"
+if [[ "$FULL_CLEAN" == "1" || ! -d .next/cache ]]; then
+  rm -rf .next node_modules/.cache
+else
+  find .next -mindepth 1 -maxdepth 1 ! -name cache -exec rm -rf {} +
+fi
 # 2026-05-30: feature growth (calendar views + flex previews + new
 # admin tooling) pushed the build past Node's default ~1.5GB heap
 # ceiling on this 1GB-RAM droplet, killing it mid type-check with
@@ -167,6 +215,7 @@ export NODE_OPTIONS="${NODE_OPTIONS:-} --max-old-space-size=2048"
 # caught by a full local `npm run build`. next.config.js reads LIGHT_BUILD.
 export LIGHT_BUILD=1
 npm run build
+mark "build"
 
 # Snapshot the PID PM2 thinks reserva is — anything else on the port
 # after the kill loop is an orphan that needs to die.
@@ -233,6 +282,7 @@ pm2 start ecosystem.config.js --only "$PM2_APP" --update-env || {
   echo "    ✗ pm2 start failed"
   exit 3
 }
+mark "pm2 restart"
 
 echo "==> [5/6] persisting PM2 state"
 # pm2 save records the current process list so it survives reboot
@@ -296,6 +346,8 @@ for i in $(seq 1 360); do
   sleep 1
 done
 
+mark "boot wait (until HTTP ok)"
+
 if [[ -z "$BOUND_PID" ]]; then
   echo "    ✗ nothing is listening on :${PORT} after 360s — diagnostics:"
   echo "    --- pm2 list ---"
@@ -322,4 +374,5 @@ fi
 
 echo "    PM2 ${PM2_APP} = pid ${NEW_PM2_PID:-?}, :${PORT} bound by ${BOUND_PID}, HTTP ${HTTP_STATUS}"
 echo "==> ✓ deploy complete"
+print_timings
 exit 0
