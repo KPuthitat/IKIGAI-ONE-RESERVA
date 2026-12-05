@@ -13,6 +13,7 @@ import { compareProblems } from "./quotes";
 import { approvalState, canApprove, ruleFor } from "./pr-authority";
 import { CAPEX_CATEGORY_NAME } from "./accounta";
 import { ledgerDashboard } from "./accounta-db";
+import { delegatedBranchIds, activeDelegation } from "./pr-delegation";
 import { materialQuotaFor } from "./material-budget";
 
 export type Kind = "opex" | "capex";
@@ -42,7 +43,11 @@ export const PURCHASING_ERROR_TH: Record<PurchasingErrorCode, string> = {
   compare_required: "ต้องเทียบใบเสนอราคาก่อนส่ง"
 };
 
-export type Viewer = { userId: number; role: "staff" | "admin" | "super_admin"; adminBranchIds: number[]; isCLevel: boolean };
+export type Viewer = {
+  userId: number; role: "staff" | "admin" | "super_admin"; adminBranchIds: number[]; isCLevel: boolean;
+  /** Branches this person may key PRs for TODAY because a supervisor acknowledged it (owner 2026-12-05). */
+  delegatedBranchIds?: number[];
+};
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const nowSql = () => new Date().toISOString().slice(0, 19).replace("T", " ");
@@ -52,10 +57,13 @@ const COMMITTED: PrStatus[] = ["submitted", "approved", "ordered", "received"];
 
 export function viewerOf(user: { id: number; role: Viewer["role"]; adminBranchIds: number[] }): Viewer {
   const c = getDb().prepare("SELECT COALESCE(is_c_level, 0) AS c FROM users WHERE id = ?").get(user.id) as { c: number } | undefined;
-  return { userId: user.id, role: user.role, adminBranchIds: user.adminBranchIds, isCLevel: c?.c === 1 };
+  return { userId: user.id, role: user.role, adminBranchIds: user.adminBranchIds, isCLevel: c?.c === 1, delegatedBranchIds: delegatedBranchIds(user.id) };
 }
 export const isApprover = (v: Viewer) => v.role === "super_admin" || v.isCLevel;
 export const canActOnBranch = (v: Viewer, branchId: number) => isApprover(v) || (v.role === "admin" && v.adminBranchIds.includes(branchId));
+/** May key / edit / submit PRs for the branch: an admin of it, or a staff member holding today's supervisor acknowledgement. Nothing else
+ *  (PO, receiving, bills, approving) is opened by a delegation. */
+export const canKeyPr = (v: Viewer, branchId: number) => canActOnBranch(v, branchId) || (v.delegatedBranchIds ?? []).includes(branchId);
 
 // ── budget ───────────────────────────────────────────────────────────────
 
@@ -120,6 +128,7 @@ export type PrRow = {
   overBudget: boolean; overBudgetReason: string; requestedBy: number; requestedByName: string; submittedAt: string | null;
   decidedBy: number | null; decidedByName: string | null; decidedAt: string | null; decisionNote: string; createdAt: string; poNo: string | null;
   payAccountId: number | null; payAccountName: string | null; memoId: number | null;
+  delegatedFor: number | null; delegatedForName: string | null;
 };
 type PrDb = {
   id: number; pr_no: string; branch_id: number; branch_name: string; kind: Kind; category: string; title: string; reason: string; needed_date: string | null;
@@ -127,16 +136,19 @@ type PrDb = {
   over_budget: number; over_budget_reason: string; requested_by: number; requested_by_name: string; submitted_at: string | null;
   decided_by: number | null; decided_by_name: string | null; decided_at: string | null; decision_note: string; created_at: string; po_no: string | null;
   pay_account_id: number | null; pay_account_name: string | null; memo_id: number | null;
+  delegated_for: number | null; delegated_for_name: string | null;
 };
-const PR_SELECT = `SELECT p.*, b.name AS branch_name, ru.display_name AS requested_by_name, du.display_name AS decided_by_name, po.po_no AS po_no, ca.name AS pay_account_name
+const PR_SELECT = `SELECT p.*, b.name AS branch_name, ru.display_name AS requested_by_name, du.display_name AS decided_by_name, po.po_no AS po_no, ca.name AS pay_account_name, dfu.display_name AS delegated_for_name
   FROM purchase_requests p JOIN branches b ON b.id = p.branch_id JOIN users ru ON ru.id = p.requested_by
-  LEFT JOIN users du ON du.id = p.decided_by LEFT JOIN purchase_orders po ON po.pr_id = p.id LEFT JOIN accounta_cash_accounts ca ON ca.id = p.pay_account_id`;
+  LEFT JOIN users du ON du.id = p.decided_by LEFT JOIN purchase_orders po ON po.pr_id = p.id LEFT JOIN accounta_cash_accounts ca ON ca.id = p.pay_account_id
+  LEFT JOIN users dfu ON dfu.id = p.delegated_for`;
 const toRow = (r: PrDb): PrRow => ({
   id: r.id, prNo: r.pr_no, branchId: r.branch_id, branchName: r.branch_name, kind: r.kind, category: r.category, title: r.title, reason: r.reason, neededDate: r.needed_date,
   status: r.status, vendorId: r.vendor_id, vendorName: r.vendor_name, vatRate: r.vat_rate, subtotal: r.subtotal, vatAmount: r.vat_amount, total: r.total,
   overBudget: r.over_budget === 1, overBudgetReason: r.over_budget_reason, requestedBy: r.requested_by, requestedByName: r.requested_by_name, submittedAt: r.submitted_at,
   decidedBy: r.decided_by, decidedByName: r.decided_by_name, decidedAt: r.decided_at, decisionNote: r.decision_note, createdAt: r.created_at, poNo: r.po_no,
-  payAccountId: r.pay_account_id, payAccountName: r.pay_account_name, memoId: r.memo_id
+  payAccountId: r.pay_account_id, payAccountName: r.pay_account_name, memoId: r.memo_id,
+  delegatedFor: r.delegated_for, delegatedForName: r.delegated_for_name
 });
 
 export function getPr(id: number): PrRow | null {
@@ -171,8 +183,15 @@ function nextNo(prefix: "PR" | "PO", table: "purchase_requests" | "purchase_orde
   return `${prefix}-${year}-${String(seq).padStart(4, "0")}`;
 }
 
+/** The material (GD) category — the only one a delegated staff member may key (the quota it is deducted from). */
+function materialCategoryName(): string | null {
+  return (getDb().prepare("SELECT name FROM accounta_categories WHERE code = 'GD'").get() as { name: string } | undefined)?.name ?? null;
+}
+
 function prepare(input: PrInput, viewer: Viewer) {
-  if (!canActOnBranch(viewer, input.branchId)) throw new PurchasingError("forbidden");
+  if (!canKeyPr(viewer, input.branchId)) throw new PurchasingError("forbidden");
+  // A delegation opens only the material category; an admin of the branch keeps every category.
+  if (!canActOnBranch(viewer, input.branchId) && input.category !== materialCategoryName()) throw new PurchasingError("forbidden");
   const db = getDb();
   if (!db.prepare("SELECT 1 FROM branches WHERE id = ?").get(input.branchId)) throw new PurchasingError("invalid_branch");
   if (!categoryExists(input.category)) throw new PurchasingError("invalid_category");
@@ -209,20 +228,27 @@ function accountOrNull(id: number | null | undefined): number | null {
 export function createPr(input: PrInput, viewer: Viewer): number {
   const c = prepare(input, viewer);
   const db = getDb();
+  // Keyed through a delegation (not by the person's own admin right): remember whose acknowledgement it was.
+  const delegatedFor = canActOnBranch(viewer, input.branchId) ? null : (activeDelegation(viewer.userId, input.branchId)?.supervisorUserId ?? null);
   return db.transaction(() => {
-    const id = Number(db.prepare(`INSERT INTO purchase_requests (pr_no, branch_id, kind, category, title, reason, needed_date, vendor_id, vendor_name, vat_rate, subtotal, vat_amount, total, over_budget_reason, requested_by, pay_account_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    const id = Number(db.prepare(`INSERT INTO purchase_requests (pr_no, branch_id, kind, category, title, reason, needed_date, vendor_id, vendor_name, vat_rate, subtotal, vat_amount, total, over_budget_reason, requested_by, pay_account_id, delegated_for)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(nextNo("PR", "purchase_requests", "pr_no"), input.branchId, kindOfCategory(input.category), input.category, c.title, (input.reason ?? "").trim(), input.neededDate || null,
-        c.vendorId, c.vendorName, c.vatRate, c.subtotal, c.vatAmount, c.total, (input.overBudgetReason ?? "").trim(), viewer.userId, accountOrNull(input.payAccountId)).lastInsertRowid);
+        c.vendorId, c.vendorName, c.vatRate, c.subtotal, c.vatAmount, c.total, (input.overBudgetReason ?? "").trim(), viewer.userId, accountOrNull(input.payAccountId), delegatedFor).lastInsertRowid);
     writeItems(id, c.items);
     return id;
   })();
 }
 
+/** An admin of the branch may handle any PR of it; a delegate only the PRs they keyed themselves. */
+function mayKeyThis(v: Viewer, pr: PrRow): boolean {
+  return canActOnBranch(v, pr.branchId) || (canKeyPr(v, pr.branchId) && pr.requestedBy === v.userId);
+}
+
 /** Only a draft can be edited; the requester's branch admins and approvers may do it. */
 export function updatePr(id: number, input: PrInput, viewer: Viewer): void {
   const cur = load(id);
-  if (!canActOnBranch(viewer, cur.branchId)) throw new PurchasingError("forbidden");
+  if (!mayKeyThis(viewer, cur)) throw new PurchasingError("forbidden");
   if (cur.status !== "draft") throw new PurchasingError("bad_status");
   if (input.branchId !== cur.branchId) throw new PurchasingError("invalid_branch");
   const c = prepare(input, viewer);
@@ -275,7 +301,7 @@ export function budgetImpact(pr: PrRow): { usage: BudgetUsage; afterRemaining: n
 /** Draft → submitted. Over-budget PRs need a reason. Returns the PR (for notifying the approvers). */
 export function submitPr(id: number, viewer: Viewer): PrRow {
   const cur = load(id);
-  if (!canActOnBranch(viewer, cur.branchId)) throw new PurchasingError("forbidden");
+  if (!mayKeyThis(viewer, cur)) throw new PurchasingError("forbidden");
   if (cur.status !== "draft") throw new PurchasingError("bad_status");
   if (listItems(id).length === 0) throw new PurchasingError("no_items");
   if (!(cur.total > 0)) throw new PurchasingError("invalid_amount");

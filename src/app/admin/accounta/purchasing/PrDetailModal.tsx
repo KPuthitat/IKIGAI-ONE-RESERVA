@@ -67,7 +67,7 @@ export default function PrDetailModal({ id, me, onClose, onChanged, onEdit }: {
           {d.flow && <PurchaseFlowChart flow={d.flow} />}
           <QuoteCompare key={pr.id} scope="pr" refId={pr.id} onChanged={load} />
           <div className="grid sm:grid-cols-2 gap-x-6 gap-y-1 text-slate-600">
-            <div>ผู้ขอ: <b className="text-slate-800">{pr.requestedByName}</b></div>
+            <div>ผู้ขอ: <b className="text-slate-800">{pr.requestedByName}</b>{pr.delegatedForName ? <span className="text-slate-500"> · คีย์แทน {pr.delegatedForName} (หัวหน้างานรับทราบแล้ว)</span> : null}</div>
             <div>ต้องการภายใน: <b className="text-slate-800">{pr.neededDate ?? "—"}</b></div>
             <div>ผู้ขาย: <b className="text-slate-800">{pr.vendorName || "—"}</b></div>
             <div>ส่งอนุมัติเมื่อ: <b className="text-slate-800">{pr.submittedAt ?? "—"}</b></div>

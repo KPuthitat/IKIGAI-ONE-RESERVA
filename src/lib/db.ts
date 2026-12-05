@@ -4047,7 +4047,29 @@ function runMigrations(db: Database.Database): void {
     addM("week_start", "week_start TEXT");
     const pcols = (db.prepare("PRAGMA table_info(purchase_requests)").all() as Array<{ name: string }>).map((c) => c.name);
     if (!pcols.includes("pay_account_id")) db.exec("ALTER TABLE purchase_requests ADD COLUMN pay_account_id INTEGER REFERENCES accounta_cash_accounts(id)");
+    // delegated_for (owner 2026-12-05): the supervisor a staff member keyed this PR on behalf of (NULL = keyed by their own right).
+    if (!pcols.includes("delegated_for")) db.exec("ALTER TABLE purchase_requests ADD COLUMN delegated_for INTEGER REFERENCES users(id)");
   }
+
+  // ── pr_delegations (owner 2026-12-05) ──────────────────────────
+  // When the branch admin (หัวหน้างาน) is away / busy / delegates, another staff member may key purchase
+  // requests for the day — but only after a supervisor has acknowledged it (PIN). One acknowledgement is valid for
+  // one Bangkok day (valid_date) and one branch. Keying / editing / submitting PRs and viewing the quota only.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS pr_delegations (
+      id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+      branch_id          INTEGER NOT NULL REFERENCES branches(id),
+      delegate_user_id   INTEGER NOT NULL REFERENCES users(id),
+      supervisor_user_id INTEGER REFERENCES users(id),
+      status             TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','acknowledged','declined','cancelled')),
+      note               TEXT NOT NULL DEFAULT '',
+      requested_at       TEXT NOT NULL DEFAULT (datetime('now')),
+      decided_at         TEXT,
+      valid_date         TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_pr_delegations_delegate ON pr_delegations(delegate_user_id, status, valid_date);
+    CREATE INDEX IF NOT EXISTS idx_pr_delegations_branch ON pr_delegations(branch_id, status);
+  `);
 
   // ── Roster (TC-R, 2026-05) ─────────────────────────────────────
   //

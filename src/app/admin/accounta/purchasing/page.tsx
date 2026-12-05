@@ -8,6 +8,7 @@ import QuotaCard, { type QuotaView } from "./QuotaCard";
 import { ledgerDashboard } from "@/lib/accounta-db";
 import { materialQuotaFor } from "@/lib/material-budget";
 import { closedWeekdaysOf } from "@/lib/purchase-quota";
+import { pendingForSupervisor } from "@/lib/pr-delegation";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "ACCOUNTA · งบ OPEX/CAPEX · PR/PO" };
@@ -16,6 +17,9 @@ export const metadata: Metadata = { title: "ACCOUNTA · งบ OPEX/CAPEX · PR/
 export default function PurchasingPage({ searchParams }: { searchParams: { pr?: string } }) {
   const user = requireUser();
   if (!canModule(user, "accounta.manage") && !isApprover(viewerOf(user))) redirect("/admin");
+  // Staff waiting for this person to acknowledge that they key PRs in their place (owner 2026-12-05).
+  let pendingAck = 0;
+  try { pendingAck = pendingForSupervisor(user.id).length; } catch { pendingAck = 0; }
   // Monthly material-purchase quota for the active branch (owner 2026-12-05) — null when the branch has not enabled it.
   let quota: QuotaView | null = null;
   const branchId = user.activeBranchId ?? null;
@@ -44,6 +48,11 @@ export default function PurchasingPage({ searchParams }: { searchParams: { pr?: 
         {user.role === "super_admin" && <Link href="/admin/accounta/authority" className="text-sm text-brand underline">ตั้งอำนาจอนุมัติ PR (ตามบัญชีและยอดเงิน)</Link>}
         <p className="text-sm text-slate-500">ตั้งงบรายปีต่อสาขา เทียบกับยอดใช้จริงใน ACCOUNTA และยอดที่ผูกพันแล้ว · ผู้บริหารอนุมัติใบขอซื้อ แล้วออกใบสั่งซื้อ รับของ และผูกกับบิลที่ลงบัญชี</p>
       </div>
+      {pendingAck > 0 && (
+        <Link href="/admin/accounta/purchasing/delegations" className="block rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+          มี {pendingAck} คำขอให้รับทราบการคีย์ PR แทนหัวหน้างาน — กดเพื่อดูและรับทราบด้วย PIN
+        </Link>
+      )}
       {quota && <QuotaCard q={quota} />}
       <PurchasingClient openPrId={searchParams.pr ? Number(searchParams.pr) || null : null} />
     </div>
