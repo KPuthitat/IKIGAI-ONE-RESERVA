@@ -184,14 +184,16 @@ mark "npm install"
 # come back; keeping the cache lets the next build reuse work for files that did not change.
 # The cache is dropped as well (full clean, as before) when:
 #   • CLEAN_BUILD=1 is set (use it if a deploy ever shows stale-build errors such as entryCSSFiles),
-#   • the dependencies or the Next / build config changed in this pull,
+#   • the dependency lock or the Next / build config changed in this pull (package.json alone is NOT a trigger: almost
+#     every change adds a test:* script there, which would wipe the cache on every deploy; a real dependency change
+#     always changes package-lock.json too),
 #   • there is no previous commit to compare with.
 FULL_CLEAN=0
 if [[ "${CLEAN_BUILD:-0}" == "1" ]]; then
   FULL_CLEAN=1; echo "    CLEAN_BUILD=1 — wiping the build cache too"
 elif [[ -z "$PREV_HEAD" || -z "$NEW_HEAD" ]]; then
   FULL_CLEAN=1; echo "    no previous commit to compare — wiping the build cache too"
-elif [[ "$PREV_HEAD" != "$NEW_HEAD" ]] && ! git diff --quiet "$PREV_HEAD" "$NEW_HEAD" -- package.json package-lock.json next.config.js tsconfig.json tailwind.config.ts tailwind.config.js postcss.config.js 2>/dev/null; then
+elif [[ "$PREV_HEAD" != "$NEW_HEAD" ]] && ! git diff --quiet "$PREV_HEAD" "$NEW_HEAD" -- package-lock.json next.config.js tsconfig.json tailwind.config.ts tailwind.config.js postcss.config.js 2>/dev/null; then
   FULL_CLEAN=1; echo "    dependencies / build config changed — wiping the build cache too"
 fi
 echo "==> [2/6] rebuild (npm run build, $([[ $FULL_CLEAN == 1 ]] && echo 'full clean' || echo 'keeping .next/cache'))"
