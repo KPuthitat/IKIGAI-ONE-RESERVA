@@ -39,6 +39,8 @@ export default function ReportDetailClient({
   const [assignedTo, setAssignedTo] = useState<number | 0>(r.assigned_to ?? 0);
   const [dueDate, setDueDate] = useState(r.due_date ?? "");
   const [discussedAt, setDiscussedAt] = useState(r.discussed_at ?? "");
+  const [insClaimed, setInsClaimed] = useState(r.insurance_claimed === 1);
+  const [insAmount, setInsAmount] = useState(r.insurance_amount != null ? String(r.insurance_amount) : "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<number | null>(null);
@@ -84,7 +86,9 @@ export default function ReportDetailClient({
           corrective_action: corrective.trim() || null,
           assigned_to: assignedTo || null,
           due_date: dueDate || null,
-          discussed_at: discussedAt || null
+          discussed_at: discussedAt || null,
+          insurance_claimed: insClaimed,
+          insurance_amount: insClaimed && insAmount.trim() !== "" ? Number(insAmount) : null
         })
       });
       const j = await res.json().catch(() => ({}));
@@ -175,6 +179,20 @@ export default function ReportDetailClient({
             <Field label="วันที่เข้าประชุมทบทวน" hint="ถ้ามี">
               <input type="date" value={discussedAt} onChange={(e) => setDiscussedAt(e.target.value)} />
             </Field>
+            {category.startsWith("safety.") && (
+              <div className="grid grid-cols-2 gap-2.5">
+                <Field label="เคลมประกันอุบัติเหตุ" hint="เห็นเฉพาะผู้ดูแล">
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked={insClaimed} onChange={(e) => setInsClaimed(e.target.checked)} />
+                    มีการเคลมประกัน
+                  </label>
+                </Field>
+                <Field label="จำนวนเงินที่เคลม (บาท)">
+                  <input type="number" min={0} step="0.01" inputMode="decimal" disabled={!insClaimed}
+                    value={insAmount} onChange={(e) => setInsAmount(e.target.value)} />
+                </Field>
+              </div>
+            )}
           </FormSection>
 
           {err && <div className="text-sm text-rose-600">{err}</div>}

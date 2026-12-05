@@ -4,7 +4,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
-import { listReports, reportIdsTouching } from "@/lib/ir-db";
+import { listReports, reportIdsTouching, redactInsurance } from "@/lib/ir-db";
 import StaffIrClient from "./StaffIrClient";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +24,7 @@ export default function StaffIrPage() {
       </div>
     );
   }
-  const reports = listReports({ branchId, status: "all" });
+  const reports = listReports({ branchId, status: "all" }).map(redactInsurance);
   const mine = [...reportIdsTouching(branchId, user.id)];
   return (
     <div className="space-y-4">

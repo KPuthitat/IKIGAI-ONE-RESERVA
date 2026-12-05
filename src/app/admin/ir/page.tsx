@@ -8,7 +8,9 @@ import { nameWithPrefix } from "@/lib/name";
 import {
   trendFor, getIrLineGroupId, IR_SEVERITIES, severityMeta, categoryLabel, statusMeta
 } from "@/lib/ir-db";
+import { getSafetyStats, getSafetyClaims, getSafetyStartDate } from "@/lib/safety-stats";
 import IrLineSettings from "./IrLineSettings";
+import SafetyStartSetting from "./SafetyStartSetting";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "IR · ความเสี่ยง/อุบัติการณ์" };
@@ -34,6 +36,11 @@ export default function IrDashboard() {
   const tr = trendFor(branchId);
   const maxMonth = Math.max(1, ...tr.byMonth.map((m) => m.total));
   const maxSev = Math.max(1, ...IR_SEVERITIES.map((s) => tr.bySeverity[s.value] ?? 0));
+
+  // Staff-accident statistics + insurance claims (owner 2026-12-05) — claims are admin-only.
+  const todayBkk = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+  const safety = getSafetyStats(branchId, todayBkk);
+  const claims = getSafetyClaims(branchId, todayBkk);
 
   const tiles: Array<{ label: string; value: number; tone: string; sub?: string }> = [
     { label: "ทั้งหมด", value: tr.total, tone: "text-slate-800" },
@@ -62,6 +69,24 @@ export default function IrDashboard() {
 
       {/* RM LINE group (owner 2026-10-02) */}
       <IrLineSettings initialGroupId={getIrLineGroupId(branchId)} />
+
+      <SafetyStartSetting initialDate={getSafetyStartDate()} />
+
+      {/* Staff accidents (shown to every employee on the home page) + insurance claims (admin only) */}
+      {safety && (
+        <div className="card !p-4">
+          <h2 className="font-semibold text-slate-700">อุบัติเหตุพนักงาน (นับตั้งแต่ {safety.windowStart} · รีเซ็ต 1 ม.ค.)</h2>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-2 text-sm">
+            <div><div className="text-xs text-slate-500">ในงาน</div><div className="text-2xl font-bold tabular-nums">{safety.workCount}</div></div>
+            <div><div className="text-xs text-slate-500">นอกงาน/จราจร</div><div className="text-2xl font-bold tabular-nums">{safety.offworkCount}</div></div>
+            <div><div className="text-xs text-slate-500">เคลมประกัน (ครั้ง)</div><div className="text-2xl font-bold tabular-nums">{claims.claims}</div></div>
+            <div><div className="text-xs text-slate-500">ยอดเคลมรวม (บาท)</div><div className="text-2xl font-bold tabular-nums">{claims.amount.toLocaleString("th-TH")}</div></div>
+          </div>
+          <p className="text-[11px] text-slate-400 mt-2">
+            บันทึกเป็น IR หมวด "อุบัติเหตุพนักงาน" (ประเภท "เกิดขึ้นจริง") · ใส่เคลมประกันในหน้าทบทวนเคส · พนักงานไม่เห็นยอดเคลม
+          </p>
+        </div>
+      )}
 
       {/* KPI tiles */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">

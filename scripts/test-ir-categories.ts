@@ -14,12 +14,12 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   const ok = (n: string, c: boolean) => { if (c) console.log(`  ✓ ${n}`); else { failed++; console.error(`  ✗ FAIL: ${n}`); } };
   const names = (g: ReturnType<typeof IR.irCategoryGroupsFor>) => g.map((x) => x.group);
 
-  ok("a clinic branch sees all three groups", names(IR.irCategoryGroupsFor(true)).join() === "คลินิก,ร้านอาหาร,ทั่วไป");
-  ok("a restaurant branch does NOT see the clinic group", names(IR.irCategoryGroupsFor(false)).join() === "ร้านอาหาร,ทั่วไป");
+  ok("a clinic branch sees all four groups (staff accidents added 2026-12-05)", names(IR.irCategoryGroupsFor(true)).join() === "คลินิก,ร้านอาหาร,อุบัติเหตุพนักงาน,ทั่วไป");
+  ok("a restaurant branch does NOT see the clinic group", names(IR.irCategoryGroupsFor(false)).join() === "ร้านอาหาร,อุบัติเหตุพนักงาน,ทั่วไป");
   ok("…and no clinic category key is offered", !IR.irCategoryGroupsFor(false).some((g) => g.items.some((i) => i.key.startsWith("clinic."))));
   const kept = IR.irCategoryGroupsFor(false, ["clinic.medication"]);
   ok("an old report already filed under a clinic category still shows that one item (not a blank select)", kept.find((g) => g.group === "คลินิก")?.items.map((i) => i.key).join() === "clinic.medication");
-  ok("the restaurant and general groups are untouched by that", kept.length === 3 && IR.irCategoryGroupsFor(false).find((g) => g.group === "ทั่วไป")?.items.length === 5);
+  ok("the restaurant, staff-accident and general groups are untouched by that", kept.length === 4 && IR.irCategoryGroupsFor(false).find((g) => g.group === "ทั่วไป")?.items.length === 5);
 
   const clinic = Number(db.prepare("INSERT INTO branches (slug,name,df_enabled) VALUES ('c','คลินิก',1)").run().lastInsertRowid);
   const resto = Number(db.prepare("INSERT INTO branches (slug,name) VALUES ('r','ร้าน')").run().lastInsertRowid);

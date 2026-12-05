@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
-import { getReportDetail, updateReporterSections, canReporterEdit } from "@/lib/ir-db";
+import { getReportDetail, updateReporterSections, canReporterEdit, redactInsurance } from "@/lib/ir-db";
 import { IrReporterPatchBody, toReporterEdit } from "@/lib/ir-schema";
 
 // GET   /api/staff/ir/[id]  — one report (branch-scoped) + whether I may edit it
@@ -22,7 +22,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ error: "invalid_id" }, { status: 400 });
   const report = getReportDetail(id, branchId);
   if (!report) return NextResponse.json({ error: "not_found" }, { status: 404 });
-  return NextResponse.json({ ok: true, report, canEdit: canReporterEdit(report, user.id) });
+  return NextResponse.json({ ok: true, report: redactInsurance(report), canEdit: canReporterEdit(report, user.id) });
 }
 
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
@@ -43,5 +43,5 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       : result.error === "closed" ? "รายงานนี้ปิดเคสแล้ว แก้ไขไม่ได้ — ถ้ามีข้อมูลเพิ่มเติม แจ้งทีม RM" : undefined;
     return NextResponse.json({ error: result.error, message }, { status });
   }
-  return NextResponse.json({ ok: true, report: result.report, canEdit: true });
+  return NextResponse.json({ ok: true, report: redactInsurance(result.report), canEdit: true });
 }

@@ -11,6 +11,7 @@ import { getMonthlyTargetFor, isSalesaBranch } from "@/lib/salesa-db";
 import { monthComparison, targetProgress } from "@/lib/salesa-analytics";
 import { clinicaRangeAgg } from "@/lib/clinica-db";
 import TeamGoalHero from "@/app/components/TeamGoalHero";
+import SafetyBanner from "@/app/components/SafetyBanner";
 
 export const dynamic = "force-dynamic";
 
@@ -129,6 +130,7 @@ export default function StaffHomePage({
   return (
     <div className="space-y-6">
       {goal && <TeamGoalHero {...goal} />}
+      <SafetyBanner branchId={user.activeBranchId ?? null} branchName={user.branches.find((b) => b.id === user.activeBranchId)?.name} />
       <div>
         <h1 className="text-2xl font-bold text-slate-800">{t(lang, "portal.chooseModule")}</h1>
         <p className="text-sm text-slate-500 mt-1">

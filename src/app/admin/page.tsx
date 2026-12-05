@@ -6,6 +6,7 @@ import { t } from "@/lib/i18n";
 import { HubCard } from "@/components/HubCard";
 import { Icon } from "@/components/Icon";
 import { ADMIN_MODULES } from "@/lib/admin-modules";
+import SafetyBanner from "@/app/components/SafetyBanner";
 
 export const metadata: Metadata = { title: "ADMIN" };
 
@@ -26,6 +27,7 @@ export default function AdminHomePage({ searchParams }: { searchParams?: { error
 
   return (
     <div className="space-y-6">
+      <SafetyBanner branchId={user.activeBranchId ?? null} branchName={user.branches.find((b) => b.id === user.activeBranchId)?.name} />
       <div>
         <h1 className="text-2xl font-bold text-slate-800">{t(lang, "portal.chooseModule")}</h1>
         <p className="text-sm text-slate-500 mt-1">{t(lang, "portal.adminSubtitle")}</p>

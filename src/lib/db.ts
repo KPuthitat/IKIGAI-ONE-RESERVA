@@ -1860,6 +1860,9 @@ function runMigrations(db: Database.Database): void {
     add("self_involved", "INTEGER NOT NULL DEFAULT 0");   // the reporter was directly involved
     add("reporter_updated_at", "TEXT");            // last edit of the reporter sections
     add("line_sent_at", "TEXT");                   // when the report was last pushed to the RM LINE group
+    // Staff-accident reports (owner 2026-12-05): was an insurance claim made, and for how much. Admin-only.
+    add("insurance_claimed", "INTEGER NOT NULL DEFAULT 0");
+    add("insurance_amount", "REAL");
   }
   // Other people named in a report (colleagues involved / witnesses / affected).
   // user_id is NULL for a non-employee (e.g. a customer) typed in by name.
@@ -4218,6 +4221,11 @@ function runMigrations(db: Database.Database): void {
     .all() as Array<{ name: string }>;
   if (!ssCols.some((c) => c.name === "default_escalation_hours")) {
     db.exec("ALTER TABLE system_settings ADD COLUMN default_escalation_hours INTEGER NOT NULL DEFAULT 24");
+  }
+  // safety_count_start (owner 2026-12-05) — first day the staff-accident statistics count from
+  // (the effective date of the latest insurance policy year). Resets every 1 Jan after that year.
+  if (!ssCols.some((c) => c.name === "safety_count_start")) {
+    db.exec("ALTER TABLE system_settings ADD COLUMN safety_count_start TEXT");
   }
   // improper_resignation_consequences (2026-05-27) — owner-authored
   // free-text shown to staff when they file a resignation, and to
