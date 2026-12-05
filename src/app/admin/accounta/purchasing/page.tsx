@@ -4,6 +4,10 @@ import { redirect } from "next/navigation";
 import { canModule, requireUser } from "@/lib/auth";
 import { isApprover, viewerOf } from "@/lib/purchasing";
 import PurchasingClient from "./PurchasingClient";
+import QuotaCard, { type QuotaView } from "./QuotaCard";
+import { ledgerDashboard } from "@/lib/accounta-db";
+import { materialQuotaFor } from "@/lib/material-budget";
+import { closedWeekdaysOf } from "@/lib/purchase-quota";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "ACCOUNTA · งบ OPEX/CAPEX · PR/PO" };
@@ -12,6 +16,26 @@ export const metadata: Metadata = { title: "ACCOUNTA · งบ OPEX/CAPEX · PR/
 export default function PurchasingPage({ searchParams }: { searchParams: { pr?: string } }) {
   const user = requireUser();
   if (!canModule(user, "accounta.manage") && !isApprover(viewerOf(user))) redirect("/admin");
+  // Monthly material-purchase quota for the active branch (owner 2026-12-05) — null when the branch has not enabled it.
+  let quota: QuotaView | null = null;
+  const branchId = user.activeBranchId ?? null;
+  if (branchId != null) {
+    try {
+      const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+      const md = ledgerDashboard(branchId, "month", today);
+      const mq = materialQuotaFor(branchId, today, md.salesRevenue, md.forecast);
+      if (mq) {
+        quota = {
+          month: today.slice(0, 7), today, daysInMonth: mq.daysInMonth,
+          salesToDate: mq.salesToDate, avgDaily: mq.avgDaily, elapsedSellingDays: mq.elapsedSellingDays, sellingDaysTotal: mq.sellingDaysTotal,
+          forecast: mq.xUsed, basis: mq.xBasis, cogPct: mq.budgetPct, reservePct: mq.reservePct, baseBudget: mq.baseBudget,
+          reserveAmount: mq.reserveAmount, monthBudget: mq.monthBudget, prCommitted: mq.prCommitted, prCount: mq.prCount,
+          billsSpent: mq.billsSpent, spent: mq.spentThisMonth, remaining: mq.remainingBudget,
+          closedDates: mq.closedDates, closedWeekdays: closedWeekdaysOf(branchId)
+        };
+      }
+    } catch { quota = null; }
+  }
   return (
     <div className="space-y-4">
       <div>
@@ -20,6 +44,7 @@ export default function PurchasingPage({ searchParams }: { searchParams: { pr?: 
         {user.role === "super_admin" && <Link href="/admin/accounta/authority" className="text-sm text-brand underline">ตั้งอำนาจอนุมัติ PR (ตามบัญชีและยอดเงิน)</Link>}
         <p className="text-sm text-slate-500">ตั้งงบรายปีต่อสาขา เทียบกับยอดใช้จริงใน ACCOUNTA และยอดที่ผูกพันแล้ว · ผู้บริหารอนุมัติใบขอซื้อ แล้วออกใบสั่งซื้อ รับของ และผูกกับบิลที่ลงบัญชี</p>
       </div>
+      {quota && <QuotaCard q={quota} />}
       <PurchasingClient openPrId={searchParams.pr ? Number(searchParams.pr) || null : null} />
     </div>
   );

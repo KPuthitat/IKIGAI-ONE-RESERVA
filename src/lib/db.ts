@@ -1624,6 +1624,23 @@ function runMigrations(db: Database.Database): void {
     db.exec("ALTER TABLE branches ADD COLUMN material_budget_pct2 REAL");
   }
 
+  // material_reserve_pct (owner 2026-12-05) — reserve added to the monthly purchase quota as a % of the
+  // forecast sales (quota = forecast × (COG% + reserve%)). 0 = no reserve.
+  if (!bnames2.has("material_reserve_pct")) {
+    db.exec("ALTER TABLE branches ADD COLUMN material_reserve_pct REAL NOT NULL DEFAULT 0");
+  }
+  // branch_closed_dates (owner 2026-12-05) — days the shop is closed in a given month (on top of the weekly
+  // closed_weekdays). They are not selling days, so they drop out of the monthly sales forecast / purchase quota.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS branch_closed_dates (
+      branch_id INTEGER NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
+      date      TEXT NOT NULL,
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (branch_id, date)
+    );
+  `);
+
   // Meal coupons (owner 2026-07-12) — staff who clock in to the 11:00/12:00
   // lunch shift get a lunch + a drink coupon (pop-up on clock-in), redeemable
   // from the branch's Delivera menu before a cutoff (default 15:00). All
@@ -10065,6 +10082,7 @@ export type Branch = {
   material_target_sales: number;       // X — monthly sales target (baht)
   material_budget_pct: number;         // Y — max material cost as % of target sales (ceiling)
   material_budget_pct2: number | null; // Y2 — tighter/goal %COG for the quota range (nullable)
+  material_reserve_pct: number;        // reserve added to the monthly quota, as % of the forecast sales (0 = none)
   material_purchase_weekday: number;   // 0=Sun … 6=Sat — the weekly buying day
   // Daily attendance summary (TC-6) — see migration block above.
   attendance_summary_time: string | null;           // HH:MM Bangkok, NULL = disabled

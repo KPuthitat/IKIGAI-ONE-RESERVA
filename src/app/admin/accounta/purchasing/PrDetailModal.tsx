@@ -88,7 +88,15 @@ export default function PrDetailModal({ id, me, onClose, onChanged, onEdit }: {
           <div className={`rounded-xl border px-4 py-3 ${impact.over ? "border-rose-300 bg-rose-50" : "border-slate-200 bg-slate-50"}`}>
             <div className="font-semibold text-slate-700">ผลต่องบ {pr.category} ({KIND_LABEL[pr.kind]})</div>
             <div className="text-slate-600 mt-0.5">งบ ฿{fmtMoney(impact.usage.budget)} · ใช้จริง ฿{fmtMoney(impact.usage.actual)} · ผูกพัน (รวมใบนี้ถ้าอยู่ระหว่างดำเนินการ) ฿{fmtMoney(impact.usage.committed)}</div>
-            <div className={`font-semibold ${impact.over ? "text-rose-700" : "text-emerald-700"}`}>คงเหลือหลังใบนี้ ฿{fmtMoney(impact.afterRemaining)}{impact.over ? " (เกินงบ)" : ""}</div>
+            <div className={`font-semibold ${impact.afterRemaining < 0 ? "text-rose-700" : "text-emerald-700"}`}>คงเหลือหลังใบนี้ ฿{fmtMoney(impact.afterRemaining)}{impact.afterRemaining < 0 ? " (เกินงบ)" : ""}</div>
+            {impact.quota && (
+              <div className={`mt-1 border-t pt-1 ${impact.quota.over ? "border-rose-200" : "border-slate-200"}`}>
+                <div className="text-slate-600">โควตาวัตถุดิบเดือนนี้ ฿{fmtMoney(impact.quota.monthBudget)} · ใช้ไปแล้ว (รวมใบนี้) ฿{fmtMoney(impact.quota.spent)}</div>
+                <div className={`font-semibold ${impact.quota.over ? "text-rose-700" : "text-emerald-700"}`}>
+                  โควตาคงเหลือ ฿{fmtMoney(impact.quota.remaining)}{impact.quota.over ? " — เกินโควตา ต้องใส่เหตุผลและแจ้งผู้อนุมัติ" : ""}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* who must approve, and where it stands */}

@@ -12,6 +12,8 @@ import { addStockQty } from "./inventa-stock";
 import { compareProblems } from "./quotes";
 import { approvalState, canApprove, ruleFor } from "./pr-authority";
 import { CAPEX_CATEGORY_NAME } from "./accounta";
+import { ledgerDashboard } from "./accounta-db";
+import { materialQuotaFor } from "./material-budget";
 
 export type Kind = "opex" | "capex";
 export type PrStatus = "draft" | "submitted" | "approved" | "rejected" | "ordered" | "received" | "closed" | "cancelled";
@@ -29,7 +31,7 @@ export const PURCHASING_ERROR_TH: Record<PurchasingErrorCode, string> = {
   invalid_category: "เลือกหมวดค่าใช้จ่ายไม่ถูกต้อง",
   invalid_vendor: "ผู้ขายไม่ถูกต้อง",
   invalid_amount: "จำนวนเงินไม่ถูกต้อง",
-  over_budget_reason_required: "ยอดนี้เกินงบคงเหลือของหมวด — ต้องใส่เหตุผลขอเกินงบก่อนส่งอนุมัติ",
+  over_budget_reason_required: "ยอดนี้เกินงบคงเหลือของหมวดหรือเกินโควตาวัตถุดิบประจำเดือน — ต้องใส่เหตุผลขอเกินงบก่อนส่งอนุมัติ",
   reject_note_required: "ต้องใส่เหตุผลที่ไม่อนุมัติ",
   own_request: "ไม่สามารถอนุมัติใบขอซื้อของตัวเองได้",
   not_authorised: "ท่านไม่อยู่ในผู้มีอำนาจอนุมัติใบขอซื้อนี้ (ตามบัญชีที่จ่ายและยอดเงิน)",
@@ -240,13 +242,34 @@ export function listItems(prId: number): PrItem[] {
     .map((r) => ({ lineNo: r.line_no, description: r.description, qty: r.qty, unit: r.unit, unitPrice: r.unit_price, amount: r.amount, inventaItemId: r.inventa_item_id }));
 }
 
-/** What approving this PR would do to its category's budget (the PR's own value is already inside `committed` once submitted). */
-export function budgetImpact(pr: PrRow): { usage: BudgetUsage; afterRemaining: number; over: boolean } {
+export type QuotaImpact = { monthBudget: number; spent: number; remaining: number; over: boolean };
+
+/** The monthly material-purchase quota (owner 2026-12-05) as it stands after this PR. A PR counts against the quota from the moment it is
+ *  keyed, so `remaining` already includes it. Only a live PR of the material (GD) category keyed in the CURRENT month, of a branch that
+ *  has the quota on; otherwise null. */
+export function quotaImpact(pr: PrRow): QuotaImpact | null {
+  try {
+    if (pr.status === "rejected" || pr.status === "cancelled") return null;
+    const gd = getDb().prepare("SELECT name FROM accounta_categories WHERE code = 'GD'").get() as { name: string } | undefined;
+    if (!gd || pr.category !== gd.name) return null;
+    const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+    if (pr.createdAt.slice(0, 7) !== today.slice(0, 7)) return null;
+    const md = ledgerDashboard(pr.branchId, "month", today);
+    const q = materialQuotaFor(pr.branchId, today, md.salesRevenue, md.forecast);
+    if (!q) return null;
+    return { monthBudget: q.monthBudget, spent: q.spentThisMonth, remaining: q.remainingBudget, over: q.remainingBudget < 0 };
+  } catch { return null; }
+}
+
+/** What approving this PR would do to its category's budget (the PR's own value is already inside `committed` once submitted). Over the
+ *  monthly material quota also counts as over budget: the reason is required and the approvers see the flag (never a hard block). */
+export function budgetImpact(pr: PrRow): { usage: BudgetUsage; afterRemaining: number; over: boolean; quota: QuotaImpact | null } {
   const year = Number((pr.neededDate ?? pr.createdAt).slice(0, 4));
   const usage = usageOf(year, pr.branchId, pr.category);
   const alreadyCounted = COMMITTED.includes(pr.status) || pr.status === "closed";   // closed: its bills are the actual spend
   const afterRemaining = round2(alreadyCounted ? usage.remaining : usage.remaining - pr.total);
-  return { usage, afterRemaining, over: afterRemaining < 0 };
+  const quota = quotaImpact(pr);
+  return { usage, afterRemaining, over: afterRemaining < 0 || (quota?.over ?? false), quota };
 }
 
 /** Draft → submitted. Over-budget PRs need a reason. Returns the PR (for notifying the approvers). */
