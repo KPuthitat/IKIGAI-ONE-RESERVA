@@ -57,6 +57,7 @@ export default function BranchSettingsForm({
   materialTargetSales,
   materialBudgetPct,
   materialBudgetPct2,
+  materialReservePct,
   materialPurchaseWeekday,
   attendanceSummaryTime,
   shiftNotifyTime,
@@ -86,6 +87,7 @@ export default function BranchSettingsForm({
   materialTargetSales: number;
   materialBudgetPct: number;
   materialBudgetPct2: number | null;
+  materialReservePct: number;
   materialPurchaseWeekday: number;
   attendanceSummaryTime: string | null;
   shiftNotifyTime: string | null;
@@ -142,6 +144,7 @@ export default function BranchSettingsForm({
   const [matQuotaOn, setMatQuotaOn] = useState<boolean>(materialQuotaEnabled);
   const [matPct, setMatPct] = useState<string>(String(materialBudgetPct || ""));
   const [matPct2, setMatPct2] = useState<string>(materialBudgetPct2 == null ? "" : String(materialBudgetPct2));
+  const [matReserve, setMatReserve] = useState<string>(materialReservePct ? String(materialReservePct) : "");
   const [matWeekday, setMatWeekday] = useState<number>(materialPurchaseWeekday);
   // Daily attendance summary times — comma-separated HH:MM values,
   // e.g. "08:30,17:00". Routes to the HR group. Legacy single-time
@@ -196,6 +199,7 @@ export default function BranchSettingsForm({
     matQuotaOn === materialQuotaEnabled &&
     matPct === String(materialBudgetPct || "") &&
     matPct2 === (materialBudgetPct2 == null ? "" : String(materialBudgetPct2)) &&
+    matReserve === (materialReservePct ? String(materialReservePct) : "") &&
     matWeekday === materialPurchaseWeekday &&
     (summaryTimes || null) === (attendanceSummaryTime || null) &&
     (shiftNotify || null) === (shiftNotifyTime || null) &&
@@ -237,6 +241,7 @@ export default function BranchSettingsForm({
           material_quota_enabled: matQuotaOn,
           material_budget_pct: Number(matPct) || 0,
           material_budget_pct2: matPct2.trim() === "" ? null : (Number(matPct2) || null),
+          material_reserve_pct: Math.max(0, Number(matReserve) || 0),
           material_purchase_weekday: matWeekday,
           attendance_summary_times_json: summaryTimes.trim() ? JSON.stringify(
             summaryTimes.split(",").map((t) => t.trim()).filter((t) => /^\d{2}:\d{2}$/.test(t))
@@ -743,6 +748,13 @@ export default function BranchSettingsForm({
                     value={matPct2} placeholder="เช่น 35 (เว้นว่าง = ไม่ทำช่วง)"
                     onChange={(e) => setMatPct2(e.target.value)} />
                   <p className="text-[11px] text-slate-400 mt-1">ใส่ค่าที่แคบกว่าเพดาน แล้วโควตาจะแสดงเป็นช่วง + บอกยอดขายที่ต้องได้/วัน</p>
+                </div>
+                <div>
+                  <label className="label !text-xs">เงินสำรอง (% ของยอดคาดการณ์)</label>
+                  <input type="number" inputMode="decimal" min={0} max={100} className="input sm:!w-1/2"
+                    value={matReserve} placeholder="เช่น 5 (เว้นว่าง = ไม่มีเงินสำรอง)"
+                    onChange={(e) => setMatReserve(e.target.value)} />
+                  <p className="text-[11px] text-slate-400 mt-1">โควตาเดือน = ยอดคาดการณ์ × (%COG เพดาน + เงินสำรอง%) เช่น 300,000 × (40% + 5%) = 135,000</p>
                 </div>
                 <div>
                   <label className="label !text-xs">วันที่สั่งซื้อได้ (สัปดาห์ละครั้ง)</label>

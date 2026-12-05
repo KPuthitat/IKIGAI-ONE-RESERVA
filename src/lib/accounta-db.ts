@@ -4,6 +4,7 @@
 // time axes power the accrual-vs-cashflow split: bill_date (ตามบิล) and
 // paid_date (กระแสเงินสด). See lib/accounta.ts for the pure helpers.
 
+import { computeRunRateForecast, closedWeekdaysOf, listClosedDates, prCommitments, unlinkedBillsSpent } from "./purchase-quota";
 import { getDb } from "./db";
 import {
   splitVat, round2, ocrCostBaht, CAPEX_CATEGORY_NAME,
@@ -2587,9 +2588,20 @@ export type MaterialQuota = {
   budgetPct: number;          // Y — %COG ceiling (max)
   goalPct: number | null;     // Y2 — %COG goal (tighter); null = no range
   weekday: number; weekdayLabel: string;  // the fixed purchase weekday (NAMA = Monday)
-  monthBudget: number;        // xUsed × ceiling% = โควตาสั่งซื้อทั้งเดือน (ceiling)
-  spentThisMonth: number;     // confirmed GD spend so far this month
+  monthBudget: number;        // xUsed × (ceiling% + reserve%) = โควตาสั่งซื้อทั้งเดือน (ceiling)
+  spentThisMonth: number;     // PRs keyed this month + confirmed GD bills not already inside a PR
   remainingBudget: number;    // monthBudget − spent (ceiling)
+  // Owner 2026-12-05: run-rate forecast + PR deduction + reserve.
+  avgDaily: number | null;    // average sales per SELLING day since the 1st
+  sellingDaysTotal: number;   // selling days of the whole month (closed weekdays / closed dates removed)
+  elapsedSellingDays: number; // selling days from the 1st to today
+  closedDates: string[];      // dates ticked as closed this month
+  reservePct: number;         // x% of the forecast added as a reserve
+  reserveAmount: number;      // forecast × reserve%
+  baseBudget: number;         // forecast × COG% (before the reserve)
+  prCommitted: number;        // PRs keyed this month (deducted at once)
+  prCount: number;
+  billsSpent: number;         // confirmed GD bills not already inside a PR
   daysInMonth: number; todayDate: number; daysLeft: number;
   todayIsPurchaseDay: boolean;
   quotaToday: number;         // ceiling allowance for the coverage window (= quotaHigh)
@@ -2640,16 +2652,17 @@ export function materialPurchaseQuota(
 ): MaterialQuota | null {
   const db = getDb();
   const b = db.prepare(
-    "SELECT material_quota_enabled AS en, material_target_sales AS x, material_budget_pct AS y, material_budget_pct2 AS y2, material_purchase_weekday AS wd FROM branches WHERE id = ?"
-  ).get(branchId) as { en: number; x: number; y: number; y2: number | null; wd: number } | undefined;
+    "SELECT material_quota_enabled AS en, material_target_sales AS x, material_budget_pct AS y, material_budget_pct2 AS y2, material_purchase_weekday AS wd, material_reserve_pct AS rp FROM branches WHERE id = ?"
+  ).get(branchId) as { en: number; x: number; y: number; y2: number | null; wd: number; rp: number | null } | undefined;
   if (!b || !b.en) return null;
   const month = date.slice(0, 7);
   const gd = db.prepare("SELECT name FROM accounta_categories WHERE code = 'GD'")
     .get() as { name: string } | undefined;
   const gdName = gd?.name ?? "ต้นทุนสินค้า/วัตถุดิบ";
-  const spent = round2((db.prepare(
-    "SELECT COALESCE(SUM(amount_total),0) AS s FROM accounta_expenses WHERE review_status = 'confirmed' AND branch_id = ? AND substr(bill_date,1,7) = ? AND category = ?"
-  ).get(branchId, month, gdName) as { s: number }).s);
+  // PRs keyed this month are deducted at once; a bill already inside a PR is not counted twice (owner 2026-12-05).
+  const billsSpent = unlinkedBillsSpent(branchId, month, gdName);
+  const pr = prCommitments(branchId, month, gdName);
+  const spent = round2(billsSpent + pr.total);
 
   const [yy, mm, dd] = date.split("-").map(Number);
   const daysInMonth = new Date(Date.UTC(yy, mm, 0)).getUTCDate();
@@ -2663,14 +2676,15 @@ export function materialPurchaseQuota(
   const useForecast = !!plan && plan.hasForecast && remainingForecast > 0;
   const projectedSales = round2(sold + remainingForecast);
 
-  // The sales base. Forecast-driven: the lower of target and projection. Otherwise the
-  // legacy rule (target on day 1, else the run-rate month forecast, else the target).
+  // The sales base (owner 2026-12-05): run-rate forecast = average sales per SELLING day since the 1st × the
+  // selling days of the whole month (closed weekdays and ticked closed dates are not selling days). Before any
+  // sales are in, fall back to the month's target (and the legacy figures).
   const fc = Number(forecastSales) || 0;
+  const closedDates = listClosedDates(branchId, month);
+  const rr = computeRunRateForecast(date, sold, closedWeekdaysOf(branchId), closedDates);
   let xUsed: number, xBasis: "target" | "forecast";
-  if (useForecast) {
-    if (target > 0 && target <= projectedSales) { xUsed = round2(target); xBasis = "target"; }
-    else { xUsed = projectedSales; xBasis = "forecast"; }
-  } else {
+  if (rr.forecast != null) { xUsed = rr.forecast; xBasis = "forecast"; }
+  else {
     const legacyForecast = isFirstDay || fc <= 0;
     xUsed = round2(legacyForecast ? target : fc);
     xBasis = legacyForecast ? "target" : "forecast";
@@ -2687,9 +2701,12 @@ export function materialPurchaseQuota(
   const windowForecast = round2(winDays.reduce((s, d) => s + d.predicted, 0));
   const nextDay = days.find((d) => d.date === tomorrow) ?? null;
 
-  const budgetCeil = round2(xUsed * (b.y / 100));
+  const reservePct = Math.max(0, Number(b.rp) || 0);
+  const reserveAmount = round2(xUsed * (reservePct / 100));
+  const baseBudget = round2(xUsed * (b.y / 100));
+  const budgetCeil = round2(baseBudget + reserveAmount);
   const goalPct = (b.y2 != null && b.y2 > 0 && b.y2 < b.y) ? b.y2 : null;   // goal must be tighter
-  const budgetGoal = goalPct != null ? round2(xUsed * (goalPct / 100)) : budgetCeil;
+  const budgetGoal = goalPct != null ? round2(xUsed * (goalPct / 100) + reserveAmount) : budgetCeil;
 
   // Allowance at a given monthly budget.
   const allowance = (budget: number, share: number, fallbackDays: number): number => {
@@ -2722,6 +2739,8 @@ export function materialPurchaseQuota(
     budgetPct: b.y, goalPct,
     weekday: b.wd, weekdayLabel: TH_WEEKDAYS[b.wd] ?? "",
     monthBudget: budgetCeil, spentThisMonth: spent, remainingBudget: round2(budgetCeil - spent),
+    avgDaily: rr.avgDaily, sellingDaysTotal: rr.sellingDaysTotal, elapsedSellingDays: rr.elapsedSellingDays, closedDates,
+    reservePct, reserveAmount, baseBudget, prCommitted: pr.total, prCount: pr.count, billsSpent,
     daysInMonth, todayDate: dd, daysLeft, todayIsPurchaseDay,
     quotaToday: quotaHigh, quotaHigh, quotaLow,
     method: useForecast ? "forecast" : "even",

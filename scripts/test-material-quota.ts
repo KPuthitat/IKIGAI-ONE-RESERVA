@@ -1,7 +1,8 @@
-// Material-purchase quota, sales-weighted (owner 2026-10-04): the budget follows
-// forecast sales, the month's target comes from ANALYTICA, and the sales base is
-// the lower of target and projection. The worked example mirrors the owner's:
-// target 1,000,000 · COG 35%, weekday averages from the HYPOPLARAEMIA screenshot.
+// Material-purchase quota, sales-weighted (owner 2026-10-04): the allowance of a window follows forecast
+// sales, and the month's target comes from ANALYTICA. Since 2026-12-05 the monthly SALES BASE is the
+// run-rate forecast (average sales per selling day since the 1st × selling days of the month) instead of
+// "the lower of target and projection"; the target is only the fallback before any sales are in.
+// The worked example mirrors the owner's: COG 35%, weekday averages from the HYPOPLARAEMIA screenshot.
 // Run: node --import tsx scripts/test-material-quota.ts
 
 import fs from "node:fs";
@@ -61,16 +62,17 @@ process.env.DATABASE_PATH = TMP;
   ok("plan: 26 remaining days (6–31 ต.ค.), forecast from weekday averages = 639,653.69", plan.days.length === 26 && plan.hasForecast && near(plan.days.reduce((s, d) => s + d.predicted, 0), 639653.69, 0.5));
   ok("plan: Mondays are closed (0)", plan.days.filter((d) => d.dow === 1).every((d) => d.closed && d.predicted === 0));
   const q = mb.materialQuotaFor(B, "2026-10-05", 119537)!;
-  ok("worked example: projected month sales 759,190.69 < target → base = forecast", q.method === "forecast" && q.xBasis === "forecast" && near(q.xUsed, 759190.69, 0.5) && q.targetSales === 1000000 && q.targetSource === "analytica");
-  ok("worked example: month budget 35% = 265,716.74 · bought 60,000 · remaining 205,716.74", near(q.monthBudget, 265716.74, 0.5) && q.spentThisMonth === 60000 && near(q.remainingBudget, 205716.74, 0.5));
+  // Mondays closed → October 2026 has 27 selling days; 4 of them (Thu 1 – Sun 4) are behind us on Mon 5 (closed).
+  ok("worked example: run-rate 119,537 ÷ 4 selling days × 27 = 806,874.75", q.method === "forecast" && q.xBasis === "forecast" && near(q.xUsed, 806874.75, 0.5) && q.sellingDaysTotal === 27 && q.elapsedSellingDays === 4 && q.targetSales === 1000000 && q.targetSource === "analytica");
+  ok("worked example: month budget 35% = 282,406.16 · bought 60,000 · remaining 222,406.16", near(q.monthBudget, 282406.16, 0.5) && q.spentThisMonth === 60000 && near(q.remainingBudget, 222406.16, 0.5));
   ok("worked example: purchase day covers 6–12 ต.ค. (7 days), forecast 169,594.35", q.todayIsPurchaseDay && q.windowFrom === "2026-10-06" && q.windowTo === "2026-10-12" && q.windowDays === 7 && near(q.windowForecast, 169594.35, 0.5));
-  ok("worked example: weekly allowance ≈ 54,543 (= 205,716.74 × 169,594.35 ÷ 639,653.69)", near(q.quotaToday, 54542.63, 1) && q.quotaToday === q.quotaHigh && q.quotaLow === q.quotaHigh);
-  ok("worked example: tomorrow (Tue 6 ต.ค., forecast 20,896.25) ≈ 6,720", q.nextDate === "2026-10-06" && near(q.nextForecast ?? 0, 20896.25, 0.5) && near(q.quotaNextHigh, 6720.37, 1));
+  ok("worked example: weekly allowance ≈ 58,968 (= 222,406.16 × 169,594.35 ÷ 639,653.69)", near(q.quotaToday, 58967.58, 1) && q.quotaToday === q.quotaHigh && q.quotaLow === q.quotaHigh);
+  ok("worked example: tomorrow (Tue 6 ต.ค., forecast 20,896.25) ≈ 7,266", q.nextDate === "2026-10-06" && near(q.nextForecast ?? 0, 20896.25, 0.5) && near(q.quotaNextHigh, 7265.58, 1));
 
-  // Target below the projection → the target is the base.
+  // A lower target no longer caps the base (owner 2026-12-05): the run-rate forecast is the base once sales exist.
   sdb.setMonthlyTargetFor(B, "2026-10", 600000);
   const q2 = mb.materialQuotaFor(B, "2026-10-05", 119537)!;
-  ok("target 600,000 < projection → base = target; budget 210,000, remaining 150,000, weekly ≈ 39,770", q2.xBasis === "target" && q2.xUsed === 600000 && q2.monthBudget === 210000 && q2.remainingBudget === 150000 && near(q2.quotaToday, 39769.9, 1));
+  ok("target 600,000 < run-rate → base stays the run-rate forecast (target is only the fallback)", q2.xBasis === "forecast" && near(q2.xUsed, 806874.75, 0.5) && near(q2.monthBudget, 282406.16, 0.5));
   sdb.setMonthlyTargetFor(B, "2026-10", 1000000);
 
   // Non-purchase day → tomorrow only.
@@ -80,7 +82,7 @@ process.env.DATABASE_PATH = TMP;
   // Goal range: 30% goal → a lower allowance.
   db.prepare("UPDATE branches SET material_budget_pct2 = 30 WHERE id = ?").run(B);
   const q4 = mb.materialQuotaFor(B, "2026-10-05", 119537)!;
-  ok("goal 30% gives a range (low < high); high stays at the 35% ceiling", q4.goalPct === 30 && q4.quotaLow < q4.quotaHigh && near(q4.quotaHigh, 54542.63, 1));
+  ok("goal 30% gives a range (low < high); high stays at the 35% ceiling", q4.goalPct === 30 && q4.quotaLow < q4.quotaHigh && near(q4.quotaHigh, 58967.58, 1));
   db.prepare("UPDATE branches SET material_budget_pct2 = NULL WHERE id = ?").run(B);
 
   // Overspent → zero allowance, negative remaining shows.
