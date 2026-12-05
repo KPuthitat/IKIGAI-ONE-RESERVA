@@ -13,6 +13,7 @@ import {
   receivePo, reopenPr, setBudget, submitPr, unlinkBill, updatePr, usageTable, userLine, type PrInput, type PrRow
 } from "@/lib/purchasing";
 import { Body, purchasingError, purchasingGate, visibleBranches } from "@/lib/purchasing-api";
+import { notifyApprovers, notifyHodPrSubmitted, notifyHodPoIssued } from "@/lib/purchase-notify";
 
 // Executive purchasing console (owner 2026-10-27): OPEX/CAPEX budgets and PR → approval → PO → receiving → ACCOUNTA bills.
 //   GET  ?year=YYYY            → budgets vs spend, PR list, who the viewer is
@@ -51,11 +52,6 @@ export async function GET(req: Request) {
   });
 }
 
-function notifyApprovers(pr: PrRow) {
-  const lines = [`${pr.prNo} · ${pr.branchName}`, pr.title, `${pr.kind === "capex" ? "CAPEX" : "OPEX"} · ${pr.category}`, `ยอดรวม ฿${fmt(pr.total)}${pr.overBudget ? " · เกินงบ" : ""}`, `ผู้ขอ ${pr.requestedByName}`];
-  pushIndividually(approvalState(pr.id).eligible.map((e) => userLine(e.id)), noticeFlex({ title: "มีใบขอซื้อรออนุมัติ", lines, url: `${baseUrl()}/admin/accounta/purchasing?pr=${pr.id}`, button: "เปิดดูและอนุมัติ" }))
-    .catch((e) => console.error("purchasing notify approvers", e));
-}
 /** One approval is in but the rule is not met yet: the executives who may still approve are asked. */
 function notifyRemaining(pr: PrRow) {
   const st = approvalState(pr.id);
@@ -91,7 +87,7 @@ export async function POST(req: Request) {
       }
       case "submit": {
         if (!d.id) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
-        const pr = submitPr(d.id, v); notifyApprovers(pr);
+        const pr = submitPr(d.id, v); notifyApprovers(pr); notifyHodPrSubmitted(pr);
         logPersonaAction(g.user.id, "purchasing.pr.submit", d.id);
         return NextResponse.json({ ok: true, overBudget: pr.overBudget });
       }
@@ -109,6 +105,7 @@ export async function POST(req: Request) {
         if (!d.id) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
         const po = issuePo(d.id, { expectedDate: d.expected_date ?? null, note: d.note, vendorName: d.vendor_name }, v);
         logPersonaAction(g.user.id, "purchasing.po.issue", d.id);
+        { const prRow = getPr(d.id); if (prRow) notifyHodPoIssued(prRow, po.poNo); }
         return NextResponse.json({ ok: true, poNo: po.poNo });
       }
       case "receive": if (!d.id) return NextResponse.json({ error: "invalid_body" }, { status: 400 }); const rc = receivePo(d.id, d.note ?? "", v); logPersonaAction(g.user.id, "purchasing.po.receive", d.id); if (rc.stockLines) logPersonaAction(g.user.id, "purchasing.po.stock_in", d.id); return NextResponse.json({ ok: true, stockLines: rc.stockLines });

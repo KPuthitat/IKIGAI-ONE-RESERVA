@@ -6,7 +6,7 @@ export type Pr = {
   status: PrStatus; vendorId: number | null; vendorName: string; vatRate: number; subtotal: number; vatAmount: number; total: number;
   overBudget: boolean; overBudgetReason: string; requestedBy: number; requestedByName: string; submittedAt: string | null;
   decidedBy: number | null; decidedByName: string | null; decidedAt: string | null; decisionNote: string; createdAt: string; poNo: string | null;
-  payAccountId: number | null; payAccountName: string | null; memoId: number | null;
+  payAccountId: number | null; payAccountName: string | null; memoId: number | null; delegatedFor?: number | null; delegatedForName?: string | null;
 };
 export type Item = { lineNo: number; description: string; qty: number; unit: string; unitPrice: number; amount: number; inventaItemId?: number | null };
 export type Bill = { expenseId: number; billDate: string; vendorName: string; description: string; amount: number };

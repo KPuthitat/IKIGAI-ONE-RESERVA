@@ -11,6 +11,7 @@ import { getDb } from "./db";
 import { verifyAdminPin } from "./admin-pin";
 import { createPr, getPr, submitPr, type PrInput, type Viewer, canActOnBranch, isApprover, PurchasingError } from "./purchasing";
 import { compareProblems, copyCompare } from "./quotes";
+import { notifyHodPrSubmitted } from "./purchase-notify";
 import { eligibleApprovers, executiveIds, ruleFor, topExecIds, RULE_TH, type Rule } from "./pr-authority";
 
 export type MemoStatus = "draft" | "pending" | "approved" | "rejected" | "cancelled" | "pr_opened";
@@ -294,7 +295,7 @@ export function openPrFromMemo(id: number, viewer: Viewer, overBudgetReason?: st
     vendorId: cur.vendorId, vendorName: cur.vendorName, vatRate: cur.vatRate, overBudgetReason: overBudgetReason ?? "", payAccountId: cur.payAccountId, items
   };
   try {
-    return db.transaction(() => {
+    const opened = db.transaction(() => {
       const prId = createPr(input, viewer);
       db.prepare("UPDATE purchase_requests SET memo_id = ? WHERE id = ?").run(id, prId);
       copyCompare(id, prId);   // the PR carries the memo's quote comparison
@@ -303,6 +304,10 @@ export function openPrFromMemo(id: number, viewer: Viewer, overBudgetReason?: st
       log(id, viewer.userId, "open_pr", getPr(prId)?.prNo ?? String(prId));
       return { memo: load(id), prId };
     })();
+    // Same HOD-group notice as a PR submitted directly (owner 2026-12-05), sent once the transaction has committed.
+    const opened_pr = getPr(opened.prId);
+    if (opened_pr) notifyHodPrSubmitted(opened_pr);
+    return opened;
   } catch (e) {
     if (e instanceof PurchasingError) throw new MemoError("pr_failed", e.code);
     throw e;

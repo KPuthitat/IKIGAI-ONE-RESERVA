@@ -96,6 +96,10 @@ export default function StaffHomePage({
           href: "/staff/inventa", icon: "inventa", tone: "emerald", eyebrow: moduleEyebrow,
           title: "INVENTA", sub: t(lang, "inv.module.desc"), cta: openModule,
         } },
+        { key: "purchasing", card: {
+          href: "/staff/purchasing", icon: "inventa", tone: "emerald", eyebrow: moduleEyebrow,
+          title: "สั่งซื้อวัตถุดิบ (PR)", sub: "ดูโควตาคงเหลือและยอดสั่งแนะนำวันนี้ คีย์ใบขอซื้อ (ต้องให้หัวหน้างานรับทราบก่อน)", cta: openModule,
+        } },
         { key: "ir", card: {
           href: "/staff/ir", icon: "shield", tone: "amber", eyebrow: moduleEyebrow,
           title: "ความเสี่ยง / IR", sub: "แจ้งเหตุการณ์ด้วยตัวเอง วิเคราะห์สาเหตุ และอ่านคู่มือการเขียนรายงาน", cta: openModule,
