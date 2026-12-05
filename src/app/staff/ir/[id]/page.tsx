@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
-import { getReportDetail, canReporterEdit, irColleagues, irBranchIsClinic } from "@/lib/ir-db";
+import { getReportDetail, canReporterEdit, irColleagues, irBranchIsClinic, redactInsurance } from "@/lib/ir-db";
 import StaffIrDetailClient from "./StaffIrDetailClient";
 import Mascot from "@/app/components/Mascot";
 
@@ -24,8 +24,9 @@ export default function StaffIrDetailPage({ params, searchParams }: { params: { 
   }
   const id = Number(params.id);
   if (!Number.isInteger(id) || id <= 0) notFound();
-  const report = getReportDetail(id, branchId);
-  if (!report) notFound();
+  const full = getReportDetail(id, branchId);
+  if (!full) notFound();
+  const report = redactInsurance(full);
   const canEdit = canReporterEdit(report, user.id);
   return (
     <div className="space-y-4">

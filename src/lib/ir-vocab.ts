@@ -77,6 +77,14 @@ export const IR_CATEGORY_GROUPS: Array<{
     ]
   },
   {
+    // Staff accident statistics shown on the home page (owner 2026-12-05).
+    group: "อุบัติเหตุพนักงาน",
+    items: [
+      { key: "safety.work_accident", labelTh: "อุบัติเหตุในงาน (เช่น มีดบาด)" },
+      { key: "safety.offwork_accident", labelTh: "อุบัติเหตุนอกงาน/จราจร (เช่น รถจักรยานยนต์ล้ม)" }
+    ]
+  },
+  {
     group: "ทั่วไป",
     items: [
       { key: "general.facility", labelTh: "สถานที่/อาคาร" },
@@ -87,6 +95,10 @@ export const IR_CATEGORY_GROUPS: Array<{
     ]
   }
 ];
+
+/** Category keys behind the two home-page accident statistics. */
+export const SAFETY_WORK_KEY = "safety.work_accident";
+export const SAFETY_OFFWORK_KEY = "safety.offwork_accident";
 
 const CATEGORY_LABEL = new Map<string, string>();
 const CATEGORY_GROUP = new Map<string, string>();

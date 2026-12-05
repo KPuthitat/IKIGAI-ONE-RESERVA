@@ -76,6 +76,7 @@
     "test:salary-history": "node --import tsx scripts/test-salary-history.ts",
     "test:missing-out-hod": "node --import tsx scripts/test-missing-out-hod.ts",
     "test:late-clock-in": "node --import tsx scripts/test-late-clock-in.ts",
+    "test:safety-stats": "node --import tsx scripts/test-safety-stats.ts",
     "test:go-link": "node --import tsx scripts/test-go-link.ts",
     "test:vendor-checklist": "node --import tsx scripts/test-vendor-checklist.ts",
     "test:wht-cert": "node --import tsx scripts/test-wht-cert.ts",

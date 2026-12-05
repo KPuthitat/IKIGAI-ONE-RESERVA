@@ -54,6 +54,8 @@ export type IrReport = {
   self_involved: number;
   reporter_updated_at: string | null;
   line_sent_at: string | null;       // last push to the RM LINE group (null = never sent)
+  insurance_claimed: number;         // staff-accident reports: insurance claim made (0/1) — admin only
+  insurance_amount: number | null;   // claim amount (฿)
 };
 
 // Another person named in the report. user_id is null for a non-employee.
@@ -185,6 +187,11 @@ export function listPeople(reportId: number): IrPerson[] {
 }
 
 /** One report with its decoded RCA and the people named in it. */
+/** Staff-facing copy of a report: the insurance claim (admin only, owner 2026-12-05) is never sent to staff. */
+export function redactInsurance<T extends { insurance_claimed: number; insurance_amount: number | null }>(r: T): T {
+  return { ...r, insurance_claimed: 0, insurance_amount: null };
+}
+
 export function getReportDetail(id: number, branchId: number): IrReportDetail | null {
   const r = getReport(id, branchId);
   if (!r) return null;
@@ -416,6 +423,8 @@ export type UpdateReportInput = {
   assignedTo?: number | null;
   dueDate?: string | null;
   discussedAt?: string | null;
+  insuranceClaimed?: boolean;
+  insuranceAmount?: number | null;
 };
 
 // Partial update. Stamps reviewed_* the first time it leaves 'new', and
@@ -443,6 +452,9 @@ export function updateReport(
   set("assigned_to", patch.assignedTo);
   set("due_date", patch.dueDate);
   set("discussed_at", patch.discussedAt);
+  set("insurance_claimed", patch.insuranceClaimed === undefined ? undefined : (patch.insuranceClaimed ? 1 : 0));
+  // An amount only makes sense with a claim: un-ticking the claim clears it.
+  set("insurance_amount", patch.insuranceClaimed === false ? null : patch.insuranceAmount);
 
   // First move out of 'new' → stamp who reviewed it.
   if (patch.status && patch.status !== "new" && existing.status === "new" && existing.reviewed_at == null) {

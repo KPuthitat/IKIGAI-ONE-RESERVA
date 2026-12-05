@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
-import { listReports, createReport, reportIdsTouching, type IrStatus } from "@/lib/ir-db";
+import { listReports, createReport, reportIdsTouching, redactInsurance, type IrStatus } from "@/lib/ir-db";
 import { IrCreateBody, toCreateInput } from "@/lib/ir-schema";
 import { notifyIrRmGroupAsync } from "@/lib/ir-line";
 
@@ -25,7 +25,7 @@ export async function GET(req: Request) {
   const statusParam = url.searchParams.get("status") ?? "all";
   const status = (["new", "reviewing", "action", "closed", "dismissed", "open", "all"]
     .includes(statusParam) ? statusParam : "all") as IrStatus | "open" | "all";
-  const reports = listReports({ branchId, status });
+  const reports = listReports({ branchId, status }).map(redactInsurance);
   const mine = [...reportIdsTouching(branchId, user.id)];
   return NextResponse.json({ ok: true, reports, mine });
 }
