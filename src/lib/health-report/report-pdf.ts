@@ -124,7 +124,10 @@ export async function generateReportPdf(report: Report, o: { consultUrl: string 
       text("ค่าดัชนีมวลกาย :", M + 230, y, 90, { size: 8, bold: true }); text("Body Mass Index : BMI", M + 230, y + 9, 90, { size: 5.5, color: MUTED });
       text(cur(row("BMI")), M + 318, y, 30, { size: 8, bold: true });
       y += 20;
-      if (bmiLine) text(`- ${bmiLine.replace(/^ดัชนีมวลกาย\s[\d.]+\sกก\.\/ตร\.ม\.\s—\s/, "")}`, M + 14, y, W - 28, { size: 7 });
+      // Owner 2026-12-05: a full sentence — examination, BMI, blood pressure and pulse — instead of just the weight category.
+      const peLine = (g?.lines ?? []).find((l) => l.startsWith("ตรวจร่างกาย"));
+      if (peLine) { const hh = h(peLine, W - 28, 7); text(`- ${peLine}`, M + 14, y, W - 28, { size: 7 }); y += Math.max(0, hh - 9); }
+      else if (bmiLine) text(`- ${bmiLine.replace(/^ดัชนีมวลกาย\s[\d.]+\sกก\.\/ตร\.ม\.\s—\s/, "")}`, M + 14, y, W - 28, { size: 7 });
       const gNote = g?.note; if (gNote?.summary) { y += 12; text(`- ${gNote.summary}`, M + 14, y, W - 28, { size: 7 }); }
 
       // ── a table section ──
@@ -148,7 +151,16 @@ export async function generateReportPdf(report: Report, o: { consultUrl: string 
           if (y + rh > BOTTOM - 70) { pageHeader(s.th, s.en); tableHead(s); }
           doc.roundedRect(M, y, W, rh - 1.5, 3).fill(i % 2 ? ROW_B : ROW_A);
           line1(r.en, M + 8, y + 3, colName - 10, { size: 8, bold: true }); line1(r.th, M + 8, y + 13.5, colName - 10, { size: 5.6, color: "#374151" });
-          r.cells.forEach((c, k) => { const last = k === r.cells.length - 1; const cx = M + colName + k * colYear; line1(c.text, cx, last && r.flagWord ? y + 1.5 : y + (rh - 10) / 2 - 1, colYear, { size: last ? 8.5 : 7.5, bold: last, align: "center", color: last && r.flagWord ? RED : last ? INK : MUTED }); if (last && r.flagWord) { const w = r.flagWord; const ty = y + 13.5; const tw = 4.2; const tx = cx + colYear / 2 - (w.length * 2.7 + tw + 2) / 2; if (w === "สูง") doc.polygon([tx, ty + 4.5], [tx + tw, ty + 4.5], [tx + tw / 2, ty]).fill(RED); else if (w === "ต่ำ" || w === "ลดลง") doc.polygon([tx, ty], [tx + tw, ty], [tx + tw / 2, ty + 4.5]).fill(RED); line1(w, tx + tw + 2, ty - 1.5, colYear, { size: 5.8, bold: true, align: "left", color: RED }); } });
+          r.cells.forEach((c, k) => {
+            const last = k === r.cells.length - 1; const cx = M + colName + k * colYear; const ty0 = y + (rh - 10) / 2 - 1;
+            line1(c.text, cx, ty0, colYear, { size: last ? 8.5 : 7.5, bold: last, align: "center", color: last && r.flagWord ? RED : last ? INK : MUTED });
+            // Owner 2026-12-05: an out-of-range value is just red with a red arrow right after the number (no "สูง"/"ต่ำ" word).
+            if (last && r.flagWord) {
+              const w = r.flagWord; doc.font("th-b").fontSize(8.5); const nw = doc.widthOfString(san(c.text)); const tw = 4.6; const tx = cx + colYear / 2 + nw / 2 + 2; const ay = ty0 + 3;
+              if (w === "สูง") doc.polygon([tx, ay + 5], [tx + tw, ay + 5], [tx + tw / 2, ay]).fill(RED);
+              else if (w === "ต่ำ" || w === "ลดลง") doc.polygon([tx, ay], [tx + tw, ay], [tx + tw / 2, ay + 5]).fill(RED);
+            }
+          });
           const refLines = r.ref.split("\n").slice(0, 3);
           refLines.forEach((rl, k) => line1(rl, M + colName + colYear * years.length + 2, y + (rh - 1.5 - refLines.length * 7) / 2 + k * 7, colRef - 4, { size: 5.6, align: "center", color: "#374151" }));
           line1(r.unit || "-", M + W - colUnit, y + (rh - 10) / 2, colUnit - 2, { size: 6, align: "center", color: "#374151" });

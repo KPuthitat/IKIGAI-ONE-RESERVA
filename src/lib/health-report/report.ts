@@ -58,6 +58,8 @@ export function buildReport(d: ReportData, allItems: DbItem[], texts: Texts, tod
     if (!m) return null;
     if (it.computed === "bmi") return bmi(num(m.get("WEIGHT")), num(m.get("HEIGHT")));
     if (it.computed === "globulin") return num(m.get("TP")) != null && num(m.get("ALB")) != null ? globulin(num(m.get("TP"))!, num(m.get("ALB"))!) : null;
+    // eGFR (owner 2026-12-05): when no value was typed, work it out from creatinine with CKD-EPI 2021 (age and sex at that year).
+    if (it.code === "EGFR" && m.get("EGFR") == null) return egfrCkdEpi2021(num(m.get("CREAT")), age != null && cur != null ? age - (cur - y) : null, sex);
     if (it.computed === "indirect_bili") return num(m.get("TBIL")) != null && num(m.get("DBIL")) != null ? indirectBilirubin(num(m.get("TBIL"))!, num(m.get("DBIL"))!) : null;
     return m.get(it.code) ?? null;
   };
@@ -100,6 +102,8 @@ export function buildReport(d: ReportData, allItems: DbItem[], texts: Texts, tod
     if (s.key === "general") {
       const b = bmi(num(currentVals.get("WEIGHT")), num(currentVals.get("HEIGHT")));
       if (b != null) lines.push(`ดัชนีมวลกาย ${b.toFixed(1)} กก./ตร.ม. — ${bmiCategory(b)}`);
+      const pe = physicalExamSentence(items.filter((i) => i.code.startsWith("EX_")).map((i) => currentVals.get(i.code)), b, num(currentVals.get("BP_SYS")), num(currentVals.get("BP_DIA")), num(currentVals.get("PULSE")));
+      if (pe) lines.unshift(pe);
     }
     if (s.key === "pft") {
       const sp = interpretSpirometry({ age, fvcPct: num(currentVals.get("FVC_PCT")), fev1Pct: num(currentVals.get("FEV1_PCT")), ratio: num(currentVals.get("FEV1FVC_MEAS")) });
@@ -130,3 +134,30 @@ export function buildReport(d: ReportData, allItems: DbItem[], texts: Texts, tod
   };
 }
 void enterable;
+
+/** CKD-EPI 2021 (race-free) eGFR in mL/min/1.73 m², rounded to a whole number. Null when creatinine, age or sex is missing. */
+export function egfrCkdEpi2021(scr: number | null, age: number | null, sex: "M" | "F" | null): number | null {
+  if (scr == null || scr <= 0 || age == null || age < 18 || !sex) return null;
+  const k = sex === "F" ? 0.7 : 0.9, a = sex === "F" ? -0.241 : -0.302;
+  const v = 142 * Math.pow(Math.min(scr / k, 1), a) * Math.pow(Math.max(scr / k, 1), -1.2) * Math.pow(0.9938, age) * (sex === "F" ? 1.012 : 1);
+  return Math.round(v);
+}
+
+/** The physical-examination summary as one sentence: examination, BMI (Asian cut-offs), blood pressure (Siriraj) and pulse. */
+export function physicalExamSentence(exam: Array<number | string | null | undefined>, bmiVal: number | null, sys: number | null, dia: number | null, pulse: number | null): string | null {
+  const parts: string[] = [];
+  const done = exam.filter((v) => v != null && v !== "");
+  if (done.length) parts.push(done.every((v) => v === "ปกติ" || v === "Normal") ? "ตรวจร่างกายอยู่ในเกณฑ์ปกติ" : "ตรวจร่างกายพบความผิดปกติบางระบบ ตามตารางด้านบน");
+  if (bmiVal != null) parts.push(`ดัชนีมวลกาย ${bmiVal.toFixed(1)} กิโลกรัมต่อตารางเมตร ${bmiVal < 18.5 ? "น้ำหนักน้อยกว่าเกณฑ์" : bmiVal < 23 ? "อยู่ในเกณฑ์ปกติ" : bmiVal < 25 ? "น้ำหนักเกินเกณฑ์" : bmiVal < 30 ? "อยู่ในเกณฑ์อ้วนระดับ 1" : "อยู่ในเกณฑ์อ้วนระดับ 2"}`);
+  let bp: string | null = null;
+  if (sys != null && dia != null) {
+    bp = sys >= 180 || dia >= 110 ? "ความดันโลหิตสูงมาก" : sys >= 160 || dia >= 100 ? "ความดันโลหิตสูงระดับ 2" : sys >= 140 || dia >= 90 ? "ความดันโลหิตสูงระดับ 1" : sys >= 130 || dia >= 85 ? "ความดันโลหิตค่อนข้างสูง" : "ok";
+  }
+  const pr = pulse == null ? null : pulse > 100 ? "ชีพจรเร็วกว่าปกติ" : pulse < 60 ? "ชีพจรช้ากว่าปกติ" : "ok";
+  if (bp === "ok" && pr === "ok") parts.push("ความดันโลหิตและชีพจรอยู่ในเกณฑ์ปกติ");
+  else {
+    if (bp) parts.push(bp === "ok" ? "ความดันโลหิตอยู่ในเกณฑ์ปกติ" : bp);
+    if (pr) parts.push(pr === "ok" ? "ชีพจรอยู่ในเกณฑ์ปกติ" : pr);
+  }
+  return parts.length ? parts.join(" ") : null;
+}
