@@ -202,3 +202,11 @@ export function splitMixedBill(r: OcrBillResult): { vatable: number; vat: number
   const vat = splitVat(vatable, true).vat;
   return { vatable, vat, nonvat };
 }
+
+
+/** "วันที่เงินออกจริง" follows "วันที่เอกสาร" while it has not been set apart (owner 2026-12-06): when the bill date changes, the paid date
+ *  moves with it if it was empty or still equal to the OLD bill date; a paid date the person set to something else (a card cycle, a
+ *  later transfer) is left alone — "ถ้าจะปรับค่อยมาปรับ". */
+export function paidDateAfterBillDateChange(oldBillDate: string, paidDate: string | null | undefined, newBillDate: string): string {
+  return !paidDate || paidDate === oldBillDate ? newBillDate : paidDate;
+}

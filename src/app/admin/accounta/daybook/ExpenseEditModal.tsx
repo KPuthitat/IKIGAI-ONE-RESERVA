@@ -4,7 +4,7 @@ import { useState, useRef } from "react";
 import { apiUrl } from "@/lib/url";
 import { fmtMoney, grpMoney, parseMoney } from "@/lib/format";
 import { humanizeApiError } from "@/lib/error-messages";
-import { splitVat, round2, CAPEX_CATEGORY_CODE, DOC_TYPES, docTypeLabel } from "@/lib/accounta";
+import { splitVat, round2, CAPEX_CATEGORY_CODE, DOC_TYPES, docTypeLabel, paidDateAfterBillDateChange } from "@/lib/accounta";
 import { STARTUP_CATEGORIES, STARTUP_CATEGORY_LABEL } from "@/lib/feasibility";
 import Select from "@/app/components/Select";
 
@@ -86,6 +86,8 @@ export default function ExpenseEditModal({
   const [status, setStatus] = useState<"paid" | "unpaid">(expense.payment_status);
   const [method, setMethod] = useState(expense.payment_method ?? (paymentMethods[0]?.name ?? ""));
   const [paidDate, setPaidDate] = useState(expense.paid_date ?? expense.bill_date);
+  // The paid date follows the bill date until the person sets it apart (owner 2026-12-06).
+  const changeBillDate = (v: string) => { setPaidDate((p) => paidDateAfterBillDateChange(billDate, p, v)); setBillDate(v); };
   const [dueDate, setDueDate] = useState(expense.due_date ?? "");
   const [dueMode, setDueMode] = useState<"" | "on_receipt" | "cycle" | "date">(
     (expense.due_mode as "on_receipt" | "cycle" | "date" | null) ?? (expense.due_date ? "date" : ""));
@@ -238,7 +240,7 @@ export default function ExpenseEditModal({
         <div className="p-5 pt-3.5 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3.5">
           <div>
             <label className="label !text-xs">วันที่เอกสาร</label>
-            <input type="date" className="input" value={billDate} onChange={(e) => setBillDate(e.target.value)} />
+            <input type="date" className="input" value={billDate} onChange={(e) => changeBillDate(e.target.value)} />
           </div>
           <div>
             <label className="label !text-xs">หมวดหมู่</label>

@@ -10,7 +10,7 @@ import { formatLongDate } from "@/lib/time";
 import { humanizeApiError } from "@/lib/error-messages";
 import {
   PAYMENT_STATUS_LABEL, splitVat, round2, splitMixedBill, CAPEX_CATEGORY_CODE,
-  DOC_TYPES, DOC_TYPE_LABEL, docTypeLabel,
+  DOC_TYPES, DOC_TYPE_LABEL, docTypeLabel, paidDateAfterBillDateChange,
   type PaymentStatus, type OcrBillResult
 } from "@/lib/accounta";
 import { STARTUP_CATEGORIES, STARTUP_CATEGORY_LABEL } from "@/lib/feasibility";
@@ -298,7 +298,7 @@ export default function ExpensesClient(props: {
   const setBillDate = (v: string) => setForm((f) => ({
     ...f,
     bill_date: v,
-    paid_date: (!f.paid_date || f.paid_date === f.bill_date) ? v : f.paid_date
+    paid_date: paidDateAfterBillDateChange(f.bill_date, f.paid_date, v)
   }));
 
   // Receipt file staged in the add/edit modal (uploaded after save). The
