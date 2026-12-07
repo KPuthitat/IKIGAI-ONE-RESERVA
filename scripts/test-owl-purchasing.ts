@@ -108,6 +108,22 @@ process.env.DATABASE_PATH = TMP;
   await S.handleGroupMessage({ groupId: G2, lineUserId: "Uowner", text: "เลิกกลุ่มจัดซื้อ ไฮโป", mentionedSelf: true, secret: SECRET });
   ok("a branch can be taken out of the group", O.purchasingGroupBranches(G2).map((b) => b.id).join() === String(B1));
 
+  console.log("\nPO issued → central group + supplier group:");
+  const N = await import("../src/lib/purchase-notify");
+  const P = await import("../src/lib/purchasing");
+  const G3 = "C" + "e".repeat(32);
+  db.prepare("UPDATE inventa_suppliers SET line_group_id = ? WHERE branch_id = ? AND name = 'Freshket'").run(G3, B1);
+  const prId = (db.prepare("SELECT id FROM purchase_requests WHERE vendor_name = 'Freshket' AND branch_id = ? ORDER BY id LIMIT 1").get(B1) as { id: number }).id;
+  const prRow = P.getPr(prId)!;
+  ok("the central groups of the branch are found", N.purchasingGroupsOfBranch(B1).includes(G) && N.purchasingGroupsOfBranch(B1).includes(G2) && N.purchasingGroupsOfBranch(B2).length === 0);
+  ok("the supplier's group is found", N.supplierGroupForPo(prRow, "Freshket")?.groupId === G3);
+  ok("a PO issued to a different vendor name never goes to the old vendor's group", N.supplierGroupForPo(prRow, "ร้านอื่น") === null);
+  db.prepare("UPDATE inventa_suppliers SET line_group_id = NULL WHERE name = 'Freshket'").run();
+  ok("no group set → quiet skip", N.supplierGroupForPo(prRow, "Freshket") === null);
+  const flex = JSON.stringify(N.supplierPoFlex({ poNo: "PO-2026-0001", branchName: "NAMA PASTA", vendorName: "Freshket", items: P.listItems(prId), expectedDate: "2026-12-08", note: "ส่งก่อน 10:00" }));
+  ok("the supplier card lists items, date and note", flex.includes("ตามบิล") && flex.includes("2026-12-08") && flex.includes("ส่งก่อน 10:00") && flex.includes("PO-2026-0001"));
+  ok("the supplier card has no price, total or internal link", !flex.includes("1870") && !flex.includes("฿") && !flex.includes("/admin/") && !flex.includes("uri"));
+
   console.log(`\n${passed} passed, ${failed} failed`);
   cleanup();
   process.exit(failed ? 1 : 0);
