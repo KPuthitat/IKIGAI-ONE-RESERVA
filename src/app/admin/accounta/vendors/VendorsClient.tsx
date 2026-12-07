@@ -7,9 +7,32 @@ import { useConfirm } from "@/app/components/useConfirm";
 
 type Vendor = { id: number; name: string; tax_id: string | null; category: string | null; needs_review: number; line_group_id: string | null };
 
-export default function VendorsClient({ initialVendors }: { initialVendors: Vendor[] }) {
+type SimVendor = { id: number; name: string; tax_id: string | null; category: string | null; line_group_id: string | null; reg_status: string | null; usage: { bills: number; items: number; prs: number } };
+type SimGroup = { vendors: SimVendor[]; suggestedKeepId: number; reasons: string[] };
+type MergeLog = { id: number; keepName: string; mergedName: string; summary: string; mergedAt: string; undone: boolean };
+
+export default function VendorsClient({ initialVendors, initialGroups, initialMerges }: { initialVendors: Vendor[]; initialGroups: SimGroup[]; initialMerges: MergeLog[] }) {
   const { confirm, ConfirmDialog } = useConfirm();
   const [vendors, setVendors] = useState<Vendor[]>(initialVendors);
+  // duplicate vendors: the owner picks the right one per group, then confirms with the PIN
+  const [groups, setGroups] = useState<SimGroup[]>(initialGroups);
+  const [merges, setMerges] = useState<MergeLog[]>(initialMerges);
+  const [keep, setKeep] = useState<Record<number, number>>({});
+  const [pinFor, setPinFor] = useState<{ kind: "merge"; gi: number } | { kind: "undo"; id: number } | null>(null);
+  const [pin, setPin] = useState("");
+  async function runMerge() {
+    if (!pinFor) return;
+    const body = pinFor.kind === "merge"
+      ? (() => { const g = groups[pinFor.gi]; const k = keep[pinFor.gi] ?? g.suggestedKeepId; return { action: "merge", keep_id: k, merge_ids: g.vendors.filter((x) => x.id !== k).map((x) => x.id), pin }; })()
+      : { action: "undo", merge_id: pinFor.id, pin };
+    setBusy(true); setErr(null);
+    try {
+      const res = await fetch(apiUrl("/api/accounta/vendors/merge"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || !j.ok) { setErr(j.message ?? humanizeApiError(j, "ไม่สำเร็จ")); return; }
+      setVendors(j.vendors); setGroups(j.groups); setMerges(j.merges); setKeep({}); setPinFor(null); setPin("");
+    } finally { setBusy(false); }
+  }
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -72,6 +95,59 @@ export default function VendorsClient({ initialVendors }: { initialVendors: Vend
     <div className="space-y-4">
       {ConfirmDialog}
       {err && <p className="text-sm text-rose-600">{err}</p>}
+
+      {/* Duplicates (owner 2026-12-07) */}
+      {groups.length > 0 && (
+        <div className="card space-y-3 !border-amber-300">
+          <div>
+            <div className="text-sm font-bold text-amber-800">พบ vendor ชื่อคล้ายกัน {groups.length} กลุ่ม</div>
+            <p className="text-[11px] text-slate-500">เลือกอันที่ถูกต้องไว้ 1 อัน แล้วกด “รวม” — ที่เหลือจะถูกรวมเข้าอันนั้น (สินค้า PR PO และชื่อในบิลย้อนหลังเปลี่ยนเป็นชื่อที่ถูก) ไม่ลบทิ้งและย้อนกลับได้</p>
+          </div>
+          {groups.map((g, gi) => {
+            const k = keep[gi] ?? g.suggestedKeepId;
+            return (
+              <div key={gi} className="rounded-lg border border-slate-200 p-2 space-y-1.5">
+                <div className="text-[11px] text-slate-400">{g.reasons.join(" · ")}</div>
+                {g.vendors.map((x) => (
+                  <label key={x.id} className={`flex items-start gap-2 rounded px-2 py-1 cursor-pointer ${k === x.id ? "bg-emerald-50" : ""}`}>
+                    <input type="radio" name={`keep-${gi}`} checked={k === x.id} onChange={() => setKeep((m) => ({ ...m, [gi]: x.id }))} className="mt-1" />
+                    <span className="text-sm">
+                      <b>{x.name}</b>{x.id === g.suggestedKeepId && <span className="text-[10px] ml-1 text-emerald-700">แนะนำ</span>}
+                      <span className="block text-[11px] text-slate-500">{x.tax_id ? `เลขภาษี ${x.tax_id}` : "ไม่มีเลขภาษี"} · บิล {x.usage.bills} · สินค้า {x.usage.items} · PR {x.usage.prs}{x.line_group_id ? " · มีกลุ่ม LINE" : ""}</span>
+                    </span>
+                  </label>
+                ))}
+                <button type="button" disabled={busy} onClick={() => { setPin(""); setPinFor({ kind: "merge", gi }); }} className="btn-primary text-xs disabled:opacity-50">
+                  รวม {g.vendors.length - 1} รายการเข้า “{g.vendors.find((x) => x.id === k)?.name}”
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {pinFor && (
+        <div className="card space-y-2 !border-brand">
+          <div className="text-sm font-semibold text-slate-800">{pinFor.kind === "merge" ? "ยืนยันการรวม vendor ด้วย PIN" : "ยืนยันการย้อนกลับด้วย PIN"}</div>
+          <div className="flex gap-2 items-center">
+            <input className="input !w-32" type="password" inputMode="numeric" maxLength={4} placeholder="PIN 4 หลัก" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} />
+            <button type="button" disabled={busy || pin.length !== 4} onClick={runMerge} className="btn-primary text-xs disabled:opacity-50">ยืนยัน</button>
+            <button type="button" disabled={busy} onClick={() => setPinFor(null)} className="btn-secondary text-xs">ยกเลิก</button>
+          </div>
+        </div>
+      )}
+      {merges.length > 0 && (
+        <details className="card text-sm">
+          <summary className="cursor-pointer text-slate-600">ประวัติการรวม vendor ({merges.length})</summary>
+          <div className="mt-2 space-y-1">
+            {merges.map((m) => (
+              <div key={m.id} className="flex items-center justify-between gap-2 text-[12px] border-t border-slate-100 pt-1">
+                <span className={m.undone ? "text-slate-400 line-through" : "text-slate-700"}>{m.mergedName} → <b>{m.keepName}</b> · {m.summary} · {m.mergedAt.slice(0, 10)}</span>
+                {!m.undone && <button type="button" disabled={busy} onClick={() => { setPin(""); setPinFor({ kind: "undo", id: m.id }); }} className="text-rose-500 hover:underline shrink-0">ย้อนกลับ</button>}
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
 
       {/* Add */}
       <div className="card space-y-2">

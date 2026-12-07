@@ -116,7 +116,8 @@ const dataOf = (kind: "y" | "n", id: number, line: string, secret: string, now =
 
 // ── link-based ordering: ask the vendor, then send a card that opens that vendor's item list ──────────
 
-const ORDER_INTENT = /^(?:แจ้ง|จะ|ขอ)?\s*สั่ง(?:ของ|ซื้อ|วัตถุดิบ)/;
+/** A short message asking to order something ("สั่งของ", "นกฮูก สั่งแก๊สหน่อย", "จะสั่งกุ้ง") — not a question about past orders ("สั่งไปเท่าไร"). */
+export const isOrderIntent = (text: string) => { const t = text.trim(); return t.length <= 120 && /สั่ง/.test(t) && !/(เท่าไร|เท่าไหร่|กี่|ทำไม|อะไร|ไหม|หรือยัง|แล้วยัง|\?)/.test(t); };
 const baseUrl = () => (process.env.PUBLIC_BASE_URL ?? "https://ikigaimedihealth.com").replace(/\/$/, "");
 
 /** Which branch an order is for: named in the text → the only group branch the sender may key → ask. */
@@ -150,7 +151,7 @@ function vendorNamedIn(branchId: number, text: string): { id: number; name: stri
   const hit = rows.filter((r) => { const m = norm(r.name); return m.length >= 3 && t.includes(m); });
   if (hit.length === 1) return hit[0];
   if (hit.length > 1) return "ambiguous";
-  return matchVendor(branchId, text.replace(/^(?:แจ้ง|จะ|ขอ)?\s*สั่ง(?:ของ|ซื้อ|วัตถุดิบ)\s*/, "").trim());
+  return matchVendor(branchId, text.replace(/^นกฮูก\s*/, "").replace(/^(?:แจ้ง|จะ|ขอ)?\s*สั่ง(?:ของ|ซื้อ|วัตถุดิบ)?\s*/, "").replace(/(?:หน่อย|ด้วย|นะ|ครับ|ค่ะ|คะ)\s*$/g, "").trim());
 }
 
 function startVendorAsk(a: { groupId: string; lineUserId?: string; text: string }, groupBranches: Br[]): PurchasingReply {
@@ -185,7 +186,7 @@ export async function handleOrderMessage(a: {
   // "สั่งกับ vendor เจ้าไหน": a short tagged text is either the answer to that question or the start of a link-based order
   if (!isOrder) {
     if (pendingAsk) return answerVendorAsk(a, groupBranches.find((b) => b.id === pendingAsk.branch_id));
-    if (ORDER_INTENT.test(a.text.trim()) && a.text.length <= 120) return startVendorAsk(a, groupBranches);
+    if (isOrderIntent(a.text)) return startVendorAsk(a, groupBranches);
     return undefined;
   }
   const r = resolveBranch(groupBranches, a.text, a.lineUserId);

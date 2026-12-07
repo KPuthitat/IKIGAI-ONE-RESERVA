@@ -1,0 +1,175 @@
+// Merge duplicate vendors (owner 2026-12-07): "ให้เหลืออันที่ถูกต้องอันเดียว". One branch's vendor master (inventa_suppliers) has near-twin rows
+// ("Freshket" / "FRESHKET จำกัด" / "Fresh ket"). The owner picks the right one; the others are folded into it:
+//   • rows that point at a twin by id (INVENTA items / order lines, PR, PO, memo, quote) are re-pointed;
+//   • bills and recurring bills carry the vendor NAME only → the twin's name is rewritten to the right one (payroll / SVC / DF bills excluded);
+//   • blanks of the kept vendor (tax id, category, LINE group …) are filled from the twin;
+//   • the twin is NOT deleted: it stays inactive with merged_into, and every changed row id (with its old name) is recorded so the merge can be undone.
+// Everything runs in one transaction.
+
+import { getDb } from "./db";
+
+export type VendorUsage = { bills: number; items: number; prs: number };
+export type SimilarVendor = { id: number; name: string; tax_id: string | null; category: string | null; line_group_id: string | null; reg_status: string | null; usage: VendorUsage };
+export type SimilarGroup = { vendors: SimilarVendor[]; suggestedKeepId: number; reasons: string[] };
+export class VendorMergeError extends Error { constructor(public code: "invalid" | "not_found" | "branch_mismatch" | "already_undone" | "keep_inactive") { super(code); } }
+
+const norm = (s: string) => (s ?? "").toLowerCase().replace(/บริษัท|จำกัด|\(มหาชน\)|หจก\.?|ห้างหุ้นส่วน|ร้าน|co\.?,?|ltd\.?|inc\.?/g, "").replace(/[\s.\-_,()'"/]/g, "");
+const digits = (s: string | null) => (s ?? "").replace(/\D/g, "");
+
+function lev(a: string, b: string): number {
+  const m = a.length, n = b.length;
+  if (!m) return n; if (!n) return m;
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const cur = [i];
+    for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[n];
+}
+
+/** Why two vendors look like twins (empty = not similar). */
+export function similarityReason(a: { name: string; tax_id: string | null }, b: { name: string; tax_id: string | null }): string {
+  const ta = digits(a.tax_id), tb = digits(b.tax_id);
+  if (ta.length >= 10 && ta === tb) return "เลขผู้เสียภาษีเดียวกัน";
+  const x = norm(a.name), y = norm(b.name);
+  if (!x || !y) return "";
+  if (x === y) return "ชื่อเหมือนกัน (ต่างแค่เว้นวรรค/คำนำหน้า)";
+  const [s, l] = x.length <= y.length ? [x, y] : [y, x];
+  if (s.length >= 4 && l.includes(s)) return "ชื่อหนึ่งอยู่ในอีกชื่อ";
+  const d = lev(x, y);
+  if (Math.max(x.length, y.length) >= 5 && d <= Math.max(1, Math.floor(Math.max(x.length, y.length) * 0.2))) return "สะกดใกล้เคียงกัน";
+  return "";
+}
+
+function usageOf(branchId: number, v: { id: number; name: string }): VendorUsage {
+  const db = getDb();
+  const n = (sql: string, ...p: Array<string | number>) => (db.prepare(sql).get(...p) as { n: number }).n;
+  return {
+    bills: n("SELECT COUNT(*) n FROM accounta_expenses WHERE branch_id = ? AND TRIM(vendor_name) = ? COLLATE NOCASE AND payroll_period_id IS NULL AND svc_payout_batch_id IS NULL AND df_round_id IS NULL", branchId, v.name.trim()),
+    items: n("SELECT COUNT(*) n FROM inventa_items WHERE supplier_id = ?", v.id),
+    prs: n("SELECT COUNT(*) n FROM purchase_requests WHERE vendor_id = ?", v.id)
+  };
+}
+
+/** Groups of look-alike active vendors of a branch, each with a suggested keeper (tax id, approved registration, most used). */
+export function similarVendorGroups(branchId: number): SimilarGroup[] {
+  const rows = getDb().prepare("SELECT id, name, tax_id, category, line_group_id, reg_status FROM inventa_suppliers WHERE branch_id = ? AND active = 1 ORDER BY id").all(branchId) as Array<Omit<SimilarVendor, "usage">>;
+  const parent = rows.map((_, i) => i);
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  const why = new Map<number, Set<string>>();
+  for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length; j++) {
+    const r = similarityReason(rows[i], rows[j]);
+    if (!r) continue;
+    parent[find(i)] = find(j);
+    for (const k of [i, j]) { if (!why.has(k)) why.set(k, new Set()); why.get(k)!.add(r); }
+  }
+  const groups = new Map<number, number[]>();
+  rows.forEach((_, i) => { const r = find(i); groups.set(r, [...(groups.get(r) ?? []), i]); });
+  const out: SimilarGroup[] = [];
+  for (const idx of Array.from(groups.values())) {
+    if (idx.length < 2) continue;
+    const vendors = idx.map((i) => ({ ...rows[i], usage: usageOf(branchId, rows[i]) }));
+    const score = (v: SimilarVendor) => (digits(v.tax_id).length >= 10 ? 1000 : 0) + (v.reg_status === "approved" ? 500 : 0) + v.usage.bills + v.usage.items * 3 + v.usage.prs * 3;
+    const best = [...vendors].sort((a, b) => score(b) - score(a) || a.id - b.id)[0];
+    out.push({ vendors, suggestedKeepId: best.id, reasons: Array.from(new Set(idx.flatMap((i) => Array.from(why.get(i) ?? []))) ) });
+  }
+  return out.sort((a, b) => b.vendors.length - a.vendors.length || a.vendors[0].name.localeCompare(b.vendors[0].name));
+}
+
+type Undo = {
+  items: number[]; orderLines: number[];
+  prs: Array<{ id: number; name: string }>; pos: Array<{ id: number; name: string }>; memos: Array<{ id: number; name: string }>; quotes: Array<{ id: number; name: string }>;
+  bills: Array<{ id: number; name: string }>; recurring: Array<{ id: number; name: string }>;
+  filled: Record<string, { before: string | null; after: string | null }>;
+};
+
+const FILL = ["tax_id", "category", "line_group_id", "contact", "order_cycle", "lead_time", "pay_cycle"] as const;
+
+export function mergeVendors(args: { branchId: number; keepId: number; mergeIds: number[]; userId: number }): { merged: number; changed: number } {
+  const db = getDb();
+  const ids = Array.from(new Set(args.mergeIds));
+  if (ids.length === 0 || ids.includes(args.keepId)) throw new VendorMergeError("invalid");
+  const get = (id: number) => db.prepare("SELECT * FROM inventa_suppliers WHERE id = ?").get(id) as (Record<string, string | number | null> & { id: number; name: string; branch_id: number; active: number }) | undefined;
+  const keep = get(args.keepId);
+  if (!keep) throw new VendorMergeError("not_found");
+  if (keep.branch_id !== args.branchId) throw new VendorMergeError("branch_mismatch");
+  if (!keep.active) throw new VendorMergeError("keep_inactive");
+  const twins = ids.map((id) => get(id));
+  for (const t of twins) { if (!t) throw new VendorMergeError("not_found"); if (t.branch_id !== args.branchId) throw new VendorMergeError("branch_mismatch"); }
+
+  let changed = 0;
+  db.transaction(() => {
+    for (const t of twins as NonNullable<typeof twins[number]>[]) {
+      const u: Undo = { items: [], orderLines: [], prs: [], pos: [], memos: [], quotes: [], bills: [], recurring: [], filled: {} };
+      const ids_ = (sql: string, ...p: Array<string | number>) => (db.prepare(sql).all(...p) as Array<{ id: number }>).map((r) => r.id);
+      const named = (sql: string, ...p: Array<string | number>) => db.prepare(sql).all(...p) as Array<{ id: number; name: string }>;
+
+      u.items = ids_("SELECT id FROM inventa_items WHERE supplier_id = ?", t.id);
+      db.prepare("UPDATE inventa_items SET supplier_id = ? WHERE supplier_id = ?").run(keep.id, t.id);
+      u.orderLines = ids_("SELECT id FROM inventa_order_lines WHERE supplier_id = ?", t.id);
+      db.prepare("UPDATE inventa_order_lines SET supplier_id = ? WHERE supplier_id = ?").run(keep.id, t.id);
+      for (const [key, table] of [["prs", "purchase_requests"], ["pos", "purchase_orders"], ["memos", "memos"], ["quotes", "purchase_quotes"]] as const) {
+        u[key] = named(`SELECT id, vendor_name AS name FROM ${table} WHERE vendor_id = ?`, t.id);
+        db.prepare(`UPDATE ${table} SET vendor_id = ?, vendor_name = ? WHERE vendor_id = ?`).run(keep.id, keep.name, t.id);
+      }
+      u.bills = named(`SELECT id, vendor_name AS name FROM accounta_expenses WHERE branch_id = ? AND TRIM(vendor_name) = ? COLLATE NOCASE AND TRIM(vendor_name) <> ?
+                        AND payroll_period_id IS NULL AND svc_payout_batch_id IS NULL AND df_round_id IS NULL`, args.branchId, t.name.trim(), keep.name.trim());
+      for (const b of u.bills) db.prepare("UPDATE accounta_expenses SET vendor_name = ? WHERE id = ?").run(keep.name, b.id);
+      u.recurring = named("SELECT id, vendor_name AS name FROM accounta_recurring_expenses WHERE branch_id = ? AND TRIM(vendor_name) = ? COLLATE NOCASE AND TRIM(vendor_name) <> ?", args.branchId, t.name.trim(), keep.name.trim());
+      for (const r of u.recurring) db.prepare("UPDATE accounta_recurring_expenses SET vendor_name = ? WHERE id = ?").run(keep.name, r.id);
+
+      // fill the kept vendor's blanks from the twin
+      const cur = get(keep.id)!;
+      for (const f of FILL) {
+        const have = String(cur[f] ?? "").trim(), add = t[f] == null ? "" : String(t[f]).trim();
+        if (!have && add) { db.prepare(`UPDATE inventa_suppliers SET ${f} = ? WHERE id = ?`).run(add, keep.id); u.filled[f] = { before: (cur[f] as string | null) ?? null, after: add }; }
+      }
+      db.prepare("UPDATE inventa_suppliers SET active = 0, merged_into = ? WHERE id = ?").run(keep.id, t.id);
+      // anything an earlier merge folded into this twin now belongs to the kept vendor too
+      db.prepare("UPDATE inventa_suppliers SET merged_into = ? WHERE merged_into = ?").run(keep.id, t.id);
+
+      const n = u.items.length + u.orderLines.length + u.prs.length + u.pos.length + u.memos.length + u.quotes.length + u.bills.length + u.recurring.length;
+      changed += n;
+      db.prepare("INSERT INTO vendor_merges (branch_id, keep_id, keep_name, merged_id, merged_name, undo_json, summary, merged_by) VALUES (?,?,?,?,?,?,?,?)")
+        .run(args.branchId, keep.id, keep.name, t.id, t.name, JSON.stringify(u),
+          `บิล ${u.bills.length + u.recurring.length} · สินค้า ${u.items.length} · PR ${u.prs.length} · PO ${u.pos.length}`, args.userId);
+    }
+  })();
+  return { merged: ids.length, changed };
+}
+
+export function undoMerge(mergeId: number, branchId: number, userId: number): void {
+  const db = getDb();
+  const m = db.prepare("SELECT * FROM vendor_merges WHERE id = ? AND branch_id = ?").get(mergeId, branchId) as { id: number; keep_id: number; keep_name: string; merged_id: number; undo_json: string; undone_at: string | null } | undefined;
+  if (!m) throw new VendorMergeError("not_found");
+  if (m.undone_at) throw new VendorMergeError("already_undone");
+  const u = JSON.parse(m.undo_json) as Undo;
+  const keep = db.prepare("SELECT active FROM inventa_suppliers WHERE id = ?").get(m.keep_id) as { active: number } | undefined;
+  if (!keep || !keep.active) throw new VendorMergeError("keep_inactive");
+  db.transaction(() => {
+    const ph = (a: unknown[]) => a.map(() => "?").join(",");
+    if (u.items.length) db.prepare(`UPDATE inventa_items SET supplier_id = ? WHERE supplier_id = ? AND id IN (${ph(u.items)})`).run(m.merged_id, m.keep_id, ...u.items);
+    if (u.orderLines.length) db.prepare(`UPDATE inventa_order_lines SET supplier_id = ? WHERE supplier_id = ? AND id IN (${ph(u.orderLines)})`).run(m.merged_id, m.keep_id, ...u.orderLines);
+    for (const [key, table] of [["prs", "purchase_requests"], ["pos", "purchase_orders"], ["memos", "memos"], ["quotes", "purchase_quotes"]] as const)
+      for (const r of u[key]) db.prepare(`UPDATE ${table} SET vendor_id = ?, vendor_name = ? WHERE id = ? AND vendor_id = ?`).run(m.merged_id, r.name, r.id, m.keep_id);
+    for (const b of u.bills) db.prepare("UPDATE accounta_expenses SET vendor_name = ? WHERE id = ? AND TRIM(vendor_name) = ? COLLATE NOCASE").run(b.name, b.id, m.keep_name.trim());
+    for (const r of u.recurring) db.prepare("UPDATE accounta_recurring_expenses SET vendor_name = ? WHERE id = ? AND TRIM(vendor_name) = ? COLLATE NOCASE").run(r.name, r.id, m.keep_name.trim());
+    for (const [f, v] of Object.entries(u.filled)) db.prepare(`UPDATE inventa_suppliers SET ${f} = ? WHERE id = ? AND ${f} = ?`).run(v.before, m.keep_id, v.after);
+    db.prepare("UPDATE inventa_suppliers SET active = 1, merged_into = NULL WHERE id = ?").run(m.merged_id);
+    db.prepare("UPDATE vendor_merges SET undone_at = datetime('now'), undone_by = ? WHERE id = ?").run(userId, m.id);
+  })();
+}
+
+export type MergeLogRow = { id: number; keepName: string; mergedName: string; summary: string; mergedAt: string; undone: boolean };
+export function recentMerges(branchId: number, limit = 10): MergeLogRow[] {
+  return (getDb().prepare("SELECT id, keep_name, merged_name, summary, merged_at, undone_at FROM vendor_merges WHERE branch_id = ? ORDER BY id DESC LIMIT ?").all(branchId, limit) as Array<{ id: number; keep_name: string; merged_name: string; summary: string; merged_at: string; undone_at: string | null }>)
+    .map((r) => ({ id: r.id, keepName: r.keep_name, mergedName: r.merged_name, summary: r.summary, mergedAt: r.merged_at, undone: !!r.undone_at }));
+}
+
+/** A name that was merged away still resolves to the vendor it became (so typing the old name never creates a twin again). */
+export function mergedTargetByName(branchId: number, name: string): number | null {
+  const r = getDb().prepare(`SELECT s.merged_into AS t FROM inventa_suppliers s JOIN inventa_suppliers k ON k.id = s.merged_into AND k.active = 1
+    WHERE s.branch_id = ? AND s.active = 0 AND s.merged_into IS NOT NULL AND TRIM(s.name) = ? COLLATE NOCASE LIMIT 1`).get(branchId, name.trim()) as { t: number } | undefined;
+  return r?.t ?? null;
+}

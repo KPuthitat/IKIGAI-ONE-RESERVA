@@ -81,6 +81,7 @@
     "test:pr-delegation": "node --import tsx scripts/test-pr-delegation.ts",
     "test:supplier-line": "node --import tsx scripts/test-supplier-line-group.ts",
     "test:owl-purchasing": "node --import tsx scripts/test-owl-purchasing.ts",
+    "test:vendor-merge": "node --import tsx scripts/test-vendor-merge.ts",
     "test:paid-date-follow": "node --import tsx scripts/test-paid-date-follow.ts",
     "test:branch-compare": "node --import tsx scripts/test-branch-compare.ts",
     "test:go-link": "node --import tsx scripts/test-go-link.ts",
