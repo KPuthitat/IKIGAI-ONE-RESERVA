@@ -366,6 +366,7 @@ function SupplierBody({
   const [code, setCode] = useState("");
   const [cycle, setCycle] = useState("");
   const [lead, setLead] = useState("");
+  const [group, setGroup] = useState("");
   const [busy, setBusy] = useState(false);
   // 2026-05-31: code + display_order added. Inline edit gains a
   // dedicated `editCode` field (same one-row-at-a-time pattern).
@@ -374,6 +375,7 @@ function SupplierBody({
   const [editCode, setEditCode] = useState("");
   const [editCycle, setEditCycle] = useState("");
   const [editLead, setEditLead] = useState("");
+  const [editGroup, setEditGroup] = useState("");
 
   function startEdit(s: InventaSupplier) {
     setEditingId(s.id);
@@ -381,6 +383,7 @@ function SupplierBody({
     setEditCode(s.code ?? "");
     setEditCycle(s.order_cycle ?? "");
     setEditLead(s.lead_time ?? "");
+    setEditGroup(s.line_group_id ?? "");
   }
   async function saveEdit() {
     if (editingId == null || !editName.trim()) return;
@@ -393,12 +396,15 @@ function SupplierBody({
           name: editName.trim(),
           code: editCode.trim() || null,
           order_cycle: editCycle.trim() || null,
-          lead_time: editLead.trim() || null
+          lead_time: editLead.trim() || null,
+          line_group_id: editGroup.trim()
         })
       });
       if (res.ok) {
         setEditingId(null);
         onChanged();
+      } else if (res.status === 400) {
+        alert(t("inv.sup.groupBad"));
       }
     } finally { setBusy(false); }
   }
@@ -423,12 +429,15 @@ function SupplierBody({
           name: name.trim(),
           code: code.trim() || null,
           order_cycle: cycle.trim() || null,
-          lead_time: lead.trim() || null
+          lead_time: lead.trim() || null,
+          line_group_id: group.trim() || null
         })
       });
       if (res.ok) {
-        setName(""); setCode(""); setCycle(""); setLead("");
+        setName(""); setCode(""); setCycle(""); setLead(""); setGroup("");
         onChanged();
+      } else if (res.status === 400) {
+        alert(t("inv.sup.groupBad"));
       }
     } finally { setBusy(false); }
   }
@@ -463,6 +472,9 @@ function SupplierBody({
             placeholder={t("inv.sup.leadPh")}
             onChange={(e) => setLead(e.target.value)} />
         </div>
+        <input className="input text-sm font-mono" value={group} maxLength={33}
+          placeholder={t("inv.sup.groupPh")}
+          onChange={(e) => setGroup(e.target.value)} />
         <button type="button" onClick={add} disabled={busy || !name.trim()}
           className="w-full py-2 rounded-lg bg-brand text-white text-sm font-bold disabled:opacity-50">
           {t("inv.sup.add")}
@@ -493,6 +505,9 @@ function SupplierBody({
                     placeholder={t("inv.sup.leadPh")}
                     onChange={(e) => setEditLead(e.target.value)} />
                 </div>
+                <input className="input text-sm font-mono" value={editGroup} maxLength={33}
+                  placeholder={t("inv.sup.groupPh")}
+                  onChange={(e) => setEditGroup(e.target.value)} />
                 <div className="flex gap-2">
                   <button type="button" onClick={() => setEditingId(null)}
                     disabled={busy}
@@ -537,6 +552,7 @@ function SupplierBody({
                 <div className="text-xs text-slate-500 truncate">
                   {s.order_cycle ? `${t("inv.sup.order")}: ${s.order_cycle}` : ""}
                   {s.lead_time ? ` · ${t("inv.sup.deliver")}: ${s.lead_time}` : ""}
+                  {s.line_group_id ? ` · ${t("inv.sup.groupOn")}` : ""}
                 </div>
               </div>
               <div className="flex gap-2 flex-shrink-0 text-xs">

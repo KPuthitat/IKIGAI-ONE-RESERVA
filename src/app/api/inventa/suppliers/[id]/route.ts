@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { normalizeGroupId } from "@/lib/supplier-notify";
 
 // PATCH  /api/inventa/suppliers/[id] — edit
 // DELETE /api/inventa/suppliers/[id] — soft-delete (active = 0); items
@@ -13,7 +14,9 @@ const Body = z.object({
   order_cycle: z.string().max(200).nullable().optional(),
   lead_time: z.string().max(200).nullable().optional(),
   contact: z.string().max(200).nullable().optional(),
-  note: z.string().max(1000).nullable().optional()
+  note: z.string().max(1000).nullable().optional(),
+  // LINE group ids look like C + 32 hex chars.
+  line_group_id: z.string().trim().max(40).nullable().optional().refine((v) => normalizeGroupId(v) !== undefined, "invalid_line_group_id")
 });
 
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
@@ -46,6 +49,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   set("lead_time", d.lead_time);
   set("contact", d.contact);
   set("note", d.note);
+  if (d.line_group_id !== undefined) set("line_group_id", d.line_group_id ? d.line_group_id.trim() : null);
   if (fields.length === 0) {
     return NextResponse.json({ error: "no_fields" }, { status: 400 });
   }

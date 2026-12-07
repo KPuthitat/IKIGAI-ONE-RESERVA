@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { normalizeGroupId } from "@/lib/supplier-notify";
 
 // GET  /api/inventa/suppliers — list active suppliers (branch)
 // POST /api/inventa/suppliers — create. Suppliers carry the order /
@@ -19,7 +20,8 @@ const Body = z.object({
   note: z.string().max(1000).nullable().optional(),
   // Shared with ACCOUNTA (owner 2026-06-25): เลขผู้เสียภาษี + หมวดเริ่มต้น.
   tax_id: z.string().trim().max(30).nullable().optional(),
-  category: z.string().trim().max(100).nullable().optional()
+  category: z.string().trim().max(100).nullable().optional(),
+  line_group_id: z.string().trim().max(40).nullable().optional().refine((v) => normalizeGroupId(v) !== undefined, "invalid_line_group_id")
 });
 
 export async function GET() {
@@ -59,15 +61,16 @@ export async function POST(req: Request) {
   const info = db.prepare(`
     INSERT INTO inventa_suppliers
       (branch_id, name, code, display_order, order_cycle, lead_time, contact, note,
-       tax_id, category, created_by)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?)
+       tax_id, category, line_group_id, created_by)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
   `).run(
     branchId, d.name.trim(),
     d.code?.trim() || null,
     nextOrder,
     d.order_cycle ?? null, d.lead_time ?? null,
     d.contact ?? null, d.note ?? null,
-    d.tax_id?.trim() || null, d.category?.trim() || null, user.id
+    d.tax_id?.trim() || null, d.category?.trim() || null,
+    normalizeGroupId(d.line_group_id) ?? null, user.id
   );
   return NextResponse.json({ ok: true, id: Number(info.lastInsertRowid) });
 }

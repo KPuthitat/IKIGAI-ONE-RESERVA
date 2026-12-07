@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requirePermission } from "@/lib/auth";
+import { normalizeGroupId } from "@/lib/supplier-notify";
 import { listVendorsManage, createVendor, updateVendor, deleteVendor } from "@/lib/accounta-db";
 
 // GET    /api/accounta/vendors      — branch vendor master (manage page)
@@ -12,7 +13,9 @@ const Body = z.object({
   name: z.string().trim().min(1).max(200),
   tax_id: z.string().trim().max(30).nullable().optional(),
   category: z.string().trim().max(100).nullable().optional(),
-  pay_cycle: z.string().trim().max(60).nullable().optional()
+  pay_cycle: z.string().trim().max(60).nullable().optional(),
+  // Supplier LINE group (C + 32 hex) — the id the owl bot replies when invited to the group.
+  line_group_id: z.string().trim().max(40).nullable().optional().refine((v) => normalizeGroupId(v) !== undefined, "invalid_line_group_id")
 });
 const PatchBody = Body.extend({ id: z.number().int().positive() });
 
