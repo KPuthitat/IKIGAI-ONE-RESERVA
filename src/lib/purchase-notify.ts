@@ -7,8 +7,9 @@ import { sendLinePush } from "./line";
 import { getPlatformChannel } from "./messaging-channels";
 import { noticeFlex, pushIndividually } from "./special-duty-notify";
 import { approvalState } from "./pr-authority";
-import { userLine } from "./purchasing";
+import { userLine, listItems, getPo } from "./purchasing";
 import type { PrRow } from "./purchasing";
+import { getDb } from "./db";
 
 const fmt = (n: number) => n.toLocaleString("th-TH", { maximumFractionDigits: 2 });
 
@@ -55,7 +56,59 @@ export function notifyHodPrSubmitted(pr: PrRow): void {
 
 /** A PO was issued for an approved PR. Fire-and-forget. */
 export function notifyHodPoIssued(pr: PrRow, poNo: string): void {
+  void notifyPoElsewhere(pr, poNo).catch((e) => console.error("po group notify", e));
   notifyHodGroup(pr.branchId, { title: "ออกใบสั่งซื้อ (PO) แล้ว", lines: [`${poNo} ← ${pr.prNo} · ${pr.branchName}`, pr.title, `ยอดรวม ฿${fmt(pr.total)}`, pr.vendorName ? `ผู้ขาย ${pr.vendorName}` : "ยังไม่ระบุผู้ขาย"], url: link(pr.id), button: "เปิดดู PO" })
     .then((r) => { if (!r.ok && r.error) console.warn(`[hod-notify] PO ${poNo}: ${r.error}`); })
     .catch((e) => console.error("hod notify PO", e));
+}
+
+// ── PO to the central purchasing group(s) and the supplier's own LINE group (owner 2026-12-07) ───────
+
+/** Purchasing groups (owl_purchasing_branches) that serve this branch. */
+export const purchasingGroupsOfBranch = (branchId: number): string[] =>
+  (getDb().prepare("SELECT group_id FROM owl_purchasing_branches WHERE branch_id = ?").all(branchId) as Array<{ group_id: string }>).map((r) => r.group_id);
+
+/** The supplier's LINE group — only when the vendor of the PR is a supplier of THIS branch with a group set and the PO still names that vendor
+ *  (a PO issued to a different name must never go to the old vendor's group). */
+export function supplierGroupForPo(pr: PrRow, poVendorName: string): { groupId: string; name: string } | null {
+  if (pr.vendorId == null) return null;
+  const s = getDb().prepare("SELECT name, TRIM(line_group_id) AS g FROM inventa_suppliers WHERE id = ? AND branch_id = ? AND active = 1").get(pr.vendorId, pr.branchId) as { name: string; g: string | null } | undefined;
+  if (!s || !s.g || s.name.trim().toLowerCase() !== poVendorName.trim().toLowerCase()) return null;
+  return { groupId: s.g, name: s.name };
+}
+
+/** Pure: the card the supplier sees — items and quantities only, never a price or an internal link. */
+export function supplierPoFlex(args: { poNo: string; branchName: string; vendorName: string; items: Array<{ description: string; qty: number; unit: string }>; expectedDate: string | null; note: string }) {
+  const rows = args.items.map((i) => `• ${i.description} × ${i.qty}${i.unit ? ` ${i.unit}` : ""}`);
+  const lines = [`${args.branchName} · ${args.poNo}`, ...rows, ...(args.expectedDate ? [`ต้องการรับของวันที่ ${args.expectedDate}`] : []), ...(args.note ? [`หมายเหตุ: ${args.note}`] : [])];
+  return {
+    type: "flex" as const, altText: `ใบสั่งซื้อ ${args.poNo} · ${args.branchName}`,
+    contents: {
+      type: "bubble" as const, size: "giga" as const,
+      header: { type: "box" as const, layout: "vertical" as const, backgroundColor: "#281a0e", paddingAll: "20px", contents: [
+        { type: "text" as const, text: "ใบสั่งซื้อใหม่", color: "#ffffff", size: "lg" as const, weight: "bold" as const },
+        { type: "text" as const, text: args.vendorName, color: "#d6a14d", size: "sm" as const, wrap: true, margin: "sm" as const } ] },
+      body: { type: "box" as const, layout: "vertical" as const, spacing: "sm" as const, paddingAll: "20px", contents: lines.map((t) => ({ type: "text" as const, text: t, size: "sm" as const, color: "#1a1a2e", wrap: true })) }
+    }
+  };
+}
+
+async function notifyPoElsewhere(pr: PrRow, poNo: string): Promise<void> {
+  const token = getPlatformChannel()?.channel_token?.trim();
+  if (!token) return;
+  const po = getPo(pr.id);
+  const hod = getLineGroupId(pr.branchId);
+  // the central purchasing group(s): internal card with the total and the link
+  const internal = noticeFlex({ title: "ออกใบสั่งซื้อ (PO) แล้ว", lines: [`${poNo} ← ${pr.prNo} · ${pr.branchName}`, pr.title, `ผู้ขาย ${pr.vendorName || "-"} · ยอดรวม ฿${fmt(pr.total)}`, ...(po?.expectedDate ? [`ต้องการรับของ ${po.expectedDate}`] : [])], url: link(pr.id), button: "เปิดดู PO" });
+  for (const g of purchasingGroupsOfBranch(pr.branchId)) {
+    if (g === hod) continue;   // the HOD group already got its own card
+    const r = await sendLinePush(token, { to: g, messages: [internal] }).catch(() => null);
+    if (r && !r.ok) console.warn(`[po-notify] purchasing group ${poNo}: ${r.error ?? r.status}`);
+  }
+  // the supplier's own group: no prices
+  const sup = supplierGroupForPo(pr, po?.vendorName ?? pr.vendorName);
+  if (sup) {
+    const r = await sendLinePush(token, { to: sup.groupId, messages: [supplierPoFlex({ poNo, branchName: pr.branchName, vendorName: sup.name, items: listItems(pr.id), expectedDate: po?.expectedDate ?? null, note: po?.note ?? "" })] }).catch(() => null);
+    if (r && !r.ok) console.warn(`[po-notify] supplier group ${poNo}: ${r.error ?? r.status}`);
+  }
 }
