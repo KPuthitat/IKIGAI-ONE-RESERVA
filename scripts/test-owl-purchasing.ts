@@ -49,7 +49,7 @@ process.env.DATABASE_PATH = TMP;
   console.log("\nsetup:");
   ok("a non-owner cannot set a purchasing group", (await S.handleGroupMessage({ groupId: G, lineUserId: "Uboss", text: `ตั้งกลุ่มจัดซื้อ NAMA`, mentionedSelf: true, secret: SECRET }))?.toString().includes("เฉพาะเจ้าของ") === true);
   ok("unknown branch → asked", String(await S.handleGroupMessage({ groupId: G, lineUserId: "Uowner", text: "ตั้งกลุ่มจัดซื้อ", mentionedSelf: true, secret: SECRET })).includes("ระบุชื่อสาขา"));
-  ok("owner binds the group to NAMA", String(await S.handleGroupMessage({ groupId: G, lineUserId: "Uowner", text: "ตั้งกลุ่มจัดซื้อ NAMA", mentionedSelf: true, secret: SECRET })).includes("NAMA PASTA") && O.purchasingGroupBranch(G) === B1);
+  ok("owner binds the group to NAMA", String(await S.handleGroupMessage({ groupId: G, lineUserId: "Uowner", text: "ตั้งกลุ่มจัดซื้อ NAMA", mentionedSelf: true, secret: SECRET })).includes("NAMA PASTA") && O.purchasingGroupBranches(G).map((b) => b.id).join() === String(B1));
 
   console.log("\nvendor matching:");
   ok("exact", (O.matchVendor(B1, "freshket") as { name: string }).name === "Freshket");
@@ -86,6 +86,27 @@ process.env.DATABASE_PATH = TMP;
   const reply = O.handlePrPostback({ data: flexData(card2, "ยกเลิก"), groupId: G, lineUserId: "Uboss", secret: SECRET });
   ok("cancel button creates nothing", String(reply).includes("ยกเลิกแล้ว") && (db.prepare("SELECT COUNT(*) n FROM purchase_requests").get() as { n: number }).n === 4);
   ok("a cancelled card cannot be confirmed afterwards", String(O.handlePrPostback({ data: flexData(card2, "สร้าง PR ร่าง"), groupId: G, lineUserId: "Uboss", secret: SECRET })).includes("ดำเนินการไปแล้ว"));
+
+  console.log("\none central group for two branches:");
+  const G2 = "C" + "d".repeat(32);
+  const setMsg = String(await S.handleGroupMessage({ groupId: G2, lineUserId: "Uowner", text: "ตั้งกลุ่มจัดซื้อ นามะ ไฮโป", mentionedSelf: true, secret: SECRET }));
+  ok("owner binds NAMA and HYPO with Thai nicknames", O.purchasingGroupBranches(G2).map((b) => b.id).join() === `${B1},${B2}` && setMsg.includes("สาขาในกลุ่มนี้"));
+  ok("an unknown branch word is refused", String(await S.handleGroupMessage({ groupId: G2, lineUserId: "Uowner", text: "ตั้งกลุ่มจัดซื้อ ภูเก็ต", mentionedSelf: true, secret: SECRET })).includes("ไม่แน่ใจ"));
+  const c2 = (line: string, text = TEXT, p: Parameters<typeof O.handleOrderMessage>[0]["parse"] = parsed()) => O.handleOrderMessage({ groupId: G2, lineUserId: line, text, secret: SECRET, today: "2026-12-07", parse: p });
+  const hdr = (r: unknown) => JSON.stringify(r);
+  ok("NAMA's admin, no branch written → NAMA card", hdr(await c2("Uboss")).includes("NAMA PASTA"));
+  const hy = await c2("Uother");
+  ok("HYPO's admin, no branch written → HYPO (its vendors only: NAMA's vendors are unknown there)", typeof hy === "string" && hy.includes("ไม่พบในรายชื่อ"));
+  ok("owner (all branches) without a branch → asked which", String(await c2("Uowner")).includes("สั่งของสาขาไหน"));
+  ok("owner naming นามะ → NAMA card", hdr(await c2("Uowner", "สั่งของ นามะ\n" + TEXT)).includes("NAMA PASTA"));
+  ok("NAMA's admin naming ไฮโป → refused (no right there)", String(await c2("Uboss", "สั่งของ ไฮโป\n" + TEXT)).includes("ไม่มีสิทธิ์คีย์ PR ของสาขา HYPO"));
+  ok("two branches in one message → asked to split", String(await c2("Uowner", "นามะ ไฮโป\n" + TEXT)).includes("แยกส่งทีละสาขา"));
+  ok("a stranger is refused in the shared group", String(await c2("Unknown")).includes("มีสิทธิ์คีย์ PR"));
+  const cc = await c2("Uowner", "สั่งของ นามะ\n" + TEXT);
+  O.handlePrPostback({ data: flexData(cc, "สร้าง PR ร่าง"), groupId: G2, lineUserId: "Uowner", secret: SECRET });
+  ok("a PR made from the shared group belongs to the named branch", (db.prepare("SELECT COUNT(*) n FROM purchase_requests WHERE branch_id = ? AND requested_by = (SELECT id FROM users WHERE line_user_id = 'Uowner')").get(B1) as { n: number }).n === 4);
+  await S.handleGroupMessage({ groupId: G2, lineUserId: "Uowner", text: "เลิกกลุ่มจัดซื้อ ไฮโป", mentionedSelf: true, secret: SECRET });
+  ok("a branch can be taken out of the group", O.purchasingGroupBranches(G2).map((b) => b.id).join() === String(B1));
 
   console.log(`\n${passed} passed, ${failed} failed`);
   cleanup();

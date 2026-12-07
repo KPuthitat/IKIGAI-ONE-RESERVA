@@ -51,22 +51,50 @@ export async function parseOrderText(text: string, today: string): Promise<Parse
 
 // ── setup commands (owner only) + order handling ─────────────────────────
 const ownerOf = (line?: string) => line ? (getDb().prepare("SELECT id FROM users WHERE line_user_id = ? AND role = 'super_admin' AND status NOT IN ('disabled','resigned','terminated')").get(line) as { id: number } | undefined) ?? null : null;
-export const purchasingGroupBranch = (groupId: string) => (getDb().prepare("SELECT branch_id FROM owl_purchasing_groups WHERE group_id = ?").get(groupId) as { branch_id: number } | undefined)?.branch_id ?? null;
+type Br = { id: number; name: string; slug: string | null };
+export const purchasingGroupBranches = (groupId: string): Br[] =>
+  getDb().prepare("SELECT b.id, b.name, b.slug FROM owl_purchasing_branches g JOIN branches b ON b.id = g.branch_id WHERE g.group_id = ? ORDER BY b.id").all(groupId) as Br[];
 
-/** "ตั้งกลุ่มจัดซื้อ <ชื่อสาขา>" / "เลิกกลุ่มจัดซื้อ" — null when the text is neither. */
+/** Short names a branch is called by: its slug, the first word of its name (and its first 4 letters), plus the Thai nicknames the owner uses. */
+const THAI_ALIAS: Record<string, string> = { nama: "นามะ", hypo: "ไฮโป" };
+export function branchAliases(b: Br): string[] {
+  const first = norm(b.name.split(/\s+/)[0] ?? "");
+  const out = new Set<string>([norm(b.slug ?? ""), first, first.length >= 6 ? first.slice(0, 4) : ""]);
+  for (const k of Array.from(out)) if (THAI_ALIAS[k]) out.add(THAI_ALIAS[k]);
+  return Array.from(out).filter((x) => x.length >= 3);
+}
+/** Branches (of those given) that a token, or a whole message, points to. */
+const branchesNamedIn = (text: string, list: Br[]) => { const t = norm(text); return list.filter((b) => branchAliases(b).some((al) => t.includes(al))); };
+const branchesForToken = (token: string, list: Br[]) => { const t = norm(token); return t.length < 3 ? [] : list.filter((b) => norm(b.name).includes(t) || branchAliases(b).includes(t)); };
+
+/** "ตั้งกลุ่มจัดซื้อ นามะ ไฮโป" (adds the branches) / "เลิกกลุ่มจัดซื้อ [สาขา]" — null when the text is neither. */
 export function handlePurchasingSetup(a: { groupId: string; lineUserId?: string; text: string }): string | null {
   const t = a.text.trim();
-  const set = t.match(/^ตั้งกลุ่มจัดซื้อ\s*(.*)$/), off = /^(เลิก|ปิด)กลุ่มจัดซื้อ/.test(t);
+  const set = t.match(/^ตั้งกลุ่มจัดซื้อ\s*(.*)$/), off = t.match(/^(?:เลิก|ปิด)กลุ่มจัดซื้อ\s*(.*)$/);
   if (!set && !off) return null;
   const owner = ownerOf(a.lineUserId);
   if (!owner) return "การตั้งค่านี้ทำได้เฉพาะเจ้าของครับ";
-  if (off) { getDb().prepare("DELETE FROM owl_purchasing_groups WHERE group_id = ?").run(a.groupId); return "เลิกใช้กลุ่มนี้เป็นกลุ่มจัดซื้อแล้วครับ"; }
-  const want = norm(set![1]);
-  const branches = getDb().prepare("SELECT id, name FROM branches").all() as Array<{ id: number; name: string }>;
-  const hit = want ? branches.filter((b) => norm(b.name).includes(want) || want.includes(norm(b.name))) : [];
-  if (hit.length !== 1) return `ระบุชื่อสาขาให้ชัดเจนหนึ่งสาขาครับ เช่น “@นกฮูก ตั้งกลุ่มจัดซื้อ ${branches[0]?.name ?? "ชื่อสาขา"}” (สาขา: ${branches.map((b) => b.name).join(", ")})`;
-  getDb().prepare("INSERT INTO owl_purchasing_groups (group_id, branch_id, set_by) VALUES (?, ?, ?) ON CONFLICT(group_id) DO UPDATE SET branch_id = excluded.branch_id, set_by = excluded.set_by").run(a.groupId, hit[0].id, owner.id);
-  return `ตั้งกลุ่มนี้เป็นกลุ่มจัดซื้อของ ${hit[0].name} แล้วครับ พนักงานที่มีสิทธิ์คีย์ PR แท็กนกฮูกพร้อมรายการสั่งของ แล้วนกฮูกจะเตรียม PR ร่างให้ (ต้องกดยืนยันก่อน)`;
+  const all = getDb().prepare("SELECT id, name, slug FROM branches ORDER BY id").all() as Br[];
+  const hint = `ระบุชื่อสาขาครับ เช่น “@นกฮูก ตั้งกลุ่มจัดซื้อ ${all.map((b) => b.name.split(/\s+/)[0]).join(" ")}” หรือ “ทุกสาขา” (สาขา: ${all.map((b) => b.name).join(", ")})`;
+  const rest = (set ?? off)![1].trim();
+  const tokens = rest.split(/[\s,]+|และ/).map((x) => x.trim()).filter(Boolean);
+  const pick: Br[] = [];
+  for (const tok of tokens) {
+    if (/^(ทุกสาขา|ทั้งหมด)$/.test(tok)) { pick.push(...all); continue; }
+    const h = branchesForToken(tok, all);
+    if (h.length !== 1) return `ไม่แน่ใจว่า “${tok}” คือสาขาไหนครับ ${hint}`;
+    pick.push(h[0]);
+  }
+  const ids = Array.from(new Set(pick.map((b) => b.id)));
+  if (off) {
+    if (ids.length === 0) { getDb().prepare("DELETE FROM owl_purchasing_branches WHERE group_id = ?").run(a.groupId); return "เลิกใช้กลุ่มนี้เป็นกลุ่มจัดซื้อแล้วครับ"; }
+    for (const id of ids) getDb().prepare("DELETE FROM owl_purchasing_branches WHERE group_id = ? AND branch_id = ?").run(a.groupId, id);
+    return `เอาสาขา ${all.filter((b) => ids.includes(b.id)).map((b) => b.name).join(", ")} ออกจากกลุ่มจัดซื้อนี้แล้วครับ`;
+  }
+  if (ids.length === 0) return hint;
+  for (const id of ids) getDb().prepare("INSERT OR IGNORE INTO owl_purchasing_branches (group_id, branch_id, set_by) VALUES (?, ?, ?)").run(a.groupId, id, owner.id);
+  const now = purchasingGroupBranches(a.groupId);
+  return `ตั้งกลุ่มนี้เป็นกลุ่มจัดซื้อแล้วครับ สาขาในกลุ่มนี้: ${now.map((b) => b.name).join(", ")}\nคนที่มีสิทธิ์คีย์ PR แท็กนกฮูกพร้อมรายการสั่งของได้เลย ถ้ากลุ่มมีหลายสาขา ให้เขียนชื่อสาขาไว้ในข้อความ (เช่น “สั่งของ นามะ …”) นกฮูกจะเตรียม PR ร่างให้ (ต้องกดยืนยัน)`;
 }
 
 function viewerForLine(line: string | undefined, branchId: number): { name: string; viewer: Viewer } | null {
@@ -91,10 +119,22 @@ export async function handleOrderMessage(a: {
   groupId: string; lineUserId?: string; text: string; secret: string; today?: string;
   parse?: (text: string, today: string) => Promise<ParsedOrder>;
 }): Promise<PurchasingReply | undefined> {
-  const branchId = purchasingGroupBranch(a.groupId);
-  if (branchId == null || !looksLikeOrder(a.text)) return undefined;
+  const groupBranches = purchasingGroupBranches(a.groupId);
+  if (groupBranches.length === 0 || !looksLikeOrder(a.text)) return undefined;
+  if (!a.lineUserId) return "ผู้สั่งต้องผูก LINE กับระบบก่อนครับ";
+  // which branch: named in the text → else the only branch of this group the sender may key → else ask
+  const named = branchesNamedIn(a.text, groupBranches);
+  if (named.length > 1) return `ข้อความมีหลายสาขา (${named.map((b) => b.name).join(", ")}) ครับ กรุณาแยกส่งทีละสาขา`;
+  let branch: Br | undefined = named[0];
+  if (!branch) {
+    const mine = groupBranches.filter((b) => viewerForLine(a.lineUserId, b.id));
+    if (mine.length === 1) branch = mine[0];
+    else if (mine.length === 0) return "ผู้สั่งต้องผูก LINE กับระบบและมีสิทธิ์คีย์ PR ของสาขาในกลุ่มนี้ก่อนครับ (หัวหน้าสาขา หรือผู้ที่ได้รับมอบหมายและหัวหน้ากดรับทราบแล้ววันนี้)";
+    else return `สั่งของสาขาไหนครับ? กรุณาเขียนชื่อสาขาในข้อความ (${mine.map((b) => b.name).join(" / ")}) แล้วแท็กนกฮูกส่งใหม่`;
+  }
+  const branchId = branch.id;
   const who = viewerForLine(a.lineUserId, branchId);
-  if (!who || !a.lineUserId) return "ผู้สั่งต้องผูก LINE กับระบบและมีสิทธิ์คีย์ PR ของสาขานี้ก่อนครับ (หัวหน้าสาขา หรือผู้ที่ได้รับมอบหมายและหัวหน้ากดรับทราบแล้ววันนี้)";
+  if (!who) return `ผู้สั่งไม่มีสิทธิ์คีย์ PR ของสาขา ${branch.name} ครับ (หัวหน้าสาขา หรือผู้ที่ได้รับมอบหมายและหัวหน้ากดรับทราบแล้ววันนี้)`;
   if (!materialCategoryName()) return "ยังไม่มีหมวดวัตถุดิบ (GD) ในระบบครับ";
   const today = a.today ?? new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
   let parsed: ParsedOrder;
@@ -124,7 +164,7 @@ export async function handleOrderMessage(a: {
   const id = Number(getDb().prepare("INSERT INTO owl_pr_drafts (group_id, branch_id, issuer_line, payload) VALUES (?, ?, ?, ?)").run(a.groupId, branchId, a.lineUserId, JSON.stringify(draft)).lastInsertRowid);
   const mismatch = parsed.statedTotal != null && Math.abs(parsed.statedTotal - sum) > 0.5;
   const lines = [
-    `${who.name} · ${draft.vendors.length} ผู้จำหน่าย · ${draft.date}`,
+    `${branch.name} · ${who.name} · ${draft.vendors.length} ผู้จำหน่าย · ${draft.date}`,
     ...draft.vendors.map((v) => `• ${v.vendorName}: ${baht(v.items.reduce((s, i) => s + i.qty * i.unit_price, 0))} บาท (${v.items.length} รายการ)`),
     `รวม ${baht(sum)} บาท${parsed.statedTotal != null ? ` (ข้อความเขียน ${baht(parsed.statedTotal)})` : ""}`,
     ...(mismatch ? ["⚠ ยอดรวมที่เขียนไม่ตรงกับผลรวมรายการ กรุณาตรวจก่อนกดยืนยัน"] : []),

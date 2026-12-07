@@ -3673,6 +3673,18 @@ function runMigrations(db: Database.Database): void {
       used_at     TEXT
     );
   `);
+  // One purchasing group may serve several branches (owner 2026-12-07): the branch is chosen per order. Replaces the one-branch table above
+  // (kept, never dropped); rows already there are carried over.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS owl_purchasing_branches (
+      group_id   TEXT NOT NULL,
+      branch_id  INTEGER NOT NULL REFERENCES branches(id),
+      set_by     INTEGER NOT NULL REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (group_id, branch_id)
+    );
+    INSERT OR IGNORE INTO owl_purchasing_branches (group_id, branch_id, set_by) SELECT group_id, branch_id, set_by FROM owl_purchasing_groups;
+  `);
   // Admins the owner allowed to command นกฮูก in those groups (HR questions only; finance stays with the owner).
   db.exec(`
     CREATE TABLE IF NOT EXISTS owl_secretary_users (
