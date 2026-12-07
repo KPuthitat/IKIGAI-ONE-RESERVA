@@ -16,7 +16,7 @@
  *   - 'reserva' / branch-slug: full RESERVA flow ("ยกเลิก #xxx", "id", "help").
  */
 
-import { handlePrPostback } from "@/lib/owl-purchasing";
+import { handlePrPostback, hasOpenAsk } from "@/lib/owl-purchasing";
 import { NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { getDb, type Branch } from "@/lib/db";
@@ -167,7 +167,7 @@ export async function POST(req: Request, { params }: { params: { branch: string 
     }
 
     // นกฮูกเลขา (owner 2026-11-21): a text in a GROUP that tags this bot. Untagged group chatter is not read (it falls through to the old handlers unchanged).
-    if (channel.scope === "platform" && ev.type === "message" && ev.message?.type === "text" && ev.source?.type === "group" && ev.source.groupId && mentionsSelf(ev.message.mention)) {
+    if (channel.scope === "platform" && ev.type === "message" && ev.message?.type === "text" && ev.source?.type === "group" && ev.source.groupId && (mentionsSelf(ev.message.mention) || hasOpenAsk(ev.source.groupId, ev.source.userId))) {
       const mid = ev.message.id ?? "";
       if (mid && answeredMessages.has(mid)) continue;
       if (mid) { answeredMessages.add(mid); if (answeredMessages.size > 200) answeredMessages.delete(answeredMessages.values().next().value as string); }
@@ -175,7 +175,7 @@ export async function POST(req: Request, { params }: { params: { branch: string 
       // answer in the background: the AI call can take longer than LINE waits for a 200
       void (async () => {
         try {
-          const reply = await handleGroupMessage({ groupId, lineUserId: ev.source?.userId, text: stripSelfMention(ev.message?.text ?? "", ev.message?.mention), mentionedSelf: true, others: otherMentionIds(ev.message?.mention), secret: channel.channel_secret });
+          const reply = await handleGroupMessage({ groupId, lineUserId: ev.source?.userId, text: stripSelfMention(ev.message?.text ?? "", ev.message?.mention), mentionedSelf: mentionsSelf(ev.message?.mention), others: otherMentionIds(ev.message?.mention), secret: channel.channel_secret });
           if (!reply) return;
           const msg = typeof reply === "string" ? [{ type: "text" as const, text: reply }] : [{ ...reply.flex }];
           const r = replyToken ? await sendLineReply(token, replyToken, msg) : { ok: false };

@@ -168,6 +168,25 @@ process.env.DATABASE_PATH = TMP;
         WHERE i.active = 1 AND i.branch_id = ? AND i.supplier_id = ? ORDER BY i.name COLLATE NOCASE`).all(B1, fk) as Array<{ id: number; price: number }>;
   ok("the item list query returns the vendor's items with the last purchase price", cat.length === 1 && cat[0].id === inv && cat[0].price === 35);
 
+  console.log("\nanswers without the tag:");
+  db.prepare("DELETE FROM owl_pr_asks").run();
+  const quiet = (line: string, text: string, g = G5) => S.handleGroupMessage({ groupId: g, lineUserId: line, text, mentionedSelf: false, secret: SECRET });
+  ok("no open question → untagged chatter is ignored", (await quiet("Uowner", "นามะ")) === null && (await quiet("Uowner", "สั่งของ")) === null);
+  await say("Uowner", "สั่งแก๊สหน่อย", G5);
+  ok("the bot asked the branch → the sender's untagged short answer is read", String(await quiet("Uowner", "ไฮโป")).includes("HYPO") && asks() === 1);
+  ok("someone else's untagged message is not taken as the answer", (await quiet("Uboss", "Freshket")) === null);
+  ok("untagged chatter that matches nothing → silent, the question stays open", (await quiet("Uowner", "ขอบคุณค่ะ")) === null && asks() === 1);
+  ok("a long untagged message is ignored", (await quiet("Uowner", "Freshket " + "ก".repeat(90))) === null);
+  ok("a vendor the branch does not have → silent", (await quiet("Uowner", "Freshket")) === null);
+  db.prepare("INSERT INTO inventa_suppliers (branch_id, name) VALUES (?, 'แก๊สไทย')").run(B2);
+  const gas = (db.prepare("SELECT id FROM inventa_suppliers WHERE name = 'แก๊สไทย'").get() as { id: number }).id;
+  ok("untagged 'แก๊ส' → the card for HYPO's vendor", JSON.stringify(await quiet("Uowner", "แก๊ส")).includes(`branch=${B2}&vendor=${gas}`) && asks() === 0);
+  await say("Uowner", "สั่งของ", G5);
+  ok("untagged 'ยกเลิก' closes the question", String(await quiet("Uowner", "ยกเลิก")).includes("ยกเลิกแล้ว") && asks() === 0);
+  await say("Uowner", "สั่งของ", G5);
+  db.prepare("UPDATE owl_pr_asks SET created_at = datetime('now', '-30 minutes')").run();
+  ok("an expired question no longer reads untagged messages", (await quiet("Uowner", "นามะ")) === null && O.hasOpenAsk(G5, "Uowner") === false);
+
   console.log(`\n${passed} passed, ${failed} failed`);
   cleanup();
   process.exit(failed ? 1 : 0);

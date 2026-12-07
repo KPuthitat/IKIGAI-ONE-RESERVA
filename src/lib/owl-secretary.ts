@@ -15,7 +15,7 @@ import { applyLeaveDecision, checkLeaveDecision, type Actor, type Decision } fro
 import { applyOtDecision, applyShiftDecision, checkOtDecision, checkShiftDecision, otInfo, shiftInfo } from "./request-decide";
 import { askOwl, OwlAiError, owlAiEnabled } from "./owl-ai";
 import { LEAVE_LABEL, logOwlUsage } from "./owl-data";
-import { handleOrderMessage, handlePurchasingSetup } from "./owl-purchasing";
+import { handleOrderMessage, handlePurchasingSetup, handleUntaggedAnswer } from "./owl-purchasing";
 
 export const DAILY_CAP = 40;
 const LOG_PREFIX = "[LINE กลุ่ม] ";
@@ -213,7 +213,7 @@ export async function handleGroupMessage(a: {
   secret?: string;
   ask?: (q: string, scope: "all" | "hr") => Promise<{ answer: string; model: string; inputTokens: number; outputTokens: number }>;
 }): Promise<GroupReply> {
-  if (!a.mentionedSelf) return null;                         // never react to untagged chatter
+  if (!a.mentionedSelf) return handleUntaggedAnswer({ groupId: a.groupId, lineUserId: a.lineUserId, text: a.text.trim() }) ?? null;   // untagged chatter is ignored — except the reply to a question the bot itself asked that person (purchasing ask, 10 min)
   const owner = ownerOf(a.lineUserId);
   const enabled = isEnabled(a.groupId);
   const text = a.text.trim();
