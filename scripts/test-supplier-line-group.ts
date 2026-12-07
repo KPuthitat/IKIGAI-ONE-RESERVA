@@ -31,6 +31,7 @@ process.env.DATABASE_PATH = TMP;
   ok("S1 gets only its 2 lines", m.get(G1)!.items.length === 2);
   ok("S2 skips zero-qty line", m.get(G2)!.items.length === 1 && m.get(G2)!.items[0].qty === 5);
   ok("no price carried", !JSON.stringify([...m.values()]).includes("99"));
+  ok("group id validation", S.normalizeGroupId(G1) === G1 && S.normalizeGroupId("") === null && S.normalizeGroupId(" ") === null && S.normalizeGroupId("U123") === undefined && S.normalizeGroupId("C12") === undefined);
   ok("no OA configured → quiet 0", (await S.notifySuppliersOfOrder(o, "approved")) === 0);
 
   console.log(`\n${passed} passed, ${failed} failed`);

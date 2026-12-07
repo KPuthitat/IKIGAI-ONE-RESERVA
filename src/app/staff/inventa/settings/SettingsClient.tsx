@@ -366,6 +366,7 @@ function SupplierBody({
   const [code, setCode] = useState("");
   const [cycle, setCycle] = useState("");
   const [lead, setLead] = useState("");
+  const [group, setGroup] = useState("");
   const [busy, setBusy] = useState(false);
   // 2026-05-31: code + display_order added. Inline edit gains a
   // dedicated `editCode` field (same one-row-at-a-time pattern).
@@ -428,12 +429,15 @@ function SupplierBody({
           name: name.trim(),
           code: code.trim() || null,
           order_cycle: cycle.trim() || null,
-          lead_time: lead.trim() || null
+          lead_time: lead.trim() || null,
+          line_group_id: group.trim() || null
         })
       });
       if (res.ok) {
-        setName(""); setCode(""); setCycle(""); setLead("");
+        setName(""); setCode(""); setCycle(""); setLead(""); setGroup("");
         onChanged();
+      } else if (res.status === 400) {
+        alert(t("inv.sup.groupBad"));
       }
     } finally { setBusy(false); }
   }
@@ -468,6 +472,9 @@ function SupplierBody({
             placeholder={t("inv.sup.leadPh")}
             onChange={(e) => setLead(e.target.value)} />
         </div>
+        <input className="input text-sm font-mono" value={group} maxLength={33}
+          placeholder={t("inv.sup.groupPh")}
+          onChange={(e) => setGroup(e.target.value)} />
         <button type="button" onClick={add} disabled={busy || !name.trim()}
           className="w-full py-2 rounded-lg bg-brand text-white text-sm font-bold disabled:opacity-50">
           {t("inv.sup.add")}

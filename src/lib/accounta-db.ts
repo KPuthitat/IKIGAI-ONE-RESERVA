@@ -961,12 +961,13 @@ export function vendorLastBills(branchId: number | null): Record<string, VendorL
 export function createVendor(
   branchId: number,
   userId: number,
-  d: { name: string; tax_id?: string | null; category?: string | null; pay_cycle?: string | null; needsReview?: boolean }
+  d: { name: string; tax_id?: string | null; category?: string | null; pay_cycle?: string | null; line_group_id?: string | null; needsReview?: boolean }
 ): number {
   const name = d.name.trim();
   const cat = d.category?.trim() || null;
   const tax = d.tax_id?.trim() || null;
   const cycle = d.pay_cycle?.trim() || null;
+  const grp = d.line_group_id?.trim() || null;
   // De-dup on (branch, name) case-insensitive so the picker doesn't accrue twins.
   const existing = getDb().prepare(
     "SELECT id FROM inventa_suppliers WHERE active = 1 AND branch_id = ? AND name = ? COLLATE NOCASE"
@@ -974,27 +975,27 @@ export function createVendor(
   if (existing) {
     // "Learn from edits": remember a corrected category/tax_id/รอบจ่าย for next
     // time. Only overwrite with a real value — never blank a good one (owner 2026-06-18).
-    if (cat || tax || cycle) {
+    if (cat || tax || cycle || grp) {
       getDb().prepare(
-        "UPDATE inventa_suppliers SET category = COALESCE(?, category), tax_id = COALESCE(?, tax_id), pay_cycle = COALESCE(?, pay_cycle) WHERE id = ?"
-      ).run(cat, tax, cycle, existing.id);
+        "UPDATE inventa_suppliers SET category = COALESCE(?, category), tax_id = COALESCE(?, tax_id), pay_cycle = COALESCE(?, pay_cycle), line_group_id = COALESCE(?, line_group_id) WHERE id = ?"
+      ).run(cat, tax, cycle, grp, existing.id);
     }
     return existing.id;
   }
   const info = getDb().prepare(`
-    INSERT INTO inventa_suppliers (branch_id, name, tax_id, category, pay_cycle, created_by, display_order, active, needs_review)
-    VALUES (?, ?, ?, ?, ?, ?, 100, 1, ?)
-  `).run(branchId, name, tax, cat, cycle, userId, d.needsReview ? 1 : 0);
+    INSERT INTO inventa_suppliers (branch_id, name, tax_id, category, pay_cycle, line_group_id, created_by, display_order, active, needs_review)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 100, 1, ?)
+  `).run(branchId, name, tax, cat, cycle, grp, userId, d.needsReview ? 1 : 0);
   return Number(info.lastInsertRowid);
 }
 
-export type VendorManageRow = { id: number; name: string; tax_id: string | null; category: string | null; needs_review: number };
+export type VendorManageRow = { id: number; name: string; tax_id: string | null; category: string | null; needs_review: number; line_group_id: string | null };
 
 /** Full vendor list for the manage page (incl. id + needs_review flag). */
 export function listVendorsManage(branchId: number | null): VendorManageRow[] {
   if (branchId == null) return [];
   return getDb().prepare(
-    `SELECT id, name, tax_id, category, COALESCE(needs_review,0) AS needs_review
+    `SELECT id, name, tax_id, category, COALESCE(needs_review,0) AS needs_review, line_group_id
        FROM inventa_suppliers WHERE active = 1 AND branch_id = ?
       ORDER BY needs_review DESC, name COLLATE NOCASE`
   ).all(branchId) as VendorManageRow[];
@@ -1004,13 +1005,14 @@ export function listVendorsManage(branchId: number | null): VendorManageRow[] {
  *  needs_review flag — an admin has now looked at it. */
 export function updateVendor(
   id: number, branchId: number,
-  d: { name?: string; tax_id?: string | null; category?: string | null; pay_cycle?: string | null }
+  d: { name?: string; tax_id?: string | null; category?: string | null; pay_cycle?: string | null; line_group_id?: string | null }
 ): boolean {
   const sets: string[] = ["needs_review = 0"]; const vals: Array<string | number | null> = [];
   if (d.name !== undefined) { sets.push("name = ?"); vals.push(d.name.trim()); }
   if (d.tax_id !== undefined) { sets.push("tax_id = ?"); vals.push(d.tax_id?.trim() || null); }
   if (d.category !== undefined) { sets.push("category = ?"); vals.push(d.category?.trim() || null); }
   if (d.pay_cycle !== undefined) { sets.push("pay_cycle = ?"); vals.push(d.pay_cycle?.trim() || null); }
+  if (d.line_group_id !== undefined) { sets.push("line_group_id = ?"); vals.push(d.line_group_id?.trim() || null); }
   vals.push(id, branchId);
   return getDb().prepare(
     `UPDATE inventa_suppliers SET ${sets.join(", ")} WHERE id = ? AND branch_id = ?`

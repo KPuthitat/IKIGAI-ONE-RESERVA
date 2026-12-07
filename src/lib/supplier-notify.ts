@@ -8,6 +8,13 @@ import { getPlatformChannel } from "@/lib/messaging-channels";
 import { ensureOrderToken } from "@/lib/inventa-po-token";
 import { noticeFlex } from "@/lib/special-duty-notify";
 
+/** LINE group ids are "C" + 32 hex chars. Returns the trimmed id, null for blank, or undefined when malformed. */
+export function normalizeGroupId(v: string | null | undefined): string | null | undefined {
+  const t = (v ?? "").trim();
+  if (!t) return null;
+  return /^C[0-9a-f]{32}$/i.test(t) ? t : undefined;
+}
+
 export type SupplierEvent = "approved" | "cancelled";
 
 type Row = { supplier_id: number; supplier_name: string; group_id: string; item_name: string; qty: number };

@@ -147,7 +147,7 @@ export async function POST(req: Request, { params }: { params: { branch: string 
       if (channel.scope === "recruita") {
         reply = `กลุ่มผู้บริหารรับสมัครงานใช้บอท NOKHOOK OS (ไม่ใช่ NOKHOOK Recruit)\nกรุณาเชิญบอท NOKHOOK OS เข้ากลุ่มนี้แทน\n\nGroup ID:\n${groupId}`;
       } else if (channel.scope === "platform") {
-        reply = `เพิ่ม OA เข้ากลุ่มเรียบร้อย\n\nGroup ID:\n${groupId}\n\nคัดลอก Group ID ด้านบนไปใส่ที่ ตั้งค่าระบบ ตามประเภทกลุ่ม:\n• กลุ่มพนักงาน (PERSONA) → กลุ่ม LINE พนักงานรวม\n• กลุ่มผู้บริหารรับสมัครงาน → "RECRUITA · กลุ่ม LINE ผู้บริหาร"`;
+        reply = `เพิ่ม OA เข้ากลุ่มเรียบร้อย\n\nGroup ID:\n${groupId}\n\nคัดลอก Group ID ด้านบนไปใส่ที่ ตั้งค่าระบบ ตามประเภทกลุ่ม:\n• กลุ่มพนักงาน (PERSONA) → กลุ่ม LINE พนักงานรวม\n• กลุ่มผู้บริหารรับสมัครงาน → "RECRUITA · กลุ่ม LINE ผู้บริหาร"\n• กลุ่มซัพพลายเออร์ → ช่อง LINE Group ID ตอนเพิ่ม/แก้ไข vendor`;
       } else {
         reply = `เพิ่ม OA เข้ากลุ่มเรียบร้อย\n\nGroup ID:\n${groupId}\n\nกรุณาคัดลอก Group ID ด้านบนนี้ไปใส่ในหน้าตั้งค่าของระบบ\n(/admin/reserva/settings → "กลุ่ม LINE พนักงาน")\n\nหลังจากตั้งค่าแล้ว ระบบจะส่งการแจ้งเตือนการจองใหม่เข้ากลุ่มนี้แทนการส่งหาพนักงานรายคน`;
       }

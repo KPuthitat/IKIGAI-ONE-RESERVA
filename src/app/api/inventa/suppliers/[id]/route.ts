@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { normalizeGroupId } from "@/lib/supplier-notify";
 
 // PATCH  /api/inventa/suppliers/[id] — edit
 // DELETE /api/inventa/suppliers/[id] — soft-delete (active = 0); items
@@ -15,7 +16,7 @@ const Body = z.object({
   contact: z.string().max(200).nullable().optional(),
   note: z.string().max(1000).nullable().optional(),
   // LINE group ids look like C + 32 hex chars.
-  line_group_id: z.string().trim().regex(/^C[0-9a-f]{32}$/i).nullable().optional().or(z.literal(""))
+  line_group_id: z.string().trim().max(40).nullable().optional().refine((v) => normalizeGroupId(v) !== undefined, "invalid_line_group_id")
 });
 
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {

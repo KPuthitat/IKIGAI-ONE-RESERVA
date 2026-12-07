@@ -5,7 +5,7 @@ import { apiUrl } from "@/lib/url";
 import { humanizeApiError } from "@/lib/error-messages";
 import { useConfirm } from "@/app/components/useConfirm";
 
-type Vendor = { id: number; name: string; tax_id: string | null; category: string | null; needs_review: number };
+type Vendor = { id: number; name: string; tax_id: string | null; category: string | null; needs_review: number; line_group_id: string | null };
 
 export default function VendorsClient({ initialVendors }: { initialVendors: Vendor[] }) {
   const { confirm, ConfirmDialog } = useConfirm();
@@ -18,12 +18,14 @@ export default function VendorsClient({ initialVendors }: { initialVendors: Vend
   const [name, setName] = useState("");
   const [taxId, setTaxId] = useState("");
   const [category, setCategory] = useState("");
+  const [grp, setGrp] = useState("");
 
   // inline edit
   const [editId, setEditId] = useState<number | null>(null);
   const [eName, setEName] = useState("");
   const [eTax, setETax] = useState("");
   const [eCat, setECat] = useState("");
+  const [eGrp, setEGrp] = useState("");
 
   async function call(method: "POST" | "PATCH" | "DELETE", body?: Record<string, unknown>, qs?: string) {
     setBusy(true); setErr(null);
@@ -41,16 +43,16 @@ export default function VendorsClient({ initialVendors }: { initialVendors: Vend
 
   async function add() {
     if (!name.trim()) return;
-    if (await call("POST", { name: name.trim(), tax_id: taxId.trim() || null, category: category.trim() || null })) {
-      setName(""); setTaxId(""); setCategory("");
+    if (await call("POST", { name: name.trim(), tax_id: taxId.trim() || null, category: category.trim() || null, line_group_id: grp.trim() || null })) {
+      setName(""); setTaxId(""); setCategory(""); setGrp("");
     }
   }
   function startEdit(v: Vendor) {
-    setEditId(v.id); setEName(v.name); setETax(v.tax_id ?? ""); setECat(v.category ?? "");
+    setEditId(v.id); setEName(v.name); setETax(v.tax_id ?? ""); setECat(v.category ?? ""); setEGrp(v.line_group_id ?? "");
   }
   async function saveEdit(id: number) {
     if (!eName.trim()) return;
-    if (await call("PATCH", { id, name: eName.trim(), tax_id: eTax.trim() || null, category: eCat.trim() || null })) {
+    if (await call("PATCH", { id, name: eName.trim(), tax_id: eTax.trim() || null, category: eCat.trim() || null, line_group_id: eGrp.trim() || null })) {
       setEditId(null);
     }
   }
@@ -82,6 +84,8 @@ export default function VendorsClient({ initialVendors }: { initialVendors: Vend
           <input className="input" value={category} placeholder="หมวดเริ่มต้น (ถ้ามี)"
             onChange={(e) => setCategory(e.target.value)} />
         </div>
+        <input className="input font-mono" value={grp} maxLength={33} placeholder="LINE Group ID ของซัพพลายเออร์ (C… ที่นกฮูกตอบในกลุ่ม) — ว่าง = ไม่แจ้ง"
+          onChange={(e) => setGrp(e.target.value)} />
         <button type="button" onClick={add} disabled={busy || !name.trim()}
           className="btn-primary text-sm disabled:opacity-50">+ เพิ่มคู่ค้า</button>
       </div>
@@ -101,6 +105,7 @@ export default function VendorsClient({ initialVendors }: { initialVendors: Vend
                     <input className="input" value={eTax} inputMode="numeric" onChange={(e) => setETax(e.target.value)} placeholder="เลขผู้เสียภาษี" />
                     <input className="input" value={eCat} onChange={(e) => setECat(e.target.value)} placeholder="หมวด" />
                   </div>
+                  <input className="input font-mono" value={eGrp} maxLength={33} onChange={(e) => setEGrp(e.target.value)} placeholder="LINE Group ID ซัพพลายเออร์ (C…)" />
                   <div className="flex gap-2">
                     <button type="button" onClick={() => saveEdit(v.id)} disabled={busy || !eName.trim()} className="btn-primary text-xs disabled:opacity-50">บันทึก</button>
                     <button type="button" onClick={() => setEditId(null)} disabled={busy} className="btn-secondary text-xs">ยกเลิก</button>
@@ -114,7 +119,7 @@ export default function VendorsClient({ initialVendors }: { initialVendors: Vend
                       {!!v.needs_review && <span className="text-[10px] font-normal bg-amber-50 text-amber-700 border border-amber-200 rounded-full px-1.5 py-px">รอตรวจ</span>}
                     </div>
                     <div className="text-[11px] text-slate-400">
-                      {v.tax_id ? `เลขภาษี ${v.tax_id}` : "ยังไม่มีเลขภาษี"}{v.category ? ` · ${v.category}` : ""}
+                      {v.tax_id ? `เลขภาษี ${v.tax_id}` : "ยังไม่มีเลขภาษี"}{v.category ? ` · ${v.category}` : ""}{v.line_group_id ? " · แจ้ง LINE กลุ่ม" : ""}
                     </div>
                   </div>
                   <div className="flex items-center gap-3 shrink-0">
