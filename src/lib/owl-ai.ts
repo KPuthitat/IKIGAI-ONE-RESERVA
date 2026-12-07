@@ -302,3 +302,22 @@ export async function askOwl(question: string, opts: { surface?: "group"; scope?
 
   throw new OwlAiError("too_many_steps", "คำถามซับซ้อนเกินไป ลองถามให้เฉพาะเจาะจงขึ้นครับ");
 }
+
+/** One plain model call (no tools) for structured extraction; the caller validates everything it returns. */
+export async function askOwlJson(system: string, user: string, maxTokens = 3000): Promise<string> {
+  const s = getSystemSettings();
+  if (!s.owl_ai_enabled) throw new OwlAiError("disabled", "น้องฮูก (AI) ปิดอยู่ — เปิดได้ที่ตั้งค่าระบบ");
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  if (!apiKey) throw new OwlAiError("no_key", "ยังไม่ได้ตั้งค่า ANTHROPIC_API_KEY บนเซิร์ฟเวอร์");
+  let res: Response;
+  try {
+    res = await fetch(API_URL, {
+      method: "POST",
+      headers: { "x-api-key": apiKey, "anthropic-version": ANTHROPIC_VERSION, "content-type": "application/json" },
+      body: JSON.stringify({ model: resolvedModel(), max_tokens: maxTokens, system, messages: [{ role: "user", content: user }] })
+    });
+  } catch { throw new OwlAiError("network", "เชื่อมต่อบริการ AI ไม่ได้ ลองใหม่อีกครั้ง"); }
+  if (!res.ok) throw new OwlAiError("api_error", `บริการ AI ขัดข้อง (${res.status})`);
+  const json = await res.json().catch(() => null) as { content?: Array<{ type: string; text?: string }> } | null;
+  return (json?.content ?? []).filter((b) => b.type === "text").map((b) => b.text ?? "").join("").trim();
+}

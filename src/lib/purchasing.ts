@@ -184,7 +184,7 @@ function nextNo(prefix: "PR" | "PO", table: "purchase_requests" | "purchase_orde
 }
 
 /** The material (GD) category — the only one a delegated staff member may key (the quota it is deducted from). */
-function materialCategoryName(): string | null {
+export function materialCategoryName(): string | null {
   return (getDb().prepare("SELECT name FROM accounta_categories WHERE code = 'GD'").get() as { name: string } | undefined)?.name ?? null;
 }
 
