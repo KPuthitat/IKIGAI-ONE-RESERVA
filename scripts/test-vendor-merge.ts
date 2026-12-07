@@ -84,6 +84,35 @@ process.env.DATABASE_PATH = TMP;
   ok("an undone merge cannot be undone again", throwsCode(() => V.undoMerge(mid, B1, U), "already_undone"));
   ok("the filled blanks were put back", (db.prepare("SELECT line_group_id g FROM inventa_suppliers WHERE id = ?").get(fk) as { g: string | null }).g === null);
 
+  console.log("\nchoose what to merge, and what to merge into (a new name):");
+  const m1 = sup(B1, "AEON SUPERMARKET #01"), m2 = sup(B1, "AEON SUPERMARKET #02"), m3 = sup(B1, "AEON SUPERMARKET #02 NON-VAT ITEM"), other = sup(B1, "MAKRO");
+  const idBill = (_vid: number | null, name: string) => Number(db.prepare("INSERT INTO accounta_expenses (branch_id, bill_date, vendor_name, amount_total) VALUES (?, '2026-12-02', ?, 50)").run(B1, name).lastInsertRowid);
+  const e1 = idBill(m1, "AEON SUPERMARKET #01"), e2 = idBill(m2, "AEON SUPERMARKET #02"), e3 = idBill(m3, "ชื่อเก่าอื่น"), eo = idBill(other, "MAKRO");
+  const rec = Number(db.prepare("INSERT INTO accounta_recurring_expenses (branch_id, vendor_name, amount_total, start_month) VALUES (?, 'AEON SUPERMARKET #02', 10, '2026-12')").run(B1).lastInsertRowid);
+  const it3 = item(m3, "ไข่");
+  const pr1 = P.createPr({ branchId: B1, category: GD, title: "ของ", vendorId: m1, items: [{ description: "x", qty: 1, unit: "", unit_price: 10 }] }, viewer);
+  ok("a merge into a name that belongs to an unselected vendor is refused", throwsCode(() => V.mergeVendors({ branchId: B1, keepId: m1, mergeIds: [m2], userId: U, finalName: "MAKRO" }), "name_taken"));
+  const res = V.mergeVendors({ branchId: B1, keepId: m1, mergeIds: [m2, m3], userId: U, finalName: "AEON" });
+  const exp = (id: number) => db.prepare("SELECT vendor_id v, vendor_name n FROM accounta_expenses WHERE id = ?").get(id) as { v: number | null; n: string };
+  ok("the merged vendor ends up with the chosen name", res.finalName === "AEON" && (db.prepare("SELECT name FROM inventa_suppliers WHERE id = ?").get(m1) as { name: string }).name === "AEON");
+  ok("bills of the kept vendor AND of the twins carry the new name (found by name)", exp(e1).n === "AEON" && exp(e2).n === "AEON");
+  ok("a bill whose name matches no selected vendor is left alone (bills are matched by name, never by the legacy id)", exp(e3).n === "ชื่อเก่าอื่น");
+  ok("an unselected vendor is untouched", exp(eo).n === "MAKRO" && (db.prepare("SELECT active FROM inventa_suppliers WHERE id = ?").get(other) as { active: number }).active === 1);
+  ok("recurring bills, items and PRs follow", (db.prepare("SELECT vendor_name n FROM accounta_recurring_expenses WHERE id = ?").get(rec) as { n: string }).n === "AEON"
+    && (db.prepare("SELECT supplier_id s FROM inventa_items WHERE id = ?").get(it3) as { s: number }).s === m1
+    && (db.prepare("SELECT vendor_name n FROM purchase_requests WHERE id = ?").get(pr1) as { n: string }).n === "AEON");
+  ok("the history shows the rename", V.recentMerges(B1).slice(0, 2).some((m) => m.summary.includes("เปลี่ยนชื่อจาก")));
+  const pv = V.previewVendors(B1, [m1, other, 99999]);
+  ok("a hand-picked preview lists the active vendors with usage", pv.length === 2 && pv.find((x) => x.id === m1)!.usage.bills === 2);
+  // undo both records of this merge (the rename belongs to the first one)
+  const recs = db.prepare("SELECT id FROM vendor_merges WHERE keep_id = ? ORDER BY id").all(m1) as Array<{ id: number }>;
+  for (const r2 of recs) V.undoMerge(r2.id, B1, U);
+  ok("undo: the kept vendor has its old name back", (db.prepare("SELECT name FROM inventa_suppliers WHERE id = ?").get(m1) as { name: string }).name === "AEON SUPERMARKET #01");
+  ok("undo: each bill has its old name back", exp(e1).n === "AEON SUPERMARKET #01" && exp(e2).n === "AEON SUPERMARKET #02" && exp(e3).n === "ชื่อเก่าอื่น");
+  ok("undo: recurring bill, item and PR are back", (db.prepare("SELECT vendor_name n FROM accounta_recurring_expenses WHERE id = ?").get(rec) as { n: string }).n === "AEON SUPERMARKET #02"
+    && (db.prepare("SELECT supplier_id s FROM inventa_items WHERE id = ?").get(it3) as { s: number }).s === m3
+    && (db.prepare("SELECT vendor_name n FROM purchase_requests WHERE id = ?").get(pr1) as { n: string }).n === "AEON SUPERMARKET #01");
+
   console.log(`\n${passed} passed, ${failed} failed`);
   cleanup();
   process.exit(failed ? 1 : 0);

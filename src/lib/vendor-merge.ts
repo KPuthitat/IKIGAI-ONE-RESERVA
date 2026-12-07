@@ -11,7 +11,7 @@ import { getDb } from "./db";
 export type VendorUsage = { bills: number; items: number; prs: number };
 export type SimilarVendor = { id: number; name: string; tax_id: string | null; category: string | null; line_group_id: string | null; reg_status: string | null; usage: VendorUsage };
 export type SimilarGroup = { vendors: SimilarVendor[]; suggestedKeepId: number; reasons: string[] };
-export class VendorMergeError extends Error { constructor(public code: "invalid" | "not_found" | "branch_mismatch" | "already_undone" | "keep_inactive") { super(code); } }
+export class VendorMergeError extends Error { constructor(public code: "invalid" | "not_found" | "branch_mismatch" | "already_undone" | "keep_inactive" | "name_taken") { super(code); } }
 
 const norm = (s: string) => (s ?? "").toLowerCase().replace(/บริษัท|จำกัด|\(มหาชน\)|หจก\.?|ห้างหุ้นส่วน|ร้าน|co\.?,?|ltd\.?|inc\.?/g, "").replace(/[\s.\-_,()'"/]/g, "");
 const digits = (s: string | null) => (s ?? "").replace(/\D/g, "");
@@ -77,16 +77,35 @@ export function similarVendorGroups(branchId: number): SimilarGroup[] {
   return out.sort((a, b) => b.vendors.length - a.vendors.length || a.vendors[0].name.localeCompare(b.vendors[0].name));
 }
 
-type Undo = {
+type Row = { id: number; name: string };
+type Rows = { prs: Row[]; pos: Row[]; memos: Row[]; quotes: Row[]; bills: Row[]; recurring: Row[] };
+type Undo = Rows & {
   items: number[]; orderLines: number[];
-  prs: Array<{ id: number; name: string }>; pos: Array<{ id: number; name: string }>; memos: Array<{ id: number; name: string }>; quotes: Array<{ id: number; name: string }>;
-  bills: Array<{ id: number; name: string }>; recurring: Array<{ id: number; name: string }>;
   filled: Record<string, { before: string | null; after: string | null }>;
+  finalName?: string;
+  /** when the kept vendor was renamed: the old/new name and the rows that carried the old one */
+  keepRename?: { from: string; to: string } & Rows;
 };
 
 const FILL = ["tax_id", "category", "line_group_id", "contact", "order_cycle", "lead_time", "pay_cycle"] as const;
+const NOT_PAYROLL = "payroll_period_id IS NULL AND svc_payout_batch_id IS NULL AND df_round_id IS NULL";
+const emptyRows = (): Rows => ({ prs: [], pos: [], memos: [], quotes: [], bills: [], recurring: [] });
 
-export function mergeVendors(args: { branchId: number; keepId: number; mergeIds: number[]; userId: number }): { merged: number; changed: number } {
+/** Vendors (active, this branch) with their usage — for a hand-picked merge. */
+export function previewVendors(branchId: number, ids: number[]): SimilarVendor[] {
+  const out: SimilarVendor[] = [];
+  for (const id of Array.from(new Set(ids))) {
+    const r = getDb().prepare("SELECT id, name, tax_id, category, line_group_id, reg_status FROM inventa_suppliers WHERE id = ? AND branch_id = ? AND active = 1").get(id, branchId) as Omit<SimilarVendor, "usage"> | undefined;
+    if (r) out.push({ ...r, usage: usageOf(branchId, r) });
+  }
+  return out;
+}
+
+/**
+ * Fold `mergeIds` into `keepId`. `finalName` (optional) is the name the merged vendor ends up with — the kept vendor is renamed to it, and EVERY place
+ * that used any of the names or ids (items, order lines, PR, PO, memo, quote, bills and recurring bills by their name) is updated to it.
+ */
+export function mergeVendors(args: { branchId: number; keepId: number; mergeIds: number[]; userId: number; finalName?: string | null }): { merged: number; changed: number; finalName: string } {
   const db = getDb();
   const ids = Array.from(new Set(args.mergeIds));
   if (ids.length === 0 || ids.includes(args.keepId)) throw new VendorMergeError("invalid");
@@ -96,28 +115,52 @@ export function mergeVendors(args: { branchId: number; keepId: number; mergeIds:
   if (keep.branch_id !== args.branchId) throw new VendorMergeError("branch_mismatch");
   if (!keep.active) throw new VendorMergeError("keep_inactive");
   const twins = ids.map((id) => get(id));
-  for (const t of twins) { if (!t) throw new VendorMergeError("not_found"); if (t.branch_id !== args.branchId) throw new VendorMergeError("branch_mismatch"); }
+  for (const t of twins) { if (!t) throw new VendorMergeError("not_found"); if (t.branch_id !== args.branchId) throw new VendorMergeError("branch_mismatch"); if (!t.active) throw new VendorMergeError("keep_inactive"); }
+  const finalName = (args.finalName ?? "").trim() || keep.name;
+  if (finalName.length > 200) throw new VendorMergeError("invalid");
+  if (finalName !== keep.name) {
+    // the new name must not already belong to some OTHER active vendor of the branch
+    const clash = db.prepare("SELECT id FROM inventa_suppliers WHERE branch_id = ? AND active = 1 AND id <> ? AND TRIM(name) = ? COLLATE NOCASE").all(args.branchId, keep.id, finalName) as Array<{ id: number }>;
+    if (clash.some((c) => !ids.includes(c.id))) throw new VendorMergeError("name_taken");
+  }
 
   let changed = 0;
   db.transaction(() => {
+    const named = (sql: string, ...p: Array<string | number>) => db.prepare(sql).all(...p) as Row[];
+    const ids_ = (sql: string, ...p: Array<string | number>) => (db.prepare(sql).all(...p) as Array<{ id: number }>).map((r) => r.id);
+    // 1) the kept vendor is renamed: everything that carried its old name (by id, or bills by name) follows
+    let keepRename: Undo["keepRename"];
+    if (finalName !== keep.name) {
+      const kr: Rows = emptyRows();
+      for (const [key, table] of [["prs", "purchase_requests"], ["pos", "purchase_orders"], ["memos", "memos"], ["quotes", "purchase_quotes"]] as const) {
+        kr[key] = named(`SELECT id, vendor_name AS name FROM ${table} WHERE vendor_id = ?`, keep.id);
+        db.prepare(`UPDATE ${table} SET vendor_name = ? WHERE vendor_id = ?`).run(finalName, keep.id);
+      }
+      kr.bills = named(`SELECT id, vendor_name AS name FROM accounta_expenses WHERE branch_id = ? AND TRIM(vendor_name) = ? COLLATE NOCASE AND ${NOT_PAYROLL}`, args.branchId, keep.name.trim());
+      for (const b of kr.bills) db.prepare("UPDATE accounta_expenses SET vendor_name = ? WHERE id = ?").run(finalName, b.id);
+      kr.recurring = named("SELECT id, vendor_name AS name FROM accounta_recurring_expenses WHERE branch_id = ? AND TRIM(vendor_name) = ? COLLATE NOCASE", args.branchId, keep.name.trim());
+      for (const r of kr.recurring) db.prepare("UPDATE accounta_recurring_expenses SET vendor_name = ? WHERE id = ?").run(finalName, r.id);
+      db.prepare("UPDATE inventa_suppliers SET name = ? WHERE id = ?").run(finalName, keep.id);
+      keepRename = { from: keep.name, to: finalName, ...kr };
+      changed += kr.prs.length + kr.pos.length + kr.memos.length + kr.quotes.length + kr.bills.length + kr.recurring.length;
+    }
+    // 2) each twin is folded in
     for (const t of twins as NonNullable<typeof twins[number]>[]) {
-      const u: Undo = { items: [], orderLines: [], prs: [], pos: [], memos: [], quotes: [], bills: [], recurring: [], filled: {} };
-      const ids_ = (sql: string, ...p: Array<string | number>) => (db.prepare(sql).all(...p) as Array<{ id: number }>).map((r) => r.id);
-      const named = (sql: string, ...p: Array<string | number>) => db.prepare(sql).all(...p) as Array<{ id: number; name: string }>;
-
+      const u: Undo = { ...emptyRows(), items: [], orderLines: [], filled: {}, finalName };
       u.items = ids_("SELECT id FROM inventa_items WHERE supplier_id = ?", t.id);
       db.prepare("UPDATE inventa_items SET supplier_id = ? WHERE supplier_id = ?").run(keep.id, t.id);
       u.orderLines = ids_("SELECT id FROM inventa_order_lines WHERE supplier_id = ?", t.id);
       db.prepare("UPDATE inventa_order_lines SET supplier_id = ? WHERE supplier_id = ?").run(keep.id, t.id);
       for (const [key, table] of [["prs", "purchase_requests"], ["pos", "purchase_orders"], ["memos", "memos"], ["quotes", "purchase_quotes"]] as const) {
         u[key] = named(`SELECT id, vendor_name AS name FROM ${table} WHERE vendor_id = ?`, t.id);
-        db.prepare(`UPDATE ${table} SET vendor_id = ?, vendor_name = ? WHERE vendor_id = ?`).run(keep.id, keep.name, t.id);
+        db.prepare(`UPDATE ${table} SET vendor_id = ?, vendor_name = ? WHERE vendor_id = ?`).run(keep.id, finalName, t.id);
       }
-      u.bills = named(`SELECT id, vendor_name AS name FROM accounta_expenses WHERE branch_id = ? AND TRIM(vendor_name) = ? COLLATE NOCASE AND TRIM(vendor_name) <> ?
-                        AND payroll_period_id IS NULL AND svc_payout_batch_id IS NULL AND df_round_id IS NULL`, args.branchId, t.name.trim(), keep.name.trim());
-      for (const b of u.bills) db.prepare("UPDATE accounta_expenses SET vendor_name = ? WHERE id = ?").run(keep.name, b.id);
-      u.recurring = named("SELECT id, vendor_name AS name FROM accounta_recurring_expenses WHERE branch_id = ? AND TRIM(vendor_name) = ? COLLATE NOCASE AND TRIM(vendor_name) <> ?", args.branchId, t.name.trim(), keep.name.trim());
-      for (const r of u.recurring) db.prepare("UPDATE accounta_recurring_expenses SET vendor_name = ? WHERE id = ?").run(keep.name, r.id);
+      // bills are matched by NAME only (accounta_expenses.vendor_id points at the legacy vendor table, not this master) and only the name is
+      // rewritten; payroll / SVC / DF bills are never touched
+      u.bills = named(`SELECT id, vendor_name AS name FROM accounta_expenses WHERE branch_id = ? AND TRIM(vendor_name) = ? COLLATE NOCASE AND TRIM(vendor_name) <> ? AND ${NOT_PAYROLL}`, args.branchId, t.name.trim(), finalName);
+      for (const b of u.bills) db.prepare("UPDATE accounta_expenses SET vendor_name = ? WHERE id = ?").run(finalName, b.id);
+      u.recurring = named("SELECT id, vendor_name AS name FROM accounta_recurring_expenses WHERE branch_id = ? AND TRIM(vendor_name) = ? COLLATE NOCASE AND TRIM(vendor_name) <> ?", args.branchId, t.name.trim(), finalName);
+      for (const r of u.recurring) db.prepare("UPDATE accounta_recurring_expenses SET vendor_name = ? WHERE id = ?").run(finalName, r.id);
 
       // fill the kept vendor's blanks from the twin
       const cur = get(keep.id)!;
@@ -129,14 +172,15 @@ export function mergeVendors(args: { branchId: number; keepId: number; mergeIds:
       // anything an earlier merge folded into this twin now belongs to the kept vendor too
       db.prepare("UPDATE inventa_suppliers SET merged_into = ? WHERE merged_into = ?").run(keep.id, t.id);
 
+      if (keepRename) { u.keepRename = keepRename; keepRename = undefined; }   // the rename is undone together with the first twin's merge record
       const n = u.items.length + u.orderLines.length + u.prs.length + u.pos.length + u.memos.length + u.quotes.length + u.bills.length + u.recurring.length;
       changed += n;
       db.prepare("INSERT INTO vendor_merges (branch_id, keep_id, keep_name, merged_id, merged_name, undo_json, summary, merged_by) VALUES (?,?,?,?,?,?,?,?)")
-        .run(args.branchId, keep.id, keep.name, t.id, t.name, JSON.stringify(u),
-          `บิล ${u.bills.length + u.recurring.length} · สินค้า ${u.items.length} · PR ${u.prs.length} · PO ${u.pos.length}`, args.userId);
+        .run(args.branchId, keep.id, finalName, t.id, t.name, JSON.stringify(u),
+          `บิล ${u.bills.length + u.recurring.length} · สินค้า ${u.items.length} · PR ${u.prs.length} · PO ${u.pos.length}${u.keepRename ? ` · เปลี่ยนชื่อจาก “${u.keepRename.from}”` : ""}`, args.userId);
     }
   })();
-  return { merged: ids.length, changed };
+  return { merged: ids.length, changed, finalName };
 }
 
 export function undoMerge(mergeId: number, branchId: number, userId: number): void {
@@ -145,17 +189,26 @@ export function undoMerge(mergeId: number, branchId: number, userId: number): vo
   if (!m) throw new VendorMergeError("not_found");
   if (m.undone_at) throw new VendorMergeError("already_undone");
   const u = JSON.parse(m.undo_json) as Undo;
-  const keep = db.prepare("SELECT active FROM inventa_suppliers WHERE id = ?").get(m.keep_id) as { active: number } | undefined;
+  const keep = db.prepare("SELECT active, name FROM inventa_suppliers WHERE id = ?").get(m.keep_id) as { active: number; name: string } | undefined;
   if (!keep || !keep.active) throw new VendorMergeError("keep_inactive");
+  const cur = (u.finalName ?? m.keep_name).trim();
   db.transaction(() => {
     const ph = (a: unknown[]) => a.map(() => "?").join(",");
     if (u.items.length) db.prepare(`UPDATE inventa_items SET supplier_id = ? WHERE supplier_id = ? AND id IN (${ph(u.items)})`).run(m.merged_id, m.keep_id, ...u.items);
     if (u.orderLines.length) db.prepare(`UPDATE inventa_order_lines SET supplier_id = ? WHERE supplier_id = ? AND id IN (${ph(u.orderLines)})`).run(m.merged_id, m.keep_id, ...u.orderLines);
     for (const [key, table] of [["prs", "purchase_requests"], ["pos", "purchase_orders"], ["memos", "memos"], ["quotes", "purchase_quotes"]] as const)
       for (const r of u[key]) db.prepare(`UPDATE ${table} SET vendor_id = ?, vendor_name = ? WHERE id = ? AND vendor_id = ?`).run(m.merged_id, r.name, r.id, m.keep_id);
-    for (const b of u.bills) db.prepare("UPDATE accounta_expenses SET vendor_name = ? WHERE id = ? AND TRIM(vendor_name) = ? COLLATE NOCASE").run(b.name, b.id, m.keep_name.trim());
-    for (const r of u.recurring) db.prepare("UPDATE accounta_recurring_expenses SET vendor_name = ? WHERE id = ? AND TRIM(vendor_name) = ? COLLATE NOCASE").run(r.name, r.id, m.keep_name.trim());
+    for (const b of u.bills) db.prepare("UPDATE accounta_expenses SET vendor_name = ? WHERE id = ? AND TRIM(vendor_name) = ? COLLATE NOCASE").run(b.name, b.id, cur);
+    for (const r of u.recurring) db.prepare("UPDATE accounta_recurring_expenses SET vendor_name = ? WHERE id = ? AND TRIM(vendor_name) = ? COLLATE NOCASE").run(r.name, r.id, cur);
     for (const [f, v] of Object.entries(u.filled)) db.prepare(`UPDATE inventa_suppliers SET ${f} = ? WHERE id = ? AND ${f} = ?`).run(v.before, m.keep_id, v.after);
+    const kr = u.keepRename;
+    if (kr) {   // the kept vendor gets its old name back, with the rows that carried it
+      for (const [key, table] of [["prs", "purchase_requests"], ["pos", "purchase_orders"], ["memos", "memos"], ["quotes", "purchase_quotes"]] as const)
+        for (const r of kr[key]) db.prepare(`UPDATE ${table} SET vendor_name = ? WHERE id = ? AND vendor_id = ?`).run(r.name, r.id, m.keep_id);
+      for (const b of kr.bills) db.prepare("UPDATE accounta_expenses SET vendor_name = ? WHERE id = ? AND TRIM(vendor_name) = ? COLLATE NOCASE").run(b.name, b.id, kr.to);
+      for (const r of kr.recurring) db.prepare("UPDATE accounta_recurring_expenses SET vendor_name = ? WHERE id = ? AND TRIM(vendor_name) = ? COLLATE NOCASE").run(r.name, r.id, kr.to);
+      db.prepare("UPDATE inventa_suppliers SET name = ? WHERE id = ? AND name = ?").run(kr.from, m.keep_id, kr.to);
+    }
     db.prepare("UPDATE inventa_suppliers SET active = 1, merged_into = NULL WHERE id = ?").run(m.merged_id);
     db.prepare("UPDATE vendor_merges SET undone_at = datetime('now'), undone_by = ? WHERE id = ?").run(userId, m.id);
   })();
