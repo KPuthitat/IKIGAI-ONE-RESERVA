@@ -47,7 +47,7 @@ function quotaFor(branchId: number) {
   } catch { return null; }
 }
 
-export async function GET() {
+export async function GET(req: Request) {
   const user = getSessionUser();
   if (!user) return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
   const branchId = user.activeBranchId ?? null;
@@ -65,8 +65,16 @@ export async function GET() {
   const prs = canKey
     ? listPrs({ branchIds: [branchId] }).filter((p) => p.requestedBy === user.id && p.createdAt.slice(0, 7) === month).slice(0, 30)
     : [];
+  // A vendor's item list (INVENTA items tied to that vendor of THIS branch) for the pick-from-list ordering (owner 2026-12-07).
+  // The price is only a starting point (last purchase price, else unit cost) and stays editable; nothing here changes stock.
+  const vendorId = Number(new URL(req.url).searchParams.get("vendor"));
+  const catalog = canKey && Number.isInteger(vendorId) && vendorId > 0
+    ? (getDb().prepare(`SELECT i.id, i.name, COALESCE(i.unit, '') AS unit, COALESCE(NULLIF(i.last_purchase_price, 0), i.unit_cost, 0) AS price
+        FROM inventa_items i JOIN inventa_suppliers s ON s.id = i.supplier_id AND s.branch_id = i.branch_id
+        WHERE i.active = 1 AND i.branch_id = ? AND i.supplier_id = ? ORDER BY i.name COLLATE NOCASE`).all(branchId, vendorId))
+    : [];
   return NextResponse.json({
-    ok: true,
+    ok: true, catalog,
     branch: { id: branchId, name: branch?.name ?? "" },
     access: { isAdmin: isAdminHere, canKey, today: todayBkk() },
     category: materialCategory(),

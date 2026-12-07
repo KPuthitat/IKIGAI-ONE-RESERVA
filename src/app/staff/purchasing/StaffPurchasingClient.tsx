@@ -15,6 +15,7 @@ type State = {
   quota: Quota; vendors: Array<{ id: number; name: string }>; prs: PrRow[];
 };
 type Line = { description: string; qty: string; unit: string; price: string };
+type CatalogItem = { id: number; name: string; unit: string; price: number };
 
 const baht = (n: number) => n.toLocaleString("th-TH", { maximumFractionDigits: 0 });
 const STATUS_TH: Record<string, string> = { draft: "ร่าง", submitted: "รออนุมัติ", approved: "อนุมัติแล้ว", rejected: "ไม่อนุมัติ", ordered: "สั่งซื้อแล้ว", received: "รับของแล้ว", closed: "ปิด", cancelled: "ยกเลิก" };
@@ -37,6 +38,9 @@ export default function StaffPurchasingClient() {
   const [needOver, setNeedOver] = useState(false);   // the server asked for an over-budget reason
   const [lines, setLines] = useState<Line[]>([emptyLine()]);
   const [editId, setEditId] = useState<number | null>(null);
+  // pick-from-list ordering: the chosen vendor's items (link from the LINE purchasing group carries ?vendor=)
+  const [catalog, setCatalog] = useState<CatalogItem[]>([]);
+  const [picks, setPicks] = useState<Record<number, string>>({});
 
   const load = useCallback(async () => {
     try {
@@ -47,6 +51,26 @@ export default function StaffPurchasingClient() {
     } catch { setErr("เชื่อมต่อไม่สำเร็จ"); }
   }, []);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    const v = Number(new URLSearchParams(window.location.search).get("vendor"));
+    if (Number.isInteger(v) && v > 0) setVendorId(v);
+  }, []);
+  useEffect(() => {
+    setPicks({});
+    if (!vendorId) { setCatalog([]); return; }
+    let alive = true;
+    fetch(apiUrl(`/api/staff/purchasing?vendor=${vendorId}`), { cache: "no-store" })
+      .then((r) => r.json()).then((j) => { if (alive) setCatalog(Array.isArray(j.catalog) ? j.catalog : []); })
+      .catch(() => { if (alive) setCatalog([]); });
+    return () => { alive = false; };
+  }, [vendorId]);
+  function addPicked() {
+    const add: Line[] = catalog.filter((c) => Number(picks[c.id]) > 0).map((c) => ({ description: c.name, qty: String(Number(picks[c.id])), unit: c.unit, price: c.price ? String(c.price) : "" }));
+    if (add.length === 0) return;
+    setLines((a) => [...a.filter((l) => l.description.trim()), ...add]);
+    if (!title.trim() && s) setTitle(`สั่งของ ${s.vendors.find((v) => v.id === vendorId)?.name ?? ""} ${s.access.today}`.trim());
+    setPicks({});
+  }
 
   async function post(body: Record<string, unknown>, okText?: string): Promise<{ ok: boolean; j: Record<string, unknown> }> {
     setBusy(true); setMsg(null);
@@ -167,6 +191,21 @@ export default function StaffPurchasingClient() {
               <option value={0}>ไม่มี VAT</option><option value={7}>VAT 7%</option>
             </select>
           </div>
+          {catalog.length > 0 && (
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50/40 p-2 space-y-1.5">
+              <div className="text-sm font-semibold text-emerald-800">เลือกสินค้าของร้านนี้ ({catalog.length} รายการ) — ใส่จำนวนที่ต้องการ</div>
+              <div className="max-h-72 overflow-y-auto divide-y divide-emerald-100">
+                {catalog.map((c) => (
+                  <div key={c.id} className="flex items-center gap-2 py-1 text-sm">
+                    <div className="flex-1 min-w-0 truncate">{c.name}<span className="text-[11px] text-slate-400"> {c.unit}{c.price ? ` · ฿${baht(c.price)}` : ""}</span></div>
+                    <input className="input !w-20 !py-1 text-right" inputMode="decimal" placeholder="0" value={picks[c.id] ?? ""} onChange={(e) => setPicks((p) => ({ ...p, [c.id]: e.target.value }))} />
+                  </div>
+                ))}
+              </div>
+              <button type="button" className="btn btn-secondary text-sm" disabled={!Object.values(picks).some((v) => Number(v) > 0)} onClick={addPicked}>เพิ่มลงใบขอซื้อ</button>
+              <p className="text-[11px] text-slate-400">ราคาที่เติมให้เป็นราคาล่าสุดของร้าน แก้ได้ในรายการด้านล่าง · ไม่มีสินค้าที่ต้องการ พิมพ์เพิ่มเองได้</p>
+            </div>
+          )}
           <div className="space-y-2">
             {lines.map((l, i) => (
               <div key={i} className="grid grid-cols-12 gap-1.5">

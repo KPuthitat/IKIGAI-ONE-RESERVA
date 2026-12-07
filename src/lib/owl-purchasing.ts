@@ -114,24 +114,84 @@ const dataOf = (kind: "y" | "n", id: number, line: string, secret: string, now =
   return `${body}:${sign(body, secret)}`;
 };
 
+// ── link-based ordering: ask the vendor, then send a card that opens that vendor's item list ──────────
+
+const ORDER_INTENT = /^(?:แจ้ง|จะ|ขอ)?\s*สั่ง(?:ของ|ซื้อ|วัตถุดิบ)/;
+const baseUrl = () => (process.env.PUBLIC_BASE_URL ?? "https://ikigaimedihealth.com").replace(/\/$/, "");
+
+/** Which branch an order is for: named in the text → the only group branch the sender may key → ask. */
+function resolveBranch(groupBranches: Br[], text: string, line: string | undefined): { branch: Br } | { reply: string } {
+  if (!line) return { reply: "ผู้สั่งต้องผูก LINE กับระบบก่อนครับ" };
+  const named = branchesNamedIn(text, groupBranches);
+  if (named.length > 1) return { reply: `ข้อความมีหลายสาขา (${named.map((b) => b.name).join(", ")}) ครับ กรุณาแยกส่งทีละสาขา` };
+  if (named[0]) return viewerForLine(line, named[0].id) ? { branch: named[0] } : { reply: `ผู้สั่งไม่มีสิทธิ์คีย์ PR ของสาขา ${named[0].name} ครับ (หัวหน้าสาขา หรือผู้ที่ได้รับมอบหมายและหัวหน้ากดรับทราบแล้ววันนี้)` };
+  const mine = groupBranches.filter((b) => viewerForLine(line, b.id));
+  if (mine.length === 1) return { branch: mine[0] };
+  if (mine.length === 0) return { reply: "ผู้สั่งต้องผูก LINE กับระบบและมีสิทธิ์คีย์ PR ของสาขาในกลุ่มนี้ก่อนครับ (หัวหน้าสาขา หรือผู้ที่ได้รับมอบหมายและหัวหน้ากดรับทราบแล้ววันนี้)" };
+  return { reply: `สั่งของสาขาไหนครับ? กรุณาเขียนชื่อสาขาในข้อความ (${mine.map((b) => b.name).join(" / ")}) แล้วแท็กนกฮูกส่งใหม่` };
+}
+
+/** The card with the link to that vendor's item list (the page re-checks login, branch and PR-keying rights). */
+export function vendorLinkCard(branch: { id: number; name: string }, vendor: { id: number; name: string }) {
+  const url = `${baseUrl()}/staff/purchasing?branch=${branch.id}&vendor=${vendor.id}`;
+  return { flex: { type: "flex" as const, altText: `เลือกสินค้า ${vendor.name} · ${branch.name}`, contents: {
+    type: "bubble" as const, size: "kilo" as const,
+    header: { type: "box" as const, layout: "vertical" as const, backgroundColor: "#14532d", paddingAll: "14px", contents: [{ type: "text" as const, text: `สั่งของ ${vendor.name}`, color: "#ffffff", weight: "bold" as const, size: "md" as const, wrap: true }] },
+    body: { type: "box" as const, layout: "vertical" as const, spacing: "sm" as const, paddingAll: "14px", contents: [
+      { type: "text" as const, text: branch.name, weight: "bold" as const, size: "md" as const, color: "#1a1a2e" },
+      { type: "text" as const, text: "กดปุ่มเพื่อเข้าไปเลือกสินค้าและจำนวนของร้านนี้ แล้วบันทึกเป็นใบขอซื้อ (PR) ในระบบ", size: "sm" as const, color: "#1a1a2e", wrap: true } ] },
+    footer: { type: "box" as const, layout: "vertical" as const, contents: [{ type: "button" as const, style: "primary" as const, color: "#15803d", action: { type: "uri" as const, label: "เลือกสินค้า", uri: url } }] }
+  } } };
+}
+
+function vendorNamedIn(branchId: number, text: string): { id: number; name: string } | "none" | "ambiguous" {
+  const t = norm(text);
+  const rows = getDb().prepare("SELECT id, name FROM inventa_suppliers WHERE branch_id = ? AND active = 1").all(branchId) as Array<{ id: number; name: string }>;
+  const hit = rows.filter((r) => { const m = norm(r.name); return m.length >= 3 && t.includes(m); });
+  if (hit.length === 1) return hit[0];
+  if (hit.length > 1) return "ambiguous";
+  return matchVendor(branchId, text.replace(/^(?:แจ้ง|จะ|ขอ)?\s*สั่ง(?:ของ|ซื้อ|วัตถุดิบ)\s*/, "").trim());
+}
+
+function startVendorAsk(a: { groupId: string; lineUserId?: string; text: string }, groupBranches: Br[]): PurchasingReply {
+  const r = resolveBranch(groupBranches, a.text, a.lineUserId);
+  if ("reply" in r) return r.reply;
+  const v = vendorNamedIn(r.branch.id, a.text);
+  if (typeof v === "object") return vendorLinkCard(r.branch, v);   // the vendor was already named: no question needed
+  getDb().prepare("INSERT INTO owl_pr_asks (group_id, issuer_line, branch_id) VALUES (?, ?, ?) ON CONFLICT(group_id, issuer_line) DO UPDATE SET branch_id = excluded.branch_id, created_at = CURRENT_TIMESTAMP").run(a.groupId, a.lineUserId as string, r.branch.id);
+  return `สั่งของ ${r.branch.name} กับ vendor เจ้าไหนครับ? แท็กนกฮูกแล้วพิมพ์ชื่อ vendor ตอบมาได้เลย (ภายใน 10 นาที) เช่น “@นกฮูก Freshket”`;
+}
+
+function answerVendorAsk(a: { groupId: string; lineUserId?: string; text: string }, branch: Br | undefined): PurchasingReply | undefined {
+  if (!branch || !a.lineUserId) return undefined;
+  const del = () => getDb().prepare("DELETE FROM owl_pr_asks WHERE group_id = ? AND issuer_line = ?").run(a.groupId, a.lineUserId);
+  if (/^(ยกเลิก|ไม่สั่ง|ไม่เอา)/.test(a.text.trim())) { del(); return "ยกเลิกแล้วครับ"; }
+  if (!viewerForLine(a.lineUserId, branch.id)) { del(); return `ผู้สั่งไม่มีสิทธิ์คีย์ PR ของสาขา ${branch.name} แล้วครับ`; }
+  const v = vendorNamedIn(branch.id, a.text);
+  if (typeof v === "object") { del(); return vendorLinkCard(branch, v); }
+  return v === "ambiguous" ? "ชื่อนี้ตรงกับ vendor หลายรายครับ พิมพ์ชื่อให้เจาะจงขึ้นหน่อย (หรือพิมพ์ “ยกเลิก”)"
+    : "ไม่พบ vendor ชื่อนี้ในรายชื่อของสาขาครับ พิมพ์ชื่อใหม่ (แท็กนกฮูก) หรือพิมพ์ “ยกเลิก” — เพิ่ม vendor ได้ที่ ACCOUNTA → ผู้จำหน่าย / คู่ค้า";
+}
+
 /** Handle an order text in a purchasing group. Returns a reply, or undefined when the group is not a purchasing group / the text is no order. */
 export async function handleOrderMessage(a: {
   groupId: string; lineUserId?: string; text: string; secret: string; today?: string;
   parse?: (text: string, today: string) => Promise<ParsedOrder>;
 }): Promise<PurchasingReply | undefined> {
   const groupBranches = purchasingGroupBranches(a.groupId);
-  if (groupBranches.length === 0 || !looksLikeOrder(a.text)) return undefined;
-  if (!a.lineUserId) return "ผู้สั่งต้องผูก LINE กับระบบก่อนครับ";
-  // which branch: named in the text → else the only branch of this group the sender may key → else ask
-  const named = branchesNamedIn(a.text, groupBranches);
-  if (named.length > 1) return `ข้อความมีหลายสาขา (${named.map((b) => b.name).join(", ")}) ครับ กรุณาแยกส่งทีละสาขา`;
-  let branch: Br | undefined = named[0];
-  if (!branch) {
-    const mine = groupBranches.filter((b) => viewerForLine(a.lineUserId, b.id));
-    if (mine.length === 1) branch = mine[0];
-    else if (mine.length === 0) return "ผู้สั่งต้องผูก LINE กับระบบและมีสิทธิ์คีย์ PR ของสาขาในกลุ่มนี้ก่อนครับ (หัวหน้าสาขา หรือผู้ที่ได้รับมอบหมายและหัวหน้ากดรับทราบแล้ววันนี้)";
-    else return `สั่งของสาขาไหนครับ? กรุณาเขียนชื่อสาขาในข้อความ (${mine.map((b) => b.name).join(" / ")}) แล้วแท็กนกฮูกส่งใหม่`;
+  if (groupBranches.length === 0) return undefined;
+  const isOrder = looksLikeOrder(a.text);
+  const pendingAsk = a.lineUserId ? getDb().prepare("SELECT branch_id FROM owl_pr_asks WHERE group_id = ? AND issuer_line = ? AND created_at >= datetime('now', '-10 minutes')").get(a.groupId, a.lineUserId) as { branch_id: number } | undefined : undefined;
+  // "สั่งกับ vendor เจ้าไหน": a short tagged text is either the answer to that question or the start of a link-based order
+  if (!isOrder) {
+    if (pendingAsk) return answerVendorAsk(a, groupBranches.find((b) => b.id === pendingAsk.branch_id));
+    if (ORDER_INTENT.test(a.text.trim()) && a.text.length <= 120) return startVendorAsk(a, groupBranches);
+    return undefined;
   }
+  const r = resolveBranch(groupBranches, a.text, a.lineUserId);
+  if ("reply" in r) return r.reply;
+  const branch = r.branch;
+  if (!a.lineUserId) return undefined;
   const branchId = branch.id;
   const who = viewerForLine(a.lineUserId, branchId);
   if (!who) return `ผู้สั่งไม่มีสิทธิ์คีย์ PR ของสาขา ${branch.name} ครับ (หัวหน้าสาขา หรือผู้ที่ได้รับมอบหมายและหัวหน้ากดรับทราบแล้ววันนี้)`;
