@@ -121,7 +121,7 @@ export const isOrderIntent = (text: string) => { const t = text.trim(); return t
 const baseUrl = () => (process.env.PUBLIC_BASE_URL ?? "https://ikigaimedihealth.com").replace(/\/$/, "");
 
 /** Which branch an order is for: named in the text → the only group branch the sender may key → ask. */
-function resolveBranch(groupBranches: Br[], text: string, line: string | undefined): { branch: Br } | { reply: string } {
+function resolveBranch(groupBranches: Br[], text: string, line: string | undefined): { branch: Br } | { reply: string } | { choose: Br[] } {
   if (!line) return { reply: "ผู้สั่งต้องผูก LINE กับระบบก่อนครับ" };
   const named = branchesNamedIn(text, groupBranches);
   if (named.length > 1) return { reply: `ข้อความมีหลายสาขา (${named.map((b) => b.name).join(", ")}) ครับ กรุณาแยกส่งทีละสาขา` };
@@ -129,7 +129,7 @@ function resolveBranch(groupBranches: Br[], text: string, line: string | undefin
   const mine = groupBranches.filter((b) => viewerForLine(line, b.id));
   if (mine.length === 1) return { branch: mine[0] };
   if (mine.length === 0) return { reply: "ผู้สั่งต้องผูก LINE กับระบบและมีสิทธิ์คีย์ PR ของสาขาในกลุ่มนี้ก่อนครับ (หัวหน้าสาขา หรือผู้ที่ได้รับมอบหมายและหัวหน้ากดรับทราบแล้ววันนี้)" };
-  return { reply: `สั่งของสาขาไหนครับ? กรุณาเขียนชื่อสาขาในข้อความ (${mine.map((b) => b.name).join(" / ")}) แล้วแท็กนกฮูกส่งใหม่` };
+  return { choose: mine };
 }
 
 /** The card with the link to that vendor's item list (the page re-checks login, branch and PR-keying rights). */
@@ -157,21 +157,42 @@ function vendorNamedIn(branchId: number, text: string): { id: number; name: stri
 function startVendorAsk(a: { groupId: string; lineUserId?: string; text: string }, groupBranches: Br[]): PurchasingReply {
   const r = resolveBranch(groupBranches, a.text, a.lineUserId);
   if ("reply" in r) return r.reply;
+  if ("choose" in r) {
+    // the sender may key several branches of this group: ask the branch first (branch_id 0 = not chosen yet), answered by a short tagged reply
+    getDb().prepare("INSERT INTO owl_pr_asks (group_id, issuer_line, branch_id) VALUES (?, ?, 0) ON CONFLICT(group_id, issuer_line) DO UPDATE SET branch_id = 0, created_at = CURRENT_TIMESTAMP").run(a.groupId, a.lineUserId as string);
+    return `สั่งของสาขาไหนครับ? พิมพ์ชื่อสาขาตอบมาได้เลย ไม่ต้องแท็ก (${r.choose.map((b) => b.name).join(" / ")}) เช่น “${r.choose[0].name.split(/\s+/)[0]}”`;
+  }
   const v = vendorNamedIn(r.branch.id, a.text);
   if (typeof v === "object") return vendorLinkCard(r.branch, v);   // the vendor was already named: no question needed
   getDb().prepare("INSERT INTO owl_pr_asks (group_id, issuer_line, branch_id) VALUES (?, ?, ?) ON CONFLICT(group_id, issuer_line) DO UPDATE SET branch_id = excluded.branch_id, created_at = CURRENT_TIMESTAMP").run(a.groupId, a.lineUserId as string, r.branch.id);
-  return `สั่งของ ${r.branch.name} กับ vendor เจ้าไหนครับ? แท็กนกฮูกแล้วพิมพ์ชื่อ vendor ตอบมาได้เลย (ภายใน 10 นาที) เช่น “@นกฮูก Freshket”`;
+  return `สั่งของ ${r.branch.name} กับ vendor เจ้าไหนครับ? พิมพ์ชื่อ vendor ตอบมาได้เลย ไม่ต้องแท็ก (ภายใน 10 นาที) เช่น “Freshket”`;
 }
 
-function answerVendorAsk(a: { groupId: string; lineUserId?: string; text: string }, branch: Br | undefined): PurchasingReply | undefined {
+/** The sender was asked which branch: a short tagged reply names it, then the vendor question follows (or the card, when the vendor is in the same reply). */
+function answerBranchAsk(a: { groupId: string; lineUserId?: string; text: string }, groupBranches: Br[], quiet = false): PurchasingReply | undefined {
+  if (!a.lineUserId) return undefined;
+  const del = () => getDb().prepare("DELETE FROM owl_pr_asks WHERE group_id = ? AND issuer_line = ?").run(a.groupId, a.lineUserId);
+  if (/^(ยกเลิก|ไม่สั่ง|ไม่เอา)/.test(a.text.trim())) { del(); return "ยกเลิกแล้วครับ"; }
+  const named = branchesNamedIn(a.text, groupBranches);
+  if (named.length !== 1) return quiet ? undefined : `ไม่แน่ใจว่าสาขาไหนครับ พิมพ์ชื่อสาขาเดียว (${groupBranches.map((b) => b.name).join(" / ")}) หรือพิมพ์ “ยกเลิก”`;
+  const b = named[0];
+  if (!viewerForLine(a.lineUserId, b.id)) { del(); return `ผู้สั่งไม่มีสิทธิ์คีย์ PR ของสาขา ${b.name} ครับ`; }
+  const v = vendorNamedIn(b.id, a.text.replace(new RegExp(branchAliases(b).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "gi"), " "));
+  if (typeof v === "object") { del(); return vendorLinkCard(b, v); }
+  getDb().prepare("UPDATE owl_pr_asks SET branch_id = ?, created_at = CURRENT_TIMESTAMP WHERE group_id = ? AND issuer_line = ?").run(b.id, a.groupId, a.lineUserId);
+  return `สั่งของ ${b.name} กับ vendor เจ้าไหนครับ? พิมพ์ชื่อ vendor ตอบมาได้เลย ไม่ต้องแท็ก (ภายใน 10 นาที) เช่น “Freshket”`;
+}
+
+function answerVendorAsk(a: { groupId: string; lineUserId?: string; text: string }, branch: Br | undefined, quiet = false): PurchasingReply | undefined {
   if (!branch || !a.lineUserId) return undefined;
   const del = () => getDb().prepare("DELETE FROM owl_pr_asks WHERE group_id = ? AND issuer_line = ?").run(a.groupId, a.lineUserId);
   if (/^(ยกเลิก|ไม่สั่ง|ไม่เอา)/.test(a.text.trim())) { del(); return "ยกเลิกแล้วครับ"; }
   if (!viewerForLine(a.lineUserId, branch.id)) { del(); return `ผู้สั่งไม่มีสิทธิ์คีย์ PR ของสาขา ${branch.name} แล้วครับ`; }
   const v = vendorNamedIn(branch.id, a.text);
   if (typeof v === "object") { del(); return vendorLinkCard(branch, v); }
+  if (quiet && v === "none") return undefined;   // untagged chatter that matches nothing: stay silent
   return v === "ambiguous" ? "ชื่อนี้ตรงกับ vendor หลายรายครับ พิมพ์ชื่อให้เจาะจงขึ้นหน่อย (หรือพิมพ์ “ยกเลิก”)"
-    : "ไม่พบ vendor ชื่อนี้ในรายชื่อของสาขาครับ พิมพ์ชื่อใหม่ (แท็กนกฮูก) หรือพิมพ์ “ยกเลิก” — เพิ่ม vendor ได้ที่ ACCOUNTA → ผู้จำหน่าย / คู่ค้า";
+    : "ไม่พบ vendor ชื่อนี้ในรายชื่อของสาขาครับ พิมพ์ชื่อใหม่ หรือพิมพ์ “ยกเลิก” — เพิ่ม vendor ได้ที่ ACCOUNTA → ผู้จำหน่าย / คู่ค้า";
 }
 
 /** Handle an order text in a purchasing group. Returns a reply, or undefined when the group is not a purchasing group / the text is no order. */
@@ -185,12 +206,14 @@ export async function handleOrderMessage(a: {
   const pendingAsk = a.lineUserId ? getDb().prepare("SELECT branch_id FROM owl_pr_asks WHERE group_id = ? AND issuer_line = ? AND created_at >= datetime('now', '-10 minutes')").get(a.groupId, a.lineUserId) as { branch_id: number } | undefined : undefined;
   // "สั่งกับ vendor เจ้าไหน": a short tagged text is either the answer to that question or the start of a link-based order
   if (!isOrder) {
+    if (pendingAsk && pendingAsk.branch_id === 0) return answerBranchAsk(a, groupBranches);
     if (pendingAsk) return answerVendorAsk(a, groupBranches.find((b) => b.id === pendingAsk.branch_id));
     if (isOrderIntent(a.text)) return startVendorAsk(a, groupBranches);
     return undefined;
   }
   const r = resolveBranch(groupBranches, a.text, a.lineUserId);
   if ("reply" in r) return r.reply;
+  if ("choose" in r) return `สั่งของสาขาไหนครับ? กรุณาเขียนชื่อสาขาในข้อความ (${r.choose.map((b) => b.name).join(" / ")}) แล้วแท็กนกฮูกส่งใหม่`;
   const branch = r.branch;
   if (!a.lineUserId) return undefined;
   const branchId = branch.id;
@@ -276,4 +299,19 @@ export function handlePrPostback(a: { data: string; groupId: string; lineUserId?
     return e instanceof PurchasingError ? `สร้างไม่สำเร็จ: ${PURCHASING_ERROR_TH[e.code]}` : "สร้างไม่สำเร็จ ลองใหม่อีกครั้งครับ";
   }
   return `สร้าง PR ร่างแล้ว ${made.length} ใบครับ\n${made.map((m) => `• ${m}`).join("\n")}\nเปิดตรวจ/แก้ที่ระบบจัดซื้อ แล้วกดส่งอนุมัติ (ยังไม่ได้ส่ง)`;
+}
+
+// ── answers without the tag (owner 2026-12-07): ONLY the reply to a question the bot itself opened for that person, for 10 minutes ──
+
+export const hasOpenAsk = (groupId: string, line: string | undefined): boolean =>
+  !!line && !!getDb().prepare("SELECT 1 FROM owl_pr_asks WHERE group_id = ? AND issuer_line = ? AND created_at >= datetime('now', '-10 minutes')").get(groupId, line);
+
+/** An untagged message from the person the bot is waiting for. Anything that does not match the open question is ignored (undefined = stay silent). */
+export function handleUntaggedAnswer(a: { groupId: string; lineUserId?: string; text: string }): PurchasingReply | undefined {
+  if (!a.lineUserId || a.text.length > 80) return undefined;
+  const groupBranches = purchasingGroupBranches(a.groupId);
+  if (groupBranches.length === 0) return undefined;
+  const ask = getDb().prepare("SELECT branch_id FROM owl_pr_asks WHERE group_id = ? AND issuer_line = ? AND created_at >= datetime('now', '-10 minutes')").get(a.groupId, a.lineUserId) as { branch_id: number } | undefined;
+  if (!ask) return undefined;
+  return ask.branch_id === 0 ? answerBranchAsk(a, groupBranches, true) : answerVendorAsk(a, groupBranches.find((b) => b.id === ask.branch_id), true);
 }

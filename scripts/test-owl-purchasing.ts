@@ -142,6 +142,21 @@ process.env.DATABASE_PATH = TMP;
   ok("the answer → a card with the link to that vendor's items", lj.includes(`/staff/purchasing?branch=${B1}&vendor=${fk}`) && lj.includes("เลือกสินค้า") && asks() === 0);
   ok("naming the vendor at once skips the question", JSON.stringify(await say("Uboss", "สั่งของ Freshket")).includes(`vendor=${fk}`) && asks() === 0);
   await say("Uboss", "สั่งของ");
+  // branch question first (the owner may key both branches of the shared group)
+  db.prepare("DELETE FROM owl_pr_asks").run();
+  const G5 = "C" + "f".repeat(32);
+  await S.handleGroupMessage({ groupId: G5, lineUserId: "Uowner", text: "ตั้งกลุ่มจัดซื้อ นามะ ไฮโป", mentionedSelf: true, secret: SECRET });
+  const qb = await say("Uowner", "นกฮูก สั่งแก๊สหน่อย", G5);
+  ok("a person who may key both branches is asked the branch first", typeof qb === "string" && qb.includes("สาขาไหน") && asks() === 1);
+  ok("an unclear branch answer → asked again", String(await say("Uowner", "อะไรก็ได้", G5)).includes("ไม่แน่ใจว่าสาขาไหน"));
+  const qv = await say("Uowner", "นามะ", G5);
+  ok("a short tagged branch answer → the vendor question follows", typeof qv === "string" && qv.includes("NAMA PASTA") && qv.includes("เจ้าไหน"));
+  ok("then the vendor answer → the card for that branch", JSON.stringify(await say("Uowner", "Freshket", G5)).includes(`branch=${B1}&vendor=${fk}`) && asks() === 0);
+  await say("Uowner", "สั่งของ", G5);
+  ok("branch and vendor in one reply → the card at once", JSON.stringify(await say("Uowner", "นามะ Freshket", G5)).includes(`branch=${B1}&vendor=${fk}`) && asks() === 0);
+  await say("Uowner", "สั่งของ", G5);
+  ok("'ยกเลิก' also closes the branch question", String(await say("Uowner", "ยกเลิก", G5)).includes("ยกเลิกแล้ว") && asks() === 0);
+  await say("Uboss", "สั่งของ");
   ok("'ยกเลิก' closes the question", String(await say("Uboss", "ยกเลิก")).includes("ยกเลิกแล้ว") && asks() === 0);
   await say("Uboss", "สั่งของ");
   db.prepare("UPDATE owl_pr_asks SET created_at = datetime('now', '-30 minutes')").run();
@@ -152,6 +167,25 @@ process.env.DATABASE_PATH = TMP;
         FROM inventa_items i JOIN inventa_suppliers s ON s.id = i.supplier_id AND s.branch_id = i.branch_id
         WHERE i.active = 1 AND i.branch_id = ? AND i.supplier_id = ? ORDER BY i.name COLLATE NOCASE`).all(B1, fk) as Array<{ id: number; price: number }>;
   ok("the item list query returns the vendor's items with the last purchase price", cat.length === 1 && cat[0].id === inv && cat[0].price === 35);
+
+  console.log("\nanswers without the tag:");
+  db.prepare("DELETE FROM owl_pr_asks").run();
+  const quiet = (line: string, text: string, g = G5) => S.handleGroupMessage({ groupId: g, lineUserId: line, text, mentionedSelf: false, secret: SECRET });
+  ok("no open question → untagged chatter is ignored", (await quiet("Uowner", "นามะ")) === null && (await quiet("Uowner", "สั่งของ")) === null);
+  await say("Uowner", "สั่งแก๊สหน่อย", G5);
+  ok("the bot asked the branch → the sender's untagged short answer is read", String(await quiet("Uowner", "ไฮโป")).includes("HYPO") && asks() === 1);
+  ok("someone else's untagged message is not taken as the answer", (await quiet("Uboss", "Freshket")) === null);
+  ok("untagged chatter that matches nothing → silent, the question stays open", (await quiet("Uowner", "ขอบคุณค่ะ")) === null && asks() === 1);
+  ok("a long untagged message is ignored", (await quiet("Uowner", "Freshket " + "ก".repeat(90))) === null);
+  ok("a vendor the branch does not have → silent", (await quiet("Uowner", "Freshket")) === null);
+  db.prepare("INSERT INTO inventa_suppliers (branch_id, name) VALUES (?, 'แก๊สไทย')").run(B2);
+  const gas = (db.prepare("SELECT id FROM inventa_suppliers WHERE name = 'แก๊สไทย'").get() as { id: number }).id;
+  ok("untagged 'แก๊ส' → the card for HYPO's vendor", JSON.stringify(await quiet("Uowner", "แก๊ส")).includes(`branch=${B2}&vendor=${gas}`) && asks() === 0);
+  await say("Uowner", "สั่งของ", G5);
+  ok("untagged 'ยกเลิก' closes the question", String(await quiet("Uowner", "ยกเลิก")).includes("ยกเลิกแล้ว") && asks() === 0);
+  await say("Uowner", "สั่งของ", G5);
+  db.prepare("UPDATE owl_pr_asks SET created_at = datetime('now', '-30 minutes')").run();
+  ok("an expired question no longer reads untagged messages", (await quiet("Uowner", "นามะ")) === null && O.hasOpenAsk(G5, "Uowner") === false);
 
   console.log(`\n${passed} passed, ${failed} failed`);
   cleanup();
