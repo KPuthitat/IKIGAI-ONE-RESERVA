@@ -1230,6 +1230,15 @@ export type GuestMetrics = {
   prevPartySize: number | null; partyMomPct: number | null;
   prevSpendPerHead: number | null; spendMomPct: number | null;
 };
+/** Sales totals of a branch over a range (days with sales only) — shared by the branch comparison (owner 2026-12-07). */
+export type RangeSalesTotals = { nett: number; gross: number; bills: number; pax: number; days: number };
+export function rangeSalesTotals(branchId: number, start: string, end: string): RangeSalesTotals {
+  const rows = salesRows(branchId, start, end);
+  return {
+    nett: round2(rows.reduce((s, d) => s + d.nett, 0)), gross: round2(rows.reduce((s, d) => s + d.gross, 0)),
+    bills: rows.reduce((s, d) => s + d.bill_count, 0), pax: rows.reduce((s, d) => s + d.pax, 0), days: rows.length
+  };
+}
 function rangeTotals(branchId: number, start: string, end: string): { nett: number; bills: number; pax: number; days: number } {
   const rows = salesRows(branchId, start, end);
   return { nett: rows.reduce((s, d) => s + d.nett, 0), bills: rows.reduce((s, d) => s + d.bill_count, 0), pax: rows.reduce((s, d) => s + d.pax, 0), days: rows.length };

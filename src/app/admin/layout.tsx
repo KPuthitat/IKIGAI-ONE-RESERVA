@@ -238,6 +238,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       items: [
         { href: "/admin/reporta", label: "วิเคราะห์รายสาขา" },
         { href: "/admin/reporta/company", label: "ภาพรวมบริษัท (รวมสาขา)" },
+        { href: "/admin/reporta/compare", label: "เทียบสองสาขา (ถอดบทเรียน)" },
         { href: "/admin/reporta/purchase", label: "ซื้อเทียบยอดขาย" },
         ...(user.role === "super_admin" ? [{ href: "/admin/reporta/goal", label: "เป้าหมายองค์กร 2027" }] : []),
         // The clinic HIS import moved inline into วิเคราะห์รายสาขา (APSX box shown

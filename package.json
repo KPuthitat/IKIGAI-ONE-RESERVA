@@ -80,6 +80,7 @@
     "test:purchase-quota": "node --import tsx scripts/test-purchase-quota.ts",
     "test:pr-delegation": "node --import tsx scripts/test-pr-delegation.ts",
     "test:paid-date-follow": "node --import tsx scripts/test-paid-date-follow.ts",
+    "test:branch-compare": "node --import tsx scripts/test-branch-compare.ts",
     "test:go-link": "node --import tsx scripts/test-go-link.ts",
     "test:vendor-checklist": "node --import tsx scripts/test-vendor-checklist.ts",
     "test:wht-cert": "node --import tsx scripts/test-wht-cert.ts",

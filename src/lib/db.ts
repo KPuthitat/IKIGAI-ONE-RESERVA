@@ -4051,6 +4051,24 @@ function runMigrations(db: Database.Database): void {
     if (!pcols.includes("delegated_for")) db.exec("ALTER TABLE purchase_requests ADD COLUMN delegated_for INTEGER REFERENCES users(id)");
   }
 
+  // ── branch_compare_notes (owner 2026-12-07) ────────────────────
+  // ANALYTICA branch-vs-branch comparison: the team writes the lesson learned per parameter. One note per
+  // (branch pair — stored low/high id —, period, parameter); param_key '_overall' is the note for the whole comparison.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS branch_compare_notes (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      branch_lo  INTEGER NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
+      branch_hi  INTEGER NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
+      period_kind TEXT NOT NULL CHECK (period_kind IN ('month','week')),
+      period_key TEXT NOT NULL,           -- YYYY-MM or the Monday of the week
+      param_key  TEXT NOT NULL,
+      note       TEXT NOT NULL,
+      updated_by INTEGER REFERENCES users(id),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE (branch_lo, branch_hi, period_kind, period_key, param_key)
+    );
+  `);
+
   // ── pr_delegations (owner 2026-12-05) ──────────────────────────
   // When the branch admin (หัวหน้างาน) is away / busy / delegates, another staff member may key purchase
   // requests for the day — but only after a supervisor has acknowledged it (PIN). One acknowledgement is valid for
