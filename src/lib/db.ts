@@ -3655,6 +3655,24 @@ function runMigrations(db: Database.Database): void {
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
   `);
+  // Purchasing groups (owner 2026-12-07): a group bound to a branch where tagged order lists become DRAFT PRs behind a confirm button.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS owl_purchasing_groups (
+      group_id   TEXT PRIMARY KEY,
+      branch_id  INTEGER NOT NULL REFERENCES branches(id),
+      set_by     INTEGER NOT NULL REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS owl_pr_drafts (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      group_id    TEXT NOT NULL,
+      branch_id   INTEGER NOT NULL,
+      issuer_line TEXT NOT NULL,
+      payload     TEXT NOT NULL,
+      created_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      used_at     TEXT
+    );
+  `);
   // Admins the owner allowed to command นกฮูก in those groups (HR questions only; finance stays with the owner).
   db.exec(`
     CREATE TABLE IF NOT EXISTS owl_secretary_users (

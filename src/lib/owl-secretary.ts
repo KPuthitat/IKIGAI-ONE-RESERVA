@@ -15,6 +15,7 @@ import { applyLeaveDecision, checkLeaveDecision, type Actor, type Decision } fro
 import { applyOtDecision, applyShiftDecision, checkOtDecision, checkShiftDecision, otInfo, shiftInfo } from "./request-decide";
 import { askOwl, OwlAiError, owlAiEnabled } from "./owl-ai";
 import { LEAVE_LABEL, logOwlUsage } from "./owl-data";
+import { handleOrderMessage, handlePurchasingSetup } from "./owl-purchasing";
 
 export const DAILY_CAP = 40;
 const LOG_PREFIX = "[LINE กลุ่ม] ";
@@ -239,6 +240,12 @@ export async function handleGroupMessage(a: {
     }
     return revoke ? `ถอนสิทธิ์แล้ว ${targets.length} คนครับ` : `ให้สิทธิ์แล้ว ${targets.length} คนครับ ผู้ที่ได้สิทธิ์ถามเรื่องงานบุคคลได้ ส่วนการเงินถามได้เฉพาะเจ้าของ`;
   }
+
+  // purchasing group (owner 2026-12-07): setup by the owner, then a tagged order list becomes draft PRs behind a confirm button
+  const setup = handlePurchasingSetup({ groupId: a.groupId, lineUserId: a.lineUserId, text });
+  if (setup) return setup;
+  const order = await handleOrderMessage({ groupId: a.groupId, lineUserId: a.lineUserId, text: a.text, secret: a.secret ?? "" });
+  if (order !== undefined) return order;
 
   // the owner may ask anything; an admin the owner granted may ask people matters only
   const caller = owner ?? (() => { const w = whoIs(a.lineUserId); return w && w.role === "admin" && isGranted(w.id) ? w : null; })();

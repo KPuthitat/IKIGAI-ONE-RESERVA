@@ -16,6 +16,7 @@
  *   - 'reserva' / branch-slug: full RESERVA flow ("ยกเลิก #xxx", "id", "help").
  */
 
+import { handlePrPostback } from "@/lib/owl-purchasing";
 import { NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { getDb, type Branch } from "@/lib/db";
@@ -217,6 +218,15 @@ export async function POST(req: Request, { params }: { params: { branch: string 
       // นกฮูกเลขา: the confirm / cancel button of a leave / OT / shift-change decision, pressed in the executive group
       if (channel.scope === "platform" && data.startsWith("owl_dec:") && ev.source?.type === "group" && ev.source.groupId) {
         const reply = handleConfirmPostback({ data, groupId: ev.source.groupId, lineUserId: userId, secret: channel.channel_secret });
+        if (reply) {
+          const msg = [{ type: "text" as const, text: reply }];
+          const r = ev.replyToken ? await sendLineReply(channel.channel_token, ev.replyToken, msg) : { ok: false };
+          if (!r.ok) await sendLinePush(channel.channel_token, { to: ev.source.groupId, messages: msg });
+        }
+        continue;
+      }
+      if (channel.scope === "platform" && data.startsWith("owl_pr:") && ev.source?.type === "group" && ev.source.groupId) {
+        const reply = handlePrPostback({ data, groupId: ev.source.groupId, lineUserId: userId, secret: channel.channel_secret });
         if (reply) {
           const msg = [{ type: "text" as const, text: reply }];
           const r = ev.replyToken ? await sendLineReply(channel.channel_token, ev.replyToken, msg) : { ok: false };

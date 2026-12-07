@@ -1,0 +1,178 @@
+// นกฮูกจัดซื้อ (owner 2026-12-07): in a purchasing group (bound to one branch by the owner) a tagged order list becomes DRAFT PRs, one per vendor.
+// Rules, all in code: the model only splits the text into lines; vendors are matched to the branch's vendor master (no match / ambiguous → ask back,
+// nothing is created); the sender must be allowed to key PRs for the branch (canKeyPr); nothing is made until the sender presses confirm (signed,
+// 5 minutes, same LINE account); the PR stays a DRAFT so quota / quote comparison / approval / PO run as usual.
+
+import crypto from "node:crypto";
+import { getDb, logPersonaAction } from "./db";
+import { askOwlJson, OwlAiError, owlAiEnabled } from "./owl-ai";
+import { canKeyPr, createPr, materialCategoryName, viewerOf, PurchasingError, PURCHASING_ERROR_TH, type Viewer } from "./purchasing";
+
+export type ParsedLine = { vendor: string; item: string; qty: number; unit: string; total: number };
+export type ParsedOrder = { date: string | null; statedTotal: number | null; lines: ParsedLine[] };
+export type PurchasingReply = string | { flex: { type: "flex"; altText: string; contents: unknown } } | null;
+
+const TTL_SEC = 300;
+const sign = (p: string, secret: string) => crypto.createHmac("sha256", secret).update(p).digest("hex").slice(0, 20);
+const baht = (n: number) => n.toLocaleString("th-TH", { maximumFractionDigits: 2 });
+
+/** A message that looks like an order list: several lines and at least two "=<number>" amounts. */
+export const looksLikeOrder = (t: string) => t.split(/\n/).length >= 3 && (t.match(/=\s*[\d,]+/g) ?? []).length >= 2;
+
+// ── vendor matching ──────────────────────────────────────────────────────
+const norm = (s: string) => s.toLowerCase().replace(/บริษัท|จำกัด|\(มหาชน\)|หจก\.?|ห้างหุ้นส่วน|ร้าน|co\.?,?|ltd\.?/g, "").replace(/[\s.\-_,()]/g, "");
+export function matchVendor(branchId: number, name: string): { id: number; name: string } | "none" | "ambiguous" {
+  const rows = getDb().prepare("SELECT id, name FROM inventa_suppliers WHERE branch_id = ? AND active = 1").all(branchId) as Array<{ id: number; name: string }>;
+  const n = norm(name);
+  if (!n) return "none";
+  const exact = rows.filter((r) => norm(r.name) === n);
+  if (exact.length === 1) return exact[0];
+  if (exact.length > 1) return "ambiguous";
+  const part = rows.filter((r) => { const m = norm(r.name); return m.length >= 3 && n.length >= 3 && (m.includes(n) || n.includes(m)); });
+  return part.length === 1 ? part[0] : part.length > 1 ? "ambiguous" : "none";
+}
+
+// ── parsing (the only model step) ────────────────────────────────────────
+const PARSE_SYSTEM = `คุณแยกข้อความสั่งซื้อของร้านอาหารภาษาไทยเป็น JSON เท่านั้น ห้ามมีข้อความอื่น ห้ามคาดเดาตัวเลข
+รูปแบบ: {"date":"YYYY-MM-DD หรือ null","statedTotal":ตัวเลขหรือ null,"lines":[{"vendor":"ชื่อผู้จำหน่าย","item":"ชื่อสินค้า","qty":ตัวเลข,"unit":"หน่วย","total":ยอดเงินบาทของรายการนั้น}]}
+กฎ: ผู้จำหน่ายมักอยู่บรรทัดถัดจากรายการสินค้า (ใช้กับรายการที่อยู่บรรทัดก่อนหน้าและรายการถัดๆ ไปที่ยังไม่มีผู้จำหน่ายจนถึงชื่อนั้น);
+บรรทัดที่มีแค่ชื่อร้านกับยอดเงิน (เช่น "Freshket =1,870บาท") ให้เป็น 1 รายการ item "ตามบิล" qty 1 unit "รายการ" vendor ชื่อร้านนั้น;
+"5โล" = qty 5 unit "กก."; ไม่ระบุจำนวนให้ qty 1; total คือยอดเงินท้าย "=" ; statedTotal คือยอดรวมท้ายข้อความ ("ทั้งหมด=");
+วันที่แบบ 7/12/26 = วัน/เดือน/ปี ค.ศ. 20yy; ถ้าอ่านไม่ได้ให้ใช้ null`;
+
+export async function parseOrderText(text: string, today: string): Promise<ParsedOrder> {
+  const raw = await askOwlJson(PARSE_SYSTEM, `วันนี้ ${today}\n---\n${text}`);
+  const m = raw.match(/\{[\s\S]*\}/);
+  if (!m) throw new OwlAiError("bad_response", "อ่านข้อความสั่งซื้อไม่ได้");
+  const j = JSON.parse(m[0]) as { date?: string | null; statedTotal?: number | null; lines?: Array<Record<string, unknown>> };
+  const lines = (j.lines ?? []).map((l) => ({ vendor: String(l.vendor ?? "").trim(), item: String(l.item ?? "").trim(), qty: Number(l.qty), unit: String(l.unit ?? "").trim(), total: Number(l.total) }));
+  return { date: typeof j.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(j.date) ? j.date : null, statedTotal: typeof j.statedTotal === "number" ? j.statedTotal : null, lines };
+}
+
+// ── setup commands (owner only) + order handling ─────────────────────────
+const ownerOf = (line?: string) => line ? (getDb().prepare("SELECT id FROM users WHERE line_user_id = ? AND role = 'super_admin' AND status NOT IN ('disabled','resigned','terminated')").get(line) as { id: number } | undefined) ?? null : null;
+export const purchasingGroupBranch = (groupId: string) => (getDb().prepare("SELECT branch_id FROM owl_purchasing_groups WHERE group_id = ?").get(groupId) as { branch_id: number } | undefined)?.branch_id ?? null;
+
+/** "ตั้งกลุ่มจัดซื้อ <ชื่อสาขา>" / "เลิกกลุ่มจัดซื้อ" — null when the text is neither. */
+export function handlePurchasingSetup(a: { groupId: string; lineUserId?: string; text: string }): string | null {
+  const t = a.text.trim();
+  const set = t.match(/^ตั้งกลุ่มจัดซื้อ\s*(.*)$/), off = /^(เลิก|ปิด)กลุ่มจัดซื้อ/.test(t);
+  if (!set && !off) return null;
+  const owner = ownerOf(a.lineUserId);
+  if (!owner) return "การตั้งค่านี้ทำได้เฉพาะเจ้าของครับ";
+  if (off) { getDb().prepare("DELETE FROM owl_purchasing_groups WHERE group_id = ?").run(a.groupId); return "เลิกใช้กลุ่มนี้เป็นกลุ่มจัดซื้อแล้วครับ"; }
+  const want = norm(set![1]);
+  const branches = getDb().prepare("SELECT id, name FROM branches").all() as Array<{ id: number; name: string }>;
+  const hit = want ? branches.filter((b) => norm(b.name).includes(want) || want.includes(norm(b.name))) : [];
+  if (hit.length !== 1) return `ระบุชื่อสาขาให้ชัดเจนหนึ่งสาขาครับ เช่น “@นกฮูก ตั้งกลุ่มจัดซื้อ ${branches[0]?.name ?? "ชื่อสาขา"}” (สาขา: ${branches.map((b) => b.name).join(", ")})`;
+  getDb().prepare("INSERT INTO owl_purchasing_groups (group_id, branch_id, set_by) VALUES (?, ?, ?) ON CONFLICT(group_id) DO UPDATE SET branch_id = excluded.branch_id, set_by = excluded.set_by").run(a.groupId, hit[0].id, owner.id);
+  return `ตั้งกลุ่มนี้เป็นกลุ่มจัดซื้อของ ${hit[0].name} แล้วครับ พนักงานที่มีสิทธิ์คีย์ PR แท็กนกฮูกพร้อมรายการสั่งของ แล้วนกฮูกจะเตรียม PR ร่างให้ (ต้องกดยืนยันก่อน)`;
+}
+
+function viewerForLine(line: string | undefined, branchId: number): { name: string; viewer: Viewer } | null {
+  if (!line) return null;
+  const u = getDb().prepare("SELECT id, role, display_name FROM users WHERE line_user_id = ? AND status NOT IN ('disabled','resigned','terminated')").get(line) as { id: number; role: Viewer["role"]; display_name: string } | undefined;
+  if (!u) return null;
+  const adminBranchIds = u.role === "super_admin"
+    ? (getDb().prepare("SELECT id FROM branches").all() as Array<{ id: number }>).map((b) => b.id)
+    : u.role === "admin" ? (getDb().prepare("SELECT branch_id AS id FROM user_branches WHERE user_id = ? AND is_admin = 1").all(u.id) as Array<{ id: number }>).map((b) => b.id) : [];
+  const viewer = viewerOf({ id: u.id, role: u.role, adminBranchIds });
+  return canKeyPr(viewer, branchId) ? { name: u.display_name, viewer } : null;
+}
+
+type Draft = { date: string; vendors: Array<{ vendorId: number; vendorName: string; items: Array<{ description: string; qty: number; unit: string; unit_price: number }> }> };
+const dataOf = (kind: "y" | "n", id: number, line: string, secret: string, now = Math.floor(Date.now() / 1000)) => {
+  const body = `owl_pr:${kind}:${id}:${now + TTL_SEC}:${line}`;
+  return `${body}:${sign(body, secret)}`;
+};
+
+/** Handle an order text in a purchasing group. Returns a reply, or undefined when the group is not a purchasing group / the text is no order. */
+export async function handleOrderMessage(a: {
+  groupId: string; lineUserId?: string; text: string; secret: string; today?: string;
+  parse?: (text: string, today: string) => Promise<ParsedOrder>;
+}): Promise<PurchasingReply | undefined> {
+  const branchId = purchasingGroupBranch(a.groupId);
+  if (branchId == null || !looksLikeOrder(a.text)) return undefined;
+  const who = viewerForLine(a.lineUserId, branchId);
+  if (!who || !a.lineUserId) return "ผู้สั่งต้องผูก LINE กับระบบและมีสิทธิ์คีย์ PR ของสาขานี้ก่อนครับ (หัวหน้าสาขา หรือผู้ที่ได้รับมอบหมายและหัวหน้ากดรับทราบแล้ววันนี้)";
+  if (!materialCategoryName()) return "ยังไม่มีหมวดวัตถุดิบ (GD) ในระบบครับ";
+  const today = a.today ?? new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+  let parsed: ParsedOrder;
+  try {
+    if (!a.parse && !owlAiEnabled()) return "นกฮูก (AI) ยังไม่ได้เปิดใช้งานครับ เปิดได้ที่ตั้งค่าระบบ";
+    parsed = await (a.parse ?? parseOrderText)(a.text, today);
+  } catch (e) { return e instanceof OwlAiError ? e.message : "อ่านข้อความสั่งซื้อไม่สำเร็จ ลองใหม่อีกครั้งครับ"; }
+
+  const bad = parsed.lines.filter((l) => !l.vendor || !l.item || !(l.qty > 0) || !Number.isFinite(l.total) || l.total < 0);
+  if (parsed.lines.length === 0 || bad.length) return `อ่านบางรายการไม่ได้ครับ จึงยังไม่สร้างอะไร${bad.length ? `:\n${bad.map((l) => `• ${l.item || "(ไม่มีชื่อ)"} / ${l.vendor || "(ไม่มีผู้จำหน่าย)"}`).join("\n")}` : ""}\nกรุณาส่งใหม่โดยให้ชื่อผู้จำหน่ายอยู่ใต้รายการ และมียอดเงินหลัง “=” ทุกรายการ`;
+
+  const byVendor = new Map<string, { id: number; name: string; lines: ParsedLine[] }>();
+  const none: string[] = [], amb: string[] = [];
+  for (const l of parsed.lines) {
+    const m = matchVendor(branchId, l.vendor);
+    if (m === "none") { if (!none.includes(l.vendor)) none.push(l.vendor); continue; }
+    if (m === "ambiguous") { if (!amb.includes(l.vendor)) amb.push(l.vendor); continue; }
+    const e = byVendor.get(m.name) ?? { id: m.id, name: m.name, lines: [] };
+    e.lines.push(l); byVendor.set(m.name, e);
+  }
+  if (none.length || amb.length) {
+    return `ยังไม่สร้าง PR ครับ เพราะชื่อผู้จำหน่ายไม่ตรงกับระบบ:\n${none.map((v) => `• ${v} — ไม่พบในรายชื่อ`).join("\n")}${none.length && amb.length ? "\n" : ""}${amb.map((v) => `• ${v} — ตรงหลายราย`).join("\n")}\nแก้ชื่อในข้อความให้ตรง หรือให้เพิ่ม vendor ที่ ACCOUNTA → ผู้จำหน่าย / คู่ค้า แล้วส่งใหม่ครับ`;
+  }
+
+  const draft: Draft = { date: parsed.date ?? today, vendors: [...byVendor.values()].map((v) => ({ vendorId: v.id, vendorName: v.name, items: v.lines.map((l) => ({ description: l.item, qty: l.qty, unit: l.unit, unit_price: Math.round((l.total / l.qty) * 100) / 100 })) })) };
+  const sum = parsed.lines.reduce((s, l) => s + l.total, 0);
+  const id = Number(getDb().prepare("INSERT INTO owl_pr_drafts (group_id, branch_id, issuer_line, payload) VALUES (?, ?, ?, ?)").run(a.groupId, branchId, a.lineUserId, JSON.stringify(draft)).lastInsertRowid);
+  const mismatch = parsed.statedTotal != null && Math.abs(parsed.statedTotal - sum) > 0.5;
+  const lines = [
+    `${who.name} · ${draft.vendors.length} ผู้จำหน่าย · ${draft.date}`,
+    ...draft.vendors.map((v) => `• ${v.vendorName}: ${baht(v.items.reduce((s, i) => s + i.qty * i.unit_price, 0))} บาท (${v.items.length} รายการ)`),
+    `รวม ${baht(sum)} บาท${parsed.statedTotal != null ? ` (ข้อความเขียน ${baht(parsed.statedTotal)})` : ""}`,
+    ...(mismatch ? ["⚠ ยอดรวมที่เขียนไม่ตรงกับผลรวมรายการ กรุณาตรวจก่อนกดยืนยัน"] : []),
+    "สร้างเป็น PR สถานะ “ร่าง” ยังไม่ส่งอนุมัติ ตรวจ/แก้ในระบบก่อนส่ง", "กดยืนยันภายใน 5 นาที เฉพาะผู้สั่งเท่านั้นที่กดได้"
+  ];
+  return { flex: { type: "flex", altText: `ยืนยันสร้าง PR ร่าง ${draft.vendors.length} ใบ`, contents: {
+    type: "bubble", size: "kilo",
+    header: { type: "box", layout: "vertical", backgroundColor: mismatch ? "#92400e" : "#14532d", paddingAll: "14px", contents: [{ type: "text", text: "ยืนยันสร้าง PR ร่างจากรายการสั่งของ", color: "#ffffff", weight: "bold", size: "md", wrap: true }] },
+    body: { type: "box", layout: "vertical", spacing: "sm", paddingAll: "14px", contents: lines.map((t, i) => ({ type: "text", text: t, size: i === 0 ? "md" : "sm", weight: i === 0 ? "bold" : "regular", color: "#1a1a2e", wrap: true })) },
+    footer: { type: "box", layout: "horizontal", spacing: "sm", contents: [
+      { type: "button", style: "secondary", action: { type: "postback", label: "ยกเลิก", data: dataOf("n", id, a.lineUserId, a.secret) } },
+      { type: "button", style: "primary", color: "#15803d", action: { type: "postback", label: "สร้าง PR ร่าง", data: dataOf("y", id, a.lineUserId, a.secret) } }] }
+  } } };
+}
+
+/** The confirm / cancel button. Returns the text to post, or null to stay silent. */
+export function handlePrPostback(a: { data: string; groupId: string; lineUserId?: string; secret: string; nowSec?: number }): string | null {
+  const p = a.data.split(":");
+  if (p.length !== 6 || p[0] !== "owl_pr") return null;
+  const [, kind, idStr, expStr, issuer, sig] = p;
+  const good = sign(p.slice(0, 5).join(":"), a.secret);
+  if (sig.length !== good.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(good))) return null;
+  if (!a.lineUserId || a.lineUserId !== issuer) return null;
+  if ((a.nowSec ?? Math.floor(Date.now() / 1000)) > Number(expStr)) return "ปุ่มยืนยันหมดอายุแล้วครับ (เกิน 5 นาที) ส่งรายการใหม่ได้เลย";
+  const db = getDb();
+  const row = db.prepare("SELECT * FROM owl_pr_drafts WHERE id = ? AND group_id = ?").get(Number(idStr), a.groupId) as { id: number; branch_id: number; payload: string; used_at: string | null } | undefined;
+  if (!row) return null;
+  if (kind === "n") { db.prepare("UPDATE owl_pr_drafts SET used_at = datetime('now') WHERE id = ? AND used_at IS NULL").run(row.id); return "ยกเลิกแล้วครับ ไม่ได้สร้าง PR"; }
+  if (kind !== "y") return null;
+  // claim first so a double tap can never create twins
+  if (db.prepare("UPDATE owl_pr_drafts SET used_at = datetime('now') WHERE id = ? AND used_at IS NULL").run(row.id).changes === 0) return "รายการนี้ถูกดำเนินการไปแล้วครับ";
+  const who = viewerForLine(a.lineUserId, row.branch_id);
+  if (!who) { db.prepare("UPDATE owl_pr_drafts SET used_at = NULL WHERE id = ?").run(row.id); return "สิทธิ์คีย์ PR ของท่านใช้ไม่ได้แล้วครับ"; }
+  const d = JSON.parse(row.payload) as Draft;
+  const made: string[] = [];
+  try {
+    db.transaction(() => {
+      for (const v of d.vendors) {
+        const id = createPr({ branchId: row.branch_id, category: materialCategoryName() as string, title: `สั่งของ ${d.date} · ${v.vendorName}`, reason: "สร้างจากรายการสั่งของในกลุ่มจัดซื้อผ่านนกฮูก",
+          neededDate: d.date, vendorId: v.vendorId, items: v.items }, who.viewer);
+        const no = (db.prepare("SELECT pr_no FROM purchase_requests WHERE id = ?").get(id) as { pr_no: string }).pr_no;
+        made.push(`${no} ${v.vendorName}`);
+        logPersonaAction(who.viewer.userId, "purchasing.pr.create.line_group", id);
+      }
+    })();
+  } catch (e) {
+    db.prepare("UPDATE owl_pr_drafts SET used_at = NULL WHERE id = ?").run(row.id);
+    return e instanceof PurchasingError ? `สร้างไม่สำเร็จ: ${PURCHASING_ERROR_TH[e.code]}` : "สร้างไม่สำเร็จ ลองใหม่อีกครั้งครับ";
+  }
+  return `สร้าง PR ร่างแล้ว ${made.length} ใบครับ\n${made.map((m) => `• ${m}`).join("\n")}\nเปิดตรวจ/แก้ที่ระบบจัดซื้อ แล้วกดส่งอนุมัติ (ยังไม่ได้ส่ง)`;
+}
