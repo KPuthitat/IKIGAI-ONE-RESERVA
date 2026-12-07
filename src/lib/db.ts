@@ -7157,7 +7157,25 @@ function runMigrations(db: Database.Database): void {
     add("reg_approved_at", "TEXT");
     // Supplier LINE group (owner 2026-12-07): one group id per supplier; the platform OA pushes PO approved/cancelled notices there. NULL = off.
     add("line_group_id", "TEXT");
+    // Vendor merge (owner 2026-12-07): a merged-away duplicate stays as an inactive row pointing at the vendor it was merged into.
+    add("merged_into", "INTEGER");
   }
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS vendor_merges (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      branch_id   INTEGER NOT NULL,
+      keep_id     INTEGER NOT NULL,
+      keep_name   TEXT NOT NULL,
+      merged_id   INTEGER NOT NULL,
+      merged_name TEXT NOT NULL,
+      undo_json   TEXT NOT NULL,
+      summary     TEXT NOT NULL DEFAULT '',
+      merged_by   INTEGER NOT NULL,
+      merged_at   TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      undone_at   TEXT,
+      undone_by   INTEGER
+    );
+  `);
   // One-time seed: bring existing ACCOUNTA vendors into the per-branch master,
   // scoped to the branches that actually used them (distinct branch on their
   // bills). Additive + idempotent — only inserts a (branch, name) that's

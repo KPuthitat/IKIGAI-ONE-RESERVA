@@ -3,6 +3,7 @@ import Link from "next/link";
 import { requirePermission } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { listVendorsManage } from "@/lib/accounta-db";
+import { similarVendorGroups, recentMerges } from "@/lib/vendor-merge";
 import VendorsClient from "./VendorsClient";
 
 export const dynamic = "force-dynamic";
@@ -42,7 +43,7 @@ export default function AccountaVendorsPage() {
         <span className="text-slate-600">ก่อนทำงานกับ vendor ใหม่ ให้ลงทะเบียนและตอบ Check list 8 ข้อ (มี VAT ไหม · เครดิต · วิธีชำระ · แบบบิล · ส่งบิลพร้อมของไหม · เอกสารออนไลน์ไหม · ส่งวันไหน · ถึงในกี่วัน)</span>
         <Link href="/admin/accounta/vendors/register" className="btn-primary !py-1.5">ลงทะเบียน vendor / Check list →</Link>
       </div>
-      <VendorsClient initialVendors={listVendorsManage(branchId)} />
+      <VendorsClient initialVendors={listVendorsManage(branchId)} initialGroups={similarVendorGroups(branchId)} initialMerges={recentMerges(branchId)} />
     </div>
   );
 }

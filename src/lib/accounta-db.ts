@@ -4,6 +4,7 @@
 // time axes power the accrual-vs-cashflow split: bill_date (ตามบิล) and
 // paid_date (กระแสเงินสด). See lib/accounta.ts for the pure helpers.
 
+import { mergedTargetByName } from "./vendor-merge";
 import { computeRunRateForecast, closedWeekdaysOf, listClosedDates, prCommitments, unlinkedBillsSpent } from "./purchase-quota";
 import { getDb } from "./db";
 import {
@@ -968,10 +969,10 @@ export function createVendor(
   const tax = d.tax_id?.trim() || null;
   const cycle = d.pay_cycle?.trim() || null;
   const grp = d.line_group_id?.trim() || null;
-  // De-dup on (branch, name) case-insensitive so the picker doesn't accrue twins.
-  const existing = getDb().prepare(
+  // De-dup on (branch, name) case-insensitive so the picker doesn't accrue twins. A name that was merged away resolves to the vendor it became.
+  const existing = (getDb().prepare(
     "SELECT id FROM inventa_suppliers WHERE active = 1 AND branch_id = ? AND name = ? COLLATE NOCASE"
-  ).get(branchId, name) as { id: number } | undefined;
+  ).get(branchId, name) as { id: number } | undefined) ?? (() => { const t = mergedTargetByName(branchId, name); return t ? { id: t } : undefined; })();
   if (existing) {
     // "Learn from edits": remember a corrected category/tax_id/รอบจ่าย for next
     // time. Only overwrite with a real value — never blank a good one (owner 2026-06-18).
