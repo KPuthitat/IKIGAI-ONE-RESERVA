@@ -2,14 +2,17 @@
 // acknowledgement for today (PIN), or being a branch admin. Shows the month's remaining quota and today's suggested amount.
 import type { Metadata } from "next";
 import Link from "next/link";
-import { requireUser } from "@/lib/auth";
+import { requireUser, setActiveBranch } from "@/lib/auth";
 import StaffPurchasingClient from "./StaffPurchasingClient";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "สั่งซื้อวัตถุดิบ (PR)" };
 
-export default function StaffPurchasingPage() {
-  const user = requireUser();
+export default function StaffPurchasingPage({ searchParams }: { searchParams: { branch?: string } }) {
+  let user = requireUser();
+  // A link from the LINE purchasing group names the branch: switch to it when the person belongs to it (setActiveBranch re-checks membership).
+  const want = Number(searchParams.branch);
+  if (Number.isInteger(want) && want > 0 && want !== user.activeBranchId && setActiveBranch(want)) user = requireUser();
   if (user.activeBranchId == null) {
     return (
       <div className="space-y-4">

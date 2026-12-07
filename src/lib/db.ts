@@ -3673,6 +3673,16 @@ function runMigrations(db: Database.Database): void {
       used_at     TEXT
     );
   `);
+  // "สั่งกับ vendor เจ้าไหน" (owner 2026-12-07): the bot asked a sender which vendor; the next tagged answer from the same person continues it.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS owl_pr_asks (
+      group_id    TEXT NOT NULL,
+      issuer_line TEXT NOT NULL,
+      branch_id   INTEGER NOT NULL,
+      created_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (group_id, issuer_line)
+    );
+  `);
   // One purchasing group may serve several branches (owner 2026-12-07): the branch is chosen per order. Replaces the one-branch table above
   // (kept, never dropped); rows already there are carried over.
   db.exec(`

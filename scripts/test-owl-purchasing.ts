@@ -124,6 +124,32 @@ process.env.DATABASE_PATH = TMP;
   ok("the supplier card lists items, date and note", flex.includes("ตามบิล") && flex.includes("2026-12-08") && flex.includes("ส่งก่อน 10:00") && flex.includes("PO-2026-0001"));
   ok("the supplier card has no price, total or internal link", !flex.includes("1870") && !flex.includes("฿") && !flex.includes("/admin/") && !flex.includes("uri"));
 
+  console.log("\nask the vendor, then a link to that vendor's item list:");
+  const say = (line: string, text: string, g = G2) => O.handleOrderMessage({ groupId: g, lineUserId: line, text, secret: SECRET, today: "2026-12-07", parse: parsed() });
+  const asks = () => (db.prepare("SELECT COUNT(*) n FROM owl_pr_asks").get() as { n: number }).n;
+  const fk = (db.prepare("SELECT id FROM inventa_suppliers WHERE branch_id = ? AND name = 'Freshket'").get(B1) as { id: number }).id;
+  ok("a plain chat is not touched", (await say("Uboss", "สวัสดีครับ วันนี้ฝนตก")) === undefined);
+  ok("someone who may not key PRs is refused and no question is opened", String(await say("Ustaff", "สั่งของ")).includes("มีสิทธิ์คีย์ PR") && asks() === 0);
+  const q = await say("Uboss", "แจ้งสั่งของ");
+  ok("'สั่งของ' → the bot asks which vendor", typeof q === "string" && q.includes("เจ้าไหน") && asks() === 1);
+  ok("another person's tag is not taken as the answer", (await say("Uowner", "Freshket")) === undefined);
+  ok("an unknown vendor → asked again, the question stays open", String(await say("Uboss", "ร้านลึกลับ")).includes("ไม่พบ vendor") && asks() === 1);
+  const link = await say("Uboss", "Freshket");
+  const lj = JSON.stringify(link);
+  ok("the answer → a card with the link to that vendor's items", lj.includes(`/staff/purchasing?branch=${B1}&vendor=${fk}`) && lj.includes("เลือกสินค้า") && asks() === 0);
+  ok("naming the vendor at once skips the question", JSON.stringify(await say("Uboss", "สั่งของ Freshket")).includes(`vendor=${fk}`) && asks() === 0);
+  await say("Uboss", "สั่งของ");
+  ok("'ยกเลิก' closes the question", String(await say("Uboss", "ยกเลิก")).includes("ยกเลิกแล้ว") && asks() === 0);
+  await say("Uboss", "สั่งของ");
+  db.prepare("UPDATE owl_pr_asks SET created_at = datetime('now', '-30 minutes')").run();
+  ok("an old question (10+ minutes) is no longer answered", (await say("Uboss", "Freshket")) === undefined);
+  ok("a pasted order list still works beside the link flow", typeof (await say("Uboss", TEXT)) === "object");
+  const inv = Number(db.prepare("INSERT INTO inventa_items (branch_id, name, unit, unit_cost, supplier_id, last_purchase_price) VALUES (?, 'มะนาว', 'กก.', 20, ?, 35)").run(B1, fk).lastInsertRowid);
+  const cat = db.prepare(`SELECT i.id, i.name, COALESCE(i.unit, '') AS unit, COALESCE(NULLIF(i.last_purchase_price, 0), i.unit_cost, 0) AS price
+        FROM inventa_items i JOIN inventa_suppliers s ON s.id = i.supplier_id AND s.branch_id = i.branch_id
+        WHERE i.active = 1 AND i.branch_id = ? AND i.supplier_id = ? ORDER BY i.name COLLATE NOCASE`).all(B1, fk) as Array<{ id: number; price: number }>;
+  ok("the item list query returns the vendor's items with the last purchase price", cat.length === 1 && cat[0].id === inv && cat[0].price === 35);
+
   console.log(`\n${passed} passed, ${failed} failed`);
   cleanup();
   process.exit(failed ? 1 : 0);
