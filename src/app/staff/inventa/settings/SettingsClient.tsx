@@ -374,6 +374,7 @@ function SupplierBody({
   const [editCode, setEditCode] = useState("");
   const [editCycle, setEditCycle] = useState("");
   const [editLead, setEditLead] = useState("");
+  const [editGroup, setEditGroup] = useState("");
 
   function startEdit(s: InventaSupplier) {
     setEditingId(s.id);
@@ -381,6 +382,7 @@ function SupplierBody({
     setEditCode(s.code ?? "");
     setEditCycle(s.order_cycle ?? "");
     setEditLead(s.lead_time ?? "");
+    setEditGroup(s.line_group_id ?? "");
   }
   async function saveEdit() {
     if (editingId == null || !editName.trim()) return;
@@ -393,12 +395,15 @@ function SupplierBody({
           name: editName.trim(),
           code: editCode.trim() || null,
           order_cycle: editCycle.trim() || null,
-          lead_time: editLead.trim() || null
+          lead_time: editLead.trim() || null,
+          line_group_id: editGroup.trim()
         })
       });
       if (res.ok) {
         setEditingId(null);
         onChanged();
+      } else if (res.status === 400) {
+        alert(t("inv.sup.groupBad"));
       }
     } finally { setBusy(false); }
   }
@@ -493,6 +498,9 @@ function SupplierBody({
                     placeholder={t("inv.sup.leadPh")}
                     onChange={(e) => setEditLead(e.target.value)} />
                 </div>
+                <input className="input text-sm font-mono" value={editGroup} maxLength={33}
+                  placeholder={t("inv.sup.groupPh")}
+                  onChange={(e) => setEditGroup(e.target.value)} />
                 <div className="flex gap-2">
                   <button type="button" onClick={() => setEditingId(null)}
                     disabled={busy}
@@ -537,6 +545,7 @@ function SupplierBody({
                 <div className="text-xs text-slate-500 truncate">
                   {s.order_cycle ? `${t("inv.sup.order")}: ${s.order_cycle}` : ""}
                   {s.lead_time ? ` · ${t("inv.sup.deliver")}: ${s.lead_time}` : ""}
+                  {s.line_group_id ? ` · ${t("inv.sup.groupOn")}` : ""}
                 </div>
               </div>
               <div className="flex gap-2 flex-shrink-0 text-xs">

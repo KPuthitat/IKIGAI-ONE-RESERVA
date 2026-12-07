@@ -13,7 +13,9 @@ const Body = z.object({
   order_cycle: z.string().max(200).nullable().optional(),
   lead_time: z.string().max(200).nullable().optional(),
   contact: z.string().max(200).nullable().optional(),
-  note: z.string().max(1000).nullable().optional()
+  note: z.string().max(1000).nullable().optional(),
+  // LINE group ids look like C + 32 hex chars.
+  line_group_id: z.string().trim().regex(/^C[0-9a-f]{32}$/i).nullable().optional().or(z.literal(""))
 });
 
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
@@ -46,6 +48,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   set("lead_time", d.lead_time);
   set("contact", d.contact);
   set("note", d.note);
+  if (d.line_group_id !== undefined) set("line_group_id", d.line_group_id ? d.line_group_id.trim() : null);
   if (fields.length === 0) {
     return NextResponse.json({ error: "no_fields" }, { status: 400 });
   }

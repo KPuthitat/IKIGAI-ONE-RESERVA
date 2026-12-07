@@ -7115,6 +7115,8 @@ function runMigrations(db: Database.Database): void {
     add("reg_at", "TEXT");
     add("reg_approved_by", "INTEGER REFERENCES users(id)");
     add("reg_approved_at", "TEXT");
+    // Supplier LINE group (owner 2026-12-07): one group id per supplier; the platform OA pushes PO approved/cancelled notices there. NULL = off.
+    add("line_group_id", "TEXT");
   }
   // One-time seed: bring existing ACCOUNTA vendors into the per-branch master,
   // scoped to the branches that actually used them (distinct branch on their

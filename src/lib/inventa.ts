@@ -152,6 +152,8 @@ export type InventaSupplier = {
   lead_time: string | null;
   contact: string | null;
   note: string | null;
+  /** LINE group id of the supplier's group (notifications go there). */
+  line_group_id?: string | null;
   active: number;
   created_at: string;
   // Shared vendor master fields (owner 2026-06-25) — used by ACCOUNTA too.

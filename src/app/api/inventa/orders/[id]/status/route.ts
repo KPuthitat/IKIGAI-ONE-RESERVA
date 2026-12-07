@@ -6,6 +6,7 @@ import { verifyAdminPin } from "@/lib/admin-pin";
 import { notifyInventaGroup } from "@/lib/line";
 import { nameWithPrefix } from "@/lib/name";
 import { ensureOrderToken } from "@/lib/inventa-po-token";
+import { notifySuppliersOfOrder } from "@/lib/supplier-notify";
 
 // POST /api/inventa/orders/:id/status — move an order along its
 // lifecycle.  sent → approved → received, or → cancelled, or send an
@@ -80,6 +81,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
       "UPDATE inventa_orders SET status='approved', approved_by=?, approved_at=? WHERE id=?"
     ).run(user.id, nowIso, id);
     notifyApproved(db, order.branch_id, id, user.title_prefix, user.display_name);
+    void notifySuppliersOfOrder(id, "approved").catch(() => {});
     return NextResponse.json({ ok: true, status: "approved" });
   }
 
@@ -210,6 +212,8 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     return NextResponse.json({ error: "bad_state", status: order.status }, { status: 409 });
   }
   db.prepare("UPDATE inventa_orders SET status='cancelled' WHERE id=?").run(id);
+  // Suppliers only hear about POs they were told were approved.
+  if (order.status === "approved") void notifySuppliersOfOrder(id, "cancelled").catch(() => {});
   return NextResponse.json({ ok: true, status: "cancelled" });
 }
 
