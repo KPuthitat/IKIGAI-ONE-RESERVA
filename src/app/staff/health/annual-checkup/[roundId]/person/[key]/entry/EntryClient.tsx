@@ -18,7 +18,10 @@ const SAVE_MS = 700;
 
 export default function EntryClient({ tabs, sex, age, enzymeMultiple, ldlAuto }: { tabs: EntryTab[]; sex: "M" | "F" | null; age: number | null; enzymeMultiple: number; ldlAuto: boolean }) {
   const [active, setActive] = useState(tabs[0].key);
-  const asText = (x: Saved): Vals => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, v == null ? "" : String(v)]));
+  // A saved number is shown with the item's set decimals (owner 2026-12-07: specific gravity 1.020, not 1.02) — padding only, never rounding a value away.
+  const decimalsOf = Object.fromEntries(tabs.flatMap((t) => t.tests).flatMap((x) => x.items).map((i) => [i.code, i.decimals]));
+  const numText = (k: string, v: number): string => { const d = decimalsOf[k]; if (d == null) return String(v); const s = v.toFixed(d); return Number(s) === v ? s : String(v); };
+  const asText = (x: Saved): Vals => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, v == null ? "" : typeof v === "number" ? numText(k, v) : String(v)]));
   const kinds = useRef(Object.fromEntries(tabs.flatMap((t) => t.tests).map((x) => [x.orderId, Object.fromEntries(x.items.map((i) => [i.code, i.kind]))])) as Record<number, Record<string, string>>);
   const payload = (orderId: number, v: Vals): Saved => Object.fromEntries(Object.entries(v).map(([k, s]) => {
     const t = s.trim();
