@@ -14,28 +14,87 @@ type MergeLog = { id: number; keepName: string; mergedName: string; summary: str
 export default function VendorsClient({ initialVendors, initialGroups, initialMerges }: { initialVendors: Vendor[]; initialGroups: SimGroup[]; initialMerges: MergeLog[] }) {
   const { confirm, ConfirmDialog } = useConfirm();
   const [vendors, setVendors] = useState<Vendor[]>(initialVendors);
-  // duplicate vendors: the owner picks the right one per group, then confirms with the PIN
+  const [q, setQ] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  // duplicate vendors (owner 2026-12-07): the owner ticks which ones to merge, picks the one to keep, may type the final name, then confirms with the PIN
   const [groups, setGroups] = useState<SimGroup[]>(initialGroups);
   const [merges, setMerges] = useState<MergeLog[]>(initialMerges);
-  const [keep, setKeep] = useState<Record<number, number>>({});
-  const [pinFor, setPinFor] = useState<{ kind: "merge"; gi: number } | { kind: "undo"; id: number } | null>(null);
+  const [off, setOff] = useState<Record<string, Record<number, boolean>>>({});     // un-ticked vendors per box (default: all ticked)
+  const [keepSel, setKeepSel] = useState<Record<string, number>>({});
+  const [nameSel, setNameSel] = useState<Record<string, string>>({});               // typed final name (default: the kept vendor's name)
+  const [manual, setManual] = useState<Record<number, boolean>>({});                // vendors ticked in the main list for a hand-picked merge
+  const [manualBox, setManualBox] = useState<SimGroup | null>(null);
+  const [pinFor, setPinFor] = useState<{ kind: "merge"; key: string } | { kind: "undo"; id: number } | null>(null);
   const [pin, setPin] = useState("");
+  const boxOf = (key: string): SimGroup | null => key === "manual" ? manualBox : (groups[Number(key)] ?? null);
+  const chosen = (key: string, g: SimGroup) => g.vendors.filter((x) => !off[key]?.[x.id]);
+  const keeperOf = (key: string, g: SimGroup) => { const c = chosen(key, g); return c.find((x) => x.id === (keepSel[key] ?? g.suggestedKeepId)) ?? c[0]; };
+  const finalNameOf = (key: string, g: SimGroup) => nameSel[key] ?? keeperOf(key, g)?.name ?? "";
+  async function openManual() {
+    const ids = Object.keys(manual).filter((k) => manual[Number(k)]).map(Number);
+    if (ids.length < 2) return;
+    setBusy(true); setErr(null);
+    try {
+      const res = await fetch(apiUrl("/api/accounta/vendors/merge"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "preview", ids }) });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || !j.ok || !Array.isArray(j.vendors) || j.vendors.length < 2) { setErr("เปิดรายการที่เลือกไม่ได้"); return; }
+      const vs = j.vendors as SimVendor[];
+      const score = (v: SimVendor) => (v.tax_id ? 1000 : 0) + v.usage.bills + v.usage.items * 3 + v.usage.prs * 3;
+      setManualBox({ vendors: vs, suggestedKeepId: [...vs].sort((x, y) => score(y) - score(x))[0].id, reasons: ["เลือกเอง"] });
+      setOff((o) => ({ ...o, manual: {} })); setKeepSel((k) => { const n = { ...k }; delete n.manual; return n; }); setNameSel((k) => { const n = { ...k }; delete n.manual; return n; });
+    } finally { setBusy(false); }
+  }
   async function runMerge() {
     if (!pinFor) return;
-    const body = pinFor.kind === "merge"
-      ? (() => { const g = groups[pinFor.gi]; const k = keep[pinFor.gi] ?? g.suggestedKeepId; return { action: "merge", keep_id: k, merge_ids: g.vendors.filter((x) => x.id !== k).map((x) => x.id), pin }; })()
-      : { action: "undo", merge_id: pinFor.id, pin };
+    let body: Record<string, unknown>;
+    if (pinFor.kind === "merge") {
+      const g = boxOf(pinFor.key); if (!g) return;
+      const keeper = keeperOf(pinFor.key, g); if (!keeper) return;
+      const fn = finalNameOf(pinFor.key, g).trim();
+      body = { action: "merge", keep_id: keeper.id, merge_ids: chosen(pinFor.key, g).filter((x) => x.id !== keeper.id).map((x) => x.id), final_name: fn && fn !== keeper.name ? fn : null, pin };
+    } else body = { action: "undo", merge_id: pinFor.id, pin };
     setBusy(true); setErr(null);
     try {
       const res = await fetch(apiUrl("/api/accounta/vendors/merge"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const j = await res.json().catch(() => ({}));
       if (!res.ok || !j.ok) { setErr(j.message ?? humanizeApiError(j, "ไม่สำเร็จ")); return; }
-      setVendors(j.vendors); setGroups(j.groups); setMerges(j.merges); setKeep({}); setPinFor(null); setPin("");
+      setVendors(j.vendors); setGroups(j.groups); setMerges(j.merges); setOff({}); setKeepSel({}); setNameSel({}); setManual({}); setManualBox(null); setPinFor(null); setPin("");
     } finally { setBusy(false); }
   }
-  const [q, setQ] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
+  // one merge box (a detected group or a hand-picked set). A render function, not a component: typing in it must not remount it.
+  function mergeBox(key: string, g: SimGroup, title: string) {
+    const c = chosen(key, g), keeper = keeperOf(key, g), fn = finalNameOf(key, g);
+    return (
+      <div key={key} className="rounded-lg border border-slate-200 p-2 space-y-1.5">
+        <div className="text-[11px] text-slate-400">{title}</div>
+        {g.vendors.map((x) => {
+          const on = !off[key]?.[x.id];
+          return (
+            <div key={x.id} className={`flex items-start gap-2 rounded px-2 py-1 ${on ? (keeper?.id === x.id ? "bg-emerald-50" : "") : "opacity-50"}`}>
+              <input type="checkbox" checked={on} title="รวมรายการนี้" onChange={(e) => setOff((o) => ({ ...o, [key]: { ...(o[key] ?? {}), [x.id]: !e.target.checked } }))} className="mt-1" />
+              <span className="text-sm flex-1 min-w-0">
+                <b className="break-words">{x.name}</b>{x.id === g.suggestedKeepId && <span className="text-[10px] ml-1 text-emerald-700">แนะนำ</span>}
+                <span className="block text-[11px] text-slate-500">{x.tax_id ? `เลขภาษี ${x.tax_id}` : "ไม่มีเลขภาษี"} · บิล {x.usage.bills} · สินค้า {x.usage.items} · PR {x.usage.prs}{x.line_group_id ? " · มีกลุ่ม LINE" : ""}</span>
+              </span>
+              {on && <label className="text-[11px] text-slate-500 shrink-0 flex items-center gap-1"><input type="radio" name={`keep-${key}`} checked={keeper?.id === x.id} onChange={() => { setKeepSel((k) => ({ ...k, [key]: x.id })); setNameSel((n) => { const m = { ...n }; delete m[key]; return m; }); }} />เก็บอันนี้</label>}
+            </div>
+          );
+        })}
+        {c.length >= 2 ? (
+          <>
+            <div>
+              <div className="text-[11px] text-slate-500 mb-0.5">รวมเป็นชื่อ (แก้ได้ — ชื่อนี้จะถูกใช้ในสินค้า PR/PO บิล และทุกจุดที่ใช้ vendor เหล่านี้)</div>
+              <input className="input" value={fn} maxLength={200} onChange={(e) => setNameSel((n) => ({ ...n, [key]: e.target.value }))} />
+            </div>
+            <button type="button" disabled={busy || !fn.trim()} onClick={() => { setPin(""); setPinFor({ kind: "merge", key }); }} className="btn-primary text-xs disabled:opacity-50">
+              รวม {c.length} รายการเป็น “{fn.trim()}”
+            </button>
+          </>
+        ) : <div className="text-[11px] text-amber-700">ติ๊กอย่างน้อย 2 รายการเพื่อรวม</div>}
+      </div>
+    );
+  }
 
   // add form
   const [name, setName] = useState("");
@@ -97,37 +156,20 @@ export default function VendorsClient({ initialVendors, initialGroups, initialMe
       {err && <p className="text-sm text-rose-600">{err}</p>}
 
       {/* Duplicates (owner 2026-12-07) */}
-      {groups.length > 0 && (
+      {(groups.length > 0 || manualBox) && (
         <div className="card space-y-3 !border-amber-300">
           <div>
-            <div className="text-sm font-bold text-amber-800">พบ vendor ชื่อคล้ายกัน {groups.length} กลุ่ม</div>
-            <p className="text-[11px] text-slate-500">เลือกอันที่ถูกต้องไว้ 1 อัน แล้วกด “รวม” — ที่เหลือจะถูกรวมเข้าอันนั้น (สินค้า PR PO และชื่อในบิลย้อนหลังเปลี่ยนเป็นชื่อที่ถูก) ไม่ลบทิ้งและย้อนกลับได้</p>
+            <div className="text-sm font-bold text-amber-800">รวม vendor ที่ซ้ำกัน</div>
+            <p className="text-[11px] text-slate-500">ติ๊กเฉพาะรายการที่เป็นร้านเดียวกัน → เลือก “เก็บอันนี้” → ตั้งชื่อที่จะใช้หลังรวม แล้วกด “รวม” — ระบบเปลี่ยนชื่อ/ที่อ้างถึงในสินค้า INVENTA, ใบสั่งซื้อ, PR/PO, memo, ใบเสนอราคา, บิลและบิลประจำย้อนหลังให้ทุกจุด ไม่ลบทิ้งและย้อนกลับได้ · รายการที่ไม่ติ๊กจะไม่ถูกแตะ</p>
           </div>
-          {groups.map((g, gi) => {
-            const k = keep[gi] ?? g.suggestedKeepId;
-            return (
-              <div key={gi} className="rounded-lg border border-slate-200 p-2 space-y-1.5">
-                <div className="text-[11px] text-slate-400">{g.reasons.join(" · ")}</div>
-                {g.vendors.map((x) => (
-                  <label key={x.id} className={`flex items-start gap-2 rounded px-2 py-1 cursor-pointer ${k === x.id ? "bg-emerald-50" : ""}`}>
-                    <input type="radio" name={`keep-${gi}`} checked={k === x.id} onChange={() => setKeep((m) => ({ ...m, [gi]: x.id }))} className="mt-1" />
-                    <span className="text-sm">
-                      <b>{x.name}</b>{x.id === g.suggestedKeepId && <span className="text-[10px] ml-1 text-emerald-700">แนะนำ</span>}
-                      <span className="block text-[11px] text-slate-500">{x.tax_id ? `เลขภาษี ${x.tax_id}` : "ไม่มีเลขภาษี"} · บิล {x.usage.bills} · สินค้า {x.usage.items} · PR {x.usage.prs}{x.line_group_id ? " · มีกลุ่ม LINE" : ""}</span>
-                    </span>
-                  </label>
-                ))}
-                <button type="button" disabled={busy} onClick={() => { setPin(""); setPinFor({ kind: "merge", gi }); }} className="btn-primary text-xs disabled:opacity-50">
-                  รวม {g.vendors.length - 1} รายการเข้า “{g.vendors.find((x) => x.id === k)?.name}”
-                </button>
-              </div>
-            );
-          })}
+          {manualBox && mergeBox("manual", manualBox, "รายการที่คุณเลือกเอง")}
+          {groups.length > 0 && <div className="text-[12px] font-semibold text-amber-800">ระบบพบชื่อคล้ายกัน {groups.length} กลุ่ม (คนละร้านก็อาจชื่อคล้ายกัน — ติ๊กออกได้)</div>}
+          {groups.map((g, gi) => mergeBox(String(gi), g, g.reasons.join(" · ")))}
         </div>
       )}
       {pinFor && (
         <div className="card space-y-2 !border-brand">
-          <div className="text-sm font-semibold text-slate-800">{pinFor.kind === "merge" ? "ยืนยันการรวม vendor ด้วย PIN" : "ยืนยันการย้อนกลับด้วย PIN"}</div>
+          <div className="text-sm font-semibold text-slate-800">{pinFor.kind === "merge" ? "ยืนยันการรวม vendor ด้วย PIN (เปลี่ยนชื่อ/ที่อ้างถึงทุกจุด)" : "ยืนยันการย้อนกลับด้วย PIN"}</div>
           <div className="flex gap-2 items-center">
             <input className="input !w-32" type="password" inputMode="numeric" maxLength={4} placeholder="PIN 4 หลัก" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} />
             <button type="button" disabled={busy || pin.length !== 4} onClick={runMerge} className="btn-primary text-xs disabled:opacity-50">ยืนยัน</button>
@@ -167,6 +209,12 @@ export default function VendorsClient({ initialVendors, initialGroups, initialMe
       </div>
 
       <input className="input" value={q} placeholder="ค้นหาชื่อ / เลขผู้เสียภาษี" onChange={(e) => setQ(e.target.value)} />
+      {Object.values(manual).filter(Boolean).length >= 2 && (
+        <div className="flex items-center gap-2 text-sm">
+          <button type="button" disabled={busy} onClick={openManual} className="btn-primary text-xs disabled:opacity-50">รวมที่ติ๊กไว้ ({Object.values(manual).filter(Boolean).length})</button>
+          <button type="button" disabled={busy} onClick={() => setManual({})} className="text-xs text-slate-500 hover:underline">ล้างที่เลือก</button>
+        </div>
+      )}
 
       {filtered.length === 0 ? (
         <div className="card text-center py-8 text-slate-400 text-sm">{vendors.length === 0 ? "ยังไม่มีคู่ค้า" : "ไม่พบคู่ค้าที่ค้นหา"}</div>
@@ -189,7 +237,8 @@ export default function VendorsClient({ initialVendors, initialGroups, initialMe
                 </div>
               ) : (
                 <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
+                  <input type="checkbox" className="mt-1.5 shrink-0" title="ติ๊กเพื่อเลือกรวม vendor" checked={!!manual[v.id]} onChange={(e) => setManual((m) => ({ ...m, [v.id]: e.target.checked }))} />
+                  <div className="min-w-0 flex-1">
                     <div className="font-medium text-slate-800 flex items-center gap-1.5 flex-wrap">
                       {v.name}
                       {!!v.needs_review && <span className="text-[10px] font-normal bg-amber-50 text-amber-700 border border-amber-200 rounded-full px-1.5 py-px">รอตรวจ</span>}
