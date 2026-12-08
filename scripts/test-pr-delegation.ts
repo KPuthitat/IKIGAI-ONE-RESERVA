@@ -40,7 +40,7 @@ process.env.DATABASE_PATH = TMP;
   db.prepare("INSERT OR IGNORE INTO accounta_categories (name) VALUES ('ค่าใช้จ่ายอื่น')").run();
   const GD = (db.prepare("SELECT name FROM accounta_categories WHERE code = 'GD'").get() as { name: string }).name;
   const viewer = (id: number, role: "staff" | "admin", adminB: number[]) => P.viewerOf({ id, role, adminBranchIds: adminB });
-  const pr = (category = GD) => ({ branchId: B1, category, title: "วัตถุดิบ", items: [{ description: "ไข่", qty: 10, unit: "แผง", unit_price: 100 }] });
+  const pr = (category = GD) => ({ branchId: B1, category, title: "วัตถุดิบ", memoSkipReason: "ทดสอบ ไม่ทำ Memo", items: [{ description: "ไข่", qty: 10, unit: "แผง", unit_price: 100 }] });
 
   console.log("\nwithout an acknowledgement:");
   ok("a staff member cannot key a PR", throwsCode(() => P.createPr(pr(), viewer(nong, "staff", [])), "forbidden"));

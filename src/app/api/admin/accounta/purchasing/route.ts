@@ -9,7 +9,7 @@ import { listBankAccounts } from "@/lib/bank-recon";
 import { CAPEX_CATEGORY_NAME } from "@/lib/accounta";
 import { noticeFlex, pushIndividually } from "@/lib/special-duty-notify";
 import {
-  approverRecipients, budgetImpact, cancelPr, createPr, decidePr, getPo, getPr, isApprover, issuePo, linkBills, listItems, listLinkableBills, listLinkedBills, listPrs,
+  approverRecipients, budgetImpact, cancelPr, createPr, decidePr, memoSkipDefault, getPo, getPr, isApprover, issuePo, linkBills, listItems, listLinkableBills, listLinkedBills, listPrs,
   receivePo, reopenPr, setBudget, submitPr, unlinkBill, updatePr, usageTable, userLine, type PrInput, type PrRow
 } from "@/lib/purchasing";
 import { Body, purchasingError, purchasingGate, visibleBranches } from "@/lib/purchasing-api";
@@ -48,7 +48,8 @@ export async function GET(req: Request) {
     accounts: listBankAccounts().map((a) => ({ id: a.id, name: a.name, last4: a.accountLast4, purpose: a.purpose })),
     categories: listCategories().map((c) => ({ name: c.name, kind: c.name === CAPEX_CATEGORY_NAME ? "capex" : "opex" })),
     usage: usageTable(year, ids),
-    prs: listPrs({ branchIds: ids, year })
+    prs: listPrs({ branchIds: ids, year }),
+    memoSkipDefault: memoSkipDefault()
   });
 }
 
@@ -80,7 +81,7 @@ export async function POST(req: Request) {
       case "save_pr": {
         if (!d.pr) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
         const i: PrInput = { branchId: d.pr.branch_id, category: d.pr.category, title: d.pr.title, reason: d.pr.reason, neededDate: d.pr.needed_date ?? null,
-          vendorId: d.pr.vendor_id ?? null, vendorName: d.pr.vendor_name, vatRate: d.pr.vat_rate, overBudgetReason: d.pr.over_budget_reason, payAccountId: d.pr.pay_account_id ?? null, items: d.pr.items };
+          vendorId: d.pr.vendor_id ?? null, vendorName: d.pr.vendor_name, vatRate: d.pr.vat_rate, overBudgetReason: d.pr.over_budget_reason, memoSkipReason: d.pr.memo_skip_reason, payAccountId: d.pr.pay_account_id ?? null, items: d.pr.items };
         const id = d.pr.id ? (updatePr(d.pr.id, i, v), d.pr.id) : createPr(i, v);
         logPersonaAction(g.user.id, d.pr.id ? "purchasing.pr.update" : "purchasing.pr.create", id);
         return NextResponse.json({ ok: true, id, impact: budgetImpact(getPr(id)!) });

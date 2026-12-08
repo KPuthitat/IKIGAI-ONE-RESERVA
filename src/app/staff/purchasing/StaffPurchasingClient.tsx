@@ -12,7 +12,7 @@ type State = {
   access: { isAdmin: boolean; canKey: boolean; today: string };
   category: string | null;
   delegation: { active: Delegation | null; pending: Delegation | null };
-  quota: Quota; vendors: Array<{ id: number; name: string }>; prs: PrRow[];
+  quota: Quota; vendors: Array<{ id: number; name: string }>; prs: PrRow[]; memoSkipDefault?: string;
 };
 type Line = { description: string; qty: string; unit: string; price: string };
 type CatalogItem = { id: number; name: string; unit: string; price: number };
@@ -34,6 +34,8 @@ export default function StaffPurchasingClient() {
   const [needed, setNeeded] = useState("");
   const [vat, setVat] = useState<0 | 7>(0);
   const [reason, setReason] = useState("");
+  // why no Memo (owner 2026-12-08): starts with the prepared text; null = "not edited, use the prepared text"
+  const [skip, setSkip] = useState<string | null>(null);
   const [over, setOver] = useState("");
   const [needOver, setNeedOver] = useState(false);   // the server asked for an over-budget reason
   const [lines, setLines] = useState<Line[]>([emptyLine()]);
@@ -93,7 +95,7 @@ export default function StaffPurchasingClient() {
   }
 
   const total = lines.reduce((t, l) => t + (Number(l.qty) || 0) * (Number(l.price) || 0), 0) * (1 + vat / 100);
-  const reset = () => { setNeedOver(false); setTitle(""); setVendorId(0); setVendorName(""); setNeeded(""); setVat(0); setReason(""); setOver(""); setLines([emptyLine()]); setEditId(null); };
+  const reset = () => { setNeedOver(false); setTitle(""); setVendorId(0); setVendorName(""); setNeeded(""); setVat(0); setReason(""); setSkip(null); setOver(""); setLines([emptyLine()]); setEditId(null); };
 
   function prBody() {
     return {
@@ -101,7 +103,7 @@ export default function StaffPurchasingClient() {
       pr: {
         ...(editId ? { id: editId } : {}), branch_id: s!.branch.id, category: s!.category ?? "", title: title.trim(), reason: reason.trim(),
         needed_date: needed || null, vendor_id: vendorId || null, vendor_name: vendorId ? undefined : vendorName.trim(), vat_rate: vat,
-        over_budget_reason: over.trim(),
+        over_budget_reason: over.trim(), memo_skip_reason: (skip ?? s?.memoSkipDefault ?? "").trim(),
         items: lines.filter((l) => l.description.trim()).map((l) => ({ description: l.description.trim(), qty: Number(l.qty) || 0, unit: l.unit.trim(), unit_price: Number(l.price) || 0 }))
       }
     };
@@ -219,6 +221,9 @@ export default function StaffPurchasingClient() {
             <button type="button" className="text-sm text-brand underline" onClick={() => setLines((a) => [...a, emptyLine()])}>+ เพิ่มรายการ</button>
           </div>
           <textarea className="input" rows={2} placeholder="เหตุผล / หมายเหตุ (ถ้ามี)" maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)} />
+          <label className="block text-xs text-slate-600">เหตุผลที่ไม่ทำ Memo (ข้าม Memo) — ใช้ข้อความตั้งต้นได้ หรือแก้ตามจริง
+            <textarea className="input mt-1" rows={2} maxLength={500} value={skip ?? s?.memoSkipDefault ?? ""} onChange={(e) => setSkip(e.target.value)} />
+          </label>
           {(remainingOver || needOver) && <textarea className="input" rows={2} placeholder="เหตุผลที่ต้องสั่งเกินโควตา/งบ (จำเป็นถ้าเกิน)" maxLength={1000} value={over} onChange={(e) => setOver(e.target.value)} />}
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="text-sm">รวม <b>{baht(total)}</b> บาท{quota ? <span className={total > quota.remaining ? "text-rose-600" : "text-slate-500"}> · คงเหลือหลังใบนี้ {baht(quota.remaining - total)} บาท</span> : null}</div>

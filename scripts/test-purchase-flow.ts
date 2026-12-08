@@ -29,7 +29,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   const state = (f: ReturnType<typeof F.buildFlow>, k: string) => f.steps.find((s) => s.key === k)!.state;
 
   // direct PR: the memo steps are skipped
-  const direct = P.createPr({ branchId: b1, category, title: "ซื้อหมึกพิมพ์", vendorName: "ร้าน A", overBudgetReason: "งบ", items: [{ description: "หมึก", qty: 1, unit_price: 500 }] }, V);
+  const direct = P.createPr({ memoSkipReason: "ทดสอบ ไม่ทำ Memo", branchId: b1, category, title: "ซื้อหมึกพิมพ์", vendorName: "ร้าน A", overBudgetReason: "งบ", items: [{ description: "หมึก", qty: 1, unit_price: 500 }] }, V);
   let f = F.buildFlow({ prId: direct });
   ok("a PR opened directly shows the memo steps as skipped and waits for its author to submit", state(f, "memo") === "skipped" && state(f, "sign") === "skipped" && state(f, "pr") === "current" && /ยังเป็นร่าง/.test(f.headline) && f.waitingIds.includes(author));
   P.submitPr(direct, V);
@@ -103,6 +103,19 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("the public view carries the number, title, branch and the flow — and no amounts or items", !!tv && tv.title === "ซื้อหมึกพิมพ์" && tv.branchName === "NAMA" && !/฿|"total"|unit_price/.test(JSON.stringify(tv)));
   ok("a PR the requester made may be shared by the requester, and by an executive of the branch list; a stranger may not", L.mayShare(V, "p", direct, [b1]) && L.mayShare(VE, "p", direct, [b1]) && !L.mayShare(P.viewerOf({ id: 999999, role: "staff", adminBranchIds: [] }), "p", direct, []));
   ok("a PR id that does not exist has no public view", L.trackView("p", 987654) === null && L.trackView("m", 987654) === null);
+
+
+  // ── skipping the Memo needs a reason (owner 2026-12-08) ──
+  console.log("\nskipping the memo:");
+  const noWhy = P.createPr({ branchId: b1, category, title: "ซื้อกระดาษ", vendorName: "ร้าน B", overBudgetReason: "งบ", items: [{ description: "กระดาษ", qty: 1, unit: "รีม", unit_price: 120 }] }, V);
+  let code = ""; try { P.submitPr(noWhy, V); } catch (e) { code = (e as { code?: string }).code ?? String(e); }
+  ok("a PR opened without a Memo cannot be submitted without a reason for skipping it", code === "memo_skip_reason_required");
+  ok("the flow chart says the reason is missing", /ยังไม่ได้ระบุเหตุผลที่ข้าม Memo/.test(F.buildFlow({ prId: noWhy }).steps.find((x) => x.key === "memo")!.lines.join("|")));
+  ok("a reason shorter than 5 characters does not count", (() => { P.updatePr(noWhy, { branchId: b1, category, title: "ซื้อกระดาษ", vendorName: "ร้าน B", overBudgetReason: "งบ", memoSkipReason: "  ไม่  ", items: [{ description: "กระดาษ", qty: 1, unit: "รีม", unit_price: 120 }] }, V); try { P.submitPr(noWhy, V); return false; } catch (e) { return (e as { code?: string }).code === "memo_skip_reason_required"; } })());
+  ok("the prepared text is offered, and it is accepted as the reason", P.memoSkipDefault() === P.DEFAULT_MEMO_SKIP_REASON && (() => { P.updatePr(noWhy, { branchId: b1, category, title: "ซื้อกระดาษ", vendorName: "ร้าน B", overBudgetReason: "งบ", memoSkipReason: P.memoSkipDefault(), items: [{ description: "กระดาษ", qty: 1, unit: "รีม", unit_price: 120 }] }, V); return P.submitPr(noWhy, V).status === "submitted"; })());
+  ok("the flow chart shows the reason on the skipped Memo step", F.buildFlow({ prId: noWhy }).steps.find((x) => x.key === "memo")!.lines.some((l) => l.includes(P.DEFAULT_MEMO_SKIP_REASON)));
+  db.prepare("INSERT INTO purchasing_settings (key, value) VALUES ('memo_skip_default', 'ข้อความของผู้บริหาร')").run();
+  ok("an executive's own prepared text replaces the built-in one", P.memoSkipDefault() === "ข้อความของผู้บริหาร");
 
   console.log("\nall purchase flow checks passed");
 })();

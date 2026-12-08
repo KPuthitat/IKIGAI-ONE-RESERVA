@@ -21,7 +21,7 @@ export type PrStatus = "draft" | "submitted" | "approved" | "rejected" | "ordere
 
 export type PurchasingErrorCode =
   | "not_found" | "forbidden" | "bad_status" | "no_items" | "invalid_item" | "invalid_category" | "invalid_vendor" | "invalid_amount"
-  | "over_budget_reason_required" | "reject_note_required" | "own_request" | "not_authorised" | "bill_invalid" | "bill_taken" | "no_bills" | "invalid_branch" | "compare_required";
+  | "over_budget_reason_required" | "memo_skip_reason_required" | "reject_note_required" | "own_request" | "not_authorised" | "bill_invalid" | "bill_taken" | "no_bills" | "invalid_branch" | "compare_required";
 export class PurchasingError extends Error { constructor(public code: PurchasingErrorCode, public detail?: string) { super(code); } }
 export const PURCHASING_ERROR_TH: Record<PurchasingErrorCode, string> = {
   not_found: "ไม่พบรายการ",
@@ -32,6 +32,7 @@ export const PURCHASING_ERROR_TH: Record<PurchasingErrorCode, string> = {
   invalid_category: "เลือกหมวดค่าใช้จ่ายไม่ถูกต้อง",
   invalid_vendor: "ผู้ขายไม่ถูกต้อง",
   invalid_amount: "จำนวนเงินไม่ถูกต้อง",
+  memo_skip_reason_required: "ใบขอซื้อที่ไม่ผ่าน Memo ต้องระบุเหตุผลที่ข้าม Memo ก่อนส่งอนุมัติ",
   over_budget_reason_required: "ยอดนี้เกินงบคงเหลือของหมวดหรือเกินโควตาวัตถุดิบประจำเดือน — ต้องใส่เหตุผลขอเกินงบก่อนส่งอนุมัติ",
   reject_note_required: "ต้องใส่เหตุผลที่ไม่อนุมัติ",
   own_request: "ไม่สามารถอนุมัติใบขอซื้อของตัวเองได้",
@@ -110,6 +111,13 @@ export function usageTable(year: number, branchIds: number[]): BudgetUsage[] {
   return out.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "opex" ? -1 : 1) || a.branchId - b.branchId || a.category.localeCompare(b.category, "th"));
 }
 
+/** The text a PR opened without a Memo starts with (owner 2026-12-08: prepared so nobody types it each time); an executive can change it in purchasing_settings 'memo_skip_default'. */
+export const DEFAULT_MEMO_SKIP_REASON = "สั่งซื้อวัตถุดิบ/ของใช้ประจำตามโควตา และอยู่ในอำนาจอนุมัติของใบขอซื้อ (PR) จึงไม่จัดทำ Memo";
+export function memoSkipDefault(): string {
+  const v = (getDb().prepare("SELECT value FROM purchasing_settings WHERE key = 'memo_skip_default'").get() as { value: string } | undefined)?.value?.trim();
+  return v || DEFAULT_MEMO_SKIP_REASON;
+}
+
 export function usageOf(year: number, branchId: number, category: string): BudgetUsage {
   return usageTable(year, [branchId]).find((u) => u.category === category)
     ?? { branchId, category, kind: kindOfCategory(category), budget: 0, actual: 0, committed: 0, remaining: 0 };
@@ -121,6 +129,8 @@ export type PrItemInput = { description: string; qty: number; unit?: string; uni
 export type PrInput = {
   branchId: number; category: string; title: string; reason?: string; neededDate?: string | null;
   vendorId?: number | null; vendorName?: string; vatRate?: number; overBudgetReason?: string; payAccountId?: number | null; items: PrItemInput[];
+  /** Why no Memo (owner 2026-12-08). Needed to submit a PR that is not opened from a memo. */
+  memoSkipReason?: string;
 };
 export type PrRow = {
   id: number; prNo: string; branchId: number; branchName: string; kind: Kind; category: string; title: string; reason: string; neededDate: string | null;
@@ -128,7 +138,7 @@ export type PrRow = {
   overBudget: boolean; overBudgetReason: string; requestedBy: number; requestedByName: string; submittedAt: string | null;
   decidedBy: number | null; decidedByName: string | null; decidedAt: string | null; decisionNote: string; createdAt: string; poNo: string | null;
   payAccountId: number | null; payAccountName: string | null; memoId: number | null;
-  delegatedFor: number | null; delegatedForName: string | null;
+  delegatedFor: number | null; delegatedForName: string | null; memoSkipReason: string;
 };
 type PrDb = {
   id: number; pr_no: string; branch_id: number; branch_name: string; kind: Kind; category: string; title: string; reason: string; needed_date: string | null;
@@ -136,7 +146,7 @@ type PrDb = {
   over_budget: number; over_budget_reason: string; requested_by: number; requested_by_name: string; submitted_at: string | null;
   decided_by: number | null; decided_by_name: string | null; decided_at: string | null; decision_note: string; created_at: string; po_no: string | null;
   pay_account_id: number | null; pay_account_name: string | null; memo_id: number | null;
-  delegated_for: number | null; delegated_for_name: string | null;
+  delegated_for: number | null; delegated_for_name: string | null; memo_skip_reason: string | null;
 };
 const PR_SELECT = `SELECT p.*, b.name AS branch_name, ru.display_name AS requested_by_name, du.display_name AS decided_by_name, po.po_no AS po_no, ca.name AS pay_account_name, dfu.display_name AS delegated_for_name
   FROM purchase_requests p JOIN branches b ON b.id = p.branch_id JOIN users ru ON ru.id = p.requested_by
@@ -148,7 +158,7 @@ const toRow = (r: PrDb): PrRow => ({
   overBudget: r.over_budget === 1, overBudgetReason: r.over_budget_reason, requestedBy: r.requested_by, requestedByName: r.requested_by_name, submittedAt: r.submitted_at,
   decidedBy: r.decided_by, decidedByName: r.decided_by_name, decidedAt: r.decided_at, decisionNote: r.decision_note, createdAt: r.created_at, poNo: r.po_no,
   payAccountId: r.pay_account_id, payAccountName: r.pay_account_name, memoId: r.memo_id,
-  delegatedFor: r.delegated_for, delegatedForName: r.delegated_for_name
+  delegatedFor: r.delegated_for, delegatedForName: r.delegated_for_name, memoSkipReason: r.memo_skip_reason ?? ""
 });
 
 export function getPr(id: number): PrRow | null {
@@ -231,10 +241,10 @@ export function createPr(input: PrInput, viewer: Viewer): number {
   // Keyed through a delegation (not by the person's own admin right): remember whose acknowledgement it was.
   const delegatedFor = canActOnBranch(viewer, input.branchId) ? null : (activeDelegation(viewer.userId, input.branchId)?.supervisorUserId ?? null);
   return db.transaction(() => {
-    const id = Number(db.prepare(`INSERT INTO purchase_requests (pr_no, branch_id, kind, category, title, reason, needed_date, vendor_id, vendor_name, vat_rate, subtotal, vat_amount, total, over_budget_reason, requested_by, pay_account_id, delegated_for)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    const id = Number(db.prepare(`INSERT INTO purchase_requests (pr_no, branch_id, kind, category, title, reason, needed_date, vendor_id, vendor_name, vat_rate, subtotal, vat_amount, total, over_budget_reason, requested_by, pay_account_id, delegated_for, memo_skip_reason)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(nextNo("PR", "purchase_requests", "pr_no"), input.branchId, kindOfCategory(input.category), input.category, c.title, (input.reason ?? "").trim(), input.neededDate || null,
-        c.vendorId, c.vendorName, c.vatRate, c.subtotal, c.vatAmount, c.total, (input.overBudgetReason ?? "").trim(), viewer.userId, accountOrNull(input.payAccountId), delegatedFor).lastInsertRowid);
+        c.vendorId, c.vendorName, c.vatRate, c.subtotal, c.vatAmount, c.total, (input.overBudgetReason ?? "").trim(), viewer.userId, accountOrNull(input.payAccountId), delegatedFor, (input.memoSkipReason ?? "").trim().slice(0, 500)).lastInsertRowid);
     writeItems(id, c.items);
     return id;
   })();
@@ -255,9 +265,9 @@ export function updatePr(id: number, input: PrInput, viewer: Viewer): void {
   const db = getDb();
   db.transaction(() => {
     db.prepare(`UPDATE purchase_requests SET kind = ?, category = ?, title = ?, reason = ?, needed_date = ?, vendor_id = ?, vendor_name = ?, vat_rate = ?, subtotal = ?, vat_amount = ?, total = ?,
-                over_budget_reason = ?, pay_account_id = ?, updated_at = datetime('now') WHERE id = ?`)
+                over_budget_reason = ?, pay_account_id = ?, memo_skip_reason = ?, updated_at = datetime('now') WHERE id = ?`)
       .run(kindOfCategory(input.category), input.category, c.title, (input.reason ?? "").trim(), input.neededDate || null, c.vendorId, c.vendorName, c.vatRate, c.subtotal, c.vatAmount, c.total,
-        (input.overBudgetReason ?? "").trim(), accountOrNull(input.payAccountId), id);
+        (input.overBudgetReason ?? "").trim(), accountOrNull(input.payAccountId), (input.memoSkipReason ?? "").trim().slice(0, 500), id);
     writeItems(id, c.items);
   })();
 }
@@ -305,6 +315,8 @@ export function submitPr(id: number, viewer: Viewer): PrRow {
   if (cur.status !== "draft") throw new PurchasingError("bad_status");
   if (listItems(id).length === 0) throw new PurchasingError("no_items");
   if (!(cur.total > 0)) throw new PurchasingError("invalid_amount");
+  // a PR opened without a Memo must say why (owner 2026-12-08); a PR opened from a memo carries the memo instead
+  if (cur.memoId == null && cur.memoSkipReason.trim().length < 5) throw new PurchasingError("memo_skip_reason_required");
   const problems = compareProblems("pr", id);   // rival quotes scored and one chosen — or a sole-source reason (owner 2026-11-27)
   if (problems.length) throw new PurchasingError("compare_required", problems.join(" · "));
   const over = budgetImpact(cur).over;

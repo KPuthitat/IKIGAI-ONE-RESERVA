@@ -3985,6 +3985,8 @@ function runMigrations(db: Database.Database): void {
   {
     const prCols = (db.prepare("PRAGMA table_info(purchase_requests)").all() as Array<{ name: string }>).map((c) => c.name);
     if (!prCols.includes("memo_id")) db.exec("ALTER TABLE purchase_requests ADD COLUMN memo_id INTEGER REFERENCES memos(id)");
+    // Why a PR was opened without a Memo (owner 2026-12-08): required to submit a PR that has no memo; the flow chart shows it on the skipped Memo step.
+    if (!prCols.includes("memo_skip_reason")) db.exec("ALTER TABLE purchase_requests ADD COLUMN memo_skip_reason TEXT NOT NULL DEFAULT ''");
   }
   // Purchasing ↔ INVENTA (owner 2026-11-26): a memo / PR line can point at a stock item; receiving the PO adds the quantity to that item's on-hand once.
   {

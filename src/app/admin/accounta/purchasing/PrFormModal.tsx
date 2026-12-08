@@ -20,6 +20,8 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
   const [vendorId, setVendorId] = useState<string>(""); const [vendorName, setVendorName] = useState("");
   const [vat, setVat] = useState<0 | 7>(0); const [over, setOver] = useState("");
   const [payAccount, setPayAccount] = useState<string>("");
+  // why no Memo (owner 2026-12-08): the prepared text for a new PR, the saved one when editing
+  const [skip, setSkip] = useState<string>(data.memoSkipDefault ?? "");
   const [rows, setRows] = useState<Row[]>([blank()]);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(editId == null);
@@ -31,7 +33,7 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
       if (!r.ok) { setErr(r.j.message ?? "โหลดไม่สำเร็จ"); return; }
       const { pr, items } = r.j;
       setBranchId(pr.branchId); setCategory(pr.category); setTitle(pr.title); setReason(pr.reason); setNeeded(pr.neededDate ?? "");
-      setVendorId(pr.vendorId ? String(pr.vendorId) : ""); setVendorName(pr.vendorName); setVat(pr.vatRate === 7 ? 7 : 0); setOver(pr.overBudgetReason); setPayAccount(pr.payAccountId ? String(pr.payAccountId) : "");
+      setVendorId(pr.vendorId ? String(pr.vendorId) : ""); setVendorName(pr.vendorName); setVat(pr.vatRate === 7 ? 7 : 0); setOver(pr.overBudgetReason); setPayAccount(pr.payAccountId ? String(pr.payAccountId) : ""); setSkip(pr.memoSkipReason?.trim() ? pr.memoSkipReason : (data.memoSkipDefault ?? ""));
       setRows(items.map((i) => ({ description: i.description, qty: String(i.qty), unit: i.unit, price: String(i.unitPrice), itemId: i.inventaItemId ?? null })));
       setLoaded(true);
     })();
@@ -53,7 +55,7 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
     try {
       const pr = {
         ...(editId ? { id: editId } : {}), branch_id: branchId, category, title, reason, needed_date: needed || null,
-        vendor_id: vendorId ? Number(vendorId) : null, vendor_name: vendorId ? undefined : vendorName, vat_rate: vat, over_budget_reason: over, pay_account_id: payAccount ? Number(payAccount) : null,
+        vendor_id: vendorId ? Number(vendorId) : null, vendor_name: vendorId ? undefined : vendorName, vat_rate: vat, over_budget_reason: over, memo_skip_reason: skip.trim(), pay_account_id: payAccount ? Number(payAccount) : null,
         items: rows.filter((r) => r.description.trim()).map((r) => ({ description: r.description, qty: n(r.qty), unit: r.unit, unit_price: n(r.price), inventa_item_id: r.itemId ?? null }))
       };
       const s = await api<{ id: number }>(apiUrl("/api/admin/accounta/purchasing"), { method: "POST", body: { action: "save_pr", pr } });
@@ -84,6 +86,7 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
                 <span className="text-[11px] text-slate-500">บัญชีที่เลือกกำหนดว่าใครอนุมัติได้ และกี่คน ตามยอดเงิน</span></label>
               <label className="field sm:col-span-2"><span>เรื่องที่ขอซื้อ</span><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="เช่น เครื่องวัดความดันเพิ่ม 2 เครื่อง" /></label>
               <label className="field sm:col-span-2"><span>เหตุผล / ความจำเป็น</span><textarea className="input" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+              <label className="field sm:col-span-2"><span>Reason for skipping Memo เหตุผลที่ไม่ทำ Memo <span className="text-slate-400 font-normal">· ใช้ข้อความตั้งต้นได้ หรือแก้ตามจริง</span></span><textarea className="input" rows={2} maxLength={500} value={skip} onChange={(e) => setSkip(e.target.value)} /></label>
               <label className="field"><span>ต้องการใช้ภายในวันที่</span><input type="date" className="input" value={needed} onChange={(e) => setNeeded(e.target.value)} /></label>
               <label className="field"><span>ผู้ขาย</span>
                 <select className="input" value={vendorId} onChange={(e) => setVendorId(e.target.value)}>

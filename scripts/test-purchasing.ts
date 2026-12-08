@@ -38,7 +38,7 @@ const ok = (n: string, c: boolean) => { if (c) console.log(`  ✓ ${n}`); else {
 
   // PR create / edit
   const items = [{ description: "เก้าอี้", qty: 2, unit: "ตัว", unit_price: 1500 }, { description: "โต๊ะ", qty: 1, unit_price: 2000 }];
-  const input = { branchId: nama, category: opex, title: "เฟอร์นิเจอร์", neededDate: "2026-11-15", vatRate: 7, items };
+  const input = { branchId: nama, category: opex, title: "เฟอร์นิเจอร์", neededDate: "2026-11-15", vatRate: 7, items, memoSkipReason: "ทดสอบ ไม่ทำ Memo" };
   ok("only a branch admin (or approver) can open a PR for the branch", code(() => P.createPr({ ...input, branchId: hypo }, vMgr)) === "forbidden");
   const pr = P.createPr(input, vMgr);
   let row = P.getPr(pr)!;
