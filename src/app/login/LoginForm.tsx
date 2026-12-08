@@ -85,7 +85,7 @@ export default function LoginForm({
       if (!o.ok || !oj.options) { setErr("เริ่มสแกนไม่สำเร็จ ลองอีกครั้ง"); return; }
       let response;
       try { response = await startAuthentication(oj.options); }
-      catch (e) { const name = (e as { name?: string }).name; setErr(name === "NotAllowedError" ? "ยกเลิกการสแกน หรือเครื่องนี้ยังไม่ได้ลงทะเบียน (ลงทะเบียนได้ในหน้าโปรไฟล์หลังเข้าสู่ระบบ)" : "สแกนไม่สำเร็จ ลองอีกครั้ง"); return; }
+      catch (e) { const name = (e as { name?: string }).name; setErr(name === "NotAllowedError" ? "ไม่พบ Passkey ของเครื่องนี้ หรือยกเลิกการสแกน — ลงทะเบียนได้ที่ “โปรไฟล์ของฉัน” หลังเข้าสู่ระบบ (เฉพาะแอดมินและผู้บริหาร)" : "สแกนไม่สำเร็จ ลองอีกครั้ง"); return; }
       const v = await fetch(apiUrl("/api/auth/passkey"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "login_verify", response }) });
       const vj = await v.json().catch(() => ({}));
       if (!v.ok) { setErr(vj.message || vj.error || "ยืนยันไม่สำเร็จ"); return; }
@@ -164,7 +164,10 @@ export default function LoginForm({
         </div>
 
         {err && (
-          <div className="text-red-600 text-sm text-center min-h-[18px] mb-2">{err}</div>
+          <div role="alert" className="mb-3 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-left text-sm leading-snug text-rose-700">
+            <svg aria-hidden viewBox="0 0 24 24" className="mt-0.5 h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="9" /><path strokeLinecap="round" d="M12 7.5v5.5M12 16.5h.01" /></svg>
+            <span>{err}</span>
+          </div>
         )}
 
         {accountNotice && (
@@ -213,24 +216,50 @@ export default function LoginForm({
         )}
       </form>
 
-      {passkeyOk && !busy && (
-        <button type="button" onClick={passkeyLogin} className="mt-2 w-full rounded-xl border border-slate-300 bg-white py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-          เข้าสู่ระบบด้วยการสแกนหน้า / ลายนิ้วมือ
-          <span className="block text-[10px] font-normal text-slate-400">Passkey · สำหรับแอดมินและผู้บริหารที่ลงทะเบียนเครื่องไว้แล้ว</span>
-        </button>
+      {/* Other ways in (owner 2026-12-08: tidy the sign-in page): same pill shape and height as the main button, stacked under one "or" divider. */}
+      {(passkeyOk || lineLoginEnabled) && !busy && (
+        <div className="mt-5 space-y-2.5">
+          <div className="flex items-center gap-3">
+            <div className="h-px flex-1 bg-slate-200" />
+            <span className="text-[11px] font-medium text-slate-400">หรือเข้าสู่ระบบด้วย</span>
+            <div className="h-px flex-1 bg-slate-200" />
+          </div>
+          {passkeyOk && (
+            <div>
+              <button type="button" onClick={passkeyLogin}
+                className="flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-full border border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-700 transition-colors hover:border-brand hover:bg-slate-50">
+                <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5 text-brand" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" /><path d="M9 10v1.5M15 10v1.5M12 10v3.5h-1M9 16c1.7 1.3 4.3 1.3 6 0" />
+                </svg>
+                สแกนหน้า / ลายนิ้วมือ
+              </button>
+              <p className="mt-1 text-center text-[11px] leading-snug text-slate-400">Passkey · สำหรับแอดมินและผู้บริหารที่ลงทะเบียนเครื่องไว้แล้ว</p>
+            </div>
+          )}
+          {lineLoginEnabled && (
+            <div>
+              <a href={lineStartUrl}
+                className="flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-full bg-[#06C755] px-4 py-3 text-sm font-bold text-white transition-opacity hover:opacity-90">
+                <span aria-hidden className="rounded-md bg-white/20 px-1.5 py-0.5 text-[11px] font-extrabold tracking-wide">LINE</span>
+                เข้าสู่ระบบด้วย LINE
+              </a>
+              <p className="mt-1 text-center text-[11px] leading-snug text-slate-400">บนคอมจะแสดง QR ให้สแกน · ไม่ต้องจำรหัส (บัญชีที่ผูก LINE ไว้แล้ว)</p>
+            </div>
+          )}
+        </div>
       )}
-
-      {/* Forgot password — inline, never leaves the page. */}
+      <div className="mt-5 flex flex-col items-center gap-1.5 text-center">
+        {/* Forgot password — inline, never leaves the page. */}
       {!forgotOpen ? (
         <button
           type="button"
           onClick={() => { setForgotOpen(true); setForgotDone(false); setForgotId(username); }}
-          className="mt-3 text-xs text-slate-500 underline hover:text-brand"
+          className="text-xs text-slate-500 underline hover:text-brand"
         >
           ลืมรหัสผ่าน / เข้าไม่ได้?
         </button>
       ) : (
-        <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+        <div className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-left">
           {forgotDone ? (
             <div className="text-xs text-slate-700 leading-relaxed">
               ถ้ามีบัญชีที่ผูก LINE ไว้ ระบบได้ส่ง<b>ลิงก์ตั้งรหัสใหม่ไปที่ LINE</b>แล้ว
@@ -267,29 +296,10 @@ export default function LoginForm({
         </div>
       )}
 
-      {/* One-tap LINE login — only when the LINE Login channel is configured. */}
-      {lineLoginEnabled && (
-        <>
-          <div className="flex items-center gap-3 my-4">
-            <div className="h-px flex-1 bg-slate-200" />
-            <span className="text-[11px] text-slate-400">หรือ</span>
-            <div className="h-px flex-1 bg-slate-200" />
-          </div>
-          <a
-            href={lineStartUrl}
-            className="flex items-center justify-center gap-2 w-full py-3 rounded-lg bg-[#06C755] text-white font-bold text-sm hover:opacity-90"
-          >
-            <span aria-hidden style={{ fontWeight: 800 }}>LINE</span>
-            เข้าสู่ระบบด้วย LINE
-          </a>
-          <p className="text-[11px] text-slate-400 text-center mt-1.5">
-            บนคอมจะแสดง QR ให้สแกนด้วย LINE · ไม่ต้องจำรหัส (สำหรับบัญชีที่ผูก LINE ไว้แล้ว)
-          </p>
-          <a href={apiUrl("/persona/register")} className="block text-center text-xs text-slate-500 underline mt-3">
-            พนักงานใหม่? ลงทะเบียนด้วย LINE
-          </a>
-        </>
-      )}
+        {lineLoginEnabled && (
+          <a href={apiUrl("/persona/register")} className="text-xs text-slate-500 underline hover:text-brand">พนักงานใหม่? ลงทะเบียนด้วย LINE</a>
+        )}
+      </div>
     </>
   );
 }
