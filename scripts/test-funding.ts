@@ -45,7 +45,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("recorded with the amount actually sent (75,000 of 80,000); cannot be recorded twice", done.status === "transferred" && done.actualAmount === 75000 && err(() => F.markTransferred(t.id, { transferredOn: "2026-12-02" }, fin, "1234")) === "bad_status");
 
   // PR warning
-  const pr = (total: number) => { const x = P.createPr({ branchId: br, category: (db.prepare("SELECT name FROM accounta_categories WHERE active = 1 LIMIT 1").get() as { name: string } | undefined)?.name ?? (db.prepare("INSERT INTO accounta_categories (name, kind) VALUES ('วัตถุดิบ','expense')").run(), "วัตถุดิบ"), title: "ซื้อ", payAccountId: kbank, overBudgetReason: "-", items: [{ description: "x", qty: 1, unit_price: total }] }, v(buyer)); return x; };
+  const pr = (total: number) => { const x = P.createPr({ memoSkipReason: "ทดสอบ ไม่ทำ Memo", branchId: br, category: (db.prepare("SELECT name FROM accounta_categories WHERE active = 1 LIMIT 1").get() as { name: string } | undefined)?.name ?? (db.prepare("INSERT INTO accounta_categories (name, kind) VALUES ('วัตถุดิบ','expense')").run(), "วัตถุดิบ"), title: "ซื้อ", payAccountId: kbank, overBudgetReason: "-", items: [{ description: "x", qty: 1, unit_price: total }] }, v(buyer)); return x; };
   const p1 = pr(60000);
   ok("a PR within the transferred money: no warning; the account is tracked", F.fundWarning({ id: p1, payAccountId: kbank, total: 60000 })?.over === false && F.fundSummary(kbank).remaining === 75000);
   P.submitPr(p1, v(buyer)); db.prepare("UPDATE purchase_requests SET status = 'approved' WHERE id = ?").run(p1);

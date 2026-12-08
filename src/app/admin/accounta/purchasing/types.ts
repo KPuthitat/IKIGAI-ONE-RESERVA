@@ -6,7 +6,7 @@ export type Pr = {
   status: PrStatus; vendorId: number | null; vendorName: string; vatRate: number; subtotal: number; vatAmount: number; total: number;
   overBudget: boolean; overBudgetReason: string; requestedBy: number; requestedByName: string; submittedAt: string | null;
   decidedBy: number | null; decidedByName: string | null; decidedAt: string | null; decisionNote: string; createdAt: string; poNo: string | null;
-  payAccountId: number | null; payAccountName: string | null; memoId: number | null; delegatedFor?: number | null; delegatedForName?: string | null;
+  payAccountId: number | null; payAccountName: string | null; memoId: number | null; delegatedFor?: number | null; delegatedForName?: string | null; memoSkipReason?: string;
 };
 export type Item = { lineNo: number; description: string; qty: number; unit: string; unitPrice: number; amount: number; inventaItemId?: number | null };
 export type Bill = { expenseId: number; billDate: string; vendorName: string; description: string; amount: number };
@@ -16,6 +16,8 @@ export type Overview = {
   branches: Array<{ id: number; name: string }>; vendors: Record<number, Array<{ id: number; name: string }>>;
   categories: Array<{ name: string; kind: Kind }>; usage: Usage[]; prs: Pr[];
   accounts: Array<{ id: number; name: string; last4: string | null; purpose: string | null }>;
+  /** The prepared text for "why no Memo" (owner 2026-12-08). */
+  memoSkipDefault?: string;
 };
 export type Authority = { rule: string; ruleText: string; approved: boolean; approveCount: number; remainingText: string;
   approvals: Array<{ userId: number; name: string; decision: "approve" | "reject"; note: string; at: string; top: boolean }>; eligible: Array<{ id: number; name: string }> };

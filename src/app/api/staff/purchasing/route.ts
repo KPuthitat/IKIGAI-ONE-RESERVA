@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionUser } from "@/lib/auth";
 import { getDb, logPersonaAction } from "@/lib/db";
-import { canActOnBranch, createPr, getPr, listPrs, submitPr, updatePr, viewerOf, type PrInput } from "@/lib/purchasing";
+import { canActOnBranch, createPr, memoSkipDefault, getPr, listPrs, submitPr, updatePr, viewerOf, type PrInput } from "@/lib/purchasing";
 import { PrBody, purchasingError } from "@/lib/purchasing-api";
 import { materialQuotaFor } from "@/lib/material-budget";
 import { ledgerDashboard } from "@/lib/accounta-db";
@@ -80,7 +80,7 @@ export async function GET(req: Request) {
     category: materialCategory(),
     delegation: { active, pending: recent.find((d) => d.status === "pending") ?? null, recent },
     quota: canKey ? quotaFor(branchId) : null,
-    vendors, prs
+    vendors, prs, memoSkipDefault: memoSkipDefault()
   });
 }
 
@@ -119,7 +119,7 @@ export async function POST(req: Request) {
         // This page keys material (GD) PRs only — an admin of the branch has the full page under ACCOUNTA.
         const i: PrInput = {
           branchId, category: cat ?? d.pr.category, title: d.pr.title, reason: d.pr.reason, neededDate: d.pr.needed_date ?? null,
-          vendorId: d.pr.vendor_id ?? null, vendorName: d.pr.vendor_name, vatRate: d.pr.vat_rate, overBudgetReason: d.pr.over_budget_reason, payAccountId: null, items: d.pr.items
+          vendorId: d.pr.vendor_id ?? null, vendorName: d.pr.vendor_name, vatRate: d.pr.vat_rate, overBudgetReason: d.pr.over_budget_reason, memoSkipReason: d.pr.memo_skip_reason, payAccountId: null, items: d.pr.items
         };
         const id = d.pr.id ? (updatePr(d.pr.id, i, viewer), d.pr.id) : createPr(i, viewer);
         logPersonaAction(user.id, d.pr.id ? "purchasing.pr.update" : "purchasing.pr.create", id);

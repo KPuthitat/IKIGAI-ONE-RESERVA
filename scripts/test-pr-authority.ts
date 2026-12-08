@@ -24,7 +24,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   const scb = acct("SCB"), kbank = acct("KBANK"), sme = acct("SME D BANK");
   const cat = (db.prepare("SELECT name FROM accounta_categories WHERE active = 1 LIMIT 1").get() as { name: string } | undefined)?.name ?? (db.prepare("INSERT INTO accounta_categories (name, kind) VALUES ('วัตถุดิบ','expense')").run(), "วัตถุดิบ");
   const pr = (account: number | null, total: number) => {
-    const id = P.createPr({ branchId: br, category: cat, title: "ทดสอบ", payAccountId: account, overBudgetReason: "ไม่มีงบ", items: [{ description: "x", qty: 1, unit_price: total }] }, v(author));
+    const id = P.createPr({ memoSkipReason: "ทดสอบ ไม่ทำ Memo", branchId: br, category: cat, title: "ทดสอบ", payAccountId: account, overBudgetReason: "ไม่มีงบ", items: [{ description: "x", qty: 1, unit_price: total }] }, v(author));
     P.submitPr(id, v(author)); return id;
   };
   const status = (id: number) => P.getPr(id)!.status;

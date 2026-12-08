@@ -67,7 +67,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("after an approval the choice is locked", !Q.permsFor("pr", o.prId, VE).choose);
 
   // a PR opened directly has to carry its own comparison
-  const direct = P.createPr({ branchId: b1, category, title: "ซื้อหมึก", vendorName: "ร้าน A", overBudgetReason: "งบ", items: [{ description: "หมึก", qty: 1, unit_price: 500 }] }, V);
+  const direct = P.createPr({ memoSkipReason: "ทดสอบ ไม่ทำ Memo", branchId: b1, category, title: "ซื้อหมึก", vendorName: "ร้าน A", overBudgetReason: "งบ", items: [{ description: "หมึก", qty: 1, unit_price: 500 }] }, V);
   ok("a direct PR cannot be sent without quotes", code(() => P.submitPr(direct, V)) === "compare_required");
   Q.setSoleSource("pr", direct, true, "อะไหล่แท้ของเครื่องรุ่นนี้ มีตัวแทนเดียว", V);
   ok("…but can with a sole-source reason", P.submitPr(direct, V).status === "submitted");

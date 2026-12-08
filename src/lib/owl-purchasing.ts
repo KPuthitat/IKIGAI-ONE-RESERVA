@@ -6,7 +6,7 @@
 import crypto from "node:crypto";
 import { getDb, logPersonaAction } from "./db";
 import { askOwlJson, OwlAiError, owlAiEnabled } from "./owl-ai";
-import { canKeyPr, createPr, materialCategoryName, viewerOf, PurchasingError, PURCHASING_ERROR_TH, type Viewer } from "./purchasing";
+import { canKeyPr, createPr, memoSkipDefault, materialCategoryName, viewerOf, PurchasingError, PURCHASING_ERROR_TH, type Viewer } from "./purchasing";
 
 export type ParsedLine = { vendor: string; item: string; qty: number; unit: string; total: number };
 export type ParsedOrder = { date: string | null; statedTotal: number | null; lines: ParsedLine[] };
@@ -288,7 +288,7 @@ export function handlePrPostback(a: { data: string; groupId: string; lineUserId?
     db.transaction(() => {
       for (const v of d.vendors) {
         const id = createPr({ branchId: row.branch_id, category: materialCategoryName() as string, title: `สั่งของ ${d.date} · ${v.vendorName}`, reason: "สร้างจากรายการสั่งของในกลุ่มจัดซื้อผ่านนกฮูก",
-          neededDate: d.date, vendorId: v.vendorId, items: v.items }, who.viewer);
+          neededDate: d.date, vendorId: v.vendorId, items: v.items, memoSkipReason: memoSkipDefault() }, who.viewer);
         const no = (db.prepare("SELECT pr_no FROM purchase_requests WHERE id = ?").get(id) as { pr_no: string }).pr_no;
         made.push(`${no} ${v.vendorName}`);
         logPersonaAction(who.viewer.userId, "purchasing.pr.create.line_group", id);

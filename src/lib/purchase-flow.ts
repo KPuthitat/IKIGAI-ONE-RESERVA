@@ -41,7 +41,7 @@ export function buildFlow(args: { memoId?: number | null; prId?: number | null }
 
   // 1–2: memo and its signatures (skipped when the PR was opened directly)
   if (!memo) {
-    steps.push(step("memo", "Memorandum (Memo) เขียนบันทึกข้อความ", "skipped", ["เปิด PR โดยตรง — ไม่ผ่าน Memo"]));
+    steps.push(step("memo", "Memorandum (Memo) เขียนบันทึกข้อความ", "skipped", ["เปิด PR โดยตรง — ไม่ผ่าน Memo", ...(pr ? [pr.memoSkipReason.trim() ? `เหตุผลที่ข้าม Memo: ${pr.memoSkipReason.trim()}` : "ยังไม่ได้ระบุเหตุผลที่ข้าม Memo"] : [])]));
     steps.push(step("sign", "Memo signing ลงนามบันทึกข้อความ", "skipped"));
   } else {
     const memoOk = memo.status !== "draft";
