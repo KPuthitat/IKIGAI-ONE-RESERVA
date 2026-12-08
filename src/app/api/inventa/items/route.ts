@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getSessionUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { unitCostFrom, type InventaItem } from "@/lib/inventa";
+import { nextItemCode } from "@/lib/inventa-item-code";
 
 // GET  /api/inventa/items                — list active items (branch)
 // GET  /api/inventa/items?barcode=xxx    — scan lookup (returns the one
@@ -125,7 +126,7 @@ export async function POST(req: Request) {
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
   `).run(
     user.activeBranchId ?? null,
-    d.item_code ?? null, d.barcode ?? null, d.name.trim(),
+    d.item_code?.trim() || nextItemCode(db), d.barcode ?? null, d.name.trim(),
     d.generic_name ?? null, d.cgd_code ?? null, d.category ?? null,
     d.storage_location ?? null, d.item_type, d.item_type_label ?? null, d.unit ?? null, unitCost,
     costPrice,

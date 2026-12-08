@@ -1,0 +1,42 @@
+// Every INVENTA item has a code (ITM-000123). Run: node --import tsx scripts/test-inventa-item-code.ts
+import fs from "node:fs";
+import path from "node:path";
+const TMP = path.join(process.cwd(), "data", "test-inventa-item-code.db");
+function cleanup() { for (const f of [TMP, `${TMP}-wal`, `${TMP}-shm`]) { try { fs.rmSync(f, { force: true }); } catch { /* ignore */ } } }
+cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DATABASE_PATH = TMP;
+(async () => {
+  const { getDb } = await import("../src/lib/db");
+  const { nextItemCode, assignMissingItemCodes, ensureItemCode } = await import("../src/lib/inventa-item-code");
+  const db = getDb();
+  let failed = 0;
+  const ok = (n: string, c: boolean) => { if (c) console.log(`  ✓ ${n}`); else { failed++; console.error(`  ✗ FAIL: ${n}`); } };
+  const b1 = Number(db.prepare("INSERT INTO branches (slug,name) VALUES ('c1','C1')").run().lastInsertRowid);
+  const b2 = Number(db.prepare("INSERT INTO branches (slug,name) VALUES ('c2','C2')").run().lastInsertRowid);
+  const add = (branch: number, name: string, code: string | null) => Number(db.prepare("INSERT INTO inventa_items (branch_id, item_code, name) VALUES (?,?,?)").run(branch, code, name).lastInsertRowid);
+  const code = (id: number) => (db.prepare("SELECT item_code AS c FROM inventa_items WHERE id = ?").get(id) as { c: string | null }).c;
+  console.log("backfill:");
+  ok("an empty system starts at ITM-000001", nextItemCode(db) === "ITM-000001");
+  const typed = add(b1, "ที่พิมพ์เอง", "GEN001");
+  const none = add(b1, "ไม่มีรหัส", null);
+  const blank = add(b2, "รหัสว่าง", "   ");
+  const mine = add(b2, "รหัสระบบเดิม", "ITM-000007");
+  const none2 = add(b2, "ไม่มีรหัส 2", null);
+  const given = assignMissingItemCodes(db);
+  ok("items with no code (null or blank) get one — 3 of them", given === 3);
+  ok("a code someone typed is kept", code(typed) === "GEN001" && code(mine) === "ITM-000007");
+  ok("new codes continue after the highest ITM- number, in id order (none → 008, blank → 009, none2 → 010)", code(none) === "ITM-000008" && code(blank) === "ITM-000009" && code(none2) === "ITM-000010");
+  ok("running it again changes nothing", assignMissingItemCodes(db) === 0);
+  ok("codes are unique across branches", (db.prepare("SELECT COUNT(*) AS n, COUNT(DISTINCT item_code) AS d FROM inventa_items").get() as { n: number; d: number }).n === 5 && (db.prepare("SELECT COUNT(DISTINCT item_code) AS d FROM inventa_items").get() as { d: number }).d === 5);
+  console.log("one item:");
+  const later = add(b1, "สินค้าใหม่", null);
+  ensureItemCode(db, later);
+  ok("a new item without a code gets the next one (ITM-000011)", code(later) === "ITM-000011");
+  db.prepare("UPDATE inventa_items SET item_code = '' WHERE id = ?").run(later);
+  ensureItemCode(db, later);
+  ok("a code that was blanked is replaced, never left empty", /^ITM-\d{6}$/.test(code(later) ?? ""));
+  ensureItemCode(db, typed);
+  ok("an item that has a code is not touched", code(typed) === "GEN001");
+  ok("nextItemCode never reuses a code in use", nextItemCode(db) !== code(later) && nextItemCode(db) !== code(none));
+  console.log(`\n${failed ? "FAILED" : "all item code checks passed"}`);
+  cleanup(); process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error(e); cleanup(); process.exit(1); });

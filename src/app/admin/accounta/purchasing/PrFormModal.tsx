@@ -1,5 +1,6 @@
 "use client";
 
+import ItemCodeAdd from "@/app/components/ItemCodeAdd";
 import { useEffect, useState } from "react";
 import { fmtMoney } from "@/lib/format";
 import { apiUrl } from "@/lib/url";
@@ -111,6 +112,13 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
                 ))}
               </div>
               <div className="flex items-center justify-between mt-2 flex-wrap gap-2">
+                <ItemCodeAdd onItem={(it) => setRows((rs) => {
+                  const hit = rs.findIndex((r) => r.itemId === it.id);
+                  if (hit >= 0) return rs.map((r, k) => (k === hit ? { ...r, qty: String(n(r.qty) + 1) } : r));   // the same item again: one more, not a second line
+                  const line = { description: it.name, qty: "1", unit: it.unit, price: it.price ? String(it.price) : "", itemId: it.id };
+                  const empty = rs.findIndex((r) => !r.description.trim() && !r.price.trim());
+                  return empty >= 0 ? rs.map((r, k) => (k === empty ? line : r)) : [...rs, line];
+                })} />
                 <button type="button" className="text-sm text-brand hover:underline" onClick={() => setRows((rs) => [...rs, blank()])}>+ เพิ่มรายการ</button>
                 <div className="text-sm text-right space-y-0.5">
                   <div className="text-slate-500">ก่อน VAT ฿{fmtMoney(subtotal)}</div>

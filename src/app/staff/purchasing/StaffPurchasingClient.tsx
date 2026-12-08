@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { apiUrl } from "@/lib/url";
+import ItemCodeAdd from "@/app/components/ItemCodeAdd";
 import { humanizeApiError } from "@/lib/error-messages";
 
 type Delegation = { id: number; status: string; supervisorName: string | null; note: string; requestedAt: string; validDate: string | null };
@@ -14,7 +15,7 @@ type State = {
   delegation: { active: Delegation | null; pending: Delegation | null };
   quota: Quota; vendors: Array<{ id: number; name: string }>; prs: PrRow[]; memoSkipDefault?: string;
 };
-type Line = { description: string; qty: string; unit: string; price: string };
+type Line = { description: string; qty: string; unit: string; price: string; itemId?: number | null };
 type CatalogItem = { id: number; name: string; unit: string; price: number };
 
 const baht = (n: number) => n.toLocaleString("th-TH", { maximumFractionDigits: 0 });
@@ -67,7 +68,7 @@ export default function StaffPurchasingClient() {
     return () => { alive = false; };
   }, [vendorId]);
   function addPicked() {
-    const add: Line[] = catalog.filter((c) => Number(picks[c.id]) > 0).map((c) => ({ description: c.name, qty: String(Number(picks[c.id])), unit: c.unit, price: c.price ? String(c.price) : "" }));
+    const add: Line[] = catalog.filter((c) => Number(picks[c.id]) > 0).map((c) => ({ description: c.name, qty: String(Number(picks[c.id])), unit: c.unit, price: c.price ? String(c.price) : "", itemId: c.id }));
     if (add.length === 0) return;
     setLines((a) => [...a.filter((l) => l.description.trim()), ...add]);
     if (!title.trim() && s) setTitle(`สั่งของ ${s.vendors.find((v) => v.id === vendorId)?.name ?? ""} ${s.access.today}`.trim());
@@ -104,7 +105,7 @@ export default function StaffPurchasingClient() {
         ...(editId ? { id: editId } : {}), branch_id: s!.branch.id, category: s!.category ?? "", title: title.trim(), reason: reason.trim(),
         needed_date: needed || null, vendor_id: vendorId || null, vendor_name: vendorId ? undefined : vendorName.trim(), vat_rate: vat,
         over_budget_reason: over.trim(), memo_skip_reason: (skip ?? s?.memoSkipDefault ?? "").trim(),
-        items: lines.filter((l) => l.description.trim()).map((l) => ({ description: l.description.trim(), qty: Number(l.qty) || 0, unit: l.unit.trim(), unit_price: Number(l.price) || 0 }))
+        items: lines.filter((l) => l.description.trim()).map((l) => ({ description: l.description.trim(), qty: Number(l.qty) || 0, unit: l.unit.trim(), unit_price: Number(l.price) || 0, inventa_item_id: l.itemId ?? null }))
       }
     };
   }
@@ -218,6 +219,13 @@ export default function StaffPurchasingClient() {
                 <button type="button" className="col-span-2 sm:col-span-1 text-rose-500 text-sm" onClick={() => setLines((a) => a.length > 1 ? a.filter((_, j) => j !== i) : a)}>ลบ</button>
               </div>
             ))}
+            <ItemCodeAdd onItem={(it) => setLines((a) => {
+              const hit = a.findIndex((l) => l.itemId === it.id);
+              if (hit >= 0) return a.map((l, k) => (k === hit ? { ...l, qty: String((Number(l.qty) || 0) + 1) } : l));   // the same item again: one more, not a second line
+              const line: Line = { description: it.name, qty: "1", unit: it.unit, price: it.price ? String(it.price) : "", itemId: it.id };
+              const empty = a.findIndex((l) => !l.description.trim() && !l.price.trim());
+              return empty >= 0 ? a.map((l, k) => (k === empty ? line : l)) : [...a, line];
+            })} />
             <button type="button" className="text-sm text-brand underline" onClick={() => setLines((a) => [...a, emptyLine()])}>+ เพิ่มรายการ</button>
           </div>
           <textarea className="input" rows={2} placeholder="เหตุผล / หมายเหตุ (ถ้ามี)" maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)} />
