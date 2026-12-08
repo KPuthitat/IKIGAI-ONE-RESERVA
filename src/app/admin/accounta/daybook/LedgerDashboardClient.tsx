@@ -1552,18 +1552,12 @@ export default function LedgerDashboardClient({
             <div className="flex items-center gap-4">
               {chartsReady ? <Donut items={expenseTop} /> : <div style={{ width: 132, height: 132 }} className="shrink-0" />}
               <div className="flex-1 space-y-1 min-w-0">
-                {/* Secondary, muted %: this category as a share of SALES. Use the
-                    actual month-to-date sales (same denominator as the COG card
-                    above) when available, so the goods (GD) row ties out to
-                    "COG ตอนนี้" — owner 2026-09-16 ("% ยังไม่ตรงกับ COG ข้างบน").
-                    Falls back to the whole-month sales target when a branch has
-                    no month-to-date sales figure. */}
+                {/* Secondary, muted %: this category as a share of the SALES of the SAME period shown (owner 2026-12-08: "% ไม่ตรง" — it used the
+                    current month's sales-to-date for every period, so September's costs were divided by December's sales = 202%). */}
                 {expenseTop.map((c, i) => {
                   const pct = dash.expense > 0 ? Math.round((c.amount / dash.expense) * 100) : 0;
-                  const salesToDate = materialQuota && materialQuota.salesToDate > 0 ? materialQuota.salesToDate : null;
-                  const salesBase = salesToDate ?? (projectedMonthlySales > 0 ? projectedMonthlySales : null);
-                  const pctSales = salesBase != null ? (c.amount / salesBase) * 100 : null;
-                  const pctLabel = salesToDate != null ? "ต่อยอดขาย" : "คาดการณ์";
+                  const pctSales = dash.salesRevenue > 0 ? (c.amount / dash.salesRevenue) * 100 : null;
+                  const pctLabel = "ต่อยอดขาย";
                   return (
                     <div key={c.label} className="flex items-center gap-2 text-xs">
                       <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: DONUT_COLORS[i % DONUT_COLORS.length] }} />
