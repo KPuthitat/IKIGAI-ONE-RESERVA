@@ -7160,6 +7160,17 @@ function runMigrations(db: Database.Database): void {
     // Vendor merge (owner 2026-12-07): a merged-away duplicate stays as an inactive row pointing at the vendor it was merged into.
     add("merged_into", "INTEGER");
   }
+  // Pairs the owner marked "not duplicates — keep separate" (e.g. two branches of the same company): never offered for merging again.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS vendor_merge_ignores (
+      branch_id  INTEGER NOT NULL,
+      a_id       INTEGER NOT NULL,
+      b_id       INTEGER NOT NULL,
+      created_by INTEGER,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (a_id, b_id)
+    );
+  `);
   db.exec(`
     CREATE TABLE IF NOT EXISTS vendor_merges (
       id          INTEGER PRIMARY KEY AUTOINCREMENT,

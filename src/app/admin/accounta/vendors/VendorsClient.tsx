@@ -46,6 +46,20 @@ export default function VendorsClient({ initialVendors, initialGroups, initialMe
       setOff((o) => ({ ...o, manual: {} })); setKeepSel((k) => { const n = { ...k }; delete n.manual; return n; }); setNameSel((k) => { const n = { ...k }; delete n.manual; return n; });
     } finally { setBusy(false); }
   }
+  // "not duplicates — keep separate": remembered, the ticked vendors are never offered for merging together again
+  async function ignoreBox(key: string) {
+    const g = boxOf(key); if (!g) return;
+    const ids = chosen(key, g).map((x) => x.id);
+    if (ids.length < 2) return;
+    setBusy(true); setErr(null);
+    try {
+      const res = await fetch(apiUrl("/api/accounta/vendors/merge"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "ignore", ids }) });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || !j.ok) { setErr(j.message ?? humanizeApiError(j, "ไม่สำเร็จ")); return; }
+      setGroups(j.groups); setMerges(j.merges); setOff({}); setKeepSel({}); setNameSel({}); setManualBox(null); setManual({});
+      setInfo(`จำไว้แล้ว: ${ids.length} รายการนี้เป็นคนละราย (เช่น คนละสาขา) จะไม่เสนอให้รวมกันอีก`);
+    } finally { setBusy(false); }
+  }
   async function runMerge() {
     if (!pinFor) return;
     const kind: "merge" | "undo" = pinFor.kind;
@@ -93,11 +107,15 @@ export default function VendorsClient({ initialVendors, initialGroups, initialMe
             <button type="button" disabled={busy || !fn.trim()} onClick={() => { setPin(""); setPinFor({ kind: "merge", key }); }} className="btn-primary text-xs disabled:opacity-50">
               รวม {c.length} รายการเป็น “{fn.trim()}”
             </button>
+            <button type="button" disabled={busy} onClick={() => ignoreBox(key)} className="ml-2 text-xs text-slate-500 hover:text-brand underline" title="เช่น บริษัทเดียวกันแต่คนละสาขา — แยกเก็บ ไม่เสนอให้รวมอีก">
+              ไม่ใช่ตัวซ้ำ — แยกเก็บ ({c.length})
+            </button>
             {pinFor?.kind === "merge" && pinFor.key === key && (
               <div ref={(el) => { if (el) el.scrollIntoView({ block: "nearest", behavior: "smooth" }); }} className="rounded-lg border-2 border-brand bg-white p-2 space-y-1.5">
                 <div className="text-sm font-semibold text-slate-800">ใส่ PIN 4 หลักเพื่อยืนยันการรวม {c.length} รายการเป็น “{fn.trim()}”</div>
                 <div className="flex gap-2 items-center">
-                  <input autoFocus className="input !w-32" type="password" inputMode="numeric" maxLength={4} placeholder="PIN 4 หลัก" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} />
+                  <input autoFocus className="input !w-32" type="password" inputMode="numeric" maxLength={4} placeholder="PIN 4 หลัก" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
+                    onKeyDown={(e) => { if (e.key === "Enter" && pin.length === 4 && !busy) { e.preventDefault(); void runMerge(); } else if (e.key === "Escape") setPinFor(null); }} />
                   <button type="button" disabled={busy || pin.length !== 4} onClick={runMerge} className="btn-primary text-xs disabled:opacity-50">{busy ? "กำลังรวม…" : "ยืนยัน"}</button>
                   <button type="button" disabled={busy} onClick={() => setPinFor(null)} className="btn-secondary text-xs">ยกเลิก</button>
                 </div>
@@ -186,7 +204,8 @@ export default function VendorsClient({ initialVendors, initialGroups, initialMe
         <div className="card space-y-2 !border-brand">
           <div className="text-sm font-semibold text-slate-800">ยืนยันการย้อนกลับด้วย PIN</div>
           <div className="flex gap-2 items-center">
-            <input className="input !w-32" type="password" inputMode="numeric" maxLength={4} placeholder="PIN 4 หลัก" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} />
+            <input autoFocus className="input !w-32" type="password" inputMode="numeric" maxLength={4} placeholder="PIN 4 หลัก" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
+              onKeyDown={(e) => { if (e.key === "Enter" && pin.length === 4 && !busy) { e.preventDefault(); void runMerge(); } else if (e.key === "Escape") setPinFor(null); }} />
             <button type="button" disabled={busy || pin.length !== 4} onClick={runMerge} className="btn-primary text-xs disabled:opacity-50">ยืนยัน</button>
             <button type="button" disabled={busy} onClick={() => setPinFor(null)} className="btn-secondary text-xs">ยกเลิก</button>
           </div>
