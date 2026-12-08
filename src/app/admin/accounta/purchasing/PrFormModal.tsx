@@ -70,7 +70,7 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
     <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/50 p-3 overflow-y-auto" onClick={onClose}>
       <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full my-4" onClick={(e) => e.stopPropagation()}>
         <div className="px-6 pt-5 pb-3 border-b border-slate-100 flex items-center justify-between">
-          <div className="text-lg font-bold text-slate-800">{editId ? "แก้ไขใบขอซื้อ (PR)" : "สร้างใบขอซื้อ (PR)"}</div>
+          <div className="text-lg font-bold text-slate-800">{editId ? "Edit purchase request (PR) แก้ไขใบขอซื้อ" : "Create purchase request (PR) สร้างใบขอซื้อ"}</div>
           <button type="button" className="text-slate-400 hover:text-slate-600 text-xl leading-none" onClick={onClose} aria-label="ปิด">×</button>
         </div>
         {!loaded ? <div className="p-6 text-sm text-slate-400">กำลังโหลด…</div> : (
@@ -118,7 +118,7 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
             </div>
 
             <div className={`rounded-xl border px-4 py-3 text-sm ${isOver ? "border-rose-300 bg-rose-50" : "border-slate-200 bg-slate-50"}`}>
-              <div className="font-semibold text-slate-700">ผลต่องบ {KIND_LABEL[kind]} · {category} (ปี {data.year + 543})</div>
+              <div className="font-semibold text-slate-700">Budget impact ผลต่องบ {KIND_LABEL[kind]} · {category} (ปี {data.year + 543})</div>
               <div className="mt-1 text-slate-600">งบ ฿{fmtMoney(usage?.budget ?? 0)} · ใช้จริง ฿{fmtMoney(usage?.actual ?? 0)} · ผูกพัน ฿{fmtMoney(usage?.committed ?? 0)} → คงเหลือ <b>฿{fmtMoney(remaining)}</b></div>
               <div className={`mt-1 font-semibold ${isOver ? "text-rose-700" : "text-emerald-700"}`}>
                 {total > 0 ? (isOver ? `เกินงบ ฿${fmtMoney(-after)} — ต้องใส่เหตุผลขอเกินงบก่อนส่งอนุมัติ` : `หลังขอซื้อนี้ คงเหลือ ฿${fmtMoney(after)}`) : "ใส่รายการและราคาเพื่อดูผลต่องบ"}

@@ -52,7 +52,7 @@ export default function QuotaCard({ q }: { q: QuotaView }) {
     <div className={`card space-y-3 ${over ? "!border-rose-300" : ""}`}>
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div>
-          <h2 className="font-semibold text-slate-800">โควตาสั่งซื้อวัตถุดิบเดือนนี้</h2>
+          <h2 className="font-semibold text-slate-800">Raw-material purchase quota โควตาสั่งซื้อวัตถุดิบเดือนนี้</h2>
           <p className="text-xs text-slate-500 mt-0.5">PR ที่คีย์เข้าระบบหักจากโควตาทันที · คำนวณจากยอดขายเฉลี่ยรายวันตั้งแต่ต้นเดือน × จำนวนวันขาย</p>
         </div>
         <div className="text-right">

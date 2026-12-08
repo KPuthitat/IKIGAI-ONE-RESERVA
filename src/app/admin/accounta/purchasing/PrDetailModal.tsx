@@ -86,7 +86,7 @@ export default function PrDetailModal({ id, me, onClose, onChanged, onEdit }: {
           </table>
 
           <div className={`rounded-xl border px-4 py-3 ${impact.over ? "border-rose-300 bg-rose-50" : "border-slate-200 bg-slate-50"}`}>
-            <div className="font-semibold text-slate-700">ผลต่องบ {pr.category} ({KIND_LABEL[pr.kind]})</div>
+            <div className="font-semibold text-slate-700">Budget impact ผลต่องบ {pr.category} ({KIND_LABEL[pr.kind]})</div>
             <div className="text-slate-600 mt-0.5">งบ ฿{fmtMoney(impact.usage.budget)} · ใช้จริง ฿{fmtMoney(impact.usage.actual)} · ผูกพัน (รวมใบนี้ถ้าอยู่ระหว่างดำเนินการ) ฿{fmtMoney(impact.usage.committed)}</div>
             <div className={`font-semibold ${impact.afterRemaining < 0 ? "text-rose-700" : "text-emerald-700"}`}>คงเหลือหลังใบนี้ ฿{fmtMoney(impact.afterRemaining)}{impact.afterRemaining < 0 ? " (เกินงบ)" : ""}</div>
             {impact.quota && (

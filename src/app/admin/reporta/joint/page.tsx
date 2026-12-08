@@ -34,7 +34,7 @@ export default function JointPage({ searchParams }: { searchParams: { month?: st
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">ยอดขายเทียบต้นทุน · ANALYTICA × ACCOUNTA</h1>
+          <h1 className="text-2xl font-bold text-slate-800">Sales vs cost analysis · ยอดขายเทียบต้นทุน (ANALYTICA × ACCOUNTA)</h1>
           <p className="text-sm text-slate-500 mt-1">สาขา {branch?.name} · ยอดขายของแต่ละวันเทียบกับวัตถุดิบ (COG) และค่าแรง (COL) ของวันนั้น ดูว่าวันไหนได้กำไร วันไหนแบกต้นทุน และต้องขายวันละเท่าไรถึงคุ้มทุน</p>
         </div>
         <div className="flex items-center gap-2">
@@ -59,7 +59,7 @@ export default function JointPage({ searchParams }: { searchParams: { month?: st
           </div>
 
           <div className="card space-y-2">
-            <div className="text-sm font-bold text-slate-800">ข้อสังเกตจากข้อมูลสองฝั่ง</div>
+            <div className="text-sm font-bold text-slate-800">Findings ข้อสังเกตจากข้อมูลสองฝั่ง</div>
             <ul className="space-y-1.5 text-sm text-slate-700 list-disc pl-5">
               {a.insights.map((t, i) => <li key={i}>{t}</li>)}
             </ul>
@@ -67,7 +67,7 @@ export default function JointPage({ searchParams }: { searchParams: { month?: st
           </div>
 
           <div className="card overflow-x-auto">
-            <div className="text-sm font-bold text-slate-800 mb-2">แยกตามวันในสัปดาห์</div>
+            <div className="text-sm font-bold text-slate-800 mb-2">By weekday แยกตามวันในสัปดาห์</div>
             <table className="w-full text-sm tabular-nums">
               <thead><tr className="text-[11px] text-slate-400 border-b border-slate-200">
                 <th className="text-left py-1.5 pr-2">วัน</th><th className="text-right py-1.5 px-2">จำนวนวัน</th><th className="text-left py-1.5 px-2 w-48">ยอดขายเฉลี่ย/วัน</th>
@@ -91,7 +91,7 @@ export default function JointPage({ searchParams }: { searchParams: { month?: st
           </div>
 
           <div className="card overflow-x-auto">
-            <div className="text-sm font-bold text-slate-800 mb-2">รายวัน</div>
+            <div className="text-sm font-bold text-slate-800 mb-2">Daily รายวัน</div>
             <table className="w-full text-sm tabular-nums">
               <thead><tr className="text-[11px] text-slate-400 border-b border-slate-200">
                 <th className="text-left py-1.5 pr-2">วันที่</th><th className="text-left py-1.5 px-2 w-44">ยอดขาย</th><th className="text-right py-1.5 px-2">บิล</th>

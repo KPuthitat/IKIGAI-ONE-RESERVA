@@ -26,7 +26,7 @@ export default function ComparePage({ searchParams }: { searchParams: { a?: stri
     <div className="space-y-4">
       <div>
         <Link href="/admin/reporta" className="text-sm text-slate-500 hover:text-brand">← กลับ ANALYTICA</Link>
-        <h1 className="text-2xl font-bold text-slate-800 mt-1">เทียบสองสาขา · ถอดบทเรียน</h1>
+        <h1 className="text-2xl font-bold text-slate-800 mt-1">Branch comparison · lessons learned เทียบสองสาขา · ถอดบทเรียน</h1>
         <p className="text-sm text-slate-500">เลือกสองสาขาและช่วงเวลาเดียวกัน ดูซ้าย–ขวาทีละพารามิเตอร์ ระบบไฮไลต์ความต่างที่ควรคุยให้ แล้วจดบทเรียนไว้ที่แต่ละหัวข้อ</p>
       </div>
       {branches.length < 2 || a == null || b == null ? (
