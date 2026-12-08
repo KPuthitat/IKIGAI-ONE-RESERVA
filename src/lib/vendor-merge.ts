@@ -37,8 +37,9 @@ export function similarityReason(a: { name: string; tax_id: string | null }, b: 
   if (x === y) return "ชื่อเหมือนกัน (ต่างแค่เว้นวรรค/คำนำหน้า)";
   const [s, l] = x.length <= y.length ? [x, y] : [y, x];
   if (s.length >= 4 && l.includes(s)) return "ชื่อหนึ่งอยู่ในอีกชื่อ";
-  const d = lev(x, y);
-  if (Math.max(x.length, y.length) >= 5 && d <= Math.max(1, Math.floor(Math.max(x.length, y.length) * 0.2))) return "สะกดใกล้เคียงกัน";
+  // a typo, not a different word: at most 2 letters (and ≤10% of the name) — "การประปา…" vs "การไฟฟ้า…" differ by a whole word and must NOT match
+  const d = lev(x, y), longest = Math.max(x.length, y.length);
+  if (longest >= 5 && d <= Math.min(2, Math.max(1, Math.floor(longest * 0.1)))) return "สะกดใกล้เคียงกัน";
   return "";
 }
 
