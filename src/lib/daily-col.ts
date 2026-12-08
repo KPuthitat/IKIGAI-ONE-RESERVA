@@ -255,3 +255,21 @@ export function companyMonthLabor(
     avgColPct: totalSales > 0 ? Math.round((laborOnSalesDays / totalSales) * 1000) / 10 : null
   };
 }
+
+// ── Month COL as a share of the whole company's sales (owner 2026-12-08: "งบ COL เดือนนี้ คิดเป็นกี่ % ของยอดขายทั้งบริษัท") ──
+
+/** Nett sales of ALL branches for one calendar month (YYYY-MM): SALESA daily nett (has_sales = 1 only — a menu-only import is not sales, same rule as
+ *  companyMonthLabor) plus the clinics' billed net. Rounded to 2 dp. */
+export function monthSalesNett(yearMonth: string): number {
+  if (!/^\d{4}-\d{2}$/.test(yearMonth)) return 0;
+  const db = getDb();
+  const from = `${yearMonth}-01`, to = `${yearMonth}-31`;
+  const pos = (db.prepare("SELECT COALESCE(SUM(nett), 0) AS n FROM salesa_daily WHERE has_sales = 1 AND sale_date >= ? AND sale_date <= ?").get(from, to) as { n: number }).n;
+  const clinic = (db.prepare("SELECT COALESCE(SUM(net), 0) AS n FROM clinica_bills WHERE bill_date <> '' AND bill_date >= ? AND bill_date <= ?").get(from, to) as { n: number }).n;
+  return Math.round((pos + clinic) * 100) / 100;
+}
+
+/** labour ÷ sales × 100, one decimal; null when there are no sales to compare with. */
+export function colSharePct(labor: number, sales: number): number | null {
+  return sales > 0 ? Math.round((labor / sales) * 1000) / 10 : null;
+}

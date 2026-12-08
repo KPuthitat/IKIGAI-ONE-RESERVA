@@ -7,6 +7,7 @@ import { t, type Lang } from "@/lib/i18n";
 import { formatLongDate } from "@/lib/time";
 import { fmtMoney } from "@/lib/format";
 import { monthlyPayrollRollup, type MonthPerson } from "@/lib/payroll-month";
+import { monthSalesNett, colSharePct } from "@/lib/daily-col";
 import { listExportScopes } from "@/lib/payroll-summary-doc";
 import ExportDialog from "./ExportDialog";
 
@@ -140,6 +141,13 @@ export default function PayrollMonthlySummaryPage({
     { gross: 0, wht: 0, gi: 0, net: 0, mtgGross: 0, mtgWht: 0, mtgNet: 0, dutyGross: 0, dutyWht: 0, dutyNet: 0, special: 0 }
   );
   const hasAnyRow = rollup.people.length > 0;
+  // COL of the month as a share of the whole company's sales (owner 2026-12-08). Numerator = รวมรายรับ (the first card); sales = all branches' nett of
+  // the same calendar month. The second figure leaves out SVC + meeting fee, which belong to the previous month and are funded by the service charge.
+  const colIncome = totals.gross + grandSvc.gross + grandSvc.mtgGross + grandSvc.dutyGross + grandSvc.special;
+  const colExSvc = totals.gross + grandSvc.dutyGross + grandSvc.special;
+  const colSales = monthSalesNett(month);
+  const colPct = colSharePct(colIncome, colSales);
+  const colPctExSvc = colSharePct(colExSvc, colSales);
 
   const prev = shiftMonth(month, -1);
   const next = shiftMonth(month, +1);
@@ -370,6 +378,23 @@ export default function PayrollMonthlySummaryPage({
               <div className="text-xs text-slate-500 mt-1">
                 เงินเดือนสุทธิ {fmtMoney(totals.net)}{grandSvc.net > 0 ? ` + SVC ${fmtMoney(grandSvc.net)}` : ""}{grandSvc.mtgNet > 0 ? ` + เบี้ยประชุม ${fmtMoney(grandSvc.mtgNet)}` : ""}{grandSvc.dutyNet > 0 ? ` + ค่าตอบแทนพิเศษ ${fmtMoney(grandSvc.dutyNet)}` : ""}{grandSvc.special > 0 ? ` + จ่ายนอกรอบ ${fmtMoney(grandSvc.special)}` : ""}
               </div>
+            </div>
+          </div>
+
+          {/* COL ÷ company sales (owner 2026-12-08) */}
+          <div className="card flex items-center justify-between gap-4 flex-wrap border-2 border-indigo-200 bg-indigo-50/40">
+            <div className="min-w-0">
+              <div className="text-xs text-slate-500">งบ COL เดือนนี้ คิดเป็น % ของยอดขายทั้งบริษัท ({monthLabel(month, lang)})</div>
+              <div className="text-3xl font-bold mt-1 text-indigo-700">{colPct == null ? "—" : `${colPct.toLocaleString("th-TH", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`}</div>
+            </div>
+            <div className="text-xs text-slate-500 space-y-0.5 text-right">
+              {colSales > 0 ? (
+                <>
+                  <div>COL (รวมรายรับ) <b className="text-slate-700">{fmtMoney(colIncome)}</b> ÷ ยอดขายสุทธิทุกสาขา <b className="text-slate-700">{fmtMoney(colSales)}</b></div>
+                  <div>ไม่รวม SVC/เบี้ยประชุม ({fmtMoney(colExSvc)}): <b className="text-slate-700">{colPctExSvc == null ? "—" : `${colPctExSvc.toLocaleString("th-TH", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`}</b></div>
+                </>
+              ) : <div>ยังไม่มียอดขายของเดือนนี้ในระบบ (SALESA) จึงยังคำนวณ % ไม่ได้</div>}
+              <div className="text-[11px] text-slate-400">ยอดขาย = ยอดขายสุทธิ (nett) ทุกสาขา เดือนปฏิทินเดียวกับที่เลือก · COL = ยอดที่จ่ายในเดือนนี้ตามการ์ด “รวมรายรับ”</div>
             </div>
           </div>
 

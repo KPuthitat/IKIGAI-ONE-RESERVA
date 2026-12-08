@@ -17,6 +17,7 @@ export default function VendorsClient({ initialVendors, initialGroups, initialMe
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
   // duplicate vendors (owner 2026-12-07): the owner ticks which ones to merge, picks the one to keep, may type the final name, then confirms with the PIN
   const [groups, setGroups] = useState<SimGroup[]>(initialGroups);
   const [merges, setMerges] = useState<MergeLog[]>(initialMerges);
@@ -47,6 +48,7 @@ export default function VendorsClient({ initialVendors, initialGroups, initialMe
   }
   async function runMerge() {
     if (!pinFor) return;
+    const kind: "merge" | "undo" = pinFor.kind;
     let body: Record<string, unknown>;
     if (pinFor.kind === "merge") {
       const g = boxOf(pinFor.key); if (!g) return;
@@ -60,6 +62,7 @@ export default function VendorsClient({ initialVendors, initialGroups, initialMe
       const j = await res.json().catch(() => ({}));
       if (!res.ok || !j.ok) { setErr(j.message ?? humanizeApiError(j, "ไม่สำเร็จ")); return; }
       setVendors(j.vendors); setGroups(j.groups); setMerges(j.merges); setOff({}); setKeepSel({}); setNameSel({}); setManual({}); setManualBox(null); setPinFor(null); setPin("");
+      setInfo(kind === "merge" ? `รวมแล้ว ${j.merged ?? ""} รายการ — เปลี่ยนชื่อ/ที่อ้างถึง ${j.changed ?? 0} จุดในระบบ (ดูและย้อนกลับได้ที่ “ประวัติการรวม vendor”)` : "ย้อนกลับแล้ว");
     } finally { setBusy(false); }
   }
   // one merge box (a detected group or a hand-picked set). A render function, not a component: typing in it must not remount it.
@@ -90,6 +93,17 @@ export default function VendorsClient({ initialVendors, initialGroups, initialMe
             <button type="button" disabled={busy || !fn.trim()} onClick={() => { setPin(""); setPinFor({ kind: "merge", key }); }} className="btn-primary text-xs disabled:opacity-50">
               รวม {c.length} รายการเป็น “{fn.trim()}”
             </button>
+            {pinFor?.kind === "merge" && pinFor.key === key && (
+              <div ref={(el) => { if (el) el.scrollIntoView({ block: "nearest", behavior: "smooth" }); }} className="rounded-lg border-2 border-brand bg-white p-2 space-y-1.5">
+                <div className="text-sm font-semibold text-slate-800">ใส่ PIN 4 หลักเพื่อยืนยันการรวม {c.length} รายการเป็น “{fn.trim()}”</div>
+                <div className="flex gap-2 items-center">
+                  <input autoFocus className="input !w-32" type="password" inputMode="numeric" maxLength={4} placeholder="PIN 4 หลัก" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} />
+                  <button type="button" disabled={busy || pin.length !== 4} onClick={runMerge} className="btn-primary text-xs disabled:opacity-50">{busy ? "กำลังรวม…" : "ยืนยัน"}</button>
+                  <button type="button" disabled={busy} onClick={() => setPinFor(null)} className="btn-secondary text-xs">ยกเลิก</button>
+                </div>
+                {err && <div className="text-xs text-rose-600">{err}</div>}
+              </div>
+            )}
           </>
         ) : <div className="text-[11px] text-amber-700">ติ๊กอย่างน้อย 2 รายการเพื่อรวม</div>}
       </div>
@@ -154,6 +168,7 @@ export default function VendorsClient({ initialVendors, initialGroups, initialMe
     <div className="space-y-4">
       {ConfirmDialog}
       {err && <p className="text-sm text-rose-600">{err}</p>}
+      {info && <p className="text-sm rounded-lg bg-emerald-50 text-emerald-800 px-3 py-2">{info}</p>}
 
       {/* Duplicates (owner 2026-12-07) */}
       {(groups.length > 0 || manualBox) && (
@@ -167,9 +182,9 @@ export default function VendorsClient({ initialVendors, initialGroups, initialMe
           {groups.map((g, gi) => mergeBox(String(gi), g, g.reasons.join(" · ")))}
         </div>
       )}
-      {pinFor && (
+      {pinFor?.kind === "undo" && (
         <div className="card space-y-2 !border-brand">
-          <div className="text-sm font-semibold text-slate-800">{pinFor.kind === "merge" ? "ยืนยันการรวม vendor ด้วย PIN (เปลี่ยนชื่อ/ที่อ้างถึงทุกจุด)" : "ยืนยันการย้อนกลับด้วย PIN"}</div>
+          <div className="text-sm font-semibold text-slate-800">ยืนยันการย้อนกลับด้วย PIN</div>
           <div className="flex gap-2 items-center">
             <input className="input !w-32" type="password" inputMode="numeric" maxLength={4} placeholder="PIN 4 หลัก" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} />
             <button type="button" disabled={busy || pin.length !== 4} onClick={runMerge} className="btn-primary text-xs disabled:opacity-50">ยืนยัน</button>

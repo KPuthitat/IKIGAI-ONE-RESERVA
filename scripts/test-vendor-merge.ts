@@ -113,6 +113,14 @@ process.env.DATABASE_PATH = TMP;
     && (db.prepare("SELECT supplier_id s FROM inventa_items WHERE id = ?").get(it3) as { s: number }).s === m3
     && (db.prepare("SELECT vendor_name n FROM purchase_requests WHERE id = ?").get(pr1) as { n: string }).n === "AEON SUPERMARKET #01");
 
+  console.log("\nwater vs electricity are not twins:");
+  const w = sup(B1, "การประปาส่วนภูมิภาค สาขาศรีราชา"), e1x = sup(B1, "การไฟฟ้าส่วนภูมิภาค สาขาศรีราชา"), e2x = sup(B1, "การไฟฟ้าส่วนภูมิภาคสาขาศรีราชา");
+  const g2 = V.similarVendorGroups(B1);
+  const inGroup = (id: number) => g2.find((g) => g.vendors.some((v) => v.id === id));
+  ok("the two electricity spellings are a group", inGroup(e1x) !== undefined && inGroup(e1x) === inGroup(e2x));
+  ok("the water authority is NOT put in that group", inGroup(w) === undefined || inGroup(w) !== inGroup(e1x));
+  ok("a real one-letter typo is still caught", V.similarityReason({ name: "Freshket Thailand", tax_id: null }, { name: "Freshkit Thailand", tax_id: null }) !== "");
+
   console.log(`\n${passed} passed, ${failed} failed`);
   cleanup();
   process.exit(failed ? 1 : 0);
