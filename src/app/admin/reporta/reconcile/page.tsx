@@ -82,7 +82,7 @@ export default function ReconcilePage({ searchParams }: { searchParams: { month?
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.date} className={`border-b border-slate-50 ${r.status === "match" ? "text-slate-600" : "text-slate-800"}`}>
-                    <td className="text-left py-1.5 pr-2 whitespace-nowrap">{Number(r.date.slice(8, 10))} {TH_MON_FULL[m].slice(0, 3)}.</td>
+                    <td className="text-left py-1.5 pr-2 whitespace-nowrap">{Number(r.date.slice(8, 10))} {TH_MON_FULL[m]}</td>
                     <td className="text-right py-1.5 px-2">{r.pos != null ? <>฿{fmtMoney(r.pos)}{r.posBills != null && <span className="block text-[10px] text-slate-400">{r.posBills} บิล</span>}</> : <span className="text-slate-300">—</span>}</td>
                     <td className="text-right py-1.5 px-2">{r.close > 0 ? <>฿{fmtMoney(r.close)}{r.other > 0 && <span className="block text-[10px] text-slate-400">+ รายรับอื่น ฿{fmtMoney(r.other)}</span>}</> : <span className="text-slate-300">—</span>}</td>
                     <td className={`text-right py-1.5 px-2 font-semibold ${r.diff == null || r.status === "match" ? "text-slate-300" : r.diff > 0 ? "text-rose-600" : "text-sky-700"}`}>{r.diff == null || r.status === "close_missing" ? "—" : r.status === "match" ? "0" : `${r.diff > 0 ? "+" : "−"}${fmtMoney(Math.abs(r.diff))}`}</td>
