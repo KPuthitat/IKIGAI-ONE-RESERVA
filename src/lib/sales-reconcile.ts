@@ -74,3 +74,87 @@ export function summarizeRecon(rows: ReconRow[]): ReconSummary {
   }
   return s;
 }
+
+
+// ── per payment type (owner 2026-12-08: "แยกเทียบไปถึงยอดรายรับแยกประเภทการชำระ") ─────────────────────────────────────────────────────
+// POS payment names ("Cash", "QR Payment" …) and ACCOUNTA channels ("เงินสด", "โอน" …) are different vocabularies. A name is matched, in order, by the owner's
+// saved pairing (pos_payment_map), then by a guess from the words in it; a POS name nothing matches is listed on its own so it is never lost from the check.
+const SYN: string[][] = [
+  ["cash", "เงินสด"], ["promptpay", "prompt", "qr", "transfer", "โอน", "พร้อมเพย์", "สแกน", "payment"], ["credit", "card", "บัตร", "visa", "master", "edc"],
+  ["grab", "แกร็บ"], ["lineman", "ไลน์แมน", "line man"], ["shopee", "ช้อปปี้"], ["robinhood", "โรบินฮู้ด"], ["foodpanda", "panda", "แพนด้า"], ["voucher", "coupon", "คูปอง", "บัตรกำนัล"]
+];
+const norm = (s: string) => s.toLowerCase().replace(/[\s\-_.()]/g, "");
+export type PayGuess = { channel: string | null; how: "saved" | "exact" | "guess" | "none" | "ignore" };
+
+/** The ACCOUNTA channel a POS payment name belongs to. `saved` is the owner's pairing (null = none saved; "" = do not compare). */
+export function guessChannel(posName: string, channels: string[], saved: string | null | undefined): PayGuess {
+  if (saved != null) return saved === "" ? { channel: null, how: "ignore" } : { channel: saved, how: "saved" };
+  const n = norm(posName);
+  const exact = channels.find((c) => norm(c) === n);
+  if (exact) return { channel: exact, how: "exact" };
+  // card / delivery names win over the generic "payment" word: try the groups in the order above but test the most specific groups first
+  const order = [2, 3, 4, 5, 6, 7, 8, 0, 1];
+  for (const gi of order) {
+    const words = SYN[gi].map(norm);
+    if (!words.some((w) => n.includes(w))) continue;
+    const hit = channels.find((c) => words.some((w) => norm(c).includes(w)));
+    if (hit) return { channel: hit, how: "guess" };
+  }
+  return { channel: null, how: "none" };
+}
+
+export type PayGroup = { key: string; label: string; posNames: string[]; pos: number | null; close: number | null; diff: number | null; state: "match" | "differ" | "pos_only" | "close_only" };
+export type PayName = { posName: string; channel: string | null; how: PayGuess["how"] };
+export type PaymentRecon = { byDay: Map<string, { groups: PayGroup[]; closeHasChannels: boolean }>; names: PayName[]; channels: string[] };
+
+export function paymentReconcile(branchId: number, start: string, end: string): PaymentRecon {
+  const db = getDb();
+  const chanRows = (db.prepare("SELECT name FROM accounta_income_channels WHERE branch_id = ? AND active = 1 ORDER BY sort_order, name COLLATE NOCASE").all(branchId) as Array<{ name: string }>).map((r) => r.name);
+  const closeRows = db.prepare(
+    "SELECT income_date AS d, channel, COALESCE(SUM(amount),0) AS amt FROM accounta_income WHERE branch_id = ? AND income_date BETWEEN ? AND ? AND source = 'shift_close' AND NULLIF(TRIM(channel),'') IS NOT NULL AND COALESCE(is_revenue,1) = 1 GROUP BY income_date, channel"
+  ).all(branchId, start, end) as Array<{ d: string; channel: string; amt: number }>;
+  const channels = Array.from(new Set([...chanRows, ...closeRows.map((r) => r.channel)]));
+  const saved = new Map((db.prepare("SELECT pos_name, channel_name FROM pos_payment_map WHERE branch_id = ?").all(branchId) as Array<{ pos_name: string; channel_name: string }>).map((r) => [r.pos_name, r.channel_name]));
+  const posDays = db.prepare("SELECT sale_date AS d, payments_json FROM salesa_daily WHERE branch_id = ? AND sale_date BETWEEN ? AND ? AND has_sales = 1").all(branchId, start, end) as Array<{ d: string; payments_json: string }>;
+  const posByDay = new Map<string, Map<string, number>>();
+  const allNames = new Set<string>();
+  for (const r of posDays) {
+    let arr: Array<{ name: string; total: number }> = []; try { arr = JSON.parse(r.payments_json); } catch { /* a damaged row compares as empty */ }
+    const m = new Map<string, number>();
+    for (const p of arr) { if (!p?.name) continue; m.set(p.name, r2((m.get(p.name) ?? 0) + (Number(p.total) || 0))); allNames.add(p.name); }
+    posByDay.set(r.d, m);
+  }
+  const resolve = new Map<string, PayGuess>(Array.from(allNames).map((n) => [n, guessChannel(n, channels, saved.get(n))]));
+  const closeByDay = new Map<string, Map<string, number>>();
+  for (const r of closeRows) { const m = closeByDay.get(r.d) ?? new Map<string, number>(); m.set(r.channel, r2(r.amt)); closeByDay.set(r.d, m); }
+  const byDay: PaymentRecon["byDay"] = new Map();
+  for (const d of new Set([...posByDay.keys(), ...closeByDay.keys()])) {
+    const g = new Map<string, PayGroup>();
+    const grp = (key: string, label: string) => g.get(key) ?? (g.set(key, { key, label, posNames: [], pos: null, close: null, diff: null, state: "match" }), g.get(key)!);
+    for (const [name, total] of posByDay.get(d) ?? []) {
+      const res = resolve.get(name)!;
+      if (res.how === "ignore") continue;
+      const x = res.channel != null ? grp(`ch:${res.channel}`, res.channel) : grp(`pos:${name}`, `${name} (POS — ยังไม่จับคู่กับช่องทางของ ACCOUNTA)`);
+      x.pos = r2((x.pos ?? 0) + total); x.posNames.push(name);
+    }
+    for (const [ch, amt] of closeByDay.get(d) ?? []) { const x = grp(`ch:${ch}`, ch); x.close = r2((x.close ?? 0) + amt); }
+    const groups = Array.from(g.values());
+    for (const x of groups) {
+      x.diff = x.pos != null && x.close != null ? r2(x.close - x.pos) : null;
+      x.state = x.pos != null && x.close != null ? (Math.abs(x.close - x.pos) <= TOL ? "match" : "differ") : x.pos != null ? "pos_only" : "close_only";
+    }
+    groups.sort((a, b) => (b.pos ?? b.close ?? 0) - (a.pos ?? a.close ?? 0));
+    byDay.set(d, { groups, closeHasChannels: closeByDay.has(d) });
+  }
+  const names: PayName[] = Array.from(allNames).sort().map((n) => ({ posName: n, channel: resolve.get(n)!.channel, how: resolve.get(n)!.how }));
+  return { byDay, names, channels };
+}
+
+/** Save the owner's pairing: channel "" = do not compare this POS payment; null = forget the pairing (back to the guess). */
+export function setPaymentMap(branchId: number, posName: string, channel: string | null, userId: number): void {
+  const db = getDb();
+  if (channel == null) { db.prepare("DELETE FROM pos_payment_map WHERE branch_id = ? AND pos_name = ?").run(branchId, posName); return; }
+  db.prepare(
+    "INSERT INTO pos_payment_map (branch_id, pos_name, channel_name, updated_by, updated_at) VALUES (?,?,?,?, CURRENT_TIMESTAMP) ON CONFLICT(branch_id, pos_name) DO UPDATE SET channel_name = excluded.channel_name, updated_by = excluded.updated_by, updated_at = CURRENT_TIMESTAMP"
+  ).run(branchId, posName, channel, userId);
+}
