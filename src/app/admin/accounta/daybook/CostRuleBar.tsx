@@ -11,7 +11,7 @@ const STATUS: Record<CostRuleSeg["status"], { t: string; c: string }> = {
 const pct1 = (n: number | null) => (n == null ? "—" : `${n.toLocaleString("th-TH", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`);
 
 export default function CostRuleBar({ rule, label }: { rule: CostRule; label: string }) {
-  const { sales, segs, costTotal, costPct, profit, profitPct, loss } = rule;
+  const { sales, segs, excluded, costTotal, costPct, profit, profitPct, loss } = rule;
   const cog = segs.find((s) => s.kind === "cog"), col = segs.find((s) => s.kind === "col");
   const others = segs.filter((s) => s.kind === "other");
   const otherTotal = others.reduce((s, x) => s + x.amount, 0);
@@ -79,6 +79,16 @@ export default function CostRuleBar({ rule, label }: { rule: CostRule; label: st
               <span className="font-mono tabular-nums text-slate-600 w-24 text-right">฿{fmtMoney(loss ? costTotal : sales)}</span>
             </div>
           </div>
+          {excluded > 0 && (
+            <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+              ไม่รวมรายการลงทุน (CapEx) / ผ่อนเงินกู้ ฿{fmtMoney(excluded)} ที่จ่ายออกในช่วงนี้ — เมื่อรวมแล้วเงินออกทั้งหมด ฿{fmtMoney(costTotal + excluded)} คงเหลือ ฿{fmtMoney(sales - costTotal - excluded)} (ตรงกับการ์ด “กำไร / ขาดทุน” ด้านล่าง)
+            </div>
+          )}
+          {(col?.amount ?? 0) <= 0 && (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              ⚠ ช่วงนี้ยังไม่มีค่าแรง (COL) ในระบบ — ยังไม่ได้สร้าง/บันทึกรอบเงินเดือนของวันที่ทำงานในช่วงนี้ กำไรจึงสูงกว่าความเป็นจริง
+            </div>
+          )}
           <p className="text-[11px] text-slate-400">
             COL = เงินเดือน/ค่าจ้าง + ภาษีหัก ณ ที่จ่าย + ประกันสังคม นับตามวันที่ทำงานจริง (ไม่ใช่วันจ่ายเงิน) · เซอร์วิสชาร์จนับในเดือนที่เกิด · ไม่รวมรายการลงทุน (CapEx) และเงินกู้ · ตัวหาร = ยอดขายเท่านั้น (ไม่รวมเงินยืม/เงินกู้)
           </p>

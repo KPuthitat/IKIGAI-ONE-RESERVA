@@ -73,6 +73,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   const seg = (k: string) => cr.segs.find((x) => x.key === k)!;
   ok("COG = GD only, capex row left out (10,000)", near(seg("COG").amount, 10000));
   ok("COL = the labour category (40,000, attributed to Nov)", near(seg("COL").amount, 40000));
+  ok("the capex row is reported as 'excluded' so the page can reconcile with total money out (777)", near(cr.excluded, 777));
   ok("another category stands alone", cr.segs.some((x) => x.kind === "other" && x.label === "ค่าสาธารณูปโภค" && near(x.amount, 8000)));
   ok("costs + profit = sales (100%)", near(cr.costTotal + cr.profit, 242345) && cr.profitPct != null && cr.costPct != null && near(cr.costPct + cr.profitPct, 100));
   ok("not a loss while costs < sales", cr.loss === false);

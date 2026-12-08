@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requirePermission } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { companyFinancialYear, type CompanyFinancialYear, companyOverviewMonth, companyCostStructure } from "@/lib/accounta-db";
+import { companyFinancialYear, type CompanyFinancialYear, companyOverviewMonth, companyCostStructure, costRuleBreakdown, monthBounds } from "@/lib/accounta-db";
+import CostRuleBar from "../daybook/CostRuleBar";
 import { annualProjectionForBranches } from "@/lib/salesa-analytics";
 import { fmtMoney } from "@/lib/format";
 import { TH_MONTHS_FULL } from "@/lib/revshare";
@@ -125,6 +126,8 @@ export default function CompanyOverviewPage({
   // กฎ 100% — โครงสร้างต้นทุนเป็น % ของยอดขาย ต่อสาขา (owner 2026-09-21).
   const cost = companyCostStructure(companyId, month, todayBkk());
   const costMonthComplete = month < nowMonth;
+  // The 100% rule for the whole company (all branches + company-level bills), same bar as each branch's daybook.
+  const rule = costRuleBreakdown({ companyId, ...monthBounds(month), sales: cost.total.sales });
 
   return (
     <div className="space-y-4">
@@ -173,6 +176,9 @@ export default function CompanyOverviewPage({
           </div>
         </div>
       )}
+
+      {/* กฎ 100% ของทั้งบริษัท (owner 2026-12-08) — อยู่บนสุดของสรุปเดือน */}
+      <CostRuleBar rule={rule} label={`รวมทุกสาขา · ${thMonthLabel(month)}`} />
 
       {/* ══ สรุปเดือน (live) — owner 2026-07-29 ══ */}
       <div className="flex items-center justify-between gap-2 flex-wrap">

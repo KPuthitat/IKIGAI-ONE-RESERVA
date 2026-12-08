@@ -17,7 +17,7 @@ process.env.DATABASE_PATH = TMP;
 
 (async () => {
   const { getDb } = await import("../src/lib/db");
-  const { companyCostStructure } = await import("../src/lib/accounta-db");
+  const { companyCostStructure, costRuleBreakdown } = await import("../src/lib/accounta-db");
   const db = getDb();
 
   let passed = 0, failed = 0;
@@ -75,6 +75,10 @@ process.env.DATABASE_PATH = TMP;
   ok("company total: sales 150000, COG 50000 (33.33%), net 54000 (incl NULL-branch bill)", cost.total.sales === 150000 && cost.total.cog === 50000 && near(cost.total.cogPct!, 33.33) && cost.total.otherOpex === 13000 && cost.total.netProfit === 54000);
   ok("NULL-branch bill is in the total only, not attributed to any branch row", a.otherOpex === 10000 && b.otherOpex === 0);
   ok("branches ordered A before B (display_order)", cost.branches[0].branchId === A && cost.branches[1].branchId === B);
+
+  // The company-wide 100% bar uses the same numbers as the table's total row (branch bills + the NULL-branch bill; CapEx left out).
+  const rule = costRuleBreakdown({ companyId: co, start: "2026-09-01", end: "2026-09-30", sales: cost.total.sales });
+  ok("company 100% bar: cost = 96000 (COG+labor+fees+other), profit 54000, same as the table", near(rule.costTotal, 96000) && near(rule.profit, 54000) && near(cost.total.netProfit, rule.profit));
 
   // Mid-month (today inside the month) → COG-over-ceiling flag is deferred (not decided yet).
   const midMonth = companyCostStructure(co, "2026-09", "2026-09-15");
