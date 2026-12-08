@@ -4,6 +4,7 @@ import { getDb, type EmployeeProfile } from "@/lib/db";
 import { getLang } from "@/lib/lang-server";
 import { t } from "@/lib/i18n";
 import ProfileForm from "./ProfileForm";
+import PasskeyCard from "./PasskeyCard";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +31,7 @@ export default function StaffProfilePage() {
           {t(lang, "staff.persona.profile.subtitle")}
         </p>
       </div>
+      <PasskeyCard />
       <ProfileForm mode="self" profile={row} supervisors={[]} />
     </div>
   );

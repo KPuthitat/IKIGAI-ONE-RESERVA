@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { startAuthentication } from "@simplewebauthn/browser";
 import { useRouter } from "next/navigation";
 import { apiUrl } from "@/lib/url";
 import { useLang } from "@/lib/LangProvider";
@@ -15,6 +16,9 @@ export default function LoginForm({
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(initialError ?? null);
+  // Passkey sign-in (owner 2026-12-08): Face ID / fingerprint / Windows Hello — shown only where the browser can do it. It is an extra way in, not a replacement.
+  const [passkeyOk, setPasskeyOk] = useState(false);
+  useEffect(() => { setPasskeyOk(typeof window !== "undefined" && !!window.PublicKeyCredential); }, []);
 
   // Self-service password reset (owner 2026-07-02) — an inline panel so the
   // staff never leaves the login screen. Submitting always shows the same
@@ -54,6 +58,41 @@ export default function LoginForm({
     resignedAt?: string | null;
   } | null>(null);
 
+  // Where a successful sign-in lands — the same for a password and for a passkey.
+  function go(data: { lands_on_admin?: boolean; branchCount?: number }) {
+      // Landing (owner 2026-09-22): EVERY account lands in staff mode through the
+      // staff branch picker → /staff (lands_on_admin is always false). Admins reach
+      // the console by tapping "มุมมองผู้ดูแลระบบ" and entering their PIN afterward,
+      // so nobody is dropped straight into /admin. The picker auto-skips when there's
+      // a single eligible branch, so single-branch users feel no extra step. A
+      // deep-link target (a tapped LINE card → /login?next=…) is passed through the
+      // picker so it forwards there after the branch is chosen.
+      const pickerBase = data.lands_on_admin
+        ? "/admin/branch-picker"
+        : (data.branchCount ?? 0) >= 1
+          ? "/staff/branch-picker"
+          : "/staff";
+      const dest = next ? `${pickerBase}?next=${encodeURIComponent(next)}` : pickerBase;
+      router.push(dest);
+      router.refresh();
+  }
+
+  async function passkeyLogin() {
+    setErr(null); setAccountNotice(null); setBusy(true);
+    try {
+      const o = await fetch(apiUrl("/api/auth/passkey"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "login_options" }) });
+      const oj = await o.json().catch(() => ({}));
+      if (!o.ok || !oj.options) { setErr("เริ่มสแกนไม่สำเร็จ ลองอีกครั้ง"); return; }
+      let response;
+      try { response = await startAuthentication(oj.options); }
+      catch (e) { const name = (e as { name?: string }).name; setErr(name === "NotAllowedError" ? "ยกเลิกการสแกน หรือเครื่องนี้ยังไม่ได้ลงทะเบียน (ลงทะเบียนได้ในหน้าโปรไฟล์หลังเข้าสู่ระบบ)" : "สแกนไม่สำเร็จ ลองอีกครั้ง"); return; }
+      const v = await fetch(apiUrl("/api/auth/passkey"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "login_verify", response }) });
+      const vj = await v.json().catch(() => ({}));
+      if (!v.ok) { setErr(vj.message || vj.error || "ยืนยันไม่สำเร็จ"); return; }
+      go(vj);
+    } finally { setBusy(false); }
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setErr(null);
@@ -85,21 +124,7 @@ export default function LoginForm({
         setErr(data.error || t("login.error.generic"));
         return;
       }
-      // Landing (owner 2026-09-22): EVERY account lands in staff mode through the
-      // staff branch picker → /staff (lands_on_admin is always false). Admins reach
-      // the console by tapping "มุมมองผู้ดูแลระบบ" and entering their PIN afterward,
-      // so nobody is dropped straight into /admin. The picker auto-skips when there's
-      // a single eligible branch, so single-branch users feel no extra step. A
-      // deep-link target (a tapped LINE card → /login?next=…) is passed through the
-      // picker so it forwards there after the branch is chosen.
-      const pickerBase = data.lands_on_admin
-        ? "/admin/branch-picker"
-        : (data.branchCount ?? 0) >= 1
-          ? "/staff/branch-picker"
-          : "/staff";
-      const dest = next ? `${pickerBase}?next=${encodeURIComponent(next)}` : pickerBase;
-      router.push(dest);
-      router.refresh();
+      go(data);
     } finally {
       setBusy(false);
     }
@@ -187,6 +212,13 @@ export default function LoginForm({
           </button>
         )}
       </form>
+
+      {passkeyOk && !busy && (
+        <button type="button" onClick={passkeyLogin} className="mt-2 w-full rounded-xl border border-slate-300 bg-white py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+          เข้าสู่ระบบด้วยการสแกนหน้า / ลายนิ้วมือ
+          <span className="block text-[10px] font-normal text-slate-400">Passkey · สำหรับแอดมินและผู้บริหารที่ลงทะเบียนเครื่องไว้แล้ว</span>
+        </button>
+      )}
 
       {/* Forgot password — inline, never leaves the page. */}
       {!forgotOpen ? (
