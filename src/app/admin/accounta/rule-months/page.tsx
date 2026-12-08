@@ -55,7 +55,7 @@ export default function RuleMonthsPage({ searchParams }: { searchParams: { year?
         </div>
       </div>
       <div>
-        <h1 className="text-xl font-bold text-slate-800">Monthly 100% rule · กฎ 100% รายเดือน พ.ศ. {y + 543}</h1>
+        <h1 className="text-xl font-bold text-slate-800">กฎ 100% รายเดือน · พ.ศ. {y + 543}</h1>
         <p className="text-xs text-slate-500">ยอดขายแต่ละเดือน = 100% แยกเป็นต้นทุนแต่ละหมวดและกำไร เรียงเดือน 1–12 จากบนลงล่าง · กดชื่อเดือนเพื่อเปิดรายละเอียด</p>
       </div>
       <div className="flex items-center gap-1">
