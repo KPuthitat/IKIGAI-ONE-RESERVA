@@ -1145,7 +1145,7 @@ export default function LedgerDashboardClient({
 
   function go(nextPeriod: LedgerPeriod, nextAnchor: string) {
     const q = new URLSearchParams({ period: nextPeriod, anchor: nextAnchor });
-    startTransition(() => router.push(`/admin/accounta/daybook?${q.toString()}`));
+    startTransition(() => router.push(`/admin/accounta/daybook?${q.toString()}`, { scroll: false }));
   }
 
   // Direct add (owner 2026-06-25; full-field via the shared edit modal 2026-07-02):
@@ -1416,48 +1416,12 @@ export default function LedgerDashboardClient({
       {/* บทวิเคราะห์สภาพการเงิน — ปุ่มใต้การ์ดโควตาสั่งซื้อ (owner 2026-07-15) */}
       {aiEnabled && <FinancialAnalysisCard period={period} anchor={anchor} />}
 
-      {/* Period selector + add buttons */}
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center gap-1">
-          {(["week", "month", "year"] as LedgerPeriod[]).map((p) => (
-            <button key={p} type="button" onClick={() => go(p, anchor)}
-              className={`text-sm px-3 py-1.5 rounded-md border ${period === p
-                ? "bg-brand text-white border-brand" : "border-slate-300 text-slate-600 hover:bg-slate-50"}`}>
-              {PERIOD_LABEL[p]}
-            </button>
-          ))}
-        </div>
-      </div>
-
       {/* Add income / expense — pinned to the bottom action bar (owner
           2026-08) so they're always reachable while scrolling the daybook. */}
       <ActionBar left={<><span className="font-semibold text-slate-700">บัญชีรายวัน</span> · {branchName} · {PERIOD_LABEL[period]}</>}>
         <button type="button" onClick={() => openAdd("income")} className="rounded-full bg-emerald-600 text-white px-4 py-2 text-sm font-semibold hover:bg-emerald-700">+ เพิ่มรายรับ</button>
         <button type="button" onClick={() => openAdd("expense")} className="rounded-full bg-rose-600 text-white px-4 py-2 text-sm font-semibold hover:bg-rose-700">+ เพิ่มรายจ่าย</button>
       </ActionBar>
-
-      {/* Range nav — month shows a big number + small month/year (owner 2026-06-23) */}
-      <div className="flex items-center justify-center gap-5">
-        <button type="button" onClick={() => go(period, shiftAnchor(anchor, period, -1))}
-          className="w-9 h-9 rounded-full border border-slate-300 text-slate-500 flex items-center justify-center hover:bg-brand hover:text-white hover:border-brand transition disabled:opacity-40" disabled={pending} aria-label="ก่อนหน้า">←</button>
-        {period === "month" ? (
-          <div className="text-center min-w-[7rem]">
-            <div className="text-4xl font-bold text-slate-800 tracking-tight tabular-nums leading-none">{anchor.slice(5, 7)}</div>
-            <div className="text-xs text-slate-500 leading-none mt-0.5">{TH_MON_FULL[Number(anchor.slice(5, 7))]} พ.ศ. {Number(anchor.slice(0, 4)) + 543}</div>
-          </div>
-        ) : period === "year" ? (
-          <div className="text-center min-w-[7rem]">
-            <div className="text-4xl font-bold text-slate-800 tracking-tight tabular-nums leading-none">พ.ศ. {Number(anchor.slice(0, 4)) + 543}</div>
-          </div>
-        ) : (
-          <div className="text-center">
-            <div className="text-2xl font-bold text-slate-800 tracking-tight leading-none whitespace-nowrap">สัปดาห์ที่ {isoWeekNo(dash.start)}</div>
-            <div className="text-xs text-slate-500 leading-none mt-1">{weekDateRange(dash.start, dash.end)}</div>
-          </div>
-        )}
-        <button type="button" onClick={() => go(period, shiftAnchor(anchor, period, 1))}
-          className="w-9 h-9 rounded-full border border-slate-300 text-slate-500 flex items-center justify-center hover:bg-brand hover:text-white hover:border-brand transition disabled:opacity-40" disabled={pending} aria-label="ถัดไป">→</button>
-      </div>
 
       {/* Hero metric cards. When the company is VAT-registered, each shows the
           after-VAT figure in parentheses (owner 2026-07-31): รายรับ − ภาษีขาย,

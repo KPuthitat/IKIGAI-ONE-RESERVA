@@ -842,18 +842,78 @@ export type CategoryBudget = {
   uncategorized: number;
 };
 
+// ── Spend attributed to the period it BELONGS to (owner 2026-12-08) ─────────────────────────────────────────────────────────────
+// A bill normally belongs to its bill_date. Labour is the exception: payroll rows are posted on the PAY date, but the cost belongs to the days
+// worked (payroll period start–end), and a service-charge payout belongs to the month it was earned (svc_payout_batches.year_month). Such a row is
+// spread over its span by days, so November's wages paid on 5 Dec land in November — which is what makes COL% / COG% line up with the sales of the
+// same days. Used by every ratio (category budget, ledger, break-even, ANALYTICA).
+/** SALES (ยอดขาย) of a range — the denominator of every cost ratio. Same rule as the ledger dashboard: only revenue rows (is_revenue, not loans /
+ *  advances); once a day has a per-channel breakdown the channel-less shift-close lump is dropped (no double count); a day with no ledger row falls back
+ *  to the shift-close total in branch_daily_revenue. Works per (branch, day), for one branch, one company or all. */
+export function salesRevenueInRange(opts: { branchId?: number | null; companyId?: number | null; start: string; end: string }): number {
+  const db = getDb();
+  const where = ["income_date BETWEEN ? AND ?"]; const args: Array<string | number> = [opts.start, opts.end];
+  if (opts.branchId != null) { where.push("branch_id = ?"); args.push(opts.branchId); }
+  if (opts.companyId != null) { where.push("company_id = ?"); args.push(opts.companyId); }
+  const led = db.prepare(
+    `SELECT COALESCE(branch_id, 0) AS b, income_date AS d,
+            COALESCE(SUM(CASE WHEN COALESCE(is_revenue,1)=1 THEN amount ELSE 0 END),0) AS salesTotal,
+            COALESCE(SUM(CASE WHEN COALESCE(NULLIF(TRIM(channel),''),NULL) IS NOT NULL AND COALESCE(is_revenue,1)=1 THEN 1 ELSE 0 END),0) AS channelled,
+            COALESCE(SUM(CASE WHEN source='shift_close' AND COALESCE(NULLIF(TRIM(channel),''),NULL) IS NULL THEN amount ELSE 0 END),0) AS lump
+       FROM accounta_income WHERE ${where.join(" AND ")} GROUP BY COALESCE(branch_id, 0), income_date`
+  ).all(...args) as Array<{ b: number; d: string; salesTotal: number; channelled: number; lump: number }>;
+  const seen = new Set<string>();
+  let total = 0;
+  for (const r of led) { seen.add(`${r.b}|${r.d}`); total += r.channelled > 0 ? r.salesTotal - r.lump : r.salesTotal; }
+  const bw = ["date BETWEEN ? AND ?"]; const bargs: Array<string | number> = [opts.start, opts.end];
+  if (opts.branchId != null) { bw.push("branch_id = ?"); bargs.push(opts.branchId); }
+  if (opts.companyId != null) { bw.push("branch_id IN (SELECT id FROM branches WHERE company_id = ?)"); bargs.push(opts.companyId); }
+  for (const r of db.prepare(`SELECT branch_id AS b, date AS d, revenue AS amt FROM branch_daily_revenue WHERE ${bw.join(" AND ")}`).all(...bargs) as Array<{ b: number; d: string; amt: number }>) {
+    if (!seen.has(`${r.b}|${r.d}`)) total += r.amt;
+  }
+  return round2(total);
+}
+
+/** First and REAL last day of a YYYY-MM month (never "-31": SQLite rolls 2026-11-31 over to 1 Dec, which would count an extra day of a payroll round). */
+export function monthBounds(month: string): { start: string; end: string } {
+  const [y, m] = month.split("-").map(Number);
+  return { start: `${month}-01`, end: `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0")}` };
+}
+
+export type SpendRow = { cat: string; isFixed: number; capex: boolean; amt: number };
+export function spendInRange(opts: { branchId?: number | null; companyId?: number | null; start: string; end: string }): SpendRow[] {
+  const sStart = "COALESCE(pp.period_start, CASE WHEN sb.id IS NOT NULL THEN sb.year_month || '-01' END, e.bill_date)";
+  const sEnd = "COALESCE(pp.period_end, CASE WHEN sb.id IS NOT NULL THEN date(sb.year_month || '-01', '+1 month', '-1 day') END, e.bill_date)";
+  const where = ["e.review_status = 'confirmed'"];
+  const args: Array<string | number> = [opts.end, opts.start];
+  if (opts.branchId != null) { where.push("e.branch_id = ?"); args.push(opts.branchId); }
+  if (opts.companyId != null) { where.push("e.company_id = ?"); args.push(opts.companyId); }
+  where.push(`(
+      ((e.payroll_period_id IS NULL OR pp.id IS NULL) AND (e.svc_payout_batch_id IS NULL OR sb.id IS NULL) AND e.bill_date BETWEEN ? AND ?)
+      OR (pp.id IS NOT NULL AND pp.period_end >= ? AND pp.period_start <= ?)
+      OR (pp.id IS NULL AND sb.id IS NOT NULL AND date(sb.year_month || '-01', '+1 month', '-1 day') >= ? AND sb.year_month || '-01' <= ?)
+    )`);
+  args.push(opts.start, opts.end, opts.start, opts.end, opts.start, opts.end);
+  const rows = getDb().prepare(
+    `SELECT COALESCE(e.category,'') AS cat, e.is_fixed AS isFixed, (e.capex_bucket IS NOT NULL) AS capex,
+            SUM(e.amount_total * MAX(0.0, julianday(MIN(${sEnd}, ?)) - julianday(MAX(${sStart}, ?)) + 1)
+                / (julianday(${sEnd}) - julianday(${sStart}) + 1)) AS amt
+       FROM accounta_expenses e
+       LEFT JOIN payroll_periods pp ON pp.id = e.payroll_period_id
+       LEFT JOIN svc_payout_batches sb ON sb.id = e.svc_payout_batch_id
+      WHERE ${where.join(" AND ")}
+      GROUP BY COALESCE(e.category,''), e.is_fixed, (e.capex_bucket IS NOT NULL)`
+  ).all(...args) as Array<{ cat: string; isFixed: number; capex: number; amt: number }>;
+  return rows.map((r) => ({ cat: r.cat, isFixed: r.isFixed, capex: !!r.capex, amt: r.amt ?? 0 }));
+}
+
 export function categoryBudget(month: string, branchId?: number | null, companyId?: number | null): CategoryBudget {
   const db = getDb();
-  const revenue = incomeSummary(month, branchId, companyId).total;
-
-  const where = ["review_status = 'confirmed'", "substr(bill_date,1,7) = ?"];
-  const args: Array<string | number> = [month];
-  if (branchId != null) { where.push("branch_id = ?"); args.push(branchId); }
-  if (companyId != null) { where.push("company_id = ?"); args.push(companyId); }
-  const rows = db.prepare(
-    `SELECT COALESCE(category,'') AS name, ROUND(SUM(amount_total),2) AS spent
-       FROM accounta_expenses WHERE ${where.join(" AND ")} GROUP BY COALESCE(category,'')`
-  ).all(...args) as Array<{ name: string; spent: number }>;
+  // Denominator = SALES of the month (not all money-in: a loan or director's advance is not revenue), numerator = spend that BELONGS to the month.
+  const revenue = salesRevenueInRange({ branchId, companyId, ...monthBounds(month) });
+  const spendByName = new Map<string, number>();
+  for (const r of spendInRange({ branchId, companyId, ...monthBounds(month) })) spendByName.set(r.cat, (spendByName.get(r.cat) ?? 0) + r.amt);
+  const rows = Array.from(spendByName, ([name, spent]) => ({ name, spent: round2(spent) }));
   const spentByName = new Map(rows.map((r) => [r.name, r.spent]));
   const totalExpense = round2(rows.reduce((s, r) => s + r.spent, 0));
 
@@ -884,25 +944,14 @@ export function categoryBudget(month: string, branchId?: number | null, companyI
 // path on the prod droplet; these avoid re-running the heavier summarise/
 // categoryBudget (which also compute income + budget bands ANALYTICA doesn't use).
 export function expenseCategoryTotals(month: string, branchId?: number | null): { total: number; byCategory: Array<{ name: string; spent: number }> } {
-  const db = getDb();
-  const where = ["review_status = 'confirmed'", "substr(bill_date,1,7) = ?"];
-  const args: Array<string | number> = [month];
-  if (branchId != null) { where.push("branch_id = ?"); args.push(branchId); }
-  const rows = db.prepare(
-    `SELECT COALESCE(category,'') AS name, ROUND(SUM(amount_total),2) AS spent
-       FROM accounta_expenses WHERE ${where.join(" AND ")} GROUP BY COALESCE(category,'')`
-  ).all(...args) as Array<{ name: string; spent: number }>;
+  const byName = new Map<string, number>();
+  for (const r of spendInRange({ branchId, ...monthBounds(month) })) byName.set(r.cat, (byName.get(r.cat) ?? 0) + r.amt);
+  const rows = Array.from(byName, ([name, spent]) => ({ name, spent: round2(spent) }));
   return { total: round2(rows.reduce((s, r) => s + r.spent, 0)), byCategory: rows };
 }
 
 export function expenseAccrualTotal(month: string, branchId?: number | null): number {
-  const db = getDb();
-  const where = ["review_status = 'confirmed'", "substr(bill_date,1,7) = ?"];
-  const args: Array<string | number> = [month];
-  if (branchId != null) { where.push("branch_id = ?"); args.push(branchId); }
-  return round2((db.prepare(
-    `SELECT COALESCE(SUM(amount_total),0) AS t FROM accounta_expenses WHERE ${where.join(" AND ")}`
-  ).get(...args) as { t: number }).t);
+  return round2(spendInRange({ branchId, ...monthBounds(month) }).reduce((s, r) => s + r.amt, 0));
 }
 
 // Vendors/suppliers are ONE branch-scoped master shared with INVENTA, stored in
@@ -1542,6 +1591,53 @@ export type LedgerCatItem = {
   status: "over" | "under" | "ok" | "na";
 };
 
+// ── The "100% rule" (owner 2026-12-08): sales = 100% = COG + COL + every other operating cost + profit. ─────────────────────────────────
+export type CostRuleSeg = {
+  key: string; label: string; kind: "cog" | "col" | "other"; amount: number; pct: number | null;
+  targetMin: number | null; targetMax: number | null; status: "over" | "under" | "ok" | "na";
+};
+export type CostRule = { sales: number; segs: CostRuleSeg[]; costTotal: number; costPct: number | null; profit: number; profitPct: number | null; loss: boolean };
+const COL_CODES = new Set(["LB", "WHT", "SSO"]);
+
+/** Operating cost mix of a period against its SALES. COG = code GD; COL = payroll codes (LB + WHT + SSO — net pay, withholding and social security are
+ *  slices of one gross); every other category stands alone. CapEx rows and CapEx / loan categories are not operating cost. Labour is attributed by days
+ *  worked (spendInRange), the denominator is sales only — the same numbers as the category table, the break-even and ANALYTICA. */
+export function costRuleBreakdown(opts: { branchId?: number | null; start: string; end: string; sales: number }): CostRule {
+  const cats = listCategories();
+  const codeOf = new Map(cats.map((c) => [c.name, c.code]));
+  const targetOf = new Map(cats.map((c) => [c.code ?? c.name, { min: c.target_pct_min ?? null, max: c.target_pct_max ?? null }]));
+  const sales = Math.max(0, opts.sales);
+  let cog = 0, col = 0;
+  const other = new Map<string, number>();
+  for (const r of spendInRange({ branchId: opts.branchId, start: opts.start, end: opts.end })) {
+    if (r.capex) continue;
+    const code = codeOf.get(r.cat) ?? null;
+    if (code && BE_EXCLUDED_CODES.has(code)) continue;
+    if (code === "GD") cog += r.amt;
+    else if (code && COL_CODES.has(code)) col += r.amt;
+    else other.set(r.cat || "(ไม่ระบุหมวด)", (other.get(r.cat || "(ไม่ระบุหมวด)") ?? 0) + r.amt);
+  }
+  const status = (pct: number | null, t: { min: number | null; max: number | null } | undefined): CostRuleSeg["status"] => {
+    if (pct == null || !t || (t.min == null && t.max == null)) return "na";
+    if (t.max != null && pct > t.max) return "over";
+    if (t.min != null && pct < t.min) return "under";
+    return "ok";
+  };
+  const pctOf = (amt: number) => (sales > 0 ? round2((amt / sales) * 100) : null);
+  const mk = (key: string, label: string, kind: CostRuleSeg["kind"], amt: number, t: { min: number | null; max: number | null } | undefined): CostRuleSeg => {
+    const pct = pctOf(amt);
+    return { key, label, kind, amount: round2(amt), pct, targetMin: t?.min ?? null, targetMax: t?.max ?? null, status: status(pct, t) };
+  };
+  const segs: CostRuleSeg[] = [mk("COG", "COG ต้นทุนวัตถุดิบ/สินค้า", "cog", cog, targetOf.get("GD")), mk("COL", "COL ค่าแรง", "col", col, targetOf.get("LB"))];
+  for (const [name, amt] of Array.from(other.entries()).sort((a, b) => b[1] - a[1])) {
+    const code = codeOf.get(name === "(ไม่ระบุหมวด)" ? "" : name) ?? null;
+    segs.push(mk(`cat:${name}`, name, "other", amt, targetOf.get(code ?? name)));
+  }
+  const costTotal = round2(segs.reduce((s, x) => s + x.amount, 0));
+  const profit = round2(sales - costTotal);
+  return { sales: round2(sales), segs, costTotal, costPct: pctOf(costTotal), profit, profitPct: pctOf(profit), loss: sales > 0 ? costTotal > sales : costTotal > 0 };
+}
+
 export type LedgerDashboard = {
   period: LedgerPeriod;
   start: string; end: string; label: string;
@@ -1552,6 +1648,7 @@ export type LedgerDashboard = {
   forecast: number | null;
   categories: LedgerCatItem[];
   uncategorized: number;
+  costRule: CostRule;
   dailyRows: Array<{ date: string; revenue: number; financing: number; expense: number; net: number; balance: number; billCount: number | null }>;
   incomeByChannel: Array<{ channel: string; amount: number }>;
   incomeRows: Array<{ date: string; channel: string; amount: number; ar: number; cash: number }>;
@@ -1679,21 +1776,21 @@ export function ledgerDashboard(branchId: number, period: LedgerPeriod, anchor: 
   const salesPerBillYear = perBill("substr(date,1,4) = ?", anchor.slice(0, 4));
 
   // Expenses (confirmed) → total + input VAT + per-category.
-  const expAgg = db.prepare(
-    "SELECT COALESCE(SUM(amount_total),0) AS total, COALESCE(SUM(vat_amount),0) AS vat FROM accounta_expenses WHERE review_status = 'confirmed' AND branch_id = ? AND bill_date BETWEEN ? AND ?"
-  ).get(branchId, start, end) as { total: number; vat: number };
-  const expense = round2(expAgg.total);
-  const inputVat = round2(expAgg.vat);
-
-  const catRows = db.prepare(
-    "SELECT COALESCE(category,'') AS cat, COALESCE(SUM(amount_total),0) AS spent FROM accounta_expenses WHERE review_status = 'confirmed' AND branch_id = ? AND bill_date BETWEEN ? AND ? GROUP BY COALESCE(category,'')"
-  ).all(branchId, start, end) as Array<{ cat: string; spent: number }>;
+  // input VAT stays on the bill date (it is a tax-filing figure); the cost figures below belong to the period they were EARNED in (spendInRange).
+  const vatAgg = db.prepare(
+    "SELECT COALESCE(SUM(vat_amount),0) AS vat FROM accounta_expenses WHERE review_status = 'confirmed' AND branch_id = ? AND bill_date BETWEEN ? AND ?"
+  ).get(branchId, start, end) as { vat: number };
+  const inputVat = round2(vatAgg.vat);
+  const catRows: Array<{ cat: string; spent: number }> = [];
+  { const m = new Map<string, number>(); for (const r of spendInRange({ branchId, start, end })) m.set(r.cat, (m.get(r.cat) ?? 0) + r.amt); for (const [cat, spent] of m) catRows.push({ cat, spent }); }
+  const expense = round2(catRows.reduce((s, r) => s + r.spent, 0));
   const spentByName = new Map(catRows.map((r) => [r.cat, round2(r.spent)]));
   const uncategorized = round2(spentByName.get("") ?? 0);
 
   const categories: LedgerCatItem[] = listCategories().map((c) => {
     const spent = round2(spentByName.get(c.name) ?? 0);
-    const pct = revenue > 0 ? round2((spent / revenue) * 100) : null;
+    // % of SALES (ยอดขาย) — money-in also holds loans / advances, which are not revenue (owner 2026-12-08)
+    const pct = salesRevenue > 0 ? round2((spent / salesRevenue) * 100) : null;
     let status: LedgerCatItem["status"] = "ok";
     if (pct == null || (c.target_pct_min == null && c.target_pct_max == null)) status = "na";
     else if (c.target_pct_max != null && pct > c.target_pct_max) status = "over";
@@ -1813,7 +1910,7 @@ export function ledgerDashboard(branchId: number, period: LedgerPeriod, anchor: 
     inputVat, outputVat, vatPayable, vatRegistered,
     daysWithRevenue, avgPerDay, avgWeekday, avgWeekend,
     salesPerBillMonth, salesPerBillYear,
-    forecast, categories, uncategorized, dailyRows, incomeByChannel,
+    forecast, categories, uncategorized, costRule: costRuleBreakdown({ branchId, start, end, sales: salesRevenue }), dailyRows, incomeByChannel,
     incomeRows, byVendor, byPaymentMethod,
     cashReceived, outstandingTotal, outstandingByEntity
   };
@@ -1917,13 +2014,15 @@ export function breakEvenAnalysis(
   const nameToCode = new Map<string, string | null>(listCategories().map((c) => [c.name, c.code]));
   // รวมต้นทุน (confirmed, ไม่นับบิลที่ tag เป็น CapEx/เงินกู้) แล้วแยกคงที่/ผันแปรตาม is_fixed.
   const costsInRange = (start: string, end: string) => {
-    const rows = db.prepare(
-      `SELECT COALESCE(category,'') AS cat, is_fixed AS isFixed, COALESCE(SUM(amount_total),0) AS amt
-         FROM accounta_expenses
-        WHERE review_status = 'confirmed' AND branch_id = ?
-          AND capex_bucket IS NULL AND bill_date BETWEEN ? AND ?
-        GROUP BY COALESCE(category,''), is_fixed`
-    ).all(branchId, start, end) as Array<{ cat: string; isFixed: number; amt: number }>;
+    // labour is counted in the days it was worked, not the pay date (spendInRange) — otherwise a month's fixed cost is wrong on both sides
+    const merged = new Map<string, { cat: string; isFixed: number; amt: number }>();
+    for (const r of spendInRange({ branchId, start, end })) {
+      if (r.capex) continue;
+      const k = `${r.cat}|${r.isFixed}`;
+      const m = merged.get(k) ?? { cat: r.cat, isFixed: r.isFixed, amt: 0 };
+      m.amt += r.amt; merged.set(k, m);
+    }
+    const rows = Array.from(merged.values());
     let fixed = 0, variable = 0;
     const byCat: Array<{ name: string; amount: number; code: string | null; kind: "fixed" | "variable" }> = [];
     for (const r of rows) {
@@ -1967,9 +2066,8 @@ export function breakEvenAnalysis(
   const yCost = costsInRange(yStart, avgEnd);
   const ytdFixed = yCost.fixed;
   const ytdVariable = yCost.variable;
-  const ytdSales = round2(Math.max(0, Number((db.prepare(
-    "SELECT COALESCE(SUM(revenue),0) AS s FROM branch_daily_revenue WHERE branch_id = ? AND date BETWEEN ? AND ?"
-  ).get(branchId, yStart, avgEnd) as { s: number }).s) || 0));
+  // the same SALES definition as the month figure and the ledger (revenue rows only + shift-close fallback), so numerator and denominator match
+  const ytdSales = round2(Math.max(0, salesRevenueInRange({ branchId, start: yStart, end: avgEnd })));
   const monthsWithData = Number((db.prepare(
     "SELECT COUNT(DISTINCT substr(date,1,7)) AS c FROM branch_daily_revenue WHERE branch_id = ? AND date BETWEEN ? AND ? AND revenue > 0"
   ).get(branchId, yStart, avgEnd) as { c: number }).c) || 0;
@@ -2318,18 +2416,14 @@ export function companyOverviewMonth(companyId: number, month: string): CompanyO
   const branchRows = db.prepare(
     "SELECT id, name FROM branches WHERE company_id = ? ORDER BY display_order, name"
   ).all(companyId) as Array<{ id: number; name: string }>;
-  const monthEnd = `${month}-31`;   // safe upper bound for a string BETWEEN
+  const monthEnd = monthBounds(month).end;
 
   // Per-branch EXPENSE = all confirmed bills for the month (every category,
   // incl CapEx + loan repayment) — matches the branch daybook's รายจ่าย.
+  // Labour counts in the days it was worked (spendInRange) so this page agrees with each branch's own daybook (owner 2026-12-08).
   const expenseByBranch = new Map<number, number>();
-  for (const r of db.prepare(
-    `SELECT e.branch_id AS bid, COALESCE(SUM(e.amount_total),0) AS amt
-       FROM accounta_expenses e JOIN branches b ON b.id = e.branch_id
-      WHERE b.company_id = ? AND e.review_status = 'confirmed' AND substr(e.bill_date,1,7) = ?
-      GROUP BY e.branch_id`
-  ).all(companyId, month) as Array<{ bid: number; amt: number }>) {
-    expenseByBranch.set(r.bid, round2(r.amt));
+  for (const b of branchRows) {
+    expenseByBranch.set(b.id, round2(spendInRange({ branchId: b.id, ...monthBounds(month) }).reduce((s, r) => s + r.amt, 0)));
   }
 
   // Per-branch SALES from the daybook logic (ledger + fallback), so ยอดขาย /
@@ -2353,10 +2447,7 @@ export function companyOverviewMonth(companyId: number, month: string): CompanyO
   // Previous-month company totals (for the delta indicators) — same basis.
   const prevMonth = shiftMonthStr(month, -1);
   const prevSales = companySalesForRange(branchIds, `${prevMonth}-01`, `${prevMonth}-31`);
-  const prevExp = round2((db.prepare(
-    `SELECT COALESCE(SUM(e.amount_total),0) AS s FROM accounta_expenses e JOIN branches b ON b.id = e.branch_id
-      WHERE b.company_id = ? AND e.review_status = 'confirmed' AND substr(e.bill_date,1,7) = ?`
-  ).get(companyId, prevMonth) as { s: number }).s);
+  const prevExp = round2(branchRows.reduce((s, b) => s + spendInRange({ branchId: b.id, ...monthBounds(prevMonth) }).reduce((t, r) => t + r.amt, 0), 0));
   const prev = { month: prevMonth, sales: prevSales, expense: prevExp, net: round2(prevSales - prevExp) };
 
   // This-month VAT (ภพ.30).

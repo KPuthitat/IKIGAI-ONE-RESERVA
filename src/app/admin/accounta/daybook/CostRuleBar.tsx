@@ -1,0 +1,89 @@
+// The 100% rule (owner 2026-12-08): sales = 100% = COG + COL + every other operating cost + profit — one bar, always at the top of the daybook, so
+// the owner can watch where each baht of sales goes. Pure display of CostRule (numbers come from accounta-db costRuleBreakdown).
+import type { CostRule, CostRuleSeg } from "@/lib/accounta-db";
+import { fmtMoney } from "@/lib/format";
+
+const COLORS = ["#2563eb", "#7c3aed", "#0891b2", "#d97706", "#db2777", "#65a30d", "#ea580c", "#4f46e5", "#0d9488", "#b45309", "#9333ea", "#475569"];
+const STATUS: Record<CostRuleSeg["status"], { t: string; c: string }> = {
+  over: { t: "เกินเป้า", c: "bg-rose-100 text-rose-700" }, under: { t: "ต่ำกว่าเป้า", c: "bg-amber-100 text-amber-700" },
+  ok: { t: "อยู่ในเป้า", c: "bg-emerald-100 text-emerald-700" }, na: { t: "", c: "" }
+};
+const pct1 = (n: number | null) => (n == null ? "—" : `${n.toLocaleString("th-TH", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`);
+
+export default function CostRuleBar({ rule, label }: { rule: CostRule; label: string }) {
+  const { sales, segs, costTotal, costPct, profit, profitPct, loss } = rule;
+  const cog = segs.find((s) => s.kind === "cog"), col = segs.find((s) => s.kind === "col");
+  const others = segs.filter((s) => s.kind === "other");
+  const otherTotal = others.reduce((s, x) => s + x.amount, 0);
+  const prime = (cog?.amount ?? 0) + (col?.amount ?? 0);
+  const scale = Math.max(sales, costTotal) || 1;                  // a loss stretches the bar past 100% of sales
+  const bar = segs.filter((s) => s.amount > 0).map((s, i) => ({ ...s, color: s.kind === "cog" ? COLORS[0] : s.kind === "col" ? COLORS[1] : COLORS[(i % (COLORS.length - 2)) + 2], w: (s.amount / scale) * 100 }));
+  const profitW = loss ? 0 : (Math.max(0, profit) / scale) * 100;
+  return (
+    <div className={`card space-y-3 ${loss ? "!border-rose-400 bg-rose-50/40" : "!border-emerald-300"}`}>
+      <div className="flex items-start justify-between gap-3 flex-wrap">
+        <div>
+          <div className="text-sm font-bold text-slate-800">กฎ 100% · ยอดขายไปอยู่ที่ไหนบ้าง</div>
+          <div className="text-[11px] text-slate-500">{label} · ยอดขาย ฿{fmtMoney(sales)} = 100% = ต้นทุนทุกหมวด + กำไร</div>
+        </div>
+        {sales > 0 && (
+          <div className={`text-right ${loss ? "text-rose-700" : "text-emerald-700"}`}>
+            <div className="text-[11px]">{loss ? "ขาดทุน (ต้นทุนเกิน 100%)" : "กำไรคงเหลือ"}</div>
+            <div className="text-2xl font-bold tabular-nums">{pct1(profitPct)} <span className="text-sm font-medium">฿{fmtMoney(profit)}</span></div>
+          </div>
+        )}
+      </div>
+
+      {sales <= 0 ? (
+        <p className="text-xs text-slate-500">ยังไม่มียอดขายในช่วงนี้ จึงยังคิดสัดส่วนไม่ได้ (ต้นทุนรวม ฿{fmtMoney(costTotal)})</p>
+      ) : (
+        <>
+          <div className="flex h-9 w-full overflow-hidden rounded-lg bg-slate-100 ring-1 ring-slate-200" role="img" aria-label="แถบสัดส่วนต้นทุนเทียบยอดขาย 100%">
+            {bar.map((s) => (
+              <div key={s.key} style={{ width: `${s.w}%`, background: s.color }} title={`${s.label} ${pct1(s.pct)} · ฿${fmtMoney(s.amount)}`}
+                className="h-full flex items-center justify-center text-[11px] font-bold text-white overflow-hidden whitespace-nowrap">
+                {s.w >= 6 ? pct1(s.pct) : ""}
+              </div>
+            ))}
+            {profitW > 0 && <div style={{ width: `${profitW}%`, background: "#16a34a" }} title={`กำไร ${pct1(profitPct)}`} className="h-full flex items-center justify-center text-[11px] font-bold text-white overflow-hidden whitespace-nowrap">{profitW >= 6 ? pct1(profitPct) : ""}</div>}
+          </div>
+          <div className="relative h-0">{loss && <div className="absolute right-0 -top-9 h-9 border-l-2 border-dashed border-rose-600" style={{ left: `${(sales / scale) * 100}%` }} title="เส้นยอดขาย 100%" />}</div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+            <div className="rounded-lg bg-blue-50 py-1.5"><div className="text-[10px] text-slate-500">COG</div><div className="text-lg font-bold text-blue-700 tabular-nums">{pct1(cog?.pct ?? null)}</div></div>
+            <div className="rounded-lg bg-violet-50 py-1.5"><div className="text-[10px] text-slate-500">COL</div><div className="text-lg font-bold text-violet-700 tabular-nums">{pct1(col?.pct ?? null)}</div></div>
+            <div className="rounded-lg bg-slate-50 py-1.5" title="COG + COL"><div className="text-[10px] text-slate-500">Prime cost</div><div className="text-lg font-bold text-slate-700 tabular-nums">{pct1(sales > 0 ? Math.round((prime / sales) * 1000) / 10 : null)}</div></div>
+            <div className="rounded-lg bg-amber-50 py-1.5"><div className="text-[10px] text-slate-500">หมวดอื่นรวม</div><div className="text-lg font-bold text-amber-700 tabular-nums">{pct1(sales > 0 ? Math.round((otherTotal / sales) * 1000) / 10 : null)}</div></div>
+          </div>
+
+          <div className="space-y-1">
+            {bar.map((s) => (
+              <div key={s.key} className="flex items-center gap-2 text-sm">
+                <span className="inline-block w-3 h-3 rounded-sm shrink-0" style={{ background: s.color }} />
+                <span className="flex-1 min-w-0 truncate text-slate-700">{s.label}</span>
+                <span className="text-[11px] text-slate-400 shrink-0">{s.targetMin != null || s.targetMax != null ? `เป้า ${s.targetMin ?? 0}–${s.targetMax ?? "∞"}%` : ""}</span>
+                {STATUS[s.status].t && <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${STATUS[s.status].c} shrink-0`}>{STATUS[s.status].t}</span>}
+                <span className="font-mono tabular-nums w-14 text-right shrink-0">{pct1(s.pct)}</span>
+                <span className="font-mono tabular-nums text-slate-500 w-24 text-right shrink-0">฿{fmtMoney(s.amount)}</span>
+              </div>
+            ))}
+            <div className="flex items-center gap-2 text-sm">
+              <span className="inline-block w-3 h-3 rounded-sm shrink-0" style={{ background: loss ? "#e11d48" : "#16a34a" }} />
+              <span className="flex-1 font-semibold text-slate-800">{loss ? "ขาดทุน" : "กำไร"}</span>
+              <span className="font-mono tabular-nums w-14 text-right font-semibold">{pct1(profitPct)}</span>
+              <span className="font-mono tabular-nums text-slate-600 w-24 text-right">฿{fmtMoney(profit)}</span>
+            </div>
+            <div className="flex items-center gap-2 text-sm border-t border-slate-200 pt-1">
+              <span className="flex-1 font-bold text-slate-800">รวม (ต้นทุน + {loss ? "ขาดทุน" : "กำไร"})</span>
+              <span className="font-mono tabular-nums w-14 text-right font-bold">{loss ? pct1(costPct) : "100.0%"}</span>
+              <span className="font-mono tabular-nums text-slate-600 w-24 text-right">฿{fmtMoney(loss ? costTotal : sales)}</span>
+            </div>
+          </div>
+          <p className="text-[11px] text-slate-400">
+            COL = เงินเดือน/ค่าจ้าง + ภาษีหัก ณ ที่จ่าย + ประกันสังคม นับตามวันที่ทำงานจริง (ไม่ใช่วันจ่ายเงิน) · เซอร์วิสชาร์จนับในเดือนที่เกิด · ไม่รวมรายการลงทุน (CapEx) และเงินกู้ · ตัวหาร = ยอดขายเท่านั้น (ไม่รวมเงินยืม/เงินกู้)
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
