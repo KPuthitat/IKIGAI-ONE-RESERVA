@@ -26,6 +26,7 @@ export default function VendorsClient({ initialVendors, initialGroups, initialMe
   const [nameSel, setNameSel] = useState<Record<string, string>>({});               // typed final name (default: the kept vendor's name)
   const [manual, setManual] = useState<Record<number, boolean>>({});                // vendors ticked in the main list for a hand-picked merge
   const [manualBox, setManualBox] = useState<SimGroup | null>(null);
+  const [pickQ, setPickQ] = useState<Record<string, string>>({});                 // search text of the 'pick the vendor to merge into' box
   const [pinFor, setPinFor] = useState<{ kind: "merge"; key: string } | { kind: "undo"; id: number } | null>(null);
   const [pin, setPin] = useState("");
   const boxOf = (key: string): SimGroup | null => key === "manual" ? manualBox : (groups[Number(key)] ?? null);
@@ -34,16 +35,33 @@ export default function VendorsClient({ initialVendors, initialGroups, initialMe
   const finalNameOf = (key: string, g: SimGroup) => nameSel[key] ?? keeperOf(key, g)?.name ?? "";
   async function openManual() {
     const ids = Object.keys(manual).filter((k) => manual[Number(k)]).map(Number);
-    if (ids.length < 2) return;
+    if (ids.length < 1) return;
     setBusy(true); setErr(null);
     try {
       const res = await fetch(apiUrl("/api/accounta/vendors/merge"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "preview", ids }) });
       const j = await res.json().catch(() => ({}));
-      if (!res.ok || !j.ok || !Array.isArray(j.vendors) || j.vendors.length < 2) { setErr("เปิดรายการที่เลือกไม่ได้"); return; }
+      if (!res.ok || !j.ok || !Array.isArray(j.vendors) || j.vendors.length < 1) { setErr("เปิดรายการที่เลือกไม่ได้"); return; }
       const vs = j.vendors as SimVendor[];
       const score = (v: SimVendor) => (v.tax_id ? 1000 : 0) + v.usage.bills + v.usage.items * 3 + v.usage.prs * 3;
       setManualBox({ vendors: vs, suggestedKeepId: [...vs].sort((x, y) => score(y) - score(x))[0].id, reasons: ["เลือกเอง"] });
       setOff((o) => ({ ...o, manual: {} })); setKeepSel((k) => { const n = { ...k }; delete n.manual; return n; }); setNameSel((k) => { const n = { ...k }; delete n.manual; return n; });
+    } finally { setBusy(false); }
+  }
+  // The right vendor is not in this box (a wrong suggestion, or ticked rows that belong to some other vendor): pick it from ALL vendors of the branch.
+  // It joins the box as the vendor to keep; the ticked ones are merged into it.
+  async function addTarget(key: string, targetId: number) {
+    const g = boxOf(key); if (!g) return;
+    const ids = Array.from(new Set([...g.vendors.map((x) => x.id), targetId]));
+    setBusy(true); setErr(null);
+    try {
+      const res = await fetch(apiUrl("/api/accounta/vendors/merge"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "preview", ids }) });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || !j.ok || !Array.isArray(j.vendors)) { setErr("เลือก vendor ปลายทางไม่สำเร็จ"); return; }
+      const ng: SimGroup = { ...g, vendors: j.vendors as SimVendor[], suggestedKeepId: targetId };
+      if (key === "manual") setManualBox(ng); else setGroups((gs) => gs.map((x, i) => (String(i) === key ? ng : x)));
+      setKeepSel((k) => ({ ...k, [key]: targetId }));
+      setNameSel((n) => { const m = { ...n }; delete m[key]; return m; });
+      setOff((o) => ({ ...o, [key]: {} })); setPickQ((q) => ({ ...q, [key]: "" }));
     } finally { setBusy(false); }
   }
   // "not duplicates — keep separate": remembered, the ticked vendors are never offered for merging together again
@@ -98,6 +116,20 @@ export default function VendorsClient({ initialVendors, initialGroups, initialMe
             </div>
           );
         })}
+        <div className="rounded-lg border border-dashed border-slate-300 p-2 space-y-1">
+          <div className="text-[11px] text-slate-500">ตัวที่ถูกต้องไม่อยู่ในรายการนี้? ค้นหา vendor จากทั้งระบบเพื่อใช้เป็นปลายทาง (ที่ติ๊กไว้จะถูกรวมเข้าตัวนั้น)</div>
+          <input className="input" value={pickQ[key] ?? ""} placeholder="พิมพ์ชื่อ vendor ในระบบ…" onChange={(e) => setPickQ((q) => ({ ...q, [key]: e.target.value }))} />
+          {(pickQ[key] ?? "").trim() && (
+            <div className="max-h-44 overflow-y-auto divide-y divide-slate-100 rounded border border-slate-200 bg-white">
+              {vendors.filter((v) => !g.vendors.some((x) => x.id === v.id) && v.name.toLowerCase().includes((pickQ[key] ?? "").trim().toLowerCase())).slice(0, 8).map((v) => (
+                <button key={v.id} type="button" disabled={busy} onClick={() => addTarget(key, v.id)} className="w-full text-left px-2 py-1.5 text-sm hover:bg-emerald-50">
+                  {v.name}<span className="text-[11px] text-slate-400"> · {v.tax_id ? `เลขภาษี ${v.tax_id}` : "ไม่มีเลขภาษี"}</span>
+                </button>
+              ))}
+              {vendors.filter((v) => !g.vendors.some((x) => x.id === v.id) && v.name.toLowerCase().includes((pickQ[key] ?? "").trim().toLowerCase())).length === 0 && <div className="px-2 py-1.5 text-[11px] text-slate-400">ไม่พบ vendor ชื่อนี้</div>}
+            </div>
+          )}
+        </div>
         {c.length >= 2 ? (
           <>
             <div>
@@ -123,7 +155,7 @@ export default function VendorsClient({ initialVendors, initialGroups, initialMe
               </div>
             )}
           </>
-        ) : <div className="text-[11px] text-amber-700">ติ๊กอย่างน้อย 2 รายการเพื่อรวม</div>}
+        ) : <div className="text-[11px] text-amber-700">ติ๊กอย่างน้อย 2 รายการ หรือเลือก vendor ปลายทางจากช่องค้นหาด้านบนเพื่อรวมเข้าตัวนั้น</div>}
       </div>
     );
   }
@@ -243,9 +275,9 @@ export default function VendorsClient({ initialVendors, initialGroups, initialMe
       </div>
 
       <input className="input" value={q} placeholder="ค้นหาชื่อ / เลขผู้เสียภาษี" onChange={(e) => setQ(e.target.value)} />
-      {Object.values(manual).filter(Boolean).length >= 2 && (
+      {Object.values(manual).filter(Boolean).length >= 1 && (
         <div className="flex items-center gap-2 text-sm">
-          <button type="button" disabled={busy} onClick={openManual} className="btn-primary text-xs disabled:opacity-50">รวมที่ติ๊กไว้ ({Object.values(manual).filter(Boolean).length})</button>
+          <button type="button" disabled={busy} onClick={openManual} className="btn-primary text-xs disabled:opacity-50">รวมที่ติ๊กไว้ ({Object.values(manual).filter(Boolean).length}) → เลือก vendor ปลายทาง</button>
           <button type="button" disabled={busy} onClick={() => setManual({})} className="text-xs text-slate-500 hover:underline">ล้างที่เลือก</button>
         </div>
       )}
