@@ -7163,6 +7163,21 @@ function runMigrations(db: Database.Database): void {
     // Vendor merge (owner 2026-12-07): a merged-away duplicate stays as an inactive row pointing at the vendor it was merged into.
     add("merged_into", "INTEGER");
   }
+  // Passkeys (owner 2026-12-08): sign in with Face ID / fingerprint / Windows Hello — only the device's PUBLIC key is kept (no biometric data). Admins and executives first.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS passkeys (
+      id            INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      credential_id TEXT NOT NULL UNIQUE,
+      public_key    BLOB NOT NULL,
+      counter       INTEGER NOT NULL DEFAULT 0,
+      transports    TEXT,
+      device_name   TEXT NOT NULL DEFAULT '',
+      created_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      last_used_at  TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_passkeys_user ON passkeys(user_id);
+  `);
   // POS payment name → ACCOUNTA income channel (owner 2026-12-08): lets the POS-file vs shift-close check compare sales per payment type.
   // channel_name '' = "do not compare" (e.g. a complimentary tender). A name with no row is matched by a guess (sales-reconcile.ts).
   db.exec(`
