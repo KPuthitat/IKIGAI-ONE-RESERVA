@@ -8,7 +8,7 @@ import { salesReconcile, summarizeRecon, type ReconStatus } from "@/lib/sales-re
 import { fmtMoney } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "ANALYTICA · ตรวจยอด POS ↔ ปิดกะ" };
+export const metadata: Metadata = { title: "ANALYTICA · ตรวจยอด ANALYTICA × ACCOUNTA" };
 
 const TH_MON_FULL = ["", "มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
 const todayBkk = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
@@ -20,12 +20,12 @@ const STATUS: Record<ReconStatus, { t: string; c: string }> = {
   differ: { t: "ยอดต่างกัน", c: "bg-rose-100 text-rose-700" }
 };
 
-// ตรวจยอด POS ↔ ปิดกะ (owner 2026-12-08): the sales imported from the POS file in ANALYTICA against the sales that reached ACCOUNTA from the shift close.
+// ตรวจยอด ANALYTICA × ACCOUNTA (owner 2026-12-08): the sales imported from the POS file in ANALYTICA against the sales that reached ACCOUNTA from the shift close.
 export default function ReconcilePage({ searchParams }: { searchParams: { month?: string } }) {
   const user = requirePermission("reporta.manage");
   const branchId = user.activeBranchId ?? null;
   if (branchId == null) {
-    return (<div className="space-y-4"><h1 className="text-2xl font-bold text-slate-800">ตรวจยอด POS ↔ ปิดกะ</h1><div className="card text-sm text-slate-500">กรุณาเลือกสาขาที่มุมบนซ้ายก่อน แล้วเปิดหน้านี้อีกครั้ง</div></div>);
+    return (<div className="space-y-4"><h1 className="text-2xl font-bold text-slate-800">ตรวจยอด ANALYTICA × ACCOUNTA</h1><div className="card text-sm text-slate-500">กรุณาเลือกสาขาที่มุมบนซ้ายก่อน แล้วเปิดหน้านี้อีกครั้ง</div></div>);
   }
   const branch = getDb().prepare("SELECT name FROM branches WHERE id = ?").get(branchId) as { name: string } | undefined;
   const nowMonth = todayBkk().slice(0, 7);
@@ -40,7 +40,7 @@ export default function ReconcilePage({ searchParams }: { searchParams: { month?
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">ตรวจยอด POS ↔ ปิดกะ</h1>
+          <h1 className="text-2xl font-bold text-slate-800">ตรวจยอด ANALYTICA × ACCOUNTA</h1>
           <p className="text-sm text-slate-500 mt-1">สาขา {branch?.name} · ยอดขายจากไฟล์ POS ที่นำเข้าใน ANALYTICA เทียบกับยอดขายที่เข้า ACCOUNTA จากรายงานปิดกะ ของแต่ละวัน</p>
         </div>
         <div className="flex items-center gap-2">
