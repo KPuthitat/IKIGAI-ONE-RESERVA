@@ -92,6 +92,12 @@ export function guessChannel(posName: string, channels: string[], saved: string 
   const n = norm(posName);
   const exact = channels.find((c) => norm(c) === n);
   if (exact) return { channel: exact, how: "exact" };
+  // a card brand in the name (JCB, Mastercard, VISA …) goes to the channel with the same brand, so each card network keeps its own line
+  for (const brand of ["visa", "master", "jcb", "unionpay", "amex", "americanexpress"]) {
+    if (!n.includes(brand)) continue;
+    const hit = channels.find((c) => norm(c).includes(brand));
+    if (hit) return { channel: hit, how: "guess" };
+  }
   // card / delivery names win over the generic "payment" word: try the groups in the order above but test the most specific groups first
   const order = [2, 3, 4, 5, 6, 7, 8, 0, 1];
   for (const gi of order) {

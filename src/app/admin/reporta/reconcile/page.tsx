@@ -26,28 +26,6 @@ const PAY_STATE: Record<PayGroup["state"], { t: string; c: string }> = {
   match: { t: "ตรงกัน", c: "text-emerald-700" }, differ: { t: "ยอดต่างกัน", c: "text-rose-600" },
   pos_only: { t: "มีใน POS ไม่มีในปิดกะ", c: "text-amber-700" }, close_only: { t: "มีในปิดกะ ไม่มีใน POS", c: "text-sky-700" }
 };
-function PayTable({ groups, closeHasChannels }: { groups: PayGroup[]; closeHasChannels: boolean }) {
-  return (
-    <div className="mt-1">
-      {!closeHasChannels && <p className="text-[11px] text-amber-700 mb-1">ยอดปิดกะของวันนี้ไม่ได้แยกตามประเภทการชำระ (ลงเป็นยอดรวม) จึงเทียบรายประเภทไม่ได้</p>}
-      <table className="w-full text-xs tabular-nums">
-        <tbody>
-          {groups.map((g) => (
-            <tr key={g.key} className="border-b border-slate-50 text-slate-600">
-              <td className="py-1 pr-2 text-left">{g.label}{g.posNames.length > 0 && g.key.startsWith("ch:") && g.posNames.join(" + ") !== g.label && <span className="text-slate-400"> ← POS: {g.posNames.join(" + ")}</span>}</td>
-              <td className="py-1 px-2 text-right w-28">{g.pos != null ? `฿${fmtMoney(g.pos)}` : "—"}</td>
-              <td className="py-1 px-2 text-right w-28">{g.close != null ? `฿${fmtMoney(g.close)}` : "—"}</td>
-              <td className={`py-1 px-2 text-right w-24 ${g.state === "match" ? "text-slate-300" : "font-semibold"}`}>{g.diff == null ? "—" : g.state === "match" ? "0" : `${g.diff > 0 ? "+" : "−"}${fmtMoney(Math.abs(g.diff))}`}</td>
-              <td className={`py-1 pl-2 text-left ${PAY_STATE[g.state].c}`}>{PAY_STATE[g.state].t}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <p className="text-[10px] text-slate-400 mt-0.5">คอลัมน์: POS · ปิดกะ · ผลต่าง (ปิดกะ − POS)</p>
-    </div>
-  );
-}
-
 // ตรวจยอด ANALYTICA × ACCOUNTA (owner 2026-12-08): the sales imported from the POS file in ANALYTICA against the sales that reached ACCOUNTA from the shift close.
 export default function ReconcilePage({ searchParams }: { searchParams: { month?: string } }) {
   const user = requirePermission("reporta.manage");
@@ -104,7 +82,7 @@ export default function ReconcilePage({ searchParams }: { searchParams: { month?
           <div className="card overflow-x-auto">
             <table className="w-full text-sm tabular-nums">
               <thead><tr className="text-[11px] text-slate-400 border-b border-slate-200">
-                <th className="text-left py-1.5 pr-2">วันที่</th>
+                <th className="text-left py-1.5 pr-2 min-w-[17rem]">วันที่ / ประเภทการชำระ</th>
                 <th className="text-right py-1.5 px-2">POS (ANALYTICA)</th>
                 <th className="text-right py-1.5 px-2">ปิดกะ (ACCOUNTA)</th>
                 <th className="text-right py-1.5 px-2">ต่าง (ACCOUNTA − POS)</th>
@@ -120,19 +98,27 @@ export default function ReconcilePage({ searchParams }: { searchParams: { month?
                     <td className="text-right py-1.5 px-2">{r.close > 0 ? <>฿{fmtMoney(r.close)}{r.other > 0 && <span className="block text-[10px] text-slate-400">+ รายรับอื่น ฿{fmtMoney(r.other)}</span>}</> : <span className="text-slate-300">—</span>}</td>
                     <td className={`text-right py-1.5 px-2 font-semibold ${r.diff == null || r.status === "match" ? "text-slate-300" : r.diff > 0 ? "text-rose-600" : "text-sky-700"}`}>{r.diff == null || r.status === "close_missing" ? "—" : r.status === "match" ? "0" : `${r.diff > 0 ? "+" : "−"}${fmtMoney(Math.abs(r.diff))}`}</td>
                     <td className="text-left py-1.5 px-2"><span className={`text-[10px] font-bold px-1.5 py-0.5 rounded whitespace-nowrap ${STATUS[r.status].c}`}>{STATUS[r.status].t}</span></td>
-                    <td className="text-left py-1.5 pl-2 text-[11px] text-slate-500">{r.hint}</td>
+                    <td className="text-left py-1.5 pl-2 text-[11px] text-slate-500">{r.hint || (() => { const dp = pay?.byDay.get(r.date); return dp && dp.groups.length > 0 && dp.groups.every((g) => g.state === "match") ? `แยกตามประเภทการชำระตรงกันทุกรายการ (${dp.groups.length})` : ""; })()}</td>
                   </tr>
                   {(() => {
                     const dp = pay?.byDay.get(r.date);
                     if (!dp || dp.groups.length === 0) return null;
-                    const bad = dp.groups.filter((g) => g.state !== "match").length;
+                    const bad = dp.groups.some((g) => g.state !== "match");
+                    if (!bad) return null;                                   // all payment types agree: the line above says so
                     return (
-                      <tr className="border-b border-slate-100"><td colSpan={6} className="pb-2 pl-4">
-                        <details open={bad > 0 && r.status !== "match"}>
-                          <summary className="cursor-pointer text-[11px] text-slate-500">แยกตามประเภทการชำระ {dp.groups.length} รายการ{bad > 0 ? ` · ต้องตรวจ ${bad}` : " · ตรงกันทุกรายการ"}</summary>
-                          <PayTable groups={dp.groups} closeHasChannels={dp.closeHasChannels} />
-                        </details>
-                      </td></tr>
+                      <>
+                        {!dp.closeHasChannels && <tr><td colSpan={6} className="pl-4 pb-1 text-[11px] text-amber-700">ยอดปิดกะของวันนี้ไม่ได้แยกตามประเภทการชำระ (ลงเป็นยอดรวม) จึงเทียบรายประเภทไม่ได้</td></tr>}
+                        {dp.groups.map((g) => (
+                          <tr key={g.key} className="text-xs text-slate-600 bg-slate-50/60">
+                            <td className="text-left py-1 pl-4 pr-2">↳ {g.label}</td>
+                            <td className="text-right py-1 px-2">{g.pos != null ? `฿${fmtMoney(g.pos)}` : "—"}</td>
+                            <td className="text-right py-1 px-2">{g.close != null ? `฿${fmtMoney(g.close)}` : "—"}</td>
+                            <td className={`text-right py-1 px-2 ${g.state === "match" ? "text-slate-300" : "font-semibold"}`}>{g.diff == null ? "—" : g.state === "match" ? "0" : `${g.diff > 0 ? "+" : "−"}${fmtMoney(Math.abs(g.diff))}`}</td>
+                            <td className={`text-left py-1 px-2 ${PAY_STATE[g.state].c}`}>{PAY_STATE[g.state].t}</td>
+                            <td className="text-left py-1 pl-2 text-[11px] text-slate-400">{g.posNames.length > 0 && g.key.startsWith("ch:") && g.posNames.join(" + ") !== g.label ? `POS: ${g.posNames.join(" + ")}` : ""}</td>
+                          </tr>
+                        ))}
+                      </>
                     );
                   })()}
                   </Fragment>

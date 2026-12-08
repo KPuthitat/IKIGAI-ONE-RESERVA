@@ -113,6 +113,6 @@ function insightsOf(m: SalesCostMonth): string[] {
     if (avgA > 0 && Math.abs(avgB - avgA) / avgA >= 0.1) out.push(`ครึ่งหลังของช่วงที่ผ่านมา${avgB > avgA ? "ขายดีขึ้น" : "ขายลดลง"} ${Math.round(Math.abs(avgB - avgA) / avgA * 100)}% (เฉลี่ย ${baht(avgA)} → ${baht(avgB)}/วัน)`);
   }
   if (m.totals.cogPct != null && m.cogTargetMax != null && m.totals.cogPct > m.cogTargetMax) out.push(`COG ${m.totals.cogPct}% สูงกว่าเป้า ${m.cogTargetMax}% — วัตถุดิบถูกซื้อตามวันที่บิล อาจเป็นการซื้อสต็อกล่วงหน้า ดูรอบทั้งเดือนก่อนสรุป`);
-  if (m.daysWithoutBills > 0) out.push(`${m.daysWithoutBills} วันไม่มีจำนวนบิล (ยังไม่นำเข้าไฟล์ POS หรือไม่ได้กรอกตอนปิดกะ) ยอดต่อบิลจึงอาจคลาดเคลื่อน — ดูหน้า "ตรวจยอด ANALYTICA × ACCOUNTA"`);
+  if (m.daysWithoutBills > 0) out.push(`${m.daysWithoutBills} วันไม่มีจำนวนบิล (ยังไม่นำเข้าไฟล์ POS หรือไม่ได้กรอกตอนปิดกะ) ยอดต่อบิลจึงอาจคลาดเคลื่อน — ดูหน้า "ตรวจยอดขายสองระบบ"`);
   return out;
 }

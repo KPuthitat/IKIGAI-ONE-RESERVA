@@ -59,6 +59,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   shift("2026-12-09", "เงินสด", 3500); shift("2026-12-09", "โอน", 1500); bdr("2026-12-09", 5000);
   ok("guess: same words across English POS names and Thai channels", ["Cash", "QR Payment", "Credit Card"].map((n) => guessChannel(n, ["เงินสด", "โอน", "บัตรเครดิต"], undefined).channel).join() === "เงินสด,โอน,บัตรเครดิต");
   ok("guess: a delivery app is not mistaken for the generic 'payment' word", guessChannel("GrabFood Payment", ["เงินสด", "โอน", "Grab"], undefined).channel === "Grab" && guessChannel("GrabFood", ["เงินสด", "โอน"], undefined).channel === null);
+  ok("each card network goes to its own channel (JCB / Mastercard / VISA), not all to the first card channel", ["JCB Credit card", "Mastercard Credit card", "VISA Credit card", "Debit card"].map((n) => guessChannel(n, ["บัตรเครดิต VISA", "บัตรเครดิต Mastercard", "บัตรเครดิต JCB"], undefined).channel).join() === "บัตรเครดิต JCB,บัตรเครดิต Mastercard,บัตรเครดิต VISA,บัตรเครดิต VISA");
   ok("a saved pairing wins; '' means do not compare", guessChannel("Cash", ["เงินสด"], "โอน").channel === "โอน" && guessChannel("Cash", ["เงินสด"], "").how === "ignore");
   let pr = paymentReconcile(B, "2026-12-01", "2026-12-31");
   const d1 = pr.byDay.get("2026-12-01")!.groups, d9 = pr.byDay.get("2026-12-09")!.groups;
