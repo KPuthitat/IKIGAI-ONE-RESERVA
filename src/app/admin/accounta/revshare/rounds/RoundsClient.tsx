@@ -45,6 +45,33 @@ type PosPreview = { filename: string; periodStart: string | null; periodEnd: str
 const BASE_LABEL: Record<SalesBase, string> = { gross: "Gross (ก่อนส่วนลด)", after_discount: "หลังหักส่วนลด", nett: "Nett (รวม VAT)" };
 const PIN_ERRORS = new Set(["wrong_pin", "pin_invalid", "no_pin", "user_not_found"]);
 
+/** Drag-and-drop box for one POS sales file (same look as the ANALYTICA import); clicking opens the file picker too. */
+function DropZone({ kind, busy, onFile, onDropFile, title, hint }: {
+  kind: "daily" | "catchup"; busy: boolean; onFile: (e: React.ChangeEvent<HTMLInputElement>, kind: "daily" | "catchup") => void;
+  onDropFile: (file: File, kind: "daily" | "catchup") => void; title: string; hint: React.ReactNode;
+}) {
+  const [over, setOver] = useState(false);
+  const ref = useRef<HTMLInputElement>(null);
+  return (
+    <div
+      role="button" tabIndex={0} aria-disabled={busy}
+      onClick={() => !busy && ref.current?.click()}
+      onKeyDown={(e) => { if ((e.key === "Enter" || e.key === " ") && !busy) { e.preventDefault(); ref.current?.click(); } }}
+      onDragOver={(e) => { e.preventDefault(); if (!busy) setOver(true); }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files?.[0]; if (f && !busy) onDropFile(f, kind); }}
+      className={`rounded-2xl border-2 border-dashed px-6 py-6 text-center transition-colors ${busy ? "opacity-60 cursor-wait" : "cursor-pointer"} ${over ? "border-emerald-400 bg-emerald-50" : "border-slate-200 bg-slate-50/60 hover:border-emerald-300 hover:bg-emerald-50/40"}`}
+    >
+      <input ref={ref} type="file" accept=".xlsx,.xls" className="hidden" onChange={(e) => onFile(e, kind)} disabled={busy} />
+      <div className="mx-auto mb-2 flex h-11 w-11 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+        <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 16V4m0 0L8 8m4-4l4 4M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2" /></svg>
+      </div>
+      <div className="text-sm font-semibold text-slate-700">{title} <span className="text-slate-400 font-normal">· ลากไฟล์มาวางที่นี่ หรือ</span> <span className="text-emerald-600 underline">เลือกไฟล์</span></div>
+      <div className="mt-1 text-[11px] text-slate-400">{hint}</div>
+    </div>
+  );
+}
+
 export default function RoundsClient({
   partner, rounds: initialRounds, catchups: initialCatchups, year, month, operatorName, sellerName, drinkWelfare, monthForecast, shopShare
 }: { partner: Partner; tiers: Tier[]; rounds: Round[]; catchups: Catchup[]; year: number; month: number; operatorName: string; sellerName: string; drinkWelfare: DrinkWelfareData | null; monthForecast: MonthSalesForecast | null; shopShare: ShopShare }) {
@@ -297,10 +324,15 @@ export default function RoundsClient({
     return { ok: false, message: humanizeApiError(j, "ส่ง LINE ไม่สำเร็จ") };
   }
 
-  async function onFile(e: React.ChangeEvent<HTMLInputElement>, kind: "daily" | "catchup" = "daily") {
+  function onFile(e: React.ChangeEvent<HTMLInputElement>, kind: "daily" | "catchup" = "daily") {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file) return;
+    if (file) void handleFile(file, kind);
+  }
+  // The same import whether the file was picked or dropped (owner 2026-12-08: drag-and-drop like ANALYTICA).
+  async function handleFile(file: File, kind: "daily" | "catchup" = "daily") {
+    if (busy) return;
+    if (!/\.xlsx?$/i.test(file.name)) { setErr("รองรับเฉพาะไฟล์ Excel (.xlsx หรือ .xls) ที่ออกจากระบบ POS"); return; }
     setBusy(true); setErr(null);
     try {
       const fd = new FormData(); fd.append("file", file);
@@ -408,15 +440,10 @@ export default function RoundsClient({
         จังหวะการทำงาน: <b className="text-slate-700">นำเข้าไฟล์ยอดขายประจำวัน</b> → ระบบรวม <b className="text-slate-700">ยอดโอนรายสัปดาห์</b> (จ–อา) ให้อัตโนมัติ → <b className="text-slate-700">สรุปยอด / สร้างใบวางบิล</b> ที่หน้าสรุปยอด
       </div>
 
-      <div className="card flex flex-wrap items-center gap-2">
-        <label className="btn-secondary text-sm cursor-pointer">
-          นำเข้าไฟล์ยอดขายประจำวัน
-          <input type="file" accept=".xlsx,.xls" className="hidden" onChange={(e) => onFile(e, "daily")} disabled={busy} />
-        </label>
-        <span className="text-[11px] text-slate-400">
-          1 วัน/ไฟล์ · นำเข้าจากไฟล์เท่านั้น (เพิ่มยอดเองไม่ได้) · ยอดจากไฟล์ล็อกไว้ แก้ต้องใส่ PIN
-          {verified && <span className="ml-1 text-emerald-600">· ✓ ยืนยันตัวตนแล้ว ({operatorName})</span>}
-        </span>
+      <div className="card space-y-3">
+        <DropZone kind="daily" busy={busy} onFile={onFile} onDropFile={handleFile} title="นำเข้าไฟล์ยอดขายประจำวัน"
+          hint={<>1 วัน/ไฟล์ · .xlsx / .xls · นำเข้าจากไฟล์เท่านั้น (เพิ่มยอดเองไม่ได้) · ยอดจากไฟล์ล็อกไว้ แก้ต้องใส่ PIN{verified && <span className="ml-1 text-emerald-600">· ✓ ยืนยันตัวตนแล้ว ({operatorName})</span>}</>} />
+        <div className="flex flex-wrap items-center gap-2">
         <span className="flex-1" />
         <button type="button" onClick={openXfer}
           className="rounded-md border border-brand text-brand px-4 py-2 text-sm font-bold hover:bg-brand/5">
@@ -426,6 +453,7 @@ export default function RoundsClient({
           className="rounded-full bg-brand text-white px-4 py-2 text-sm font-bold hover:opacity-90">
           สรุปยอด / สร้างใบวางบิล →
         </Link>
+        </div>
       </div>
 
       {/* Sales-file import preview */}
@@ -764,13 +792,10 @@ export default function RoundsClient({
             <p className="text-[11px] text-slate-500 mt-0.5">ยอดขายที่ตกหล่น ไม่ได้นำเข้าตามวัน พบทีหลัง — บันทึกแยกจากยอดรายวัน <b>ไม่แก้รอบที่ผ่านมาแล้ว</b> นับรวมในช่วงที่บันทึก (ยอดโอนสัปดาห์นี้ และส่วนแบ่ง/ขั้นบันไดของเดือนนี้) และขึ้นเป็นบรรทัดแยกในการ์ดโอน</p>
           </div>
           <div className="flex gap-2 flex-wrap">
-            <label className="btn-secondary text-sm cursor-pointer">
-              นำเข้าไฟล์ยอดตกสำรวจ
-              <input type="file" accept=".xlsx,.xls" className="hidden" onChange={(e) => onFile(e, "catchup")} disabled={busy} />
-            </label>
             <button type="button" className="btn-secondary text-sm" onClick={() => setCuOpen((o) => !o)}>{cuOpen ? "ปิดแบบกรอก" : "กรอกยอดตกสำรวจเอง"}</button>
           </div>
         </div>
+        <DropZone kind="catchup" busy={busy} onFile={onFile} onDropFile={handleFile} title="นำเข้าไฟล์ยอดตกสำรวจ" hint={<>ไฟล์ที่ครอบหลายวันบันทึกเป็นรายการเดียว · .xlsx / .xls</>} />
         {cuOpen && (
           <div className="rounded-xl border border-amber-200 bg-amber-50/40 p-3 space-y-2">
             <div className="grid sm:grid-cols-2 gap-2.5">
