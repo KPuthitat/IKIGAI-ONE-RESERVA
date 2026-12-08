@@ -137,8 +137,8 @@ export default function PayrollMonthlySummaryPage({
   const grandSvc = rollup.people.reduce(
     (a, p) => ({ gross: a.gross + p.svcGross, wht: a.wht + p.svcWht, gi: a.gi + p.svcGi, net: a.net + p.svcNet,
                  mtgGross: a.mtgGross + p.mtgGross, mtgWht: a.mtgWht + p.mtgWht, mtgNet: a.mtgNet + p.mtgNet,
-                 dutyGross: a.dutyGross + p.dutyGross, dutyWht: a.dutyWht + p.dutyWht, dutyNet: a.dutyNet + p.dutyNet, special: a.special + p.specialGross }),
-    { gross: 0, wht: 0, gi: 0, net: 0, mtgGross: 0, mtgWht: 0, mtgNet: 0, dutyGross: 0, dutyWht: 0, dutyNet: 0, special: 0 }
+                 dutyGross: a.dutyGross + p.dutyGross, dutyWht: a.dutyWht + p.dutyWht, dutyNet: a.dutyNet + p.dutyNet, special: a.special + p.specialGross, specialWht: a.specialWht + p.specialWht }),
+    { gross: 0, wht: 0, gi: 0, net: 0, mtgGross: 0, mtgWht: 0, mtgNet: 0, dutyGross: 0, dutyWht: 0, dutyNet: 0, special: 0, specialWht: 0 }
   );
   const hasAnyRow = rollup.people.length > 0;
   // COL of the month as a share of the whole company's sales (owner 2026-12-08). Numerator = รวมรายรับ (the first card); sales = all branches' nett of
@@ -166,10 +166,10 @@ export default function PayrollMonthlySummaryPage({
   // itemised parts capped) — this is a plain read so the page can't diverge.
   const figuresFor = (r: EmpCompanyRow, _companyKey: number | null) => ({
     comp: r.comp, svcGross: r.svcGross, mtgGross: r.mtgGross, dutyGross: r.dutyGross, specialGross: r.specialGross, income: r.incomeAll,
-    sso: r.sso, tax: r.tax, gi: r.gi,
+    sso: r.sso, tax: r.taxAll, gi: r.gi,
     inRound: r.inRound, drink: r.drink, mealpass: r.mealpass, otherDed: r.otherDed,
     unpaidDays: r.unpaidDays, baseCut: r.unpaidCut,
-    ded: r.ded, take: r.takeAll
+    ded: r.dedAll, take: r.takeAll
   });
   // One table per (employment type × tax mode). Read-only overview — every figure
   // is the month's accumulation across pay rounds, sourced from the per-branch
@@ -364,17 +364,17 @@ export default function PayrollMonthlySummaryPage({
               <div className="text-xs text-slate-500">
                 {t(lang, "admin.persona.payroll.col.tax")}
               </div>
-              <div className="text-2xl font-bold mt-1 text-amber-700">{fmtMoney(totals.tax + grandSvc.wht + grandSvc.mtgWht + grandSvc.dutyWht)}</div>
+              <div className="text-2xl font-bold mt-1 text-amber-700">{fmtMoney(totals.tax + grandSvc.wht + grandSvc.mtgWht + grandSvc.dutyWht + grandSvc.specialWht)}</div>
               <div className="text-xs text-slate-500 mt-1">
                 {totals.whtEmployees} {t(lang, "admin.persona.payroll.summary.whtEmpLabel")}
-                {grandSvc.gi > 0 ? ` · ประกันกลุ่ม ${fmtMoney(grandSvc.gi)}` : ""}
+                {grandSvc.gi > 0 ? ` · ประกันกลุ่ม ${fmtMoney(grandSvc.gi)}` : ""}{grandSvc.specialWht > 0 ? ` · รวมหัก ณ ที่จ่ายจากจ่ายนอกรอบ ${fmtMoney(grandSvc.specialWht)}` : ""}
               </div>
             </div>
             <div className="card border-2 border-emerald-300 bg-emerald-50/40">
               <div className="text-xs text-slate-500">
                 รวมรับจริง (โอนเข้าบัญชี)
               </div>
-              <div className="text-2xl font-bold mt-1 text-emerald-700">{fmtMoney(totals.net + grandSvc.net + grandSvc.mtgNet + grandSvc.dutyNet + grandSvc.special)}</div>
+              <div className="text-2xl font-bold mt-1 text-emerald-700">{fmtMoney(totals.net + grandSvc.net + grandSvc.mtgNet + grandSvc.dutyNet + grandSvc.special - grandSvc.specialWht)}</div>
               <div className="text-xs text-slate-500 mt-1">
                 เงินเดือนสุทธิ {fmtMoney(totals.net)}{grandSvc.net > 0 ? ` + SVC ${fmtMoney(grandSvc.net)}` : ""}{grandSvc.mtgNet > 0 ? ` + เบี้ยประชุม ${fmtMoney(grandSvc.mtgNet)}` : ""}{grandSvc.dutyNet > 0 ? ` + ค่าตอบแทนพิเศษ ${fmtMoney(grandSvc.dutyNet)}` : ""}{grandSvc.special > 0 ? ` + จ่ายนอกรอบ ${fmtMoney(grandSvc.special)}` : ""}
               </div>
