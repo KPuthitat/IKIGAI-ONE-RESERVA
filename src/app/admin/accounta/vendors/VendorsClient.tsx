@@ -184,7 +184,7 @@ export default function VendorsClient({ initialVendors, initialGroups, initialMe
       )}
       {pinFor?.kind === "undo" && (
         <div className="card space-y-2 !border-brand">
-          <div className="text-sm font-semibold text-slate-800">{pinFor.kind === "merge" ? "ยืนยันการรวม vendor ด้วย PIN (เปลี่ยนชื่อ/ที่อ้างถึงทุกจุด)" : "ยืนยันการย้อนกลับด้วย PIN"}</div>
+          <div className="text-sm font-semibold text-slate-800">ยืนยันการย้อนกลับด้วย PIN</div>
           <div className="flex gap-2 items-center">
             <input className="input !w-32" type="password" inputMode="numeric" maxLength={4} placeholder="PIN 4 หลัก" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} />
             <button type="button" disabled={busy || pin.length !== 4} onClick={runMerge} className="btn-primary text-xs disabled:opacity-50">ยืนยัน</button>
