@@ -88,6 +88,7 @@
     "test:health-template": "node --import tsx scripts/test-health-template.ts",
     "test:sales-reconcile": "node --import tsx scripts/test-sales-reconcile.ts",
     "test:sales-cost": "node --import tsx scripts/test-sales-cost.ts",
+    "test:inventa-item-code": "node --import tsx scripts/test-inventa-item-code.ts",
     "test:paid-date-follow": "node --import tsx scripts/test-paid-date-follow.ts",
     "test:branch-compare": "node --import tsx scripts/test-branch-compare.ts",
     "test:go-link": "node --import tsx scripts/test-go-link.ts",

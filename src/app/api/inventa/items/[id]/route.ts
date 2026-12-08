@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getSessionUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { unitCostFrom } from "@/lib/inventa";
+import { ensureItemCode } from "@/lib/inventa-item-code";
 
 // PATCH  /api/inventa/items/[id] — edit an item
 // DELETE /api/inventa/items/[id] — soft-delete (active = 0); the row is
@@ -74,7 +75,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   // Money fields the owner types are clean 2-dp values — round to kill any
   // floating-point noise (owner 2026-06-25: typed 50 was showing as 49.9999).
   const r2 = (n: number | null | undefined) => (n == null ? n : Math.round(n * 100) / 100);
-  set("item_code", d.item_code);
+  // a code is never cleared: a blank one keeps the item's code (or gets a new ITM- code below)
+  if (d.item_code != null && d.item_code.trim()) set("item_code", d.item_code.trim());
   set("barcode", d.barcode);
   if (d.name !== undefined) set("name", d.name.trim());
   set("generic_name", d.generic_name);
@@ -119,12 +121,15 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   }
 
   if (fields.length === 0) {
+    // a blank code is "no change", and an item left without a code gets one
+    if (d.item_code !== undefined) { ensureItemCode(db, id); return NextResponse.json({ ok: true }); }
     return NextResponse.json({ error: "no_fields" }, { status: 400 });
   }
   fields.push("updated_at = CURRENT_TIMESTAMP");
   vals.push(id);
   db.prepare(`UPDATE inventa_items SET ${fields.join(", ")} WHERE id = ?`)
     .run(...vals);
+  ensureItemCode(db, id);
   return NextResponse.json({ ok: true });
 }
 

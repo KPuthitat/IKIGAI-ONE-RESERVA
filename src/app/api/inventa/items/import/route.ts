@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { nextItemCode } from "@/lib/inventa-item-code";
 
 // POST /api/inventa/items/import — bulk-create items from a parsed CSV
 // (the client parses the file and sends an array of row objects). Each
@@ -91,7 +92,7 @@ export async function POST(req: Request) {
       const gc = d.grid_col ? num(d.grid_col, 0) : null;
       insert.run(
         branchId,
-        d.item_code?.trim() || null,
+        d.item_code?.trim() || nextItemCode(db),
         d.barcode?.trim() || null,
         d.name.trim(),
         d.generic_name?.trim() || null,

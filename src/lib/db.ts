@@ -2,6 +2,7 @@ import Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
 import { encryptSecret, decryptSecret, isEncrypted } from "./secret-vault";
+import { assignMissingItemCodes } from "./inventa-item-code";
 import { ensureAnnualCheckupSchema } from "./annual-checkup-schema";
 import { ensureHealthReportSchema } from "./health-report/schema";
 
@@ -7309,6 +7310,8 @@ function runMigrations(db: Database.Database): void {
   }
   const invCols2 = db.prepare("PRAGMA table_info(inventa_items)")
     .all() as Array<{ name: string }>;
+  // Every item has a code (owner 2026-12-08): items with none get ITM-000123 so each can have a QR label and be found by scan. New items are coded where they are created.
+  try { assignMissingItemCodes(db); } catch (e) { console.error("[migrate] item codes skipped:", e); }
   if (!invCols2.some((c) => c.name === "item_type_label")) {
     db.exec("ALTER TABLE inventa_items ADD COLUMN item_type_label TEXT");
     db.exec(`
