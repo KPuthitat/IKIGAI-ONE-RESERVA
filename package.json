@@ -84,6 +84,7 @@
     "test:vendor-merge": "node --import tsx scripts/test-vendor-merge.ts",
     "test:col-share": "node --import tsx scripts/test-col-share.ts",
     "test:special-wht": "node --import tsx scripts/test-special-wht.ts",
+    "test:accounta-ratios": "node --import tsx scripts/test-accounta-ratios.ts",
     "test:paid-date-follow": "node --import tsx scripts/test-paid-date-follow.ts",
     "test:branch-compare": "node --import tsx scripts/test-branch-compare.ts",
     "test:go-link": "node --import tsx scripts/test-go-link.ts",

@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import PeriodNav from "./PeriodNav";
+import CostRuleBar from "./CostRuleBar";
 import Link from "next/link";
 import { requirePermission } from "@/lib/auth";
 import { getDb } from "@/lib/db";
@@ -348,6 +350,8 @@ export default function DaybookPage({
           การลงบันทึกนี้ใช้ติดตามภายในเท่านั้น ไม่ได้อ้างอิงหลักการบัญชี/ไม่ใช้แทนเอกสารทางภาษีอย่างเป็นทางการ
         </p>
       </div>
+      <PeriodNav period={period} anchor={anchor} start={dash.start} end={dash.end} />
+      <CostRuleBar rule={dash.costRule} label={dash.label} />
       {salesTarget.hasTarget ? (
         <SalesTargetCard st={salesTarget} />
       ) : (
