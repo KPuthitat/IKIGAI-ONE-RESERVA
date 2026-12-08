@@ -134,9 +134,10 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
       label: "จัดซื้อ · เบิกจ่าย",
       pathPrefix: "/staff/inventa",
       items: [
-        { href: "/admin/purchase-flow", label: "ติดตามการจัดซื้อ (Flow)" },
-        { href: "/admin/memos", label: "Memo ขอซื้อ · ลงนาม" },
-        ...(purchasePrPo ? [{ href: "/admin/accounta/purchasing", label: "ใบขอซื้อ (PR) · ใบสั่งซื้อ (PO)" }] : [])
+        // in the order the work happens (owner 2026-12-08): memo → PR / PO → follow it all
+        { href: "/admin/memos", label: "Memo ขอซื้อ · ลงนาม", step: 1 },
+        ...(purchasePrPo ? [{ href: "/admin/accounta/purchasing", label: "ใบขอซื้อ (PR) · ใบสั่งซื้อ (PO)", step: 2 }] : []),
+        { href: "/admin/purchase-flow", label: "ติดตามการจัดซื้อ (Flow)", step: purchasePrPo ? 3 : 2 }
       ]
     }] : []),
     {

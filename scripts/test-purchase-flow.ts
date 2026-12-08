@@ -91,5 +91,18 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
 
   cleanup();
   if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
+
+  // ── the track-and-trace link ──
+  console.log("\nthe track link:");
+  const L = await import("../src/lib/purchase-track-link");
+  const tok = L.makeTrackToken("p", direct);
+  ok("a link made for a PR reads back as that PR", L.readTrackToken(tok)?.kind === "p" && L.readTrackToken(tok)?.id === direct);
+  ok("a changed link (another id) is refused", L.readTrackToken(tok.replace(`p|${direct}`, `p|${direct + 1}`)) === null && L.readTrackToken(tok.slice(0, -2) + "xx") === null && L.readTrackToken("junk") === null && L.readTrackToken(null) === null);
+  ok("a link is refused after its 60 days", L.readTrackToken(tok, Date.now() + 61 * 86400_000) === null && L.readTrackToken(tok, Date.now() + 59 * 86400_000) !== null);
+  const tv = L.trackView("p", direct);
+  ok("the public view carries the number, title, branch and the flow — and no amounts or items", !!tv && tv.title === "ซื้อหมึกพิมพ์" && tv.branchName === "NAMA" && !/฿|"total"|unit_price/.test(JSON.stringify(tv)));
+  ok("a PR the requester made may be shared by the requester, and by an executive of the branch list; a stranger may not", L.mayShare(V, "p", direct, [b1]) && L.mayShare(VE, "p", direct, [b1]) && !L.mayShare(P.viewerOf({ id: 999999, role: "staff", adminBranchIds: [] }), "p", direct, []));
+  ok("a PR id that does not exist has no public view", L.trackView("p", 987654) === null && L.trackView("m", 987654) === null);
+
   console.log("\nall purchase flow checks passed");
 })();
