@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
-import { getLinkReportData } from "@/lib/annual-checkup-db";
+import { getLinkReportData, getLinkResultFile } from "@/lib/annual-checkup-db";
 import { LINK_COOKIE, readLinkToken } from "@/lib/annual-checkup-session";
-import { generateReportPdf } from "@/lib/health-report/report-pdf";
+import { buildBookletPdf } from "@/lib/health-report/booklet";
 import { reportDisposition, reportFor } from "@/lib/health-report/pdf-data";
 
 // GET — PUBLIC but needs the 15-minute window opened with the date of birth; the report of the person behind THAT link only.
@@ -12,5 +12,5 @@ export async function GET() {
   const d = getLinkReportData(linkId);
   if (!d) return new Response("not_found", { status: 404 });
   const { report, consultUrl } = reportFor(d);
-  return new Response(await generateReportPdf(report, { consultUrl }) as unknown as BodyInit, { headers: { "Content-Type": "application/pdf", "Content-Disposition": reportDisposition(d) } });
+  return new Response(await buildBookletPdf(report, { consultUrl, fileOf: (id) => getLinkResultFile(linkId, id) }) as unknown as BodyInit, { headers: { "Content-Type": "application/pdf", "Content-Disposition": reportDisposition(d) } });
 }

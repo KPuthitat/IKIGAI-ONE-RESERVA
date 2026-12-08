@@ -1,5 +1,4 @@
-// Health booklet built on the Canva master pages (pilot: cover, general information, CBC): the values written onto the blank template, the field map,
-// and the merged PDF. Run: node --import tsx scripts/test-health-template.ts
+// Health booklet built on the Canva master pages (every page): the values written onto the blank templates, the field map, the merged PDF. Run: node --import tsx scripts/test-health-template.ts
 import fs from "node:fs";
 import path from "node:path";
 const TMP = path.join(process.cwd(), "data", "test-health-template.db");
@@ -68,15 +67,46 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   const rep = RP.buildReport(rd, items, texts, "2026-11-25");
   const pages = T.pilotPages(rep);
   const get = (page: string, id: string) => pages.find((p) => p.page === page)!.puts.find((x) => x.id === id)?.text;
+
+  // ── every section: a synthetic report with all catalogue items, to check the whole booklet ──
+  console.log("\nthe whole booklet:");
+  const CAT = await import("../src/lib/health-report/catalog");
+  const mkCell = (y: number, t: string, flag: "high" | "normal" | null = "normal") => ({ year: y, text: t, flag });
+  const sections: import("../src/lib/health-report/report").RSection[] = CAT.SECTIONS.map((sc) => {
+    const rows = CAT.ITEMS.filter((it) => it.section === sc.key && it.kind !== "file").map((it) => ({
+      code: it.code, en: it.en, th: it.th, unit: it.unit ?? "", ref: "", flagWord: "", explain: null,
+      cells: [2567, 2568, 2569].map((y) => mkCell(y, it.kind === "number" ? (y === 2567 ? "-" : (88 + (y % 7) + 0.5).toFixed(1)) : it.kind === "choice" ? (it.normal && it.normal !== "any" ? it.normal[0] : (it.choices?.[0] ?? "ปกติ")) : "ผลปกติ", y === 2569 && it.code === "FBS" ? "high" : "normal"))
+    }));
+    return { key: sc.key, th: sc.th, en: sc.en, rows, lines: [`ข้อสรุปอัตโนมัติของ ${sc.en}`], note: { summary: `สรุปผล ${sc.th} โดยแพทย์ ผลอยู่ในเกณฑ์ปกติ ไม่พบความผิดปกติที่ต้องรักษา แต่ควรติดตามผลอย่างต่อเนื่องทุกปี`, recommendation: "ดูแลสุขภาพ ออกกำลังกายสม่ำเสมอ ตรวจซ้ำตามนัด" }, file: sc.key === "cxr" || sc.key === "ecg" ? { resultId: 1 } : null, intro: null, edu: null };
+  });
+  const full: import("../src/lib/health-report/report").Report = { ...rep, years: [2567, 2568, 2569], sections };
+  const png = fs.readFileSync(path.join(process.cwd(), "public", "health-report", "logos.png"));
+  const fp = T.templatePages(full, { cxr: png, ecg: png });
+  const names = fp.map((p) => p.page).join(",");
+  ok("all 20 pages of the master in order: cover, blank, 03-18, blank, back cover", names === "p01,p02,p03,p04,p05,p06,p07,p08,p09,p10,p11,p12,p13,p14,p15,p16,p17,p18,p19,p20");
+  const g2 = (page: string, id: string) => fp.find((p) => p.page === page)?.puts.find((x) => x.id === id)?.text;
+  ok("master page numbers: 03 → 01 … 17 → 15 of 16", g2("p03", "pageNo") === "หน้าที่ 01 จาก 16" && g2("p10", "pageNo") === "หน้าที่ 08 จาก 16" && g2("p17", "pageNo") === "หน้าที่ 15 จาก 16");
+  ok("audiometry has a cell for each ear and year", ["500_0", "500_5", "8000_5"].every((k) => g2("p10", `AUD_${k}`) !== undefined));
+  ok("a high fasting sugar is red and bold on the chemistry page", fp.find((p) => p.page === "p08")!.puts.some((x) => x.id === "FBS_2" && x.color && x.bold));
+  ok("the doctor's recommendation reaches its box", (g2("p10", "recommend") ?? "").includes("ตรวจซ้ำตามนัด"));
+  ok("every id of every page exists in the field map", fp.every((pg) => pg.puts.every((x) => (T.fieldIds(pg.page) ?? new Set()).has(x.id))));
+  const fbuf = await T.generateTemplateReportPdf(full, { images: { cxr: png, ecg: png } });
+  ok("the full booklet is a valid PDF of 20 A5 pages", (await PDFDocument.load(fbuf)).getPageCount() === 20);
+  const noUa = { ...full, sections: full.sections.filter((x) => x.key !== "ua" && x.key !== "pft" && x.key !== "vision") };
+  const nu = T.templatePages(noUa);
+  ok("a section the person has no result for leaves its pages out", !nu.some((p) => ["p06", "p07", "p12", "p13"].includes(p.page)));
+  ok("whatever the sections, the page count (with the back cover) is a multiple of 4 and the cover opens / the back cover closes", nu.length % 4 === 0 && nu[0].page === "p01" && nu[nu.length - 1].page === "p20" && T.templatePages(full).length % 4 === 0 && T.templatePages(rep).length % 4 === 0);
+  if (process.env.FULL_OUT) fs.writeFileSync(process.env.FULL_OUT, fbuf);
+
   console.log("\nthe values:");
-  ok("three pages: cover, general information, CBC", pages.map((p) => p.page).join() === "p01,p03,p04");
+  ok("the pages follow the sections this person has: cover, blank, general, CBC (+ its explanation), chemistry (+ explanation), audiometry, blank filler to a multiple of 4, back cover", pages.map((p) => p.page).join() === "p01,p02,p03,p04,p05,p08,p09,p10,p19,p19,p19,p20");
   ok("header: date, name, age, company, position, employee code", get("p03", "examDate") !== "-" && String(get("p03", "name")).includes("emp") && get("p03", "age") === "51" && get("p03", "company") === "บริษัท ทดสอบ จำกัด" && get("p03", "employeeCode") === "IKG-W47");
   ok("weight, height, blood group, BMI and its words", get("p03", "weight") === "70.0" && get("p03", "height") === "160.0" && get("p03", "bloodGroup") === "O Rh+" && get("p03", "bmiValue") === "27.3" && get("p03", "bmiText") === "อ้วนระดับ 1");
   ok("an exam not recorded prints '-' (not the template's sample 'ปกติ')", get("p03", "exam0") === "-" && get("p03", "exam4") === "ปกติ");
   ok("the sample values of the master never leak into the output", pages.every((p) => p.puts.every((x) => x.text == null || !/^x+$/i.test(x.text))));
   ok("year columns come from the round (2567 / 2568 / 2569)", get("p04", "year0") === "2567" && get("p04", "year1") === "2568" && get("p04", "year2") === "2569");
   ok("CBC cells: Hb '-' / 12.5 / 11.0, WBC '-' / 6.00 / 7.00", [0, 1, 2].map((i) => get("p04", `HB_${i}`)).join() === "-,12.5,11.0" && get("p04", "WBC_2") === "7.00");
-  ok("an abnormal value is red and bold (Hb 11.0 is low for a woman)", pages[2].puts.find((x) => x.id === "HB_2")!.color === "#B42318" && !!pages[2].puts.find((x) => x.id === "HB_2")!.bold && !pages[2].puts.find((x) => x.id === "WBC_2")!.color);
+  ok("an abnormal value is red and bold (Hb 11.0 is low for a woman)", pages[3].puts.find((x) => x.id === "HB_2")!.color === "#B42318" && !!pages[3].puts.find((x) => x.id === "HB_2")!.bold && !pages[3].puts.find((x) => x.id === "WBC_2")!.color);
   ok("page numbers are the master's own (01 / 02 จาก 16) and the footer corner carries the client name", get("p03", "pageNo") === "หน้าที่ 01 จาก 16" && get("p04", "pageNo") === "หน้าที่ 02 จาก 16" && get("p03", "footRight") === get("p03", "name") && get("p04", "footRight") === get("p03", "name"));
 
   console.log("\nthe field map:");
@@ -84,13 +114,13 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("every value has a field on its page", pages.every((p) => p.puts.every((x) => F[p.page].fields.some((f) => f.id === x.id))));
   ok("field ids are unique per page", Object.values(F).every((pg) => new Set(pg.fields.map((f) => f.id)).size === pg.fields.length));
   ok("every field sits inside the A5 page", Object.values(F).every((pg) => pg.fields.every((f) => f.rect[0] >= 0 && f.rect[1] >= 0 && f.rect[0] + f.rect[2] <= T.PAGE_W && f.rect[1] + f.rect[3] <= T.PAGE_H && f.x >= 0 && f.base <= T.PAGE_H)));
-  ok("the template PDFs exist for every page used", ["p01", "p03", "p04"].every((p) => fs.existsSync(path.join(process.cwd(), "public/health-report/template", `${p}.pdf`))));
+  ok("the template PDFs exist for every page of the master", Array.from({ length: 20 }, (_, i) => `p${String(i + 1).padStart(2, "0")}`).every((p) => fs.existsSync(path.join(process.cwd(), "public/health-report/template", `${p}.pdf`))));
 
   console.log("\nthe PDF:");
   const buf = await T.generateTemplateReportPdf(rep);
   const out = await PDFDocument.load(buf);
-  ok("a valid PDF with the three pages at A5", out.getPageCount() === 3 && Math.abs(out.getPage(0).getWidth() - 419.25) < 0.01 && Math.abs(out.getPage(0).getHeight() - 595.5) < 0.01);
-  ok("a draft carries the stamp (still 3 pages, bigger file)", (await PDFDocument.load(await T.generateTemplateReportPdf(rep, { draft: true }))).getPageCount() === 3);
+  ok("a valid PDF with the pilot pages at A5", out.getPageCount() === 12 && Math.abs(out.getPage(0).getWidth() - 419.25) < 0.01 && Math.abs(out.getPage(0).getHeight() - 595.5) < 0.01);
+  ok("a draft carries the stamp (still 12 pages, bigger file)", (await PDFDocument.load(await T.generateTemplateReportPdf(rep, { draft: true }))).getPageCount() === 12);
   if (process.env.PILOT_OUT) fs.writeFileSync(process.env.PILOT_OUT, buf);   // look at the result: pdftoppm -png
 
   console.log(failed ? `\n${failed} FAILED` : "\nall health template checks passed");
