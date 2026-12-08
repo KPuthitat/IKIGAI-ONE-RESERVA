@@ -31,9 +31,11 @@ export type TemplatePage = { page: "p01" | "p03" | "p04"; puts: Put[]; draft?: b
 export function pilotPages(report: Report): TemplatePage[] {
   const pages: TemplatePage[] = [{ page: "p01", puts: [] }];
   const hd = report.header, g = report.sections.find((s) => s.key === "general"), cbc = report.sections.find((s) => s.key === "cbc");
-  const total = (g ? 1 : 0) + (cbc ? 1 : 0);
-  let no = 0;
-  const pageNo = () => ({ id: "pageNo", text: `หน้าที่ ${String(++no).padStart(2, "0")} จาก ${String(total).padStart(2, "0")}` } as Put);
+  // The master numbers its content pages itself: svg 3..18 = "หน้าที่ 01..16 จาก 16" (owner 2026-12-08: keep the master's own page numbers).
+  const MASTER_PAGES = 16;
+  const pageNo = (svg: number) => ({ id: "pageNo", text: `หน้าที่ ${String(svg - 2).padStart(2, "0")} จาก ${MASTER_PAGES}` } as Put);
+  // the footer's right corner is the client's name (the master's "xxxxxxx")
+  const footRight = () => ({ id: "footRight", text: hd.name ? String(hd.name) : null } as Put);
   const dash = (s: string | null | undefined) => (s == null || String(s).trim() === "" ? "-" : String(s));
   if (g) {
     const row = (code: string): RRow | undefined => g.rows.find((r) => r.code === code);
@@ -52,7 +54,7 @@ export function pilotPages(report: Report): TemplatePage[] {
     });
     puts.push({ id: "bmiValue", text: bmiVal != null ? bmiVal.toFixed(1) : "-" }, { id: "bmiText", text: bmiVal != null ? bmiCategory(bmiVal) : "-" });
     puts.push({ id: "summary", text: g.lines.length ? g.lines.map((l) => `\u0000${l}`).join("") : null });
-    puts.push(pageNo(), { id: "footRight", text: null });
+    puts.push(pageNo(3), footRight());
     pages.push({ page: "p03", puts });
   }
   if (cbc) {
@@ -65,7 +67,7 @@ export function pilotPages(report: Report): TemplatePage[] {
     const m = cellsOf(code("RBC_MORPH")).pop();
     puts.push({ id: "RBC_MORPH", text: m?.text ?? "-", color: m && m.flag && m.flag !== "normal" && m.flag !== "info" ? RED : undefined });
     puts.push({ id: "summary", text: cbc.note?.summary ? `\u0000${cbc.note.summary}` : cbc.lines.length ? cbc.lines.map((l) => `\u0000${l}`).join("") : null });
-    puts.push(pageNo(), { id: "footRight", text: null });
+    puts.push(pageNo(4), footRight());
     pages.push({ page: "p04", puts });
   }
   return pages;

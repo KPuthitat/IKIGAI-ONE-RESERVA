@@ -77,7 +77,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("year columns come from the round (2567 / 2568 / 2569)", get("p04", "year0") === "2567" && get("p04", "year1") === "2568" && get("p04", "year2") === "2569");
   ok("CBC cells: Hb '-' / 12.5 / 11.0, WBC '-' / 6.00 / 7.00", [0, 1, 2].map((i) => get("p04", `HB_${i}`)).join() === "-,12.5,11.0" && get("p04", "WBC_2") === "7.00");
   ok("an abnormal value is red and bold (Hb 11.0 is low for a woman)", pages[2].puts.find((x) => x.id === "HB_2")!.color === "#B42318" && !!pages[2].puts.find((x) => x.id === "HB_2")!.bold && !pages[2].puts.find((x) => x.id === "WBC_2")!.color);
-  ok("page numbers count the content pages", get("p03", "pageNo") === "หน้าที่ 01 จาก 02" && get("p04", "pageNo") === "หน้าที่ 02 จาก 02");
+  ok("page numbers are the master's own (01 / 02 จาก 16) and the footer corner carries the client name", get("p03", "pageNo") === "หน้าที่ 01 จาก 16" && get("p04", "pageNo") === "หน้าที่ 02 จาก 16" && get("p03", "footRight") === get("p03", "name") && get("p04", "footRight") === get("p03", "name"));
 
   console.log("\nthe field map:");
   const F = JSON.parse(fs.readFileSync(path.join(process.cwd(), "src/lib/health-report/template-fields.json"), "utf8")) as Record<string, { fields: Array<{ id: string; rect: number[]; x: number; base: number; size: number; maxW: number }> }>;
