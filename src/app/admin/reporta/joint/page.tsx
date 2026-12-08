@@ -102,7 +102,7 @@ export default function JointPage({ searchParams }: { searchParams: { month?: st
                   const below = a.breakEven.daily != null && d.sales > 0 && d.sales < a.breakEven.daily;
                   return (
                     <tr key={d.date} className="border-b border-slate-50 text-slate-700">
-                      <td className="text-left py-1.5 pr-2 whitespace-nowrap">{TH_WEEKDAY[d.weekday].slice(0, 3)}. {Number(d.date.slice(8, 10))}</td>
+                      <td className="text-left py-1.5 pr-2 whitespace-nowrap">{TH_WEEKDAY[d.weekday]}ที่ {Number(d.date.slice(8, 10))}</td>
                       <td className="py-1.5 px-2"><div className="flex items-center gap-2"><div className={`h-2.5 rounded ${below ? "bg-rose-400" : "bg-emerald-500"}`} style={{ width: `${(d.sales / maxDay) * 100}%`, minWidth: d.sales > 0 ? 2 : 0 }} /><span className="text-xs">{d.sales > 0 ? `฿${fmtMoney(d.sales)}` : "—"}</span></div></td>
                       <td className="text-right py-1.5 px-2 text-slate-500">{d.bills ?? "—"}</td>
                       <td className="text-right py-1.5 px-2">{d.cog > 0 ? `฿${fmtMoney(d.cog)}` : "—"}</td>
@@ -113,7 +113,7 @@ export default function JointPage({ searchParams }: { searchParams: { month?: st
                 })}
               </tbody>
             </table>
-            <p className="text-[11px] text-slate-400 mt-2">แท่งแดง = วันที่ขายต่ำกว่ายอดคุ้มทุนต่อวัน · วัตถุดิบนับตามวันที่ในบิลซื้อ (ซื้อล่วงหน้าทำให้บางวันสูง บางวันศูนย์) ค่าแรงนับตามวันที่ทำงานจริง · ถ้ายอดขายคลาดกับ POS ดูหน้า “ตรวจยอด POS ↔ ปิดกะ”</p>
+            <p className="text-[11px] text-slate-400 mt-2">แท่งแดง = วันที่ขายต่ำกว่ายอดคุ้มทุนต่อวัน · วัตถุดิบนับตามวันที่ในบิลซื้อ (ซื้อล่วงหน้าทำให้บางวันสูง บางวันศูนย์) ค่าแรงนับตามวันที่ทำงานจริง · ถ้ายอดขายคลาดกับ POS ดูหน้า “ตรวจยอด ANALYTICA × ACCOUNTA”</p>
           </div>
         </>
       )}

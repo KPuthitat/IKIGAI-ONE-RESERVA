@@ -6,7 +6,7 @@ function cleanup() { for (const f of [TMP, `${TMP}-wal`, `${TMP}-shm`]) { try { 
 cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DATABASE_PATH = TMP;
 (async () => {
   const { getDb } = await import("../src/lib/db");
-  const { salesReconcile, summarizeRecon } = await import("../src/lib/sales-reconcile");
+  const { salesReconcile, summarizeRecon, paymentReconcile, guessChannel, setPaymentMap } = await import("../src/lib/sales-reconcile");
   const db = getDb();
   let failed = 0;
   const ok = (n: string, c: boolean) => { if (c) console.log(`  ✓ ${n}`); else { failed++; console.error(`  ✗ FAIL: ${n}`); } };
@@ -51,6 +51,30 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   const s = summarizeRecon(rows);
   console.log("\nsummary:");
   ok("counts: 3 match, 1 POS missing, 1 shift missing, 3 differ", s.match === 3 && s.posMissing === 1 && s.closeMissing === 1 && s.differ === 3);
+  // ── per payment type ──
+  console.log("\nper payment type:");
+  for (const n of ["เงินสด", "โอน", "บัตรเครดิต"]) db.prepare("INSERT INTO accounta_income_channels (branch_id, name) VALUES (?,?)").run(B, n);
+  db.prepare("UPDATE salesa_daily SET payments_json = ? WHERE branch_id = ? AND sale_date = '2026-12-01'").run(JSON.stringify([{ name: "Cash", qty: 5, total: 4000 }, { name: "QR Payment", qty: 5, total: 6000 }]), B);
+  pos("2026-12-09", 5000); db.prepare("UPDATE salesa_daily SET payments_json = ? WHERE branch_id = ? AND sale_date = '2026-12-09'").run(JSON.stringify([{ name: "Cash", qty: 3, total: 3000 }, { name: "GrabFood", qty: 2, total: 2000 }]), B);
+  shift("2026-12-09", "เงินสด", 3500); shift("2026-12-09", "โอน", 1500); bdr("2026-12-09", 5000);
+  ok("guess: same words across English POS names and Thai channels", ["Cash", "QR Payment", "Credit Card"].map((n) => guessChannel(n, ["เงินสด", "โอน", "บัตรเครดิต"], undefined).channel).join() === "เงินสด,โอน,บัตรเครดิต");
+  ok("guess: a delivery app is not mistaken for the generic 'payment' word", guessChannel("GrabFood Payment", ["เงินสด", "โอน", "Grab"], undefined).channel === "Grab" && guessChannel("GrabFood", ["เงินสด", "โอน"], undefined).channel === null);
+  ok("a saved pairing wins; '' means do not compare", guessChannel("Cash", ["เงินสด"], "โอน").channel === "โอน" && guessChannel("Cash", ["เงินสด"], "").how === "ignore");
+  let pr = paymentReconcile(B, "2026-12-01", "2026-12-31");
+  const d1 = pr.byDay.get("2026-12-01")!.groups, d9 = pr.byDay.get("2026-12-09")!.groups;
+  ok("day 1: Cash→เงินสด 4,000 and QR Payment→โอน 6,000 both match", d1.length === 2 && d1.every((g) => g.state === "match") && d1.find((g) => g.label === "เงินสด")!.pos === 4000);
+  ok("day 9: เงินสด differs by +500 (close 3,500 vs POS 3,000)", d9.find((g) => g.label === "เงินสด")!.state === "differ" && d9.find((g) => g.label === "เงินสด")!.diff === 500);
+  ok("day 9: an unpaired POS payment (GrabFood) is listed on its own, never lost", d9.some((g) => g.state === "pos_only" && g.posNames.includes("GrabFood") && g.pos === 2000));
+  ok("day 9: a channel only in the shift close shows as close-only (โอน 1,500)", d9.some((g) => g.label === "โอน" && g.state === "close_only" && g.close === 1500));
+  ok("a day whose shift close has no channels says so", pr.byDay.get("2026-12-04") === undefined || pr.byDay.get("2026-12-04")!.closeHasChannels === false);
+  setPaymentMap(B, "GrabFood", "", 1);
+  pr = paymentReconcile(B, "2026-12-01", "2026-12-31");
+  ok("'do not compare' removes that payment from the check", !pr.byDay.get("2026-12-09")!.groups.some((g) => g.posNames.includes("GrabFood")) && pr.names.find((n) => n.posName === "GrabFood")!.how === "ignore");
+  setPaymentMap(B, "GrabFood", "โอน", 1);
+  pr = paymentReconcile(B, "2026-12-01", "2026-12-31");
+  ok("pairing GrabFood with โอน adds it there: POS โอน = 2,000 vs close 1,500", pr.byDay.get("2026-12-09")!.groups.find((g) => g.label === "โอน")!.pos === 2000);
+  setPaymentMap(B, "GrabFood", null, 1);
+  ok("forgetting the pairing goes back to the guess", paymentReconcile(B, "2026-12-01", "2026-12-31").names.find((n) => n.posName === "GrabFood")!.how === "none");
   console.log(`\n${failed ? "FAILED" : "all sales reconcile checks passed"}`);
   cleanup(); process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error(e); cleanup(); process.exit(1); });

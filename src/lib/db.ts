@@ -7160,6 +7160,18 @@ function runMigrations(db: Database.Database): void {
     // Vendor merge (owner 2026-12-07): a merged-away duplicate stays as an inactive row pointing at the vendor it was merged into.
     add("merged_into", "INTEGER");
   }
+  // POS payment name → ACCOUNTA income channel (owner 2026-12-08): lets the POS-file vs shift-close check compare sales per payment type.
+  // channel_name '' = "do not compare" (e.g. a complimentary tender). A name with no row is matched by a guess (sales-reconcile.ts).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS pos_payment_map (
+      branch_id    INTEGER NOT NULL,
+      pos_name     TEXT NOT NULL,
+      channel_name TEXT NOT NULL,
+      updated_by   INTEGER,
+      updated_at   TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (branch_id, pos_name)
+    );
+  `);
   // Pairs the owner marked "not duplicates — keep separate" (e.g. two branches of the same company): never offered for merging again.
   db.exec(`
     CREATE TABLE IF NOT EXISTS vendor_merge_ignores (
