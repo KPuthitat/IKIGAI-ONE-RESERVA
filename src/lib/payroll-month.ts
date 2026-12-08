@@ -16,6 +16,7 @@
 
 import type Database from "better-sqlite3";
 import { nameWithPrefix } from "./name";
+import { loadPayrollSettings } from "./payroll-compute";
 import {
   computeCompanySvcSummary, computeMonthlySvcSummary, meetingFeeByUserCompany, dutyFeeByUserCompany
 } from "./service-charge";
@@ -52,6 +53,9 @@ export type MonthPerson = {
   // not inside `comp`. Whatever a round paying this month already folded in (its special_payment) is NOT counted again here. Taxed later, in the round that
   // folds it. Kept out of `income`/`take` (the payslips read those); the summary surfaces use incomeAll / takeAll.
   specialGross: number;
+  // 3% (the payroll-settings WHT rate) withheld from specialGross when the person is on 'wht' (นอกระบบ) — owner 2026-12-08: the transfer was gross, the
+  // system never deducted it. Summary surfaces only (payslips are untouched).
+  specialWht: number;
   // derived
   income: number;                    // comp + svcGross + mtgGross + dutyGross
   tax: number;                       // taxWage + svcWht + mtgWht + dutyWht
@@ -59,7 +63,9 @@ export type MonthPerson = {
   ded: number;                       // sso + tax + gi + inRound
   take: number;                      // income − ded  (= payrollNet + svcNet + mtgNet + dutyNet)
   incomeAll: number;                 // income + specialGross
-  takeAll: number;                   // take + specialGross (= what really left the bank this month, matches the statement)
+  taxAll: number;                    // tax + specialWht
+  dedAll: number;                    // ded + specialWht
+  takeAll: number;                   // take + specialGross − specialWht (= what really left the bank this month, matches the statement)
 };
 
 export type MonthBranch = { branchId: number; branchName: string; companyId: number | null; companyName: string | null };
@@ -197,8 +203,8 @@ export function monthlyPayrollRollup(db: Database.Database, month: string): Mont
     homeBranch: homeByUser.get(userId) ?? null, hasPayroll: false,
     comp: 0, sso: 0, taxWage: 0, payrollNet: 0, periodCount: 0,
     drink: 0, mealpass: 0, otherDed: 0, inRound: 0, unpaidDays: 0, unpaidCut: 0,
-    svcGross: 0, svcWht: 0, svcGi: 0, svcNet: 0, mtgGross: 0, mtgWht: 0, mtgNet: 0, dutyGross: 0, dutyWht: 0, dutyNet: 0, specialGross: 0,
-    income: 0, tax: 0, gi: 0, ded: 0, take: 0, incomeAll: 0, takeAll: 0
+    svcGross: 0, svcWht: 0, svcGi: 0, svcNet: 0, mtgGross: 0, mtgWht: 0, mtgNet: 0, dutyGross: 0, dutyWht: 0, dutyNet: 0, specialGross: 0, specialWht: 0,
+    income: 0, tax: 0, gi: 0, ded: 0, take: 0, incomeAll: 0, taxAll: 0, dedAll: 0, takeAll: 0
   });
   for (const r of payroll) {
     const p = blank(r.user_id, r.company_id, r.display_name, r.title_prefix, r.employment_type, r.salary_tax_mode_snapshot ?? null);
@@ -234,6 +240,7 @@ export function monthlyPayrollRollup(db: Database.Database, month: string): Mont
     byKey.set(k, p);
   }
   // Special payments (aid / กรณีอื่นๆ) transferred this month outside a round — filed under the person's home (primary-branch) company.
+  const whtRate = Number(loadPayrollSettings(db, null).wht_rate) || 0;
   const foldedByUser = new Map<number, number>();
   for (const r of payroll) foldedByUser.set(r.user_id, round2((foldedByUser.get(r.user_id) ?? 0) + (r.total_special ?? 0)));
   for (const l of db.prepare(`
@@ -249,6 +256,8 @@ export function monthlyPayrollRollup(db: Database.Database, month: string): Mont
     const k = `${l.uid}|${l.company_id ?? "null"}`;
     const p = byKey.get(k) ?? blank(l.uid, l.company_id, l.dn, l.tp, l.et, l.tm);
     p.specialGross = extra;
+    // withhold only for people on 'wht': a person whose special payment is folded into a round is taxed there (not counted here)
+    p.specialWht = (p.taxMode ?? l.tm) === "wht" ? round2(extra * whtRate) : 0;
     byKey.set(k, p);
   }
   // Synthesised rows carry no title_prefix from the SVC/meeting source — look it up.
@@ -264,7 +273,9 @@ export function monthlyPayrollRollup(db: Database.Database, month: string): Mont
     p.ded = round2(p.sso + p.tax + p.gi + p.inRound);
     p.take = round2(p.income - p.ded);
     p.incomeAll = round2(p.income + p.specialGross);
-    p.takeAll = round2(p.take + p.specialGross);
+    p.taxAll = round2(p.tax + p.specialWht);
+    p.dedAll = round2(p.ded + p.specialWht);
+    p.takeAll = round2(p.take + p.specialGross - p.specialWht);
   }
 
   const rank = (t: string | null) => (t === "ft" ? 0 : t === "pt" ? 1 : 2);
@@ -286,6 +297,19 @@ export function monthlyPayrollRollup(db: Database.Database, month: string): Mont
       companies.push({ key, name });
     }
   }
+  // …and it needs a branch too (owner 2026-12-08: staff of ศาลาชิลล์ who work at HYPO only had an off-cycle payment, so their company/branch was missing from
+  // the export scopes). Add the home branch of each such person's company — the export dialog and the document builder read this list.
+  for (const [key, list] of byCompany) {
+    if (key == null || branches.some((b) => b.companyId === key)) continue;
+    for (const p of list) {
+      const b = (db.prepare(`SELECT b.id AS branchId, b.name AS branchName, b.company_id AS companyId, c.name_th AS companyName FROM branches b LEFT JOIN companies c ON c.id = b.company_id
+          WHERE b.company_id = ? AND b.name = ? LIMIT 1`).get(key, p.homeBranch ?? "") as MonthBranch | undefined)
+        ?? (db.prepare(`SELECT b.id AS branchId, b.name AS branchName, b.company_id AS companyId, c.name_th AS companyName FROM branches b LEFT JOIN companies c ON c.id = b.company_id
+          WHERE b.company_id = ? ORDER BY b.id LIMIT 1`).get(key) as MonthBranch | undefined);
+      if (b && !branches.some((x) => x.branchId === b.branchId)) branches.push(b);
+    }
+  }
+  branches.sort((a, b) => (a.companyId == null ? 1 : 0) - (b.companyId == null ? 1 : 0) || (a.companyId ?? 0) - (b.companyId ?? 0) || a.branchId - b.branchId);
 
   return { month, svcMonth, from, to, branches, companies, people, byCompany, byKey, homeByUser };
 }

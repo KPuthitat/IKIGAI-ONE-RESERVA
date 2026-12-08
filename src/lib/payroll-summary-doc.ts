@@ -113,7 +113,7 @@ export type EmpDocRow = {
   specialGross: number; // จ่ายนอกรอบ (กรณีพิเศษ/อื่นๆ) โอนในเดือนนี้ ไม่อยู่ในรอบเงินเดือน (owner 2026-12-02) — ไม่ใช่เซอร์วิสชาร์จ
   income: number;      // ยอดก่อนหัก = comp + svcGross + mtgGross + dutyGross + specialGross
   sso: number;         // ประกันสังคม (หัก)
-  tax: number;         // ภาษี ณ ที่จ่าย incl. SVC + meeting-fee WHT (หัก)
+  tax: number;         // ภาษี ณ ที่จ่าย incl. SVC + meeting-fee WHT + 3% of จ่ายนอกรอบ for 'wht' people (หัก)
   gi: number;          // ประกันกลุ่ม (หัก)
   other: number;       // หักอื่นๆ (เครื่องดื่ม/มื้ออาหาร ฯลฯ ในรอบจ่าย)
   deduction: number;   // รวมหัก
@@ -227,7 +227,7 @@ function docRowFrom(p: MonthPerson): EmpDocRow {
     empTypeLabel: typeLabel(p.employmentType), taxModeLabel: taxLabel(p.taxMode),
     homeBranch: p.homeBranch ?? "—",
     comp: p.comp, svcGross: p.svcGross, mtgGross: p.mtgGross, dutyGross: p.dutyGross, specialGross: p.specialGross, income: p.incomeAll,
-    sso: p.sso, tax: p.tax, gi: p.gi, other: p.inRound, deduction: p.ded, take: p.takeAll,
+    sso: p.sso, tax: p.taxAll, gi: p.gi, other: p.inRound, deduction: p.dedAll, take: p.takeAll,
     periodCount: p.periodCount
   };
 }
