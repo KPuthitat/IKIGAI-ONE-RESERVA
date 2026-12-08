@@ -121,6 +121,26 @@ process.env.DATABASE_PATH = TMP;
   ok("the water authority is NOT put in that group", inGroup(w) === undefined || inGroup(w) !== inGroup(e1x));
   ok("a real one-letter typo is still caught", V.similarityReason({ name: "Freshket Thailand", tax_id: null }, { name: "Freshkit Thailand", tax_id: null }) !== "");
 
+  console.log("\nbranches of one company are kept apart:");
+  const t1 = sup(B1, "บริษัท มิสเตอร์.ดี.ไอ.วาย. (กรุงเทพ) จำกัด (สาขาที่ 00267)", { tax_id: "0105558162529" });
+  const t2 = sup(B1, "บริษัท มิสเตอร์.ดี.ไอ.วาย. (กรุงเทพ) จำกัด (สาขาที่ 01086)", { tax_id: "0105558162529" });
+  const t3 = sup(B1, "บริษัท มิสเตอร์.ดี.ไอ.วาย. (กรุงเทพ) จำกัด (สาขาที่ 00267) ", { tax_id: "0105558162529" });
+  const t4 = sup(B1, "บริษัท มิสเตอร์.ดี.ไอ.วาย. (กรุงเทพ) จำกัด", { tax_id: "0105558162529" });
+  ok("branch markers are read", V.branchMarker("(สาขาที่ 00267)") === "00267" && V.branchMarker("การไฟฟ้า สาขาศรีราชา") === "ศรีราชา" && V.branchMarker("ร้านเอ") === null);
+  ok("same tax id but different สาขาที่ → NOT similar", V.similarityReason({ name: "X (สาขาที่ 00267)", tax_id: "0105558162529" }, { name: "X (สาขาที่ 01086)", tax_id: "0105558162529" }) === "");
+  ok("same tax id and the same marker → still similar", V.similarityReason({ name: "X (สาขาที่ 00267)", tax_id: "0105558162529" }, { name: "X  (สาขาที่ 00267)", tax_id: "0105558162529" }) !== "");
+  ok("no marker vs a marker (same tax id) → still offered (the owner decides)", V.similarityReason({ name: "X", tax_id: "0105558162529" }, { name: "X (สาขาที่ 00267)", tax_id: "0105558162529" }) !== "");
+  ok("two different named branches are apart", V.similarityReason({ name: "การไฟฟ้าส่วนภูมิภาค สาขาศรีราชา", tax_id: null }, { name: "การไฟฟ้าส่วนภูมิภาค สาขาระยอง", tax_id: null }) === "");
+  const g3 = V.similarVendorGroups(B1);
+  const withT = g3.find((g) => g.vendors.some((v) => v.id === t1));
+  ok("00267 and 01086 are never in one group", !g3.some((g) => g.vendors.some((v) => v.id === t1) && g.vendors.some((v) => v.id === t2)));
+  ok("the two 00267 entries (and the no-marker one) are a group", withT !== undefined && withT.vendors.some((v) => v.id === t3));
+  const n = V.ignoreVendorPairs(B1, [t1, t3], U);
+  ok("'not duplicates' stores the pair", n === 1);
+  ok("…and the pair is not offered again", !V.similarVendorGroups(B1).some((g) => g.vendors.some((v) => v.id === t1) && g.vendors.some((v) => v.id === t3)));
+  ok("ignoring is idempotent", V.ignoreVendorPairs(B1, [t1, t3], U) === 0);
+  void t4;
+
   console.log(`\n${passed} passed, ${failed} failed`);
   cleanup();
   process.exit(failed ? 1 : 0);

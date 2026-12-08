@@ -28,8 +28,19 @@ function lev(a: string, b: string): number {
   return prev[n];
 }
 
+/** The company-branch marker inside a name — "(สาขาที่ 00267)", "สาขาศรีราชา", "สำนักงานใหญ่" — or null. Two names with DIFFERENT markers are two branches of
+ *  the same company and are kept apart, even with the same tax id (owner 2026-12-08). */
+export function branchMarker(name: string): string | null {
+  const m = (name ?? "").match(/สาขา(?:ที่)?\s*([^()\s][^()]*)/);
+  if (m) return m[1].replace(/[\s.\-_,]/g, "").toLowerCase() || null;
+  if (/สำนักงานใหญ่|head\s*office/i.test(name ?? "")) return "hq";
+  return null;
+}
+const markerDiffers = (a: string, b: string) => { const x = branchMarker(a), y = branchMarker(b); return x != null && y != null && x !== y; };
+
 /** Why two vendors look like twins (empty = not similar). */
 export function similarityReason(a: { name: string; tax_id: string | null }, b: { name: string; tax_id: string | null }): string {
+  if (markerDiffers(a.name, b.name)) return "";   // different branches of one company: separate vendors
   const ta = digits(a.tax_id), tb = digits(b.tax_id);
   if (ta.length >= 10 && ta === tb) return "เลขผู้เสียภาษีเดียวกัน";
   const x = norm(a.name), y = norm(b.name);
@@ -56,24 +67,38 @@ function usageOf(branchId: number, v: { id: number; name: string }): VendorUsage
 /** Groups of look-alike active vendors of a branch, each with a suggested keeper (tax id, approved registration, most used). */
 export function similarVendorGroups(branchId: number): SimilarGroup[] {
   const rows = getDb().prepare("SELECT id, name, tax_id, category, line_group_id, reg_status FROM inventa_suppliers WHERE branch_id = ? AND active = 1 ORDER BY id").all(branchId) as Array<Omit<SimilarVendor, "usage">>;
+  const ignored = new Set((getDb().prepare("SELECT a_id, b_id FROM vendor_merge_ignores WHERE branch_id = ?").all(branchId) as Array<{ a_id: number; b_id: number }>).map((r) => `${r.a_id}|${r.b_id}`));
   const parent = rows.map((_, i) => i);
   const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
-  const why = new Map<number, Set<string>>();
   for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length; j++) {
+    if (ignored.has(`${Math.min(rows[i].id, rows[j].id)}|${Math.max(rows[i].id, rows[j].id)}`)) continue;
     const r = similarityReason(rows[i], rows[j]);
     if (!r) continue;
     parent[find(i)] = find(j);
-    for (const k of [i, j]) { if (!why.has(k)) why.set(k, new Set()); why.get(k)!.add(r); }
   }
   const groups = new Map<number, number[]>();
   rows.forEach((_, i) => { const r = find(i); groups.set(r, [...(groups.get(r) ?? []), i]); });
   const out: SimilarGroup[] = [];
-  for (const idx of Array.from(groups.values())) {
-    if (idx.length < 2) continue;
-    const vendors = idx.map((i) => ({ ...rows[i], usage: usageOf(branchId, rows[i]) }));
-    const score = (v: SimilarVendor) => (digits(v.tax_id).length >= 10 ? 1000 : 0) + (v.reg_status === "approved" ? 500 : 0) + v.usage.bills + v.usage.items * 3 + v.usage.prs * 3;
-    const best = [...vendors].sort((a, b) => score(b) - score(a) || a.id - b.id)[0];
-    out.push({ vendors, suggestedKeepId: best.id, reasons: Array.from(new Set(idx.flatMap((i) => Array.from(why.get(i) ?? []))) ) });
+  // Union-find chains look-alikes transitively, so a vendor with no branch marker could pull "สาขาที่ 00267" and "สาขาที่ 01086" into one group, and an
+  // ignored pair could stay together through a third vendor. Split every group into conflict-free parts (no two members are different branches or an
+  // ignored pair); a part with 2+ vendors is offered.
+  const conflict = (i: number, j: number) => markerDiffers(rows[i].name, rows[j].name) || ignored.has(`${Math.min(rows[i].id, rows[j].id)}|${Math.max(rows[i].id, rows[j].id)}`);
+  for (const idxAll of Array.from(groups.values())) {
+    if (idxAll.length < 2) continue;
+    const parts: number[][] = [];
+    for (const i of [...idxAll].sort((p, q) => rows[p].id - rows[q].id)) {
+      const home = parts.find((pt) => pt.every((j) => !conflict(i, j)));
+      if (home) home.push(i); else parts.push([i]);
+    }
+    for (const idx of parts) {
+      if (idx.length < 2) continue;
+      const vendors = idx.map((i) => ({ ...rows[i], usage: usageOf(branchId, rows[i]) }));
+      const score = (v: SimilarVendor) => (digits(v.tax_id).length >= 10 ? 1000 : 0) + (v.reg_status === "approved" ? 500 : 0) + v.usage.bills + v.usage.items * 3 + v.usage.prs * 3;
+      const best = [...vendors].sort((x, y) => score(y) - score(x) || x.id - y.id)[0];
+      const reasons = new Set<string>();
+      for (let x = 0; x < idx.length; x++) for (let y = x + 1; y < idx.length; y++) { const r = similarityReason(rows[idx[x]], rows[idx[y]]); if (r) reasons.add(r); }
+      out.push({ vendors, suggestedKeepId: best.id, reasons: reasons.size ? Array.from(reasons) : ["ชื่อใกล้เคียงกัน"] });
+    }
   }
   return out.sort((a, b) => b.vendors.length - a.vendors.length || a.vendors[0].name.localeCompare(b.vendors[0].name));
 }
@@ -91,6 +116,16 @@ type Undo = Rows & {
 const FILL = ["tax_id", "category", "line_group_id", "contact", "order_cycle", "lead_time", "pay_cycle"] as const;
 const NOT_PAYROLL = "payroll_period_id IS NULL AND svc_payout_batch_id IS NULL AND df_round_id IS NULL";
 const emptyRows = (): Rows => ({ prs: [], pos: [], memos: [], quotes: [], bills: [], recurring: [] });
+
+/** "These are NOT duplicates — keep them separate": every pair among the given vendors is remembered and never offered again. */
+export function ignoreVendorPairs(branchId: number, ids: number[], userId: number): number {
+  const db = getDb();
+  const ok = previewVendors(branchId, ids).map((x) => x.id).sort((p, q) => p - q);
+  const ins = db.prepare("INSERT OR IGNORE INTO vendor_merge_ignores (branch_id, a_id, b_id, created_by) VALUES (?,?,?,?)");
+  let n = 0;
+  db.transaction(() => { for (let i = 0; i < ok.length; i++) for (let j = i + 1; j < ok.length; j++) n += ins.run(branchId, ok[i], ok[j], userId).changes; })();
+  return n;
+}
 
 /** Vendors (active, this branch) with their usage — for a hand-picked merge. */
 export function previewVendors(branchId: number, ids: number[]): SimilarVendor[] {
