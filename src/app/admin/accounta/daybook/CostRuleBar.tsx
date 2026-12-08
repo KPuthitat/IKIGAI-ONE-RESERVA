@@ -10,7 +10,8 @@ const STATUS: Record<CostRuleSeg["status"], { t: string; c: string }> = {
 };
 const pct1 = (n: number | null) => (n == null ? "—" : `${n.toLocaleString("th-TH", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`);
 
-export default function CostRuleBar({ rule, label }: { rule: CostRule; label: string }) {
+/** compact = one row of a month list (owner 2026-12-08: the 12 months top to bottom): header, bar and a one-line legend only; href makes the title a link. */
+export default function CostRuleBar({ rule, label, compact = false, href, note }: { rule: CostRule; label: string; compact?: boolean; href?: string; note?: string }) {
   const { sales, segs, excluded, costTotal, costPct, profit, profitPct, loss } = rule;
   const cog = segs.find((s) => s.kind === "cog"), col = segs.find((s) => s.kind === "col");
   const others = segs.filter((s) => s.kind === "other");
@@ -20,11 +21,13 @@ export default function CostRuleBar({ rule, label }: { rule: CostRule; label: st
   const bar = segs.filter((s) => s.amount > 0).map((s, i) => ({ ...s, color: s.kind === "cog" ? COLORS[0] : s.kind === "col" ? COLORS[1] : COLORS[(i % (COLORS.length - 2)) + 2], w: (s.amount / scale) * 100 }));
   const profitW = loss ? 0 : (Math.max(0, profit) / scale) * 100;
   return (
-    <div className={`card space-y-3 ${loss ? "!border-rose-400 bg-rose-50/40" : "!border-emerald-300"}`}>
+    <div className={`card ${compact ? "space-y-2" : "space-y-3"} ${loss ? "!border-rose-400 bg-rose-50/40" : "!border-emerald-300"}`}>
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div>
-          <div className="text-sm font-bold text-slate-800">กฎ 100% · ยอดขายไปอยู่ที่ไหนบ้าง</div>
-          <div className="text-[11px] text-slate-500">{label} · ยอดขาย ฿{fmtMoney(sales)} = 100% = ต้นทุนทุกหมวด + กำไร</div>
+          {compact
+            ? (href ? <a href={href} className="text-sm font-bold text-slate-800 hover:text-brand">{label}</a> : <div className="text-sm font-bold text-slate-800">{label}</div>)
+            : <div className="text-sm font-bold text-slate-800">กฎ 100% · ยอดขายไปอยู่ที่ไหนบ้าง</div>}
+          <div className="text-[11px] text-slate-500">{compact ? `ยอดขาย ฿${fmtMoney(sales)}${note ? ` · ${note}` : ""}` : `${label} · ยอดขาย ฿${fmtMoney(sales)} = 100% = ต้นทุนทุกหมวด + กำไร`}</div>
         </div>
         {sales > 0 && (
           <div className={`text-right ${loss ? "text-rose-700" : "text-emerald-700"}`}>
@@ -38,7 +41,7 @@ export default function CostRuleBar({ rule, label }: { rule: CostRule; label: st
         <p className="text-xs text-slate-500">ยังไม่มียอดขายในช่วงนี้ จึงยังคิดสัดส่วนไม่ได้ (ต้นทุนรวม ฿{fmtMoney(costTotal)})</p>
       ) : (
         <>
-          <div className="flex h-9 w-full overflow-hidden rounded-lg bg-slate-100 ring-1 ring-slate-200" role="img" aria-label="แถบสัดส่วนต้นทุนเทียบยอดขาย 100%">
+          <div className={`flex ${compact ? "h-6" : "h-9"} w-full overflow-hidden rounded-lg bg-slate-100 ring-1 ring-slate-200`} role="img" aria-label="แถบสัดส่วนต้นทุนเทียบยอดขาย 100%">
             {bar.map((s) => (
               <div key={s.key} style={{ width: `${s.w}%`, background: s.color }} title={`${s.label} ${pct1(s.pct)} · ฿${fmtMoney(s.amount)}`}
                 className="h-full flex items-center justify-center text-[11px] font-bold text-white overflow-hidden whitespace-nowrap">
@@ -49,14 +52,23 @@ export default function CostRuleBar({ rule, label }: { rule: CostRule; label: st
           </div>
           <div className="relative h-0">{loss && <div className="absolute right-0 -top-9 h-9 border-l-2 border-dashed border-rose-600" style={{ left: `${(sales / scale) * 100}%` }} title="เส้นยอดขาย 100%" />}</div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+          {compact && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-600">
+              <span><b className="text-blue-700">COG</b> {pct1(cog?.pct ?? null)}</span>
+              <span><b className="text-violet-700">COL</b> {pct1(col?.pct ?? null)}{(col?.amount ?? 0) <= 0 ? " ⚠ ยังไม่มีค่าแรง" : ""}</span>
+              <span><b className="text-slate-700">Prime cost</b> {pct1(sales > 0 ? Math.round((prime / sales) * 1000) / 10 : null)}</span>
+              <span><b className="text-amber-700">หมวดอื่น</b> {pct1(sales > 0 ? Math.round((otherTotal / sales) * 1000) / 10 : null)}</span>
+              {excluded > 0 && <span className="text-slate-400">ไม่รวม CapEx/เงินกู้ ฿{fmtMoney(excluded)}</span>}
+            </div>
+          )}
+          {!compact && <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
             <div className="rounded-lg bg-blue-50 py-1.5"><div className="text-[10px] text-slate-500">COG</div><div className="text-lg font-bold text-blue-700 tabular-nums">{pct1(cog?.pct ?? null)}</div></div>
             <div className="rounded-lg bg-violet-50 py-1.5"><div className="text-[10px] text-slate-500">COL</div><div className="text-lg font-bold text-violet-700 tabular-nums">{pct1(col?.pct ?? null)}</div></div>
             <div className="rounded-lg bg-slate-50 py-1.5" title="COG + COL"><div className="text-[10px] text-slate-500">Prime cost</div><div className="text-lg font-bold text-slate-700 tabular-nums">{pct1(sales > 0 ? Math.round((prime / sales) * 1000) / 10 : null)}</div></div>
             <div className="rounded-lg bg-amber-50 py-1.5"><div className="text-[10px] text-slate-500">หมวดอื่นรวม</div><div className="text-lg font-bold text-amber-700 tabular-nums">{pct1(sales > 0 ? Math.round((otherTotal / sales) * 1000) / 10 : null)}</div></div>
-          </div>
+          </div>}
 
-          <div className="space-y-1">
+          {!compact && <div className="space-y-1">
             {bar.map((s) => (
               <div key={s.key} className="flex items-center gap-2 text-sm">
                 <span className="inline-block w-3 h-3 rounded-sm shrink-0" style={{ background: s.color }} />
@@ -78,20 +90,20 @@ export default function CostRuleBar({ rule, label }: { rule: CostRule; label: st
               <span className="font-mono tabular-nums w-14 text-right font-bold">{loss ? pct1(costPct) : "100.0%"}</span>
               <span className="font-mono tabular-nums text-slate-600 w-24 text-right">฿{fmtMoney(loss ? costTotal : sales)}</span>
             </div>
-          </div>
-          {excluded > 0 && (
+          </div>}
+          {!compact && excluded > 0 && (
             <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
               ไม่รวมรายการลงทุน (CapEx) / ผ่อนเงินกู้ ฿{fmtMoney(excluded)} ที่จ่ายออกในช่วงนี้ — เมื่อรวมแล้วเงินออกทั้งหมด ฿{fmtMoney(costTotal + excluded)} คงเหลือ ฿{fmtMoney(sales - costTotal - excluded)} (ตรงกับการ์ด “กำไร / ขาดทุน” ด้านล่าง)
             </div>
           )}
-          {(col?.amount ?? 0) <= 0 && (
+          {!compact && (col?.amount ?? 0) <= 0 && (
             <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800">
               ⚠ ช่วงนี้ยังไม่มีค่าแรง (COL) ในระบบ — ยังไม่ได้สร้าง/บันทึกรอบเงินเดือนของวันที่ทำงานในช่วงนี้ กำไรจึงสูงกว่าความเป็นจริง
             </div>
           )}
-          <p className="text-[11px] text-slate-400">
+          {!compact && <p className="text-[11px] text-slate-400">
             COL = เงินเดือน/ค่าจ้าง + ภาษีหัก ณ ที่จ่าย + ประกันสังคม นับตามวันที่ทำงานจริง (ไม่ใช่วันจ่ายเงิน) · เซอร์วิสชาร์จนับในเดือนที่เกิด · ไม่รวมรายการลงทุน (CapEx) และเงินกู้ · ตัวหาร = ยอดขายเท่านั้น (ไม่รวมเงินยืม/เงินกู้)
-          </p>
+          </p>}
         </>
       )}
     </div>

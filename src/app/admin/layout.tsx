@@ -266,6 +266,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         { href: "/admin/accounta", label: "ภาพรวม ACCOUNTA" },
         { href: "/admin/accounta/company", label: "ภาพรวมบริษัท (รวมสาขา)" },
         { href: "/admin/accounta/daybook", label: "บัญชีรายรับรายจ่าย" },
+        { href: "/admin/accounta/rule-months", label: "กฎ 100% รายเดือน (1–12)" },
         { href: "/admin/accounta/inbox", label: "เอกสารรอลงบัญชี" },
         { href: "/admin/accounta/expenses", label: "รายจ่าย" },
         { href: "/admin/accounta/recurring", label: "รายจ่ายประจำ (อัตโนมัติ)" },
