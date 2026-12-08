@@ -1598,7 +1598,7 @@ export type CostRuleSeg = {
   targetMin: number | null; targetMax: number | null; status: "over" | "under" | "ok" | "na";
 };
 export type CostRule = { sales: number; segs: CostRuleSeg[]; /** CapEx + loan repayments in the period — left out of the operating cost above, but still money out. */ excluded: number; costTotal: number; costPct: number | null; profit: number; profitPct: number | null; loss: boolean };
-const COL_CODES = new Set(["LB", "WHT", "SSO"]);
+export const COL_CODES = new Set(["LB", "WHT", "SSO"]);
 
 /** Operating cost mix of a period against its SALES. COG = code GD; COL = payroll codes (LB + WHT + SSO — net pay, withholding and social security are
  *  slices of one gross); every other category stands alone. CapEx rows and CapEx / loan categories are not operating cost. Labour is attributed by days
@@ -1958,7 +1958,7 @@ export function monthlyTrend(branchId: number, year: number): MonthlyTrendRow[] 
 // (owner 2026-07-21), not by category code. Only the excluded codes remain code-
 // based: CapEx (CP) and loan repayment (LN) are not operating costs, so they're
 // dropped from break-even regardless of their is_fixed flag.
-const BE_EXCLUDED_CODES = new Set(["CP", "LN"]);
+export const BE_EXCLUDED_CODES = new Set(["CP", "LN"]);
 
 export type BreakEvenAnalysis = {
   /** พอมีข้อมูลคำนวณเป้าจุดคุ้มทุนได้ (ytdVarRatio<1, avgMonthlyFixed>0). */

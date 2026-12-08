@@ -241,6 +241,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         { href: "/admin/reporta/compare", label: "เทียบสองสาขา (ถอดบทเรียน)" },
         { href: "/admin/reporta/purchase", label: "ซื้อเทียบยอดขาย" },
         { href: "/admin/reporta/reconcile", label: "ตรวจยอด POS ↔ ปิดกะ" },
+        { href: "/admin/reporta/joint", label: "ยอดขายเทียบต้นทุน (ร่วม ACCOUNTA)" },
         ...(user.role === "super_admin" ? [{ href: "/admin/reporta/goal", label: "เป้าหมายองค์กร 2027" }] : []),
         // The clinic HIS import moved inline into วิเคราะห์รายสาขา (APSX box shown
         // on a clinic branch), so the standalone nav link is gone (owner 2026-09-26).
@@ -268,7 +269,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         { href: "/admin/accounta/company", label: "ภาพรวมบริษัท (รวมสาขา)" },
         { href: "/admin/accounta/daybook", label: "บัญชีรายรับรายจ่าย" },
         { href: "/admin/accounta/rule-months", label: "กฎ 100% รายเดือน (1–12)" },
-        ...(canModule(user, "reporta.manage") ? [{ href: "/admin/reporta/reconcile", label: "ตรวจยอด POS ↔ ปิดกะ" }] : []),
+        ...(canModule(user, "reporta.manage") ? [{ href: "/admin/reporta/reconcile", label: "ตรวจยอด POS ↔ ปิดกะ" }, { href: "/admin/reporta/joint", label: "ยอดขายเทียบต้นทุน (ร่วม ANALYTICA)" }] : []),
         { href: "/admin/accounta/inbox", label: "เอกสารรอลงบัญชี" },
         { href: "/admin/accounta/expenses", label: "รายจ่าย" },
         { href: "/admin/accounta/recurring", label: "รายจ่ายประจำ (อัตโนมัติ)" },
