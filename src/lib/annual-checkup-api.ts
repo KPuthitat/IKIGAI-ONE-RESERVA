@@ -119,6 +119,12 @@ export function clearViewCookie(): void {
 
 // ── private files ──
 const DATA_ROOT = process.env.HEALTH_DATA_ROOT ?? path.join(process.cwd(), "data", "health");
+/** Read a stored file's bytes, never leaving the health data folder; null when it is missing. */
+export async function readStoredFile(rel: string): Promise<Buffer | null> {
+  const full = path.resolve(DATA_ROOT, rel);
+  if (!full.startsWith(path.resolve(DATA_ROOT) + path.sep)) return null;
+  try { return await fs.readFile(full); } catch { return null; }
+}
 /** Stream a stored file, never leaving the health data folder. */
 export async function serveStoredFile(rel: string, mime: string): Promise<NextResponse> {
   const full = path.resolve(DATA_ROOT, rel);

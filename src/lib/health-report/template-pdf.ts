@@ -2,17 +2,19 @@
 // The master pages are blank vector templates (public/health-report/template/pNN.pdf — the fixed art only; scripts/health-template/build.js removes the
 // placeholders and sample values from the Canva SVG). This file writes the real values at the places listed in template-fields.json with the master's own
 // font (LINE Seed Sans TH) and merges them onto the template pages, so nothing of the layout is re-drawn and nothing can drift.
-// PILOT: cover, general information and CBC. Other sections still come from report-pdf.ts.
+// Every page of the master that carries the person's results is here (cover … other laboratory, back cover); static pages (explanations) are the master as is.
 import PDFDocument from "pdfkit";
 import { PDFDocument as PdfLib } from "pdf-lib";
 import path from "node:path";
 import fs from "node:fs";
-import type { Report, RRow } from "./report";
+import type { Report, RRow, RSection } from "./report";
 import fieldsJson from "./template-fields.json";
 import { bmi, bmiCategory } from "./interpret";
 
-type Field = { id: string; rect: number[]; x: number; base: number; size: number; align: "left" | "center" | "right"; maxW: number; lines?: number; leading?: number };
+type Field = { id: string; rect: number[]; x: number; base: number; size: number; align: "left" | "center" | "right"; maxW: number; lines?: number; leading?: number; bx?: number; baseMax?: number; bullet?: boolean; image?: boolean };
 const FIELDS = fieldsJson as unknown as Record<string, { fields: Field[] }>;
+/** The ids of a page's fields (for the test: every value must have a place). */
+export const fieldIds = (page: string): Set<string> | null => (FIELDS[page] ? new Set(FIELDS[page].fields.map((f) => f.id)) : null);
 const ROOT = process.cwd();
 const TPL = (page: string) => path.join(ROOT, "public", "health-report", "template", `${page}.pdf`);
 const FONT_REG = path.join(ROOT, "public", "fonts", "LINESeedSansTH-Regular.ttf");
@@ -24,17 +26,49 @@ const longDate = (iso: string | null) => { if (!iso) return "-"; const [y, m, d]
 const san = (t: string): string => t.replace(/³/g, "^3").replace(/⁶/g, "^6").replace(/²/g, "^2").replace(/≥/g, ">=").replace(/≤/g, "<=").replace(/µ/g, "u").replace(/→/g, "->").replace(/[▪]/g, "•").replace(/◦/g, "o");
 
 /** One value to write at one field of the master. `text` null = leave the field empty. */
-export type Put = { id: string; text: string | null; bold?: boolean; color?: string };
-export type TemplatePage = { page: "p01" | "p03" | "p04"; puts: Put[]; draft?: boolean };
+export type Put = { id: string; text: string | null; bold?: boolean; color?: string; image?: Buffer };
+export type TemplatePage = { page: string; puts: Put[]; draft?: boolean };
+/** Pictures attached to the results (chest x-ray / ECG), already read from disk (PNG or JPEG). */
+export type TemplateImages = { cxr?: Buffer | null; ecg?: Buffer | null };
 
-/** The values of the pilot pages, from the same Report the web page and the old PDF read. Exported so the test can check them without drawing. */
-export function pilotPages(report: Report): TemplatePage[] {
-  const pages: TemplatePage[] = [{ page: "p01", puts: [] }];
-  const hd = report.header, g = report.sections.find((s) => s.key === "general"), cbc = report.sections.find((s) => s.key === "cbc");
-  const total = (g ? 1 : 0) + (cbc ? 1 : 0);
-  let no = 0;
-  const pageNo = () => ({ id: "pageNo", text: `หน้าที่ ${String(++no).padStart(2, "0")} จาก ${String(total).padStart(2, "0")}` } as Put);
+const abnormal = (c: { flag: string | null } | null | undefined) => !!(c && c.flag && c.flag !== "normal" && c.flag !== "info");
+/** Items of a bulleted paragraph: every non-empty line of every string is one bullet. */
+const bullets = (...texts: Array<string | null | undefined>): string | null => {
+  const items = texts.flatMap((t) => (t ?? "").split(/\r?\n/)).map((x) => x.trim()).filter(Boolean);
+  return items.length ? items.map((x) => `\u0000${x}`).join("") : null;
+};
+// svg number of each master page → its place in the master's own numbering ("หน้าที่ 01 จาก 16": svg 3..18 = 01..16)
+const MASTER_PAGES = 16;
+
+/** The values of every page, from the same Report the web page and the old PDF read. Exported so the test can check them without drawing. */
+export function templatePages(report: Report, images: TemplateImages = {}): TemplatePage[] {
+  const pages: TemplatePage[] = [{ page: "p01", puts: [] }, { page: "p02", puts: [] }];   // cover, then the blank inside-cover page
+  const hd = report.header;
+  const sec = (k: string) => report.sections.find((x) => x.key === k);
+  const g = sec("general"), cbc = sec("cbc"), ua = sec("ua"), chem = sec("chem"), audio = sec("audio"), vision = sec("vision"), pft = sec("pft"), cxr = sec("cxr"), ecg = sec("ecg");
+  const other = sec("other"), stool = sec("stool"), cervical = sec("cervical"), drug = sec("drug");
+  // the footer: the master's own page number, the client's name in the right corner (the master's "xxxxxxx")
+  const foot = (svg: number): Put[] => [{ id: "pageNo", text: `หน้าที่ ${String(svg - 2).padStart(2, "0")} จาก ${MASTER_PAGES}` }, { id: "footRight", text: hd.name ? String(hd.name) : null }];
+  const add = (svg: number, puts: Put[]) => pages.push({ page: `p${String(svg).padStart(2, "0")}`, puts: [...puts, ...foot(svg)] });
   const dash = (s: string | null | undefined) => (s == null || String(s).trim() === "" ? "-" : String(s));
+  const last = (r: RRow | undefined) => (r ? r.cells[r.cells.length - 1] ?? null : null);
+  const years = (): Put[] => report.years.map((y, i) => ({ id: `year${i}`, text: String(y), bold: true }));
+  // value cells of a table section: one cell per year (oldest first) per row code
+  const cells = (s: RSection | undefined, codes: string[]): Put[] => {
+    const out: Put[] = [];
+    for (const c of codes) {
+      const r = s?.rows.find((x) => x.code === c);
+      report.years.forEach((_, i) => { const cell = r?.cells[i] ?? null; out.push({ id: `${c}_${i}`, text: cell?.text ?? "-", color: abnormal(cell) ? RED : undefined, bold: abnormal(cell) }); });
+    }
+    return out;
+  };
+  // single-column pages (other laboratory, stool, drug): this round's value
+  const current = (s: RSection | undefined, codes: string[]): Put[] => codes.flatMap((c) => {
+    const r = s?.rows.find((x) => x.code === c); if (!r) return [];
+    const cell = last(r); return [{ id: `${c}_0`, text: cell?.text ?? "-", color: abnormal(cell) ? RED : undefined, bold: abnormal(cell) }];
+  });
+  const textOf = (s: RSection | undefined, code: string): string | null => { const t = last(s?.rows.find((x) => x.code === code))?.text; return t && t !== "-" ? t : null; };
+
   if (g) {
     const row = (code: string): RRow | undefined => g.rows.find((r) => r.code === code);
     const cur = (code: string) => { const r = row(code); return r ? r.cells[r.cells.length - 1]?.text ?? "-" : "-"; };
@@ -48,31 +82,80 @@ export function pilotPages(report: Report): TemplatePage[] {
     ];
     ["HEAD", "ENT", "ORAL", "CHEST", "HEART", "ABDOMEN", "MSK", "NERVOUS", "SKIN", "LYMPH"].forEach((k, i) => {
       const r = row(`EX_${k}`); const c = r?.cells[r.cells.length - 1];
-      puts.push({ id: `exam${i}`, text: c?.text ?? "-", color: c && c.flag && c.flag !== "normal" && c.flag !== "info" ? RED : undefined });
+      puts.push({ id: `exam${i}`, text: c?.text ?? "-", color: abnormal(c) ? RED : undefined });
     });
     puts.push({ id: "bmiValue", text: bmiVal != null ? bmiVal.toFixed(1) : "-" }, { id: "bmiText", text: bmiVal != null ? bmiCategory(bmiVal) : "-" });
-    puts.push({ id: "summary", text: g.lines.length ? g.lines.map((l) => `\u0000${l}`).join("") : null });
-    puts.push(pageNo(), { id: "footRight", text: null });
-    pages.push({ page: "p03", puts });
+    puts.push({ id: "summary", text: bullets(...g.lines) });
+    add(3, puts);
   }
   if (cbc) {
-    const puts: Put[] = report.years.map((y, i) => ({ id: `year${i}`, text: String(y), bold: true }));
-    const code = (c: string) => cbc.rows.find((r) => r.code === c);
-    const cellsOf = (r: RRow | undefined) => report.years.map((_, i) => r?.cells[i] ?? null);
-    for (const c of ["WBC", "NEUT", "LYMPH", "MONO", "EOS", "BASO", "RBC", "HB", "HCT", "MCV", "MCH", "MCHC", "RDW", "PLT", "ESR"]) {
-      cellsOf(code(c)).forEach((cell, i) => puts.push({ id: `${c}_${i}`, text: cell?.text ?? "-", color: cell && cell.flag && cell.flag !== "normal" && cell.flag !== "info" ? RED : undefined, bold: !!(cell && cell.flag && cell.flag !== "normal" && cell.flag !== "info") }));
-    }
-    const m = cellsOf(code("RBC_MORPH")).pop();
-    puts.push({ id: "RBC_MORPH", text: m?.text ?? "-", color: m && m.flag && m.flag !== "normal" && m.flag !== "info" ? RED : undefined });
-    puts.push({ id: "summary", text: cbc.note?.summary ? `\u0000${cbc.note.summary}` : cbc.lines.length ? cbc.lines.map((l) => `\u0000${l}`).join("") : null });
-    puts.push(pageNo(), { id: "footRight", text: null });
-    pages.push({ page: "p04", puts });
+    const puts: Put[] = [...years(), ...cells(cbc, ["WBC", "NEUT", "LYMPH", "MONO", "EOS", "BASO", "RBC", "HB", "HCT", "MCV", "MCH", "MCHC", "RDW", "PLT", "ESR"])];
+    const m = last(cbc.rows.find((r) => r.code === "RBC_MORPH"));
+    puts.push({ id: "RBC_MORPH", text: m?.text ?? "-", color: abnormal(m) ? RED : undefined });
+    puts.push({ id: "summary", text: bullets(cbc.note?.summary || cbc.lines.join("\n")) });
+    add(4, puts);
+    add(5, []);                                   // "what is each CBC item" — the master's own text
   }
+  if (ua) {
+    add(6, [...years(), ...cells(ua, ["UA_COLOR", "UA_APPEAR", "UA_SG", "UA_PH", "UA_URO", "UA_BIL", "UA_NIT", "UA_LE", "UA_ERY", "UA_PRO", "UA_GLU", "UA_KET", "UA_RBC", "UA_WBC", "UA_EPI", "UA_CAST", "UA_CRYSTAL", "UA_MUCOUS", "UA_BACT"])]);
+    add(7, [{ id: "summary", text: bullets(ua.note?.summary, ...ua.lines) }]);
+  }
+  if (chem) {
+    add(8, [...years(), ...cells(chem, ["FBS", "HBA1C", "CHOL", "TG", "HDL", "LDL", "BUN", "CREAT", "EGFR", "URIC", "AST", "ALT", "ALP", "TP", "ALB", "GLOB", "TBIL", "DBIL", "IBIL"])]);
+    add(9, [{ id: "summary", text: bullets(chem.note?.summary, ...chem.lines) }]);
+  }
+  if (audio) {
+    // the report keeps right / left of one frequency in one cell ("20 / 25"); the master has a column for each ear
+    const puts: Put[] = [...years()];
+    for (const f of [500, 1000, 2000, 3000, 4000, 6000, 8000]) {
+      const r = audio.rows.find((x) => x.code === `AUD_${f}`);
+      report.years.forEach((_, i) => {
+        const cell = r?.cells[i] ?? null; const [rt, lt] = (cell?.text ?? "- / -").split(" / ");
+        const bad = abnormal(cell);
+        puts.push({ id: `AUD_${f}_${i * 2}`, text: rt || "-", color: bad ? RED : undefined, bold: bad }, { id: `AUD_${f}_${i * 2 + 1}`, text: lt || "-", color: bad ? RED : undefined, bold: bad });
+      });
+    }
+    puts.push({ id: "summary", text: bullets(audio.note?.summary, ...audio.lines) }, { id: "recommend", text: bullets(audio.note?.recommendation) });
+    add(10, puts);
+  }
+  if (vision) {
+    add(11, [...years(), ...cells(vision, ["BINOC", "FAR_BOTH", "FAR_R", "FAR_L", "STEREO", "COLOR", "FAR_VPH", "FAR_LPH", "NEAR_BOTH", "NEAR_R", "NEAR_L", "NEAR_LPH", "VFIELD"].map((k) => `EYE_${k}`)),
+      { id: "summary", text: bullets(vision.note?.summary, ...vision.lines) }, { id: "recommend", text: bullets(vision.note?.recommendation) }]);
+  }
+  if (pft) {
+    add(12, [...years(), ...cells(pft, ["FVC", "FEV1", "FEV1FVC", "FEF"].flatMap((k) => ["MEAS", "PRED", "PCT"].map((m) => `${k}_${m}`))),
+      { id: "summary", text: bullets(pft.note?.summary, ...pft.lines) }, { id: "recommend", text: bullets(pft.note?.recommendation) }]);
+  }
+  if (vision || pft) add(13, []);                 // "understanding the vision / lung-function results" — the master's own text
+  if (cxr || ecg) {
+    add(14, [
+      { id: "cxrImage", text: null, image: cxr ? images.cxr ?? undefined : undefined },
+      { id: "cxrSummary", text: bullets(cxr?.note?.summary, textOf(cxr, "CXR_RESULT"), cxr?.note?.recommendation) },
+      { id: "ecgImage", text: null, image: ecg ? images.ecg ?? undefined : undefined },
+      { id: "ecgSummary", text: bullets(ecg?.note?.summary, textOf(ecg, "ECG_RESULT"), ecg?.note?.recommendation) }
+    ]);
+  }
+  if (other) add(15, current(other, ["HAV_IGM", "HAV_IGG", "HAV_TOTAL", "HBSAG", "ANTI_HBS", "ANTI_HBC", "ANTI_HCV", "ANTI_HIV", "VDRL", "TSH", "FT3", "FT4", "CORTISOL", "AFP", "CEA", "PSA", "CA125", "CA153", "CA199"]));
+  if (stool || cervical) {
+    add(16, [...current(stool, ["ST_COLOR", "ST_APPEAR", "ST_WBC", "ST_RBC", "ST_PARASITE", "ST_FUNGUS", "ST_FOB"]),
+      { id: "culture", text: bullets(textOf(stool, "ST_CULTURE"), stool?.note?.summary) }, { id: "stoolRecommend", text: bullets(stool?.note?.recommendation) },
+      { id: "lbc", text: bullets(textOf(cervical, "PAP_LBC"), cervical?.note?.summary) }, { id: "hpv", text: bullets(textOf(cervical, "PAP_HPV")) },
+      { id: "cervRecommend", text: bullets(cervical?.note?.recommendation) }]);
+  }
+  if (drug || other?.note) {
+    add(17, [...current(drug, ["DRUG_AMPH"]), { id: "otherSummary", text: bullets(other?.note?.summary, ...(other?.lines ?? []), other?.note?.recommendation ? `คำแนะนำโดยแพทย์: ${other.note.recommendation}` : null) }]);
+  }
+  if (drug || other?.note) add(18, []);           // page 16 of the master: the empty box that continues the other-laboratory summary (room for notes)
+  // the booklet is printed on A5 sheets folded into a book: pad with the master's blank page so the page count (with the back cover) is a multiple of 4
+  while ((pages.length + 1) % 4 !== 0) pages.push({ page: "p19", puts: [] });
+  pages.push({ page: "p20", puts: [] });
   return pages;
 }
+/** @deprecated name kept for the pilot test. */
+export const pilotPages = templatePages;
 
-export async function generateTemplateReportPdf(report: Report, o: { draft?: boolean; pages?: TemplatePage[] } = {}): Promise<Buffer> {
-  const pages = o.pages ?? pilotPages(report);
+export async function generateTemplateReportPdf(report: Report, o: { draft?: boolean; pages?: TemplatePage[]; images?: TemplateImages } = {}): Promise<Buffer> {
+  const pages = o.pages ?? templatePages(report, o.images);
   // 1) the overlay: only the values, one page per template page (pdfkit shapes Thai correctly)
   const overlay: Buffer = await new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: [PAGE_W, PAGE_H], margin: 0, autoFirstPage: false, bufferPages: false });
@@ -92,26 +175,50 @@ export async function generateTemplateReportPdf(report: Report, o: { draft?: boo
       const asc = (doc as unknown as { _font: { ascender: number } })._font.ascender / 1000 * sz;
       doc.fillColor(o2.color ?? INK).text(s, x0, base - asc, { lineBreak: false, characterSpacing: cs(sz) });
     };
-    const wrap = (s: string, maxW: number, size: number, maxLines: number): string[] => {
+    const wrap = (s: string, maxW: number, size: number): string[] => {
       doc.font("th").fontSize(size);
       const words = [...SEG.segment(s)].map((x) => x.segment); const lines: string[] = []; let cur = "";
       for (const w of words) { if (cur && doc.widthOfString(cur + w) > maxW) { lines.push(cur.trimEnd()); cur = w.trimStart(); } else cur += w; }
       if (cur.trim()) lines.push(cur.trimEnd());
-      if (lines.length > maxLines) { const keep = lines.slice(0, maxLines); keep[maxLines - 1] += "…"; return keep; }
       return lines;
+    };
+    // A bulleted paragraph: every item is one bullet (drawn at bx when the field has one, else the master's own bullet stays). The text is wrapped to the
+    // box; when it does not fit the size comes down (never below 62 %) before anything is cut — a doctor's sentence is never silently dropped.
+    const paragraph = (f: Field, text: string, o2: { bold?: boolean; color?: string }) => {
+      const items = text.split("\u0000").filter(Boolean).map(san);
+      const maxLines = f.lines ?? 1, lead0 = f.leading ?? f.size * 1.5, baseMax = f.baseMax ?? f.base + (maxLines - 1) * lead0 + 0.01;
+      let chosen: { out: Array<{ t: string; first: boolean }>; sz: number; lead: number } | null = null;
+      for (let sz = f.size; sz >= f.size * 0.62 - 0.01; sz -= 0.5) {
+        const lead = Math.min(lead0, sz * 1.45);
+        const out: Array<{ t: string; first: boolean }> = [];
+        for (const it of items) wrap(it, f.maxW, sz).forEach((t, i) => out.push({ t, first: i === 0 }));
+        if (out.length <= maxLines && f.base + (out.length - 1) * lead <= baseMax) { chosen = { out, sz, lead }; break; }
+        if (sz - 0.5 < f.size * 0.62 - 0.01) {   // last resort: keep what fits and mark the cut
+          const sz2 = Math.max(sz, f.size * 0.62), lead2 = Math.min(lead0, sz2 * 1.45);
+          const fit = Math.max(1, Math.min(maxLines, Math.floor((baseMax - f.base) / lead2) + 1));
+          const keep = out.slice(0, fit); if (out.length > fit) keep[fit - 1].t += "…";
+          chosen = { out: keep, sz: sz2, lead: lead2 };
+        }
+      }
+      if (!chosen) return;
+      chosen.out.forEach((ln, i) => {
+        const b = f.base + i * chosen!.lead;
+        if (f.bullet && f.bx != null && ln.first) baseline("-", f.bx, b, chosen!.sz, { bold: o2.bold, color: o2.color, align: "left", maxW: 10 });
+        baseline(ln.t, f.x, b, chosen!.sz, { bold: o2.bold, color: o2.color, align: f.align, maxW: f.maxW });
+      });
     };
     try {
       for (const pg of pages) {
         doc.addPage();
         const F = new Map((FIELDS[pg.page]?.fields ?? []).map((f) => [f.id, f]));
         for (const p of pg.puts) {
-          const f = F.get(p.id); if (!f || p.text == null || p.text === "") continue;
-          if (p.text.startsWith("\u0000")) {   // paragraph: each "\0" starts a bullet line; wrapped to the field's lines
-            const items = p.text.split("\u0000").filter(Boolean); const out: string[] = [];
-            for (const it of items) out.push(...wrap(san(it), f.maxW, f.size, (f.lines ?? 1) - out.length > 0 ? (f.lines ?? 1) - out.length : 1));
-            out.slice(0, f.lines ?? 1).forEach((ln, i) => baseline(ln, f.x, f.base + i * (f.leading ?? f.size * 1.5), f.size, { bold: p.bold, color: p.color, align: f.align, maxW: f.maxW }));
+          const f = F.get(p.id); if (!f) continue;
+          if (f.image) {   // a picture goes into the box of the master's sample picture, whole (contain), centred
+            if (p.image) { try { doc.image(p.image, f.rect[0], f.rect[1], { fit: [f.rect[2], f.rect[3]], align: "center", valign: "center" }); } catch { /* an unreadable file leaves the box empty */ } }
             continue;
           }
+          if (p.text == null || p.text === "") continue;
+          if (p.text.startsWith("\u0000")) { paragraph(f, p.text, { bold: p.bold, color: p.color }); continue; }
           baseline(san(p.text), f.x, f.base, f.size, { bold: p.bold, color: p.color, align: f.align, maxW: f.maxW });
         }
         if (o.draft || pg.draft) {
