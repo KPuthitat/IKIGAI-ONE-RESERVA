@@ -24,6 +24,8 @@ export type SidebarItem = {
    * Use `"!"` for a non-numeric attention dot.
    */
   badge?: number | string;
+  /** Position in a process (1, 2, 3 …): drawn as a thin numbered circle before the label so the order of the steps reads at a glance. */
+  step?: number;
 };
 
 export type SidebarSection = {
@@ -248,6 +250,9 @@ export default function Sidebar({
                         href={item.href}
                         className={`flex items-center gap-2 px-3 py-2 rounded-md text-sm transition-colors ${baseCls}`}
                       >
+                        {item.step != null && (
+                          <span aria-hidden className={`shrink-0 inline-flex items-center justify-center w-5 h-5 rounded-full border text-[10px] leading-none ${active ? "border-white/70 text-white" : "border-white/35 text-white/60"}`}>{item.step}</span>
+                        )}
                         <span className="flex-1 truncate">{item.label}</span>
                         {showBadge && (
                           <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-brand text-white text-[11px] font-bold leading-none">

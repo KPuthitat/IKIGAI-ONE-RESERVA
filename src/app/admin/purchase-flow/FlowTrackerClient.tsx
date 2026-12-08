@@ -13,6 +13,17 @@ export default function FlowTrackerClient() {
   const [err, setErr] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [only, setOnly] = useState<"all" | "me">("all");
+  const [linkMsg, setLinkMsg] = useState<{ key: string; text: string; url?: string } | null>(null);
+  async function copyLink(key: string) {
+    setLinkMsg({ key, text: "กำลังสร้างลิงก์…" });
+    try {
+      const r = await fetch(apiUrl("/api/admin/purchase-flow/link"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) { setLinkMsg({ key, text: j.message ?? "สร้างลิงก์ไม่สำเร็จ" }); return; }
+      let copied = false; try { await navigator.clipboard.writeText(j.url); copied = true; } catch { /* the link is shown below to copy by hand */ }
+      setLinkMsg({ key, url: j.url, text: copied ? `คัดลอกลิงก์แล้ว (ใช้ได้ ${j.days} วัน) ส่งให้ผู้เกี่ยวข้องได้เลย` : `ลิงก์ (ใช้ได้ ${j.days} วัน) — คัดลอกด้านล่าง` });
+    } catch { setLinkMsg({ key, text: "เชื่อมต่อไม่สำเร็จ" }); }
+  }
   useEffect(() => {
     (async () => {
       try { const r = await fetch(apiUrl("/api/admin/purchase-flow")); const j = await r.json(); if (r.ok) setRows(j.rows); else setErr(j.message ?? "โหลดไม่สำเร็จ"); }
@@ -50,7 +61,11 @@ export default function FlowTrackerClient() {
                   <div className="flex flex-wrap gap-2">
                     {r.flow.memoId && <a className="btn-secondary min-h-[44px] px-4 text-sm inline-flex items-center" href={apiUrl(`/admin/memos?id=${r.flow.memoId}`)}>เปิด Memo</a>}
                     {r.flow.prId && <a className="btn-secondary min-h-[44px] px-4 text-sm inline-flex items-center" href={apiUrl(`/admin/accounta/purchasing?pr=${r.flow.prId}`)}>เปิด {r.flow.prNo}</a>}
+                    {r.flow.kind === "purchase" && <button type="button" className="btn-secondary min-h-[44px] px-4 text-sm" onClick={() => copyLink(r.key)}>คัดลอกลิงก์ติดตาม (Track &amp; trace)</button>}
                   </div>
+                  {linkMsg?.key === r.key && (
+                    <div className="text-xs rounded-lg bg-emerald-50 text-emerald-800 px-3 py-2 break-all">{linkMsg.text}{linkMsg.url && <div className="mt-1 font-mono select-all">{linkMsg.url}</div>}</div>
+                  )}
                 </div>
               )}
             </li>

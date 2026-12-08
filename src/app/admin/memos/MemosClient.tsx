@@ -5,6 +5,7 @@ import { apiUrl } from "@/lib/url";
 import type { MemoDetail, MemoRow, MemoStatus } from "@/lib/memos";
 import SignaturePad from "./SignaturePad";
 import PurchaseFlowChart from "@/app/components/PurchaseFlowChart";
+import TrackLinkButton from "@/app/components/TrackLinkButton";
 import QuoteCompare from "@/app/components/QuoteCompare";
 import type { Flow } from "@/lib/purchase-flow";
 
@@ -191,6 +192,7 @@ function MemoView({ m, flow, onChanged, data, busy, act, onEdit, onNeedSignature
         <div className="flex items-center gap-2"><span className={`rounded-full px-2.5 py-0.5 text-xs ${STATUS[m.status].cls}`}>{STATUS[m.status].th}</span><button type="button" className="text-sm text-slate-500 underline min-h-[44px]" onClick={onClose}>ปิด</button></div>
       </div>
       {flow && <PurchaseFlowChart flow={flow} />}
+      {flow && m.kind !== "funding" && m.status !== "draft" && <TrackLinkButton memoId={m.id} />}
       {m.kind !== "funding" && <QuoteCompare key={m.id} scope="memo" refId={m.id} onChanged={onChanged} />}
       {m.body && <p className="text-sm text-slate-700 whitespace-pre-line">{m.body}</p>}
       {m.kind === "funding" ? (

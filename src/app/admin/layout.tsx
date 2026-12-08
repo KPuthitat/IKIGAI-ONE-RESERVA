@@ -253,10 +253,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       label: "เบิกจ่าย",
       pathPrefix: "/admin/memos",
       items: [
-        { href: "/admin/purchase-flow", label: "ติดตามการจัดซื้อ (Flow)" },
-        { href: "/admin/memos", label: "Memo ขอซื้อ · ลงนาม", badge: memoAwaiting > 0 ? memoAwaiting : undefined },
-        ...(canModule(user, "accounta.manage") || viewerOf(user).isCLevel ? [{ href: "/admin/accounta/purchasing", label: "ใบขอซื้อ (PR) · ใบสั่งซื้อ (PO)" }] : []),
-        { href: "/staff/inventa", label: "คลังสินค้า (INVENTA)" }
+        // in the order the work happens (owner 2026-12-08): memo → PR / PO → goods into stock → follow it all
+        { href: "/admin/memos", label: "Memo ขอซื้อ · ลงนาม", badge: memoAwaiting > 0 ? memoAwaiting : undefined, step: 1 },
+        ...(canModule(user, "accounta.manage") || viewerOf(user).isCLevel ? [{ href: "/admin/accounta/purchasing", label: "ใบขอซื้อ (PR) · ใบสั่งซื้อ (PO)", step: 2 }] : []),
+        { href: "/staff/inventa", label: "คลังสินค้า (INVENTA)", step: 3 },
+        { href: "/admin/purchase-flow", label: "ติดตามการจัดซื้อ (Flow)", step: 4 }
       ]
     }] : []),
     // ACCOUNTA — contextual section (owner 2026-06-25). Shown when inside
