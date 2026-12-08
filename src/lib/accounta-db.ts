@@ -887,7 +887,8 @@ export function spendInRange(opts: { branchId?: number | null; companyId?: numbe
   const where = ["e.review_status = 'confirmed'"];
   const args: Array<string | number> = [opts.end, opts.start];
   if (opts.branchId != null) { where.push("e.branch_id = ?"); args.push(opts.branchId); }
-  if (opts.companyId != null) { where.push("e.company_id = ?"); args.push(opts.companyId); }
+  // a company's spend = bills stamped with the company OR booked to one of its branches (branch bills may carry no company_id)
+  if (opts.companyId != null) { where.push("(e.company_id = ? OR e.branch_id IN (SELECT id FROM branches WHERE company_id = ?))"); args.push(opts.companyId, opts.companyId); }
   where.push(`(
       ((e.payroll_period_id IS NULL OR pp.id IS NULL) AND (e.svc_payout_batch_id IS NULL OR sb.id IS NULL) AND e.bill_date BETWEEN ? AND ?)
       OR (pp.id IS NOT NULL AND pp.period_end >= ? AND pp.period_start <= ?)
@@ -1596,23 +1597,22 @@ export type CostRuleSeg = {
   key: string; label: string; kind: "cog" | "col" | "other"; amount: number; pct: number | null;
   targetMin: number | null; targetMax: number | null; status: "over" | "under" | "ok" | "na";
 };
-export type CostRule = { sales: number; segs: CostRuleSeg[]; costTotal: number; costPct: number | null; profit: number; profitPct: number | null; loss: boolean };
+export type CostRule = { sales: number; segs: CostRuleSeg[]; /** CapEx + loan repayments in the period — left out of the operating cost above, but still money out. */ excluded: number; costTotal: number; costPct: number | null; profit: number; profitPct: number | null; loss: boolean };
 const COL_CODES = new Set(["LB", "WHT", "SSO"]);
 
 /** Operating cost mix of a period against its SALES. COG = code GD; COL = payroll codes (LB + WHT + SSO — net pay, withholding and social security are
  *  slices of one gross); every other category stands alone. CapEx rows and CapEx / loan categories are not operating cost. Labour is attributed by days
  *  worked (spendInRange), the denominator is sales only — the same numbers as the category table, the break-even and ANALYTICA. */
-export function costRuleBreakdown(opts: { branchId?: number | null; start: string; end: string; sales: number }): CostRule {
+export function costRuleBreakdown(opts: { branchId?: number | null; companyId?: number | null; start: string; end: string; sales: number }): CostRule {
   const cats = listCategories();
   const codeOf = new Map(cats.map((c) => [c.name, c.code]));
   const targetOf = new Map(cats.map((c) => [c.code ?? c.name, { min: c.target_pct_min ?? null, max: c.target_pct_max ?? null }]));
   const sales = Math.max(0, opts.sales);
-  let cog = 0, col = 0;
+  let cog = 0, col = 0, excluded = 0;
   const other = new Map<string, number>();
-  for (const r of spendInRange({ branchId: opts.branchId, start: opts.start, end: opts.end })) {
-    if (r.capex) continue;
+  for (const r of spendInRange({ branchId: opts.branchId, companyId: opts.companyId, start: opts.start, end: opts.end })) {
     const code = codeOf.get(r.cat) ?? null;
-    if (code && BE_EXCLUDED_CODES.has(code)) continue;
+    if (r.capex || (code && BE_EXCLUDED_CODES.has(code))) { excluded += r.amt; continue; }
     if (code === "GD") cog += r.amt;
     else if (code && COL_CODES.has(code)) col += r.amt;
     else other.set(r.cat || "(ไม่ระบุหมวด)", (other.get(r.cat || "(ไม่ระบุหมวด)") ?? 0) + r.amt);
@@ -1635,7 +1635,7 @@ export function costRuleBreakdown(opts: { branchId?: number | null; start: strin
   }
   const costTotal = round2(segs.reduce((s, x) => s + x.amount, 0));
   const profit = round2(sales - costTotal);
-  return { sales: round2(sales), segs, costTotal, costPct: pctOf(costTotal), profit, profitPct: pctOf(profit), loss: sales > 0 ? costTotal > sales : costTotal > 0 };
+  return { sales: round2(sales), segs, excluded: round2(excluded), costTotal, costPct: pctOf(costTotal), profit, profitPct: pctOf(profit), loss: sales > 0 ? costTotal > sales : costTotal > 0 };
 }
 
 export type LedgerDashboard = {
@@ -2245,9 +2245,9 @@ export function companyCostStructure(companyId: number, month: string, today?: s
     }
     return { cog: round2(cog), labor: round2(labor), fees: round2(fees), otherOpex: round2(otherOpex) };
   };
-  const catRows = (whereBranch: string, ...params: Array<number | string>) => db.prepare(
-    `SELECT COALESCE(category,'') AS cat, COALESCE(SUM(amount_total),0) AS amt FROM accounta_expenses WHERE review_status = 'confirmed' AND ${whereBranch} AND bill_date BETWEEN ? AND ? GROUP BY COALESCE(category,'')`
-  ).all(...params, start, end) as Array<{ cat: string; amt: number }>;
+  // Same attribution as the daybook / 100% bar: labour by days worked, SVC by its month, everything else by bill date (spendInRange).
+  const catRows = (scope: { branchId?: number; companyId?: number }) =>
+    spendInRange({ ...scope, start, end }).filter((r) => !r.capex).map((r) => ({ cat: r.cat, amt: r.amt }));
 
   const branches = db.prepare(
     "SELECT id, name, material_quota_enabled AS en, material_budget_pct AS ceil FROM branches WHERE company_id = ? ORDER BY display_order, name COLLATE NOCASE"
@@ -2256,7 +2256,7 @@ export function companyCostStructure(companyId: number, month: string, today?: s
   const pctOf = (part: number, whole: number): number | null => whole > 0 ? round2((part / whole) * 100) : null;
   const rows: BranchCostStructure[] = branches.map((b) => {
     const sales = branchSalesForRange(b.id, start, end);
-    const { cog, labor, fees, otherOpex } = bucketize(catRows("branch_id = ?", b.id));
+    const { cog, labor, fees, otherOpex } = bucketize(catRows({ branchId: b.id }));
     const netProfit = round2(sales - (cog + labor + fees + otherOpex));
     const cogPct = pctOf(cog, sales);
     const cogCeilingPct = b.en && b.ceil != null && b.ceil > 0 ? b.ceil : null;
@@ -2267,13 +2267,10 @@ export function companyCostStructure(companyId: number, month: string, today?: s
     };
   });
 
-  // Company-scoped bills booked to no branch (branch_id IS NULL) — WHT/SSO, accountant
-  // fee, bank charges, legacy payroll — belong to the company roll-up, not any branch.
-  const co = bucketize(catRows("branch_id IS NULL AND company_id = ?", companyId));
-  const sum = (f: (r: BranchCostStructure) => number) => round2(rows.reduce((s, r) => s + f(r), 0));
-  const tSales = sum((r) => r.sales);
-  const tCog = round2(sum((r) => r.cog) + co.cog), tLabor = round2(sum((r) => r.labor) + co.labor);
-  const tFees = round2(sum((r) => r.fees) + co.fees), tOther = round2(sum((r) => r.otherOpex) + co.otherOpex);
+  // Company roll-up = everything the company spent, incl. company-scoped bills booked to no branch (WHT/SSO, accountant fee, bank charges, …).
+  const tot = bucketize(catRows({ companyId }));
+  const tSales = round2(rows.reduce((s, r) => s + r.sales, 0));
+  const tCog = tot.cog, tLabor = tot.labor, tFees = tot.fees, tOther = tot.otherOpex;
   const tNet = round2(tSales - (tCog + tLabor + tFees + tOther));
   const total: BranchCostStructure = {
     branchId: 0, name: "รวมบริษัท", sales: tSales, cog: tCog, labor: tLabor, fees: tFees, otherOpex: tOther, netProfit: tNet,
