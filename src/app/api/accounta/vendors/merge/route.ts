@@ -11,7 +11,7 @@ import { mergeVendors, undoMerge, similarVendorGroups, recentMerges, previewVend
 
 const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("ignore"), ids: z.array(z.number().int().positive()).min(2).max(30) }),
-  z.object({ action: z.literal("preview"), ids: z.array(z.number().int().positive()).min(2).max(30) }),
+  z.object({ action: z.literal("preview"), ids: z.array(z.number().int().positive()).min(1).max(30) }),
   z.object({ action: z.literal("merge"), keep_id: z.number().int().positive(), merge_ids: z.array(z.number().int().positive()).min(1).max(30), final_name: z.string().trim().max(200).nullable().optional(), pin: z.string() }),
   z.object({ action: z.literal("undo"), merge_id: z.number().int().positive(), pin: z.string() })
 ]);
