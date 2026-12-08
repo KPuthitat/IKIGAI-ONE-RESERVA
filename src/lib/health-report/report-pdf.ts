@@ -11,9 +11,12 @@ import { BACK_COVER } from "./contacts";
 const ROOT = process.cwd();
 const FONT_REG = path.join(ROOT, "public", "fonts", "LINESeedSansTH-Regular.ttf");
 const FONT_BOLD = path.join(ROOT, "public", "fonts", "LINESeedSansTH-Bold.ttf");
+const FONT_THIN = path.join(ROOT, "public", "fonts", "LINESeedSansTH-Thin.ttf");
 const LOGOS = path.join(ROOT, "public", "health-report", "logos.png");
 const COVER = path.join(ROOT, "public", "health-report", "cover.jpg");
-const NAVY = "#0B1F3A", GOLD = "#D4AF37", CREAM = "#FBF6E9", CREAM_LINE = "#EBDDB4", ROW_A = "#E5E7EB", ROW_B = "#F3F4F6", INK = "#111827", MUTED = "#6B7280", RED = "#B42318";
+// Colours read from the Canva master "ต้นแบบแพคเกจหลัก - AHC x OMH Health เล่มผลตรวจสุขภาพ (A5)" (owner 2026-12-08 "เอาแบบต้นฉบับ"):
+// all text #0A2342, bars #021C51, table rows #021C51 at 10% / 5% on white.
+const NAVY = "#021C51", GOLD = "#D4AF37", CREAM = "#FBF6E9", CREAM_LINE = "#EBDDB4", ROW_A = "#E6E8EE", ROW_B = "#F2F3F6", INK = "#0A2342", MUTED = "#6B7280", RED = "#B42318";
 const PW = 419.53, PH = 595.28, M = 18, W = PW - 2 * M;
 const TOP = 86, BOTTOM = PH - 54;
 
@@ -30,32 +33,47 @@ export async function generateReportPdf(report: Report, o: { consultUrl: string 
       const doc = new PDFDocument({ size: [PW, PH], margin: 0, bufferPages: true, autoFirstPage: false, info: { Title: "Health Check up report", Author: "AT HOME CLINIC · OMNIA HEALTH" } });
       const chunks: Buffer[] = [];
       doc.on("data", (c: Buffer) => chunks.push(c)); doc.on("end", () => resolve(Buffer.concat(chunks))); doc.on("error", reject);
-      doc.registerFont("th", FONT_REG); doc.registerFont("th-b", FONT_BOLD);
+      doc.registerFont("th", FONT_REG); doc.registerFont("th-b", FONT_BOLD); doc.registerFont("th-t", fs.existsSync(FONT_THIN) ? FONT_THIN : FONT_REG);
       let y = TOP;
       const kinds: Array<"cover" | "page" | "back"> = [];
 
-      const text = (s0: string, x: number, yy: number, w: number, a: { size?: number; bold?: boolean; color?: string; align?: "left" | "center" | "right"; lineGap?: number } = {}) => {
-        const s = san(s0);
-        doc.font(a.bold ? "th-b" : "th").fontSize(a.size ?? 8).fillColor(a.color ?? INK).text(s, x, yy, { width: w, align: a.align ?? "left", lineGap: a.lineGap ?? 0 });
+      type TA = { size?: number; bold?: boolean; thin?: boolean; color?: string; align?: "left" | "center" | "right"; lineGap?: number; track?: number };
+      const face = (a: TA) => (a.bold ? "th-b" : a.thin ? "th-t" : "th");
+      // The master tracks Latin text at -0.0375 em. Thai is never tracked: pdfkit spaces every glyph, so vowel and tone marks would drift off their letters.
+      const THAI = /[\u0E00-\u0E7F]/;
+      const cs = (a: TA, s: string) => (THAI.test(s) ? 0 : (a.track ?? -0.0375) * (a.size ?? 8));
+      // Thai has no spaces between words, so pdfkit could only wrap at spaces and left long ragged lines; a zero-width space between Thai
+      // words (Intl word segmentation) lets a paragraph wrap the way the master's does.
+      const SEG = new Intl.Segmenter("th", { granularity: "word" });
+      const thaiBreaks = (t: string) => (THAI.test(t) ? [...SEG.segment(t)].map((x) => x.segment).reduce((acc, seg) => acc + (acc && THAI.test(acc.slice(-1)) && THAI.test(seg[0]) ? "\u200B" : "") + seg, "") : t);
+      const text = (s0: string, x: number, yy: number, w: number, a: TA = {}) => {
+        const s = thaiBreaks(san(s0));
+        doc.font(face(a)).fontSize(a.size ?? 8).fillColor(a.color ?? INK).text(s, x, yy, { width: w, align: a.align ?? "left", lineGap: a.lineGap ?? 0, characterSpacing: cs(a, s) });
       };
-      const h = (s: string, w: number, size: number, bold = false) => { doc.font(bold ? "th-b" : "th").fontSize(size); return doc.heightOfString(san(s), { width: w }); };
-      const line1 = (s: string, x: number, yy: number, w: number, a: Parameters<typeof text>[4] = {}) => {
-        doc.font(a.bold ? "th-b" : "th").fontSize(a.size ?? 8).fillColor(a.color ?? INK).text(san(s), x, yy, { width: w, align: a.align ?? "left", lineBreak: false, ellipsis: true, height: (a.size ?? 8) * 1.4 });
+      const h = (s0: string, w: number, size: number, bold = false, lineGap = 0) => { const s = thaiBreaks(san(s0)); doc.font(bold ? "th-b" : "th").fontSize(size); return doc.heightOfString(s, { width: w, lineGap, characterSpacing: cs({ size }, s) }); };
+      // One line that must stay in its box: shrunk just enough to fit rather than cut off with "…".
+      const line1 = (s0: string, x: number, yy: number, w: number, a: TA = {}) => {
+        const s = san(s0); let size = a.size ?? 8;
+        doc.font(face(a)).fontSize(size);
+        const natural = doc.widthOfString(s, { characterSpacing: cs({ ...a, size }, s) });
+        if (natural > w) size = size * (w / natural) * 0.995;
+        doc.fontSize(size).fillColor(a.color ?? INK).text(s, x, yy + ((a.size ?? 8) - size) * 0.5, { width: w, align: a.align ?? "left", lineBreak: false, characterSpacing: cs({ ...a, size }, s) });
       };
 
       const pageHeader = (title: string, titleEn?: string) => {
         doc.addPage(); kinds.push("page");
-        text("Health", M, 14, 80, { size: 21, bold: true, color: NAVY });
-        doc.font("th-b").fontSize(8.5).fillColor(NAVY).text("Check up report", M + 74, 21, { lineBreak: false });
-        text("รายงานผลการตรวจสุขภาพ", M, 38, 150, { size: 8.5, color: NAVY });
-        text("ปรึกษาแพทย์ได้ที่นี่", PW - M - 160, 15, 112, { size: 10.5, bold: true, color: NAVY, align: "right" });
-        text("Medical consultation available here", PW - M - 160, 30, 112, { size: 4.8, color: NAVY, align: "right" });
-        doc.roundedRect(PW - M - 44, 12, 44, 36, 5).fill("#000000");
-        if (qr) { doc.roundedRect(PW - M - 42, 14, 24, 24, 1).fill("#FFFFFF"); doc.image(qr, PW - M - 41, 15, { width: 22, height: 22 }); text("SCAN", PW - M - 17, 17, 16, { size: 5, bold: true, color: "#FFFFFF", align: "center" }); text("ME", PW - M - 17, 25, 16, { size: 7, bold: true, color: "#FFFFFF", align: "center" }); }
-        else text("SCAN ME", PW - M - 44, 26, 44, { size: 6, bold: true, color: "#FFFFFF", align: "center" });
-        doc.roundedRect(M, 54, W, 20, 8).fill(NAVY);
+        // Same places and sizes as the master's page header (Canva px x 0.75 = pt).
+        line1("Health", 25.4, 19.6, 51.5, { size: 17.16, bold: true });
+        line1("Check up report", 78.0, 27.4, 70, { size: 8.93, bold: true });
+        line1("รายงานผลการตรวจสุขภาพ", 25.4, 35.2, 120, { size: 10.79, track: 0 });
+        line1("ปรึกษาแพทย์ได้ที่นี่", 243.5, 26.0, 89.4, { size: 12.69, align: "center" });
+        line1("Medical consultation available here", 243.5, 40.4, 89.4, { size: 5.55, align: "center" });
+        doc.rect(336.8, 21.0, 57.3, 28.3).fill("#000000");
+        if (qr) { doc.rect(337.6, 21.8, 26.6, 26.6).fill("#FFFFFF"); doc.image(qr, 338.6, 22.8, { width: 24.6, height: 24.6 }); }
+        line1("SCAN", 368.2, 23.6, 21.7, { size: 7.64, color: "#FFFFFF", align: "center", track: 0 }); line1("ME", 367.5, 28.6, 22.7, { size: 15.29, color: "#FFFFFF", align: "center", track: 0 });
+        doc.roundedRect(17.7, 56.8, 384.1, 19.8, 7.5).fill(NAVY);
         const t = titleEn ? `${title} • ${titleEn}` : title;
-        text(t, M + 6, 59.5, W - 12, { size: t.length > 62 ? 8 : 9.5, bold: true, color: "#FFFFFF", align: "center" });
+        line1(t, 17.7, 60.2, 384.1, { size: t.length > 62 ? 8.5 : 10.01, bold: true, color: "#FFFFFF", align: "center", track: 0 });
         y = TOP;
       };
       const ensure = (need: number, title: string, titleEn?: string) => { if (y + need > BOTTOM) pageHeader(title, titleEn); };
@@ -73,12 +91,14 @@ export async function generateReportPdf(report: Report, o: { consultUrl: string 
       text("รายงานผลการตรวจสุขภาพ", 72 * sx, 404, 380, { size: 22, color: NAVY });
       if (fs.existsSync(LOGOS)) doc.image(LOGOS, 50 * sx, 440, { width: 485 * sx });
       const footer = (n: number | null, total: number | null) => {
-        doc.moveTo(M, PH - 38).lineTo(PW - M, PH - 38).strokeColor("#D1D5DB").lineWidth(0.4).stroke();
-        if (fs.existsSync(LOGOS)) doc.image(LOGOS, M, PH - 33, { height: 14 });
-        if (n != null) text(`หน้าที่ ${String(n).padStart(2, "0")} จาก ${total}`, PW / 2 - 40, PH - 49, 80, { size: 5, align: "center", color: MUTED });
-        text(BACK_COVER.social, PW / 2 - 55, PH - 28, 110, { size: 7.5, color: "#374151", align: "center" });
-        text(BACK_COVER.slogan[0], PW - M - 100, PH - 31, 100, { size: 6.5, bold: true, color: NAVY, align: "right" });
-        text(BACK_COVER.slogan[1], PW - M - 100, PH - 23, 100, { size: 5.8, color: NAVY, align: "right" });
+        // Same places and sizes as the master's page footer.
+        doc.save().opacity(0.1).moveTo(42.0, 562.5).lineTo(377.6, 562.5).strokeColor(NAVY).lineWidth(0.75).stroke().restore();
+        if (fs.existsSync(LOGOS)) doc.image(LOGOS, 25.4, 566.6, { fit: [72.1, 15.6] });
+        if (n != null) line1(`หน้าที่ ${String(n).padStart(2, "0")} จาก ${total}`, 191.3, 553.2, 35.5, { size: 5, align: "center" });
+        if (n != null && report.header.employeeCode) line1(report.header.employeeCode, 226.9, 553.2, 167.2, { size: 5, align: "right" });
+        line1(BACK_COVER.social, 181.6, 568.4, 90.5, { size: 8.34, thin: true, color: "#000000", align: "center", track: 0 });
+        line1(BACK_COVER.slogan[0], 301.2, 566.3, 92.9, { size: 7.27, color: NAVY, track: 0 });
+        line1(BACK_COVER.slogan[1], 301.2, 573.0, 92.9, { size: 6.36, color: NAVY, track: 0 });
       };
 
       // ── general information ──
@@ -185,15 +205,21 @@ export async function generateReportPdf(report: Report, o: { consultUrl: string 
       const explainPage = (s: RSection) => {
         const rows = s.rows.filter((r) => !!r.explain);
         if (!rows.length) return;
+        // The master's "what is this test?" page: intro at 8pt, then 21.9pt rows every 23.95pt — name 8pt bold, Thai 6pt, meaning 7pt at x 157.
         pageHeader(s.th, s.en);
-        if (s.intro) { const hh = h(s.intro.body, W - 8, 6.8); text(s.intro.body, M + 4, y, W - 8, { size: 6.8 }); y += hh + 8; }
+        y = 85.5;
+        // The master flows the intro as one paragraph and keeps every meaning on one line.
+        if (s.intro) { const ib = s.intro.body.replace(/\s*\n\s*/g, " "); const hh = h(ib, 361, 8, false, 0.5); text(ib, 29.3, y, 361, { size: 8, lineGap: 0.5 }); y += hh + 8; } else y = 124.4;
         rows.forEach((r, i) => {
-          const th = h(r.explain!, 215, 6.3), rh = Math.max(20, th + 8);
-          if (y + rh > BOTTOM) { pageHeader(s.th, s.en); }
-          doc.roundedRect(M, y, W, rh - 1.5, 3).fill(i % 2 ? ROW_B : ROW_A);
-          line1(r.en, M + 8, y + 3, 140, { size: 7.6, bold: true }); line1(r.th, M + 8, y + 12.5, 140, { size: 5.2, color: "#374151" });
-          text(r.explain!, M + 160, y + 4, 215, { size: 6.3 });
-          y += rh;
+          // A meaning that nearly fits one line stays on one (as in the master's blood-count page); a longer one wraps at 7pt in a taller row.
+          const ex = r.explain!.replace(/\s*\n\s*/g, " ");
+          doc.font("th").fontSize(7); const one = doc.widthOfString(ex) <= 244.8 * 1.08;
+          const eh = one ? 8.3 : h(ex, 244.8, 7, false, 0.5), rh = one ? 21.9 : Math.max(21.9, eh + 8);
+          if (y + rh > BOTTOM) { pageHeader(s.th, s.en); y = 85.5; }
+          doc.roundedRect(17.7, y, 384.1, rh, 3).fill(i % 2 ? ROW_B : ROW_A);
+          line1(r.en, 35.2, y + rh / 2 - 8.8, 114.2, { size: 8, bold: true }); line1(r.th, 35.2, y + rh / 2 + 0.6, 114.2, { size: 6 });
+          if (one) line1(ex, 157.0, y + 6.2, 244.8, { size: 7 }); else text(ex, 157.0, y + (rh - eh) / 2, 244.8, { size: 7, lineGap: 0.5 });
+          y += rh + 2.05;
         });
       };
 
