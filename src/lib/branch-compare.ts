@@ -88,7 +88,7 @@ export function buildComparison(range: InsightRange, A: BranchSnapshot, B: Branc
   // 1) sales
   const growth = (t: RangeSalesTotals, p: RangeSalesTotals) => (p.nett > 0 && t.days > 0 ? round2(((t.nett - p.nett) / p.nett) * 100) : null);
   groups.push({
-    key: "sales", title: "ยอดขาย · บิล · เป้า", blurb: "ภาพรวมรายได้ของสองสาขาในช่วงเดียวกัน",
+    key: "sales", title: "Sales · bills · target ยอดขาย · บิล · เป้า", blurb: "ภาพรวมรายได้ของสองสาขาในช่วงเดียวกัน",
     metrics: [
       makeMetric("nett", "ยอดขายสุทธิ", "baht", aHas ? A.totals.nett : null, bHas ? B.totals.nett : null, { higherIsBetter: true }),
       makeMetric("bills", "จำนวนบิล", "count", aHas ? A.totals.bills : null, bHas ? B.totals.bills : null, { higherIsBetter: true }),
@@ -106,7 +106,7 @@ export function buildComparison(range: InsightRange, A: BranchSnapshot, B: Branc
 
   // 2) guests
   groups.push({
-    key: "guests", title: "ลูกค้า", blurb: "จำนวนคนต่อบิลและยอดใช้จ่ายต่อหัว (จากจำนวนลูกค้าใน POS)",
+    key: "guests", title: "Customers ลูกค้า", blurb: "จำนวนคนต่อบิลและยอดใช้จ่ายต่อหัว (จากจำนวนลูกค้าใน POS)",
     metrics: [
       makeMetric("party", "คนต่อบิล", "num", nz(ba.guests.avgPartySize), nz(bb.guests.avgPartySize), { hint: "ยิ่งมาเป็นกลุ่มใหญ่ ยอดต่อบิลมักสูง" }),
       makeMetric("perHead", "ยอดต่อหัว", "baht", nz(ba.guests.avgSpendPerHead), nz(bb.guests.avgSpendPerHead), { higherIsBetter: true }),
@@ -118,7 +118,7 @@ export function buildComparison(range: InsightRange, A: BranchSnapshot, B: Branc
 
   // 3) discount / void
   groups.push({
-    key: "quality", title: "ส่วนลด · ยกเลิกบิล · คืนเงิน", blurb: "คุณภาพการขายและการควบคุม — ยิ่งต่ำยิ่งดี",
+    key: "quality", title: "Discounts · voids · refunds ส่วนลด · ยกเลิกบิล · คืนเงิน", blurb: "คุณภาพการขายและการควบคุม — ยิ่งต่ำยิ่งดี",
     metrics: [
       makeMetric("discPct", "ส่วนลดเฉลี่ย % ของยอดก่อนลด", "pct", aHas ? nz(ba.discount.avgDiscountPct) : null, bHas ? nz(bb.discount.avgDiscountPct) : null, { higherIsBetter: false }),
       makeMetric("discTotal", "ส่วนลดรวม", "baht", aHas ? ba.discount.totalDiscount : null, bHas ? bb.discount.totalDiscount : null, { higherIsBetter: false }),
@@ -132,16 +132,16 @@ export function buildComparison(range: InsightRange, A: BranchSnapshot, B: Branc
 
   // 4) channels
   groups.push({
-    key: "channels", title: "ช่องทางขาย · ช่องทางจ่ายเงิน · แหล่งที่มา", blurb: "สัดส่วนยอดขายตามประเภทออร์เดอร์ วิธีชำระเงิน และแหล่งที่มา",
+    key: "channels", title: "Sales channels · payments · sources ช่องทางขาย · ช่องทางจ่ายเงิน · แหล่งที่มา", blurb: "สัดส่วนยอดขายตามประเภทออร์เดอร์ วิธีชำระเงิน และแหล่งที่มา",
     metrics: [
       textMetric("topType", "ช่องทางขายหลัก", topSlice(ba.channels.types), topSlice(bb.channels.types)),
       textMetric("topPay", "วิธีจ่ายเงินหลัก", topSlice(ba.channels.payments), topSlice(bb.channels.payments)),
       textMetric("topSource", "แหล่งที่มาหลัก", topSlice(ba.channels.sources), topSlice(bb.channels.sources))
     ],
     details: [
-      { title: "ประเภทออร์เดอร์ (ช่องทางขาย)", rows: unionRows(ba.channels.types, bb.channels.types) },
-      { title: "วิธีจ่ายเงิน", rows: unionRows(ba.channels.payments, bb.channels.payments) },
-      { title: "แหล่งที่มา", rows: unionRows(ba.channels.sources, bb.channels.sources) }
+      { title: "Order types ประเภทออร์เดอร์ (ช่องทางขาย)", rows: unionRows(ba.channels.types, bb.channels.types) },
+      { title: "Payment methods วิธีจ่ายเงิน", rows: unionRows(ba.channels.payments, bb.channels.payments) },
+      { title: "Sources แหล่งที่มา", rows: unionRows(ba.channels.sources, bb.channels.sources) }
     ]
   });
 
@@ -152,7 +152,7 @@ export function buildComparison(range: InsightRange, A: BranchSnapshot, B: Branc
     return [...hours].sort((p, q) => p - q).map((h) => ({ label: hh(h)!, a: fx(h, x), b: fx(h, y) }));
   };
   groups.push({
-    key: "rhythm", title: "จังหวะเวลา", blurb: "วันธรรมดา / สุดสัปดาห์ / วันเงินออก และชั่วโมงที่ขายดี",
+    key: "rhythm", title: "Timing patterns จังหวะเวลา", blurb: "วันธรรมดา / สุดสัปดาห์ / วันเงินออก และชั่วโมงที่ขายดี",
     metrics: [
       makeMetric("wkdayAvg", "ยอดเฉลี่ยวันธรรมดา", "baht", nz(ba.rhythm.weekdayAvgNett), nz(bb.rhythm.weekdayAvgNett), { higherIsBetter: true }),
       makeMetric("wkendAvg", "ยอดเฉลี่ยสุดสัปดาห์", "baht", nz(ba.rhythm.weekendAvgNett), nz(bb.rhythm.weekendAvgNett), { higherIsBetter: true }),
@@ -163,7 +163,7 @@ export function buildComparison(range: InsightRange, A: BranchSnapshot, B: Branc
       textMetric("peakWkday", "ชั่วโมงขายดี (วันธรรมดา)", hh(ba.hourlyDayType.weekday.peakHour), hh(bb.hourlyDayType.weekday.peakHour)),
       textMetric("peakWkend", "ชั่วโมงขายดี (สุดสัปดาห์)", hh(ba.hourlyDayType.weekend.peakHour), hh(bb.hourlyDayType.weekend.peakHour))
     ],
-    details: [{ title: "ยอดขายรายชั่วโมง", rows: hourRows(ba.receipt, bb.receipt) }]
+    details: [{ title: "Hourly sales ยอดขายรายชั่วโมง", rows: hourRows(ba.receipt, bb.receipt) }]
   });
 
   // 6) menu
@@ -172,7 +172,7 @@ export function buildComparison(range: InsightRange, A: BranchSnapshot, B: Branc
     return Array.from({ length: Math.max(x.length, y.length, 0) }, (_, i) => ({ label: `#${i + 1}`, a: f(x[i], tx), b: f(y[i], ty) }));
   };
   groups.push({
-    key: "menu", title: "เมนู", blurb: "เมนูขายดี สัดส่วนเครื่องดื่ม/ของหวาน/อาหาร และความกระจุกของเมนู",
+    key: "menu", title: "Menu เมนู", blurb: "เมนูขายดี สัดส่วนเครื่องดื่ม/ของหวาน/อาหาร และความกระจุกของเมนู",
     metrics: [
       makeMetric("beverage", "สัดส่วนเครื่องดื่ม %", "pct", aHas ? nz(ba.beverage.beveragePct) : null, bHas ? nz(bb.beverage.beveragePct) : null),
       makeMetric("dessert", "สัดส่วนของหวาน %", "pct", aHas ? nz(ba.beverage.dessertPct) : null, bHas ? nz(bb.beverage.dessertPct) : null),
@@ -182,7 +182,7 @@ export function buildComparison(range: InsightRange, A: BranchSnapshot, B: Branc
       makeMetric("top5", "เมนู Top 5 คิดเป็น % ของยอด", "pct", nz(ba.concentration.top5Pct), nz(bb.concentration.top5Pct), { hint: "สูง = พึ่งไม่กี่เมนู · ต่ำ = กระจายดี" }),
       makeMetric("for80", "จำนวนเมนูที่ทำยอดถึง 80%", "count", ba.concentration.countFor80 || null, bb.concentration.countFor80 || null)
     ],
-    details: [{ title: "เมนูขายดี 8 อันดับ (ตามยอดขาย)", rows: itemRows(A.topItems, B.topItems, ba.concentration.total, bb.concentration.total) }]
+    details: [{ title: "Top 8 menu items เมนูขายดี 8 อันดับ (ตามยอดขาย)", rows: itemRows(A.topItems, B.topItems, ba.concentration.total, bb.concentration.total) }]
   });
 
   const { highlights, summary } = deriveHighlights(groups, A.ref, B.ref);

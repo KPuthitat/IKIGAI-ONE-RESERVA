@@ -23,7 +23,7 @@ export default function BudgetModal({ data, onClose, onSaved }: { data: Overview
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
       <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <div className="px-6 pt-5 pb-3 border-b border-slate-100 flex items-center justify-between gap-3 flex-wrap">
-          <div><div className="text-lg font-bold text-slate-800">ตั้งงบประมาณ ปี {data.year + 543}</div><div className="text-xs text-slate-500">ใส่เฉพาะหมวดที่ต้องการคุมงบ · เว้นว่าง = ไม่ตั้งงบ</div></div>
+          <div><div className="text-lg font-bold text-slate-800">Set annual budget ตั้งงบประมาณ ปี {data.year + 543}</div><div className="text-xs text-slate-500">ใส่เฉพาะหมวดที่ต้องการคุมงบ · เว้นว่าง = ไม่ตั้งงบ</div></div>
           <select className="input !w-auto" value={branchId} onChange={(e) => { setBranchId(Number(e.target.value)); setEdits({}); }}>
             {data.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
           </select>

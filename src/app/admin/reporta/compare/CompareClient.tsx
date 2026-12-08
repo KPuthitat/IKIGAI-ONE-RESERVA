@@ -18,13 +18,31 @@ function fmt(m: CompareMetric, v: number | null, text?: string | null): string {
   return String(v);
 }
 
-function gapText(m: CompareMetric): string {
-  if (m.unit === "text" || m.diff == null) return "—";
-  if (m.diff === 0) return "เท่ากัน";
-  const sign = m.diff > 0 ? "+" : "−";
-  if (m.unit === "pct") return `${sign}${Math.abs(m.diff)} จุด`;
+// Each branch keeps ONE colour everywhere on the page (selectors, column heads, bars, highlights) so left / right is never a guess.
+const COLOR_A = "#2563eb", COLOR_B = "#d97706";
+
+/** The gap as words: which side is higher and by how much. ◀ = left higher, ▶ = right higher. */
+function gapText(m: CompareMetric): { arrow: string; text: string } {
+  if (m.unit === "text" || m.diff == null) return { arrow: "", text: "—" };
+  if (m.diff === 0) return { arrow: "", text: "เท่ากัน" };
+  const arrow = m.diff > 0 ? "◀" : "▶";
+  if (m.unit === "pct") return { arrow, text: `${Math.abs(m.diff)} จุด` };
   const val = m.unit === "baht" ? `฿${thb(Math.abs(m.diff))}` : String(Math.abs(m.diff));
-  return m.diffPct != null ? `${sign}${val} (${sign}${Math.abs(m.diffPct)}%)` : `${sign}${val}`;
+  return { arrow, text: m.diffPct != null ? `${val} (${Math.abs(m.diffPct)}%)` : val };
+}
+
+/** Two thin bars (left branch over right branch) on one scale, so the size of the gap is visible without reading the numbers. */
+function Bars({ m }: { m: CompareMetric }) {
+  if (m.unit === "text" || m.a == null || m.b == null || m.a < 0 || m.b < 0) return null;
+  const max = Math.max(m.a, m.b);
+  if (max <= 0) return null;
+  const w = (v: number) => `${Math.max(2, (v / max) * 100)}%`;
+  return (
+    <div className="w-32 space-y-1" aria-hidden>
+      <div className="h-1.5 rounded-full bg-slate-100"><div className="h-full rounded-full" style={{ width: w(m.a), background: COLOR_A }} /></div>
+      <div className="h-1.5 rounded-full bg-slate-100"><div className="h-full rounded-full" style={{ width: w(m.b), background: COLOR_B }} /></div>
+    </div>
+  );
 }
 
 export default function CompareClient({
@@ -44,6 +62,7 @@ export default function CompareClient({
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pin, setPin] = useState("");
   const [showSend, setShowSend] = useState(false);
+  const [showAllHl, setShowAllHl] = useState(false);
 
   function go(next: { a?: number; b?: number; kind?: "month" | "week"; key?: string }) {
     const na = next.a ?? a, nb = next.b ?? b, nk = next.kind ?? kind;
@@ -92,19 +111,21 @@ export default function CompareClient({
   const renderRow = (m: CompareMetric) => {
     const aWin = m.winner === "a", bWin = m.winner === "b";
     const isOpen = !!open[m.key];
+    const gap = gapText(m);
     return (
       <Fragment key={m.key}>
-        <tr className="border-t border-slate-100 cursor-pointer hover:bg-slate-50" onClick={() => setOpen((o) => ({ ...o, [m.key]: !o[m.key] }))}>
-          <td className="py-2 pr-2 text-slate-700">{m.label}{notes[m.key] ? <span title="มีบทเรียนจดไว้" className="ml-1 text-amber-500">✎</span> : null}</td>
-          <td className={`py-2 px-2 text-right tabular-nums ${aWin ? "font-bold text-emerald-700 bg-emerald-50" : ""}`}>{fmt(m, m.a, m.aText)}{aWin ? " ✓" : ""}</td>
-          <td className={`py-2 px-2 text-right tabular-nums ${bWin ? "font-bold text-emerald-700 bg-emerald-50" : ""}`}>{fmt(m, m.b, m.bText)}{bWin ? " ✓" : ""}</td>
-          <td className="py-2 pl-2 text-right text-xs text-slate-500 whitespace-nowrap">{gapText(m)}</td>
+        <tr className="border-t border-slate-100 cursor-pointer hover:bg-slate-50/80" onClick={() => setOpen((o) => ({ ...o, [m.key]: !o[m.key] }))}>
+          <td className="py-3 pr-3 text-slate-800 font-medium">{m.label}{notes[m.key] ? <span title="มีบทเรียนจดไว้" className="ml-1 text-amber-500">✎</span> : null}</td>
+          <td className="py-3 px-2 text-right tabular-nums"><span className={`inline-block rounded-lg px-2.5 py-1 ${aWin ? "bg-emerald-50 text-emerald-700 font-bold ring-1 ring-emerald-200" : "text-slate-700"}`}>{fmt(m, m.a, m.aText)}{aWin ? " ✓" : ""}</span></td>
+          <td className="py-3 px-2 text-right tabular-nums"><span className={`inline-block rounded-lg px-2.5 py-1 ${bWin ? "bg-emerald-50 text-emerald-700 font-bold ring-1 ring-emerald-200" : "text-slate-700"}`}>{fmt(m, m.b, m.bText)}{bWin ? " ✓" : ""}</span></td>
+          <td className="py-3 px-2 hidden sm:table-cell"><Bars m={m} /></td>
+          <td className="py-3 pl-2 text-right text-xs text-slate-500 whitespace-nowrap tabular-nums">{gap.arrow && <span className="mr-1 text-slate-400">{gap.arrow}</span>}{gap.text}</td>
         </tr>
         {isOpen && (
-          <tr className="bg-slate-50/60">
-            <td colSpan={4} className="px-2 pb-3">
-              {m.hint && <div className="text-[11px] text-slate-500 pt-1">{m.hint}</div>}
-              {m.higherIsBetter == null && <div className="text-[11px] text-slate-400">พารามิเตอร์นี้ไม่มีฝั่งที่ "ดีกว่า" ตายตัว — ใช้ชวนคุยว่าต่างกันเพราะอะไร</div>}
+          <tr className="bg-slate-50/70">
+            <td colSpan={5} className="px-3 pb-3">
+              {m.hint && <div className="text-xs text-slate-500 pt-2">{m.hint}</div>}
+              {m.higherIsBetter == null && <div className="text-xs text-slate-400 pt-1">พารามิเตอร์นี้ไม่มีฝั่งที่ "ดีกว่า" ตายตัว — ใช้ชวนคุยว่าต่างกันเพราะอะไร</div>}
               {noteBox(m.key, m.label)}
             </td>
           </tr>
@@ -114,19 +135,20 @@ export default function CompareClient({
   };
 
   const renderGroup = (g: CompareGroup) => (
-    <div key={g.key} className="card space-y-2">
+    <div key={g.key} className="card space-y-3 !border-l-4 !border-l-brand/60">
       <div>
-        <h2 className="font-semibold text-slate-800">{g.title}</h2>
+        <h2 className="text-base font-bold text-slate-800">{g.title}</h2>
         <p className="text-xs text-slate-500">{g.blurb}</p>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
-            <tr className="text-xs text-slate-500">
-              <th className="text-left font-medium py-1 pr-2">พารามิเตอร์</th>
-              <th className="text-right font-medium py-1 px-2">{cmp.a.name}</th>
-              <th className="text-right font-medium py-1 px-2">{cmp.b.name}</th>
-              <th className="text-right font-medium py-1 pl-2">ส่วนต่าง (ซ้าย − ขวา)</th>
+            <tr className="text-xs">
+              <th className="text-left font-medium py-1 pr-3 text-slate-400">พารามิเตอร์</th>
+              <th className="text-right font-semibold py-1 px-2"><span className="inline-flex items-center gap-1.5 text-slate-700"><span className="w-2.5 h-2.5 rounded-full" style={{ background: COLOR_A }} />{cmp.a.name}</span></th>
+              <th className="text-right font-semibold py-1 px-2"><span className="inline-flex items-center gap-1.5 text-slate-700"><span className="w-2.5 h-2.5 rounded-full" style={{ background: COLOR_B }} />{cmp.b.name}</span></th>
+              <th className="hidden sm:table-cell py-1 px-2 text-left font-medium text-slate-400">เทียบกัน</th>
+              <th className="text-right font-medium py-1 pl-2 text-slate-400">ต่างกัน (◀ ซ้ายสูงกว่า · ▶ ขวาสูงกว่า)</th>
             </tr>
           </thead>
           <tbody>{g.metrics.map((m) => renderRow(m))}</tbody>
@@ -138,16 +160,17 @@ export default function CompareClient({
             {openDetail[g.key] ? "ซ่อนรายละเอียด" : "ดูรายละเอียดซ้าย–ขวา"}
           </button>
           {openDetail[g.key] && g.details.map((d) => (
-            <div key={d.title} className="mt-2">
+            <div key={d.title} className="mt-3">
               <div className="text-xs font-semibold text-slate-600">{d.title}</div>
               {d.rows.length === 0 ? <div className="text-xs text-slate-400">ยังไม่มีข้อมูล</div> : (
-                <table className="w-full text-xs mt-1">
+                <table className="w-full text-sm mt-1">
+                  <thead><tr className="text-[11px] text-slate-400"><th className="text-left font-medium py-1" /><th className="text-right font-medium py-1 px-2"><span style={{ color: COLOR_A }}>●</span> {cmp.a.name}</th><th className="text-right font-medium py-1 pl-2"><span style={{ color: COLOR_B }}>●</span> {cmp.b.name}</th></tr></thead>
                   <tbody>
                     {d.rows.map((r) => (
                       <tr key={r.label} className="border-t border-slate-100">
-                        <td className="py-1 pr-2 text-slate-600">{r.label}</td>
-                        <td className="py-1 px-2 text-right tabular-nums">{r.a}</td>
-                        <td className="py-1 pl-2 text-right tabular-nums">{r.b}</td>
+                        <td className="py-1.5 pr-2 text-slate-700">{r.label}</td>
+                        <td className="py-1.5 px-2 text-right tabular-nums">{r.a}</td>
+                        <td className="py-1.5 pl-2 text-right tabular-nums">{r.b}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -169,14 +192,14 @@ export default function CompareClient({
       <div className="card space-y-3">
         <div className="flex flex-wrap items-end gap-3">
           <div>
-            <label className="label !text-xs">สาขาซ้าย</label>
+            <label className="label !text-xs"><span style={{ color: COLOR_A }}>●</span> สาขาซ้าย</label>
             <select className="input !w-auto" value={a} onChange={(e) => go({ a: Number(e.target.value) })}>
               {branches.map((x) => <option key={x.id} value={x.id} disabled={x.id === b}>{x.name}</option>)}
             </select>
           </div>
           <button className="btn btn-secondary text-sm" title="สลับซ้าย-ขวา" onClick={() => go({ a: b, b: a })}>⇄</button>
           <div>
-            <label className="label !text-xs">สาขาขวา</label>
+            <label className="label !text-xs"><span style={{ color: COLOR_B }}>●</span> สาขาขวา</label>
             <select className="input !w-auto" value={b} onChange={(e) => go({ b: Number(e.target.value) })}>
               {branches.map((x) => <option key={x.id} value={x.id} disabled={x.id === a}>{x.name}</option>)}
             </select>
@@ -201,9 +224,12 @@ export default function CompareClient({
 
       {msg && <div className={`text-sm rounded-lg px-3 py-2 ${msg.ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-700"}`}>{msg.text}</div>}
 
-      <div className="card space-y-2">
+      <div className="card space-y-4">
         <div className="flex items-start justify-between gap-2 flex-wrap">
-          <h2 className="font-semibold text-slate-800">ความต่างที่ควรคุยกัน</h2>
+          <div>
+            <h2 className="text-base font-bold text-slate-800">Points to discuss ความต่างที่ควรคุยกัน</h2>
+            <p className="text-xs text-slate-500">ระบบเลือกเฉพาะเรื่องที่ต่างกันมากพอ เรียงจากต่างมากไปน้อย</p>
+          </div>
           <button className="btn btn-secondary text-sm" onClick={() => setShowSend((s) => !s)}>ส่งสรุปเข้ากลุ่ม LINE HOD</button>
         </div>
         {showSend && (
@@ -212,15 +238,44 @@ export default function CompareClient({
             <button className="btn btn-primary text-sm" disabled={busy === "send" || pin.length !== 4} onClick={send}>ยืนยันส่ง</button>
           </div>
         )}
-        <ul className="text-sm space-y-1">
-          {cmp.summary.map((s) => <li key={s} className="text-slate-700">• {s}</li>)}
-        </ul>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          {([[cmp.a.name, COLOR_A], [cmp.b.name, COLOR_B]] as const).map(([name, color]) => {
+            const mine = cmp.highlights.filter((h) => h.winnerName === name);
+            return (
+              <div key={name} className="rounded-xl border border-slate-200 p-3" style={{ borderTopWidth: 3, borderTopColor: color }}>
+                <div className="text-sm font-bold text-slate-800">{name} <span className="font-normal text-slate-500">เด่นกว่าเรื่อง</span></div>
+                {mine.length === 0 ? <div className="text-xs text-slate-400 mt-1">ไม่มีเรื่องที่เด่นกว่าชัดเจน</div> : (
+                  <div className="flex flex-wrap gap-1.5 mt-2">
+                    {mine.map((h) => <span key={h.key} className="text-xs rounded-full px-2.5 py-1 bg-slate-50 text-slate-700 ring-1 ring-slate-200">{h.label}</span>)}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        {cmp.highlights.some((h) => h.winnerName == null) && (
+          <div className="text-xs text-slate-600"><b>ต่างกันมากแต่ไม่มีฝั่งที่ “ดีกว่า” ตายตัว (ชวนคุยว่าเพราะอะไร):</b> {cmp.highlights.filter((h) => h.winnerName == null).map((h) => h.label).join(" · ")}</div>
+        )}
+
         {cmp.highlights.length > 0 && (
-          <ol className="text-sm space-y-1 list-decimal pl-5 border-t border-slate-100 pt-2">
-            {cmp.highlights.map((h) => (
-              <li key={h.key} className="text-slate-700">{h.text}</li>
-            ))}
-          </ol>
+          <div>
+            <ol className="space-y-2">
+              {(showAllHl ? cmp.highlights : cmp.highlights.slice(0, 5)).map((h, i) => {
+                const color = h.winnerName === cmp.a.name ? COLOR_A : h.winnerName === cmp.b.name ? COLOR_B : "#94a3b8";
+                return (
+                  <li key={h.key} className="flex gap-3 rounded-lg bg-slate-50/70 px-3 py-2">
+                    <span className="w-6 h-6 shrink-0 rounded-full text-[11px] font-bold text-white flex items-center justify-center" style={{ background: color }}>{i + 1}</span>
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-slate-800">{h.label}{h.winnerName ? <span className="ml-2 text-xs font-medium" style={{ color }}>{h.winnerName} ดีกว่า</span> : null}</div>
+                      <div className="text-xs text-slate-500 leading-relaxed">{h.text}</div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+            {cmp.highlights.length > 5 && <button className="mt-2 text-sm text-brand underline" onClick={() => setShowAllHl((v) => !v)}>{showAllHl ? "แสดงน้อยลง" : `ดูทั้งหมด ${cmp.highlights.length} เรื่อง`}</button>}
+          </div>
         )}
         {noteBox("overall", "ภาพรวมการเทียบครั้งนี้")}
       </div>
