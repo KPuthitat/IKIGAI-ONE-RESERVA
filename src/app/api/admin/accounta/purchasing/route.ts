@@ -9,7 +9,7 @@ import { listBankAccounts } from "@/lib/bank-recon";
 import { CAPEX_CATEGORY_NAME } from "@/lib/accounta";
 import { noticeFlex, pushIndividually } from "@/lib/special-duty-notify";
 import {
-  approverRecipients, budgetImpact, cancelPr, createPr, decidePr, memoSkipDefault, getPo, getPr, isApprover, issuePo, linkBills, listItems, listLinkableBills, listLinkedBills, listPrs,
+  approverRecipients, budgetImpact, cancelPr, createPr, decidePr, memoSkipDefault, setMemoSkipReason, getPo, getPr, isApprover, issuePo, linkBills, listItems, listLinkableBills, listLinkedBills, listPrs,
   receivePo, reopenPr, setBudget, submitPr, unlinkBill, updatePr, usageTable, userLine, type PrInput, type PrRow
 } from "@/lib/purchasing";
 import { awaitingOrDecidedBy, Body, purchasingError, purchasingGate, visibleBranches } from "@/lib/purchasing-api";
@@ -99,6 +99,12 @@ export async function POST(req: Request) {
         const pr = decidePr(d.id, d.approve, d.note ?? "", v);
         if (pr.status === "submitted") notifyRemaining(pr); else notifyRequester(pr);   // still waiting for the rule: tell the executives who may still approve
         logPersonaAction(g.user.id, d.approve ? "purchasing.pr.approve" : "purchasing.pr.reject", d.id);
+        return NextResponse.json({ ok: true });
+      }
+      case "set_memo_skip": {
+        if (!d.id) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
+        setMemoSkipReason(d.id, d.memo_skip_reason ?? "", v);
+        logPersonaAction(g.user.id, "purchasing.pr.memo_skip", d.id);
         return NextResponse.json({ ok: true });
       }
       case "reopen": if (!d.id) return NextResponse.json({ error: "invalid_body" }, { status: 400 }); reopenPr(d.id, v); return NextResponse.json({ ok: true });

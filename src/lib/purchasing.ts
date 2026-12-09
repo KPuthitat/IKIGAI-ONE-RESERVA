@@ -256,6 +256,14 @@ function mayKeyThis(v: Viewer, pr: PrRow): boolean {
 }
 
 /** Only a draft can be edited; the requester's branch admins and approvers may do it. */
+/** Write (or fix) only the "why no บันทึกข้อความ" reason of a draft PR — so it can be filled in right where the error shows. */
+export function setMemoSkipReason(id: number, reason: string, viewer: Viewer): void {
+  const cur = load(id);
+  if (!mayKeyThis(viewer, cur)) throw new PurchasingError("forbidden");
+  if (cur.status !== "draft") throw new PurchasingError("bad_status");
+  if (cur.memoId != null) throw new PurchasingError("bad_status");
+  getDb().prepare("UPDATE purchase_requests SET memo_skip_reason = ?, updated_at = datetime('now') WHERE id = ?").run((reason ?? "").trim().slice(0, 500), id);
+}
 export function updatePr(id: number, input: PrInput, viewer: Viewer): void {
   const cur = load(id);
   if (!mayKeyThis(viewer, cur)) throw new PurchasingError("forbidden");
