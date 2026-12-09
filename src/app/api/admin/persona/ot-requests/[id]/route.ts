@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getSessionUser } from "@/lib/auth";
 import { getDb, logPersonaAction } from "@/lib/db";
 import { verifyAdminPin } from "@/lib/admin-pin";
+import { otBranchAllowed } from "@/lib/ot-scope";
 
 // PATCH /api/admin/persona/ot-requests/[id]
 // Supervisor/admin approves or rejects an OT request. A day's row carries two
@@ -42,9 +43,11 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 
   const db = getDb();
   const row = db.prepare(
-    "SELECT id, requested_until, requested_from FROM ot_requests WHERE id = ?"
-  ).get(id) as { id: number; requested_until: string; requested_from: string | null } | undefined;
+    "SELECT id, branch_id, requested_until, requested_from FROM ot_requests WHERE id = ?"
+  ).get(id) as { id: number; branch_id: number | null; requested_until: string; requested_from: string | null } | undefined;
   if (!row) return NextResponse.json({ error: "not_found" }, { status: 404 });
+  // An admin/executive of ANOTHER branch must not decide this branch's OT.
+  if (!otBranchAllowed(user, row.branch_id)) return NextResponse.json({ error: "branch_forbidden" }, { status: 403 });
 
   const newStatus = d.action === "approve" ? "approved" : "rejected";
   const nowIso = new Date().toISOString();

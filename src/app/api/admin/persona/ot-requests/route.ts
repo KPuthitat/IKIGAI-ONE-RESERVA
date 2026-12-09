@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionUser } from "@/lib/auth";
 import { getDb, logPersonaAction } from "@/lib/db";
+import { otBranchAllowed } from "@/lib/ot-scope";
 import { verifyAdminPin } from "@/lib/admin-pin";
 import { recomputeLine } from "@/lib/payroll-compute";
 import { estimateOt, otBudget } from "@/lib/ot-budget";
@@ -43,6 +44,7 @@ export async function POST(req: Request) {
   if (!branchId) {
     return NextResponse.json({ error: "no_active_branch" }, { status: 400 });
   }
+  if (!otBranchAllowed(user, branchId)) return NextResponse.json({ error: "branch_forbidden" }, { status: 403 });
 
   const parsed = Body.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) {
