@@ -41,10 +41,10 @@ export const PrBody = z.object({
 });
 
 export const Body = z.object({
-  action: z.enum(["save_pr", "submit", "decide", "reopen", "cancel", "issue_po", "receive", "link_bills", "unlink_bill", "set_budget"]),
+  action: z.enum(["save_pr", "submit", "decide", "reopen", "cancel", "issue_po", "receive", "link_bills", "unlink_bill", "set_budget", "set_memo_skip"]),
   pr: PrBody.optional(),
   id: z.number().int().positive().optional(),
-  approve: z.boolean().optional(), note: z.string().max(1000).optional(), pin: z.string().optional(),
+  approve: z.boolean().optional(), memo_skip_reason: z.string().max(500).optional(), note: z.string().max(1000).optional(), pin: z.string().optional(),
   expected_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(), vendor_name: z.string().max(200).optional(),
   expense_ids: z.array(z.number().int().positive()).max(50).optional(), expense_id: z.number().int().positive().optional(),
   year: z.number().int().min(2000).max(2100).optional(), budget: z.array(z.object({ branch_id: z.number().int().positive(), category: z.string(), amount: z.number().min(0).max(1_000_000_000) })).max(300).optional()

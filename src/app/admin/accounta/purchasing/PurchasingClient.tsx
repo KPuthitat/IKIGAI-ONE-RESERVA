@@ -150,7 +150,7 @@ export default function PurchasingClient({ openPrId }: { openPrId: number | null
 
       {form && <PrFormModal data={data} editId={form.edit} defaultBranch={branchFilter === "all" ? (data.me.adminBranchIds[0] ?? data.branches[0]?.id) : branchFilter}
         onClose={() => setForm(null)} onSaved={async (id) => { setForm(null); await load(); setDetailId(id); }} />}
-      {detailId != null && <PrDetailModal id={detailId} me={data.me} onClose={() => setDetailId(null)} onChanged={load} onEdit={(id) => { setDetailId(null); setForm({ edit: id }); }} />}
+      {detailId != null && <PrDetailModal id={detailId} me={data.me} memoSkipDefault={data.memoSkipDefault ?? ""} onClose={() => setDetailId(null)} onChanged={load} onEdit={(id) => { setDetailId(null); setForm({ edit: id }); }} />}
       {budgetOpen && <BudgetModal data={data} onClose={() => setBudgetOpen(false)} onSaved={async () => { setBudgetOpen(false); await load(); }} />}
     </div>
   );

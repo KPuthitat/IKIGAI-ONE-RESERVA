@@ -14,8 +14,8 @@ const URL_ = "/api/admin/accounta/purchasing";
 
 // One PR with its items, budget effect, decision, PO, receiving and the ACCOUNTA bills linked to it — and the actions
 // each person may take at the current step.
-export default function PrDetailModal({ id, me, onClose, onChanged, onEdit }: {
-  id: number; me: Overview["me"]; onClose: () => void; onChanged: () => Promise<void> | void; onEdit: (id: number) => void;
+export default function PrDetailModal({ id, me, memoSkipDefault, onClose, onChanged, onEdit }: {
+  id: number; me: Overview["me"]; memoSkipDefault: string; onClose: () => void; onChanged: () => Promise<void> | void; onEdit: (id: number) => void;
 }) {
   const [d, setD] = useState<Detail | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -24,6 +24,7 @@ export default function PrDetailModal({ id, me, onClose, onChanged, onEdit }: {
   const [rejecting, setRejecting] = useState(false); const [note, setNote] = useState("");
   const [po, setPo] = useState({ vendor: "", date: "", note: "" }); const [recvNote, setRecvNote] = useState("");
   const [picked, setPicked] = useState<number[]>([]);
+  const [skip, setSkip] = useState<string | null>(null);   // the "why no บันทึกข้อความ" text being typed (null = untouched)
 
   const load = useCallback(async () => {
     const r = await api<Detail>(apiUrl(`${URL_}?id=${id}`));
@@ -163,6 +164,16 @@ export default function PrDetailModal({ id, me, onClose, onChanged, onEdit }: {
             </div>
           )}
 
+          {st === "draft" && canAct && !pr.memoId && (
+            <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 space-y-2" id="memo-skip-box">
+              <div className="text-sm font-semibold text-amber-900">เหตุผลที่ข้ามบันทึกข้อความ <span className="font-normal text-amber-800">(ต้องกรอกก่อนส่งอนุมัติ)</span></div>
+              <textarea className="input w-full" rows={2} maxLength={500} value={skip ?? (pr.memoSkipReason || memoSkipDefault)} onChange={(e) => setSkip(e.target.value)} aria-label="เหตุผลที่ข้ามบันทึกข้อความ" />
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="button" className="btn-secondary text-sm" disabled={busy || !((skip ?? (pr.memoSkipReason || memoSkipDefault)).trim())} onClick={() => act({ action: "set_memo_skip", memo_skip_reason: skip ?? (pr.memoSkipReason || memoSkipDefault) }, () => setSkip(null))}>บันทึกเหตุผล</button>
+                <span className="text-xs text-amber-800">{(pr.memoSkipReason ?? "").trim() ? "บันทึกแล้ว — ส่งอนุมัติได้" : "ข้อความตั้งต้นใส่ไว้ให้แล้ว แก้ตามจริงได้ แล้วกดบันทึก"}</span>
+              </div>
+            </div>
+          )}
           {err && <div className="text-rose-600">{err}</div>}
 
           {/* actions for the current step */}

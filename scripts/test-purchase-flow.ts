@@ -114,6 +114,10 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("a reason shorter than 5 characters does not count", (() => { P.updatePr(noWhy, { branchId: b1, category, title: "ซื้อกระดาษ", vendorName: "ร้าน B", overBudgetReason: "งบ", memoSkipReason: "  ไม่  ", items: [{ description: "กระดาษ", qty: 1, unit: "รีม", unit_price: 120 }] }, V); try { P.submitPr(noWhy, V); return false; } catch (e) { return (e as { code?: string }).code === "memo_skip_reason_required"; } })());
   ok("the prepared text is offered, and it is accepted as the reason", P.memoSkipDefault() === P.DEFAULT_MEMO_SKIP_REASON && (() => { P.updatePr(noWhy, { branchId: b1, category, title: "ซื้อกระดาษ", vendorName: "ร้าน B", overBudgetReason: "งบ", memoSkipReason: P.memoSkipDefault(), items: [{ description: "กระดาษ", qty: 1, unit: "รีม", unit_price: 120 }] }, V); return P.submitPr(noWhy, V).status === "submitted"; })());
   ok("the flow chart shows the reason on the skipped Memo step", F.buildFlow({ prId: noWhy }).steps.find((x) => x.key === "memo")!.lines.some((l) => l.includes(P.DEFAULT_MEMO_SKIP_REASON)));
+  const noWhy2 = P.createPr({ branchId: b1, category, title: "ซื้อปากกา", vendorName: "ร้าน C", overBudgetReason: "งบ", items: [{ description: "ปากกา", qty: 1, unit: "ด้าม", unit_price: 20 }] }, V);
+  P.setMemoSkipReason(noWhy2, "สั่งซื้อของใช้ประจำตามโควตา ไม่ต้องทำบันทึกข้อความ", V);
+  ok("the reason can be written on its own from the detail screen, then the PR submits", P.getPr(noWhy2)!.memoSkipReason.includes("ของใช้ประจำ") && (P.submitPr(noWhy2, V), P.getPr(noWhy2)!.status === "submitted"));
+  ok("the reason cannot be changed once the PR is submitted", (() => { try { P.setMemoSkipReason(noWhy2, "แก้ภายหลัง", V); return false; } catch (e) { return (e as { code?: string }).code === "bad_status"; } })());
   db.prepare("INSERT INTO purchasing_settings (key, value) VALUES ('memo_skip_default', 'ข้อความของผู้บริหาร')").run();
   ok("an executive's own prepared text replaces the built-in one", P.memoSkipDefault() === "ข้อความของผู้บริหาร");
 
