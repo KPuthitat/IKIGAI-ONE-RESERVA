@@ -30,7 +30,7 @@ import ShiftReportLocked from "../ShiftReportLocked";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = { title: "Check list ก่อนเริ่มงาน · PERSONA" };
+export const metadata: Metadata = { title: "รายการตรวจสอบก่อนเริ่มงาน · PERSONA" };
 
 export default function ShiftOpenPage() {
   const user = requireUser();

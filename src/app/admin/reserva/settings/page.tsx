@@ -3,6 +3,7 @@ import { getDb, type Branch } from "@/lib/db";
 import { getLang } from "@/lib/lang-server";
 import { t } from "@/lib/i18n";
 import SettingsClient from "./SettingsClient";
+import ClosedDatesCard from "./ClosedDatesCard";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +19,7 @@ export default function SettingsPage() {
         <p className="text-sm text-slate-500">{branch.name}</p>
       </div>
       <SettingsClient branch={branch} />
+      <ClosedDatesCard />
     </div>
   );
 }

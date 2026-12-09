@@ -1,3 +1,4 @@
+import { closedDatesFrom } from "@/lib/branch-closures";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { headers } from "next/headers";
@@ -78,7 +79,7 @@ export default function BookPage({ params }: { params: { branch: string } }) {
             )}
           </header>
           {branch.status === "open" ? (
-            <BookingForm branch={branch} liffId={liffId} />
+            <BookingForm branch={branch} liffId={liffId} closedDates={closedDatesFrom(branch.id, new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10))} />
           ) : (
             <div className="card text-center py-10 space-y-2">
               <p className="text-lg font-bold text-slate-800">

@@ -1,3 +1,4 @@
+import { hasExplicitPct, planKeyOfCategory } from "@/lib/budget-plan";
 import { NextResponse } from "next/server";
 import { getDb, logPersonaAction } from "@/lib/db";
 import { verifyAdminPin } from "@/lib/admin-pin";
@@ -49,7 +50,8 @@ export async function GET(req: Request) {
     categories: listCategories().map((c) => ({ name: c.name, kind: c.name === CAPEX_CATEGORY_NAME ? "capex" : "opex" })),
     usage: g.positionOnly ? [] : usageTable(year, ids),
     prs: g.positionOnly ? listPrs({ branchIds: ids, year }).filter((r) => r.status === "submitted" && awaitingOrDecidedBy(r.id, g.user.id)) : listPrs({ branchIds: ids, year }),
-    memoSkipDefault: memoSkipDefault()
+    memoSkipDefault: memoSkipDefault(),
+    derivedCategories: derivedCategoryNames(year, ids)
   });
 }
 
@@ -62,7 +64,7 @@ function notifyRemaining(pr: PrRow) {
 }
 function notifyRequester(pr: PrRow) {
   const approved = pr.status === "approved";
-  const lines = [`${pr.prNo} · ${pr.title}`, `ยอดรวม ฿${fmt(pr.total)}`, ...(pr.decisionNote ? [`หมายเหตุ: ${pr.decisionNote}`] : []), ...(approved ? ["ออกใบสั่งซื้อ (PO) ได้เลย"] : [])];
+  const lines = [`${pr.prNo} · ${pr.title}`, `ยอดรวม ฿${fmt(pr.total)}`, ...(pr.decisionNote ? [`หมายเหตุ: ${pr.decisionNote}`] : []), ...(approved ? ["ออกใบสั่งซื้อได้เลย"] : [])];
   pushIndividually([userLine(pr.requestedBy)], noticeFlex({ title: approved ? "ใบขอซื้อได้รับอนุมัติ" : "ใบขอซื้อไม่ได้รับอนุมัติ", lines, url: `${baseUrl()}/admin/accounta/purchasing?pr=${pr.id}`, button: "เปิดดู" }))
     .catch((e) => console.error("purchasing notify requester", e));
 }
@@ -129,4 +131,15 @@ export async function POST(req: Request) {
       }
     }
   } catch (e) { return purchasingError(e); }
+}
+
+/** Category names whose yearly budget comes from the budget plan (COG, COL and any line the plan gives its own percent) in at least one visible branch. */
+function derivedCategoryNames(year: number, branchIds: number[]): string[] {
+  const out = new Set<string>();
+  for (const c of listCategories()) {
+    const key = planKeyOfCategory(c);
+    if (key == null) continue;
+    if (key === "COG" || key === "COL" || branchIds.some((b) => hasExplicitPct(b, year, key))) out.add(c.name);
+  }
+  return [...out];
 }

@@ -77,8 +77,8 @@ export const REPORT_TYPE_ORDER: ReportType[] = [
 ];
 
 const REPORT_TYPE_LABELS: Record<ReportType, string> = {
-  shift_open:     "Check list ก่อนเริ่มงาน",
-  shift_close:    "Check list หลังเลิกงาน",
+  shift_open:     "รายการตรวจสอบก่อนเริ่มงาน",
+  shift_close:    "รายการตรวจสอบหลังเลิกงาน",
   readiness_1130: "รายงานความพร้อมรอบเช้า",
   readiness_1600: "รายงานความพร้อมรอบบ่าย"
 };

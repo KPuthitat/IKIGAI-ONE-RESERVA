@@ -46,7 +46,7 @@ export class VendorRegError extends Error {
 }
 export const VENDOR_REG_ERROR_TH: Record<VendorRegError["code"], string> = {
   not_found: "ไม่พบ vendor", name_required: "กรุณาใส่ชื่อ vendor", duplicate_name: "มี vendor ชื่อนี้ในสาขาแล้ว", forbidden: "เฉพาะผู้ดูแลระบบที่อนุมัติได้",
-  not_complete: "ตอบ Check list ยังไม่ครบ 8 ข้อ จึงยังอนุมัติไม่ได้", nothing_to_approve: "รายการนี้ไม่ได้อยู่ในสถานะรออนุมัติ"
+  not_complete: "ตอบรายการตรวจสอบยังไม่ครบ 8 ข้อ จึงยังอนุมัติไม่ได้", nothing_to_approve: "รายการนี้ไม่ได้อยู่ในสถานะรออนุมัติ"
 };
 
 export type SaveInput = { vendorId?: number | null; name: string; taxId?: string | null; category?: string | null; contact?: string | null; checklist: Checklist };

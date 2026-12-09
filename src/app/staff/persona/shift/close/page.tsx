@@ -24,7 +24,7 @@ import ShiftCloseForm from "./ShiftCloseForm";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = { title: "Check list หลังเลิกงาน · PERSONA" };
+export const metadata: Metadata = { title: "รายการตรวจสอบหลังเลิกงาน · PERSONA" };
 
 export default function ShiftClosePage({
   searchParams

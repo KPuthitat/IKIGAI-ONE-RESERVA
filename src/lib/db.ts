@@ -4086,6 +4086,19 @@ function runMigrations(db: Database.Database): void {
       created_at       TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
+  // Budget plan by the 100% rule (owner 2026-12-09): sales = 100% = profit target + COG + COL + every other operating cost. A cost line is a
+  // PERCENT of the month's sales; scope = 'YYYY' is the default for the whole year, 'YYYY-MM' overrides one month (like the sales target).
+  // key = 'COG' | 'COL' | 'cat:<category name>' | '__profit'. The baht budget is computed (percent × the month's sales base), never typed.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS budget_plan_pct (
+      branch_id  INTEGER NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
+      scope      TEXT NOT NULL,
+      key        TEXT NOT NULL,
+      pct        REAL NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (branch_id, scope, key)
+    );
+  `);
   // Flexible approval rules (owner 2026-12-09): the rule text ("top+exec", "exec+exec|top"…) lives in rule_spec; the old CHECK-constrained
   // `rule` column keeps the nearest legacy value so nothing has to be rebuilt.
   if (!columnExists(db, "pr_approval_tiers", "rule_spec")) db.exec("ALTER TABLE pr_approval_tiers ADD COLUMN rule_spec TEXT");

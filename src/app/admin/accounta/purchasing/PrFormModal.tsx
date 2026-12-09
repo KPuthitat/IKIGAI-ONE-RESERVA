@@ -74,7 +74,7 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
     <ModalPortal><div className="fixed inset-0 z-[100] flex items-start sm:items-center justify-center bg-black/50 p-3 overflow-y-auto" onClick={onClose}>
       <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full my-4" onClick={(e) => e.stopPropagation()}>
         <div className="px-6 pt-5 pb-3 border-b border-slate-100 flex items-center justify-between">
-          <div className="text-lg font-bold text-slate-800">{editId ? "Edit purchase request (PR) แก้ไขใบขอซื้อ" : "Create purchase request (PR) สร้างใบขอซื้อ"}</div>
+          <div className="text-lg font-bold text-slate-800">{editId ? "Edit purchase request (ใบขอซื้อ) แก้ไขใบขอซื้อ" : "Create purchase request (ใบขอซื้อ) สร้างใบขอซื้อ"}</div>
           <button type="button" className="text-slate-400 hover:text-slate-600 text-xl leading-none" onClick={onClose} aria-label="ปิด">×</button>
         </div>
         {!loaded ? <div className="p-6 text-sm text-slate-400">กำลังโหลด…</div> : (
@@ -94,7 +94,7 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
                 <select className="input" value={vendorId} onChange={(e) => setVendorId(e.target.value)}>
                   <option value="">พิมพ์ชื่อผู้ขายเอง</option>{vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
                 </select>
-                {!vendorId && <input className="input mt-1" value={vendorName} onChange={(e) => setVendorName(e.target.value)} placeholder="ชื่อผู้ขาย (ถ้ายังไม่ทราบ ใส่ตอนออก PO ได้)" />}
+                {!vendorId && <input className="input mt-1" value={vendorName} onChange={(e) => setVendorName(e.target.value)} placeholder="ชื่อผู้ขาย (ถ้ายังไม่ทราบ ใส่ตอนออกใบสั่งซื้อได้)" />}
               </label>
             </div>
 

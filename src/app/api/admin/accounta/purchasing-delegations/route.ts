@@ -36,13 +36,13 @@ export async function POST(req: Request) {
     if (d.action === "acknowledge") {
       const dg = acknowledgeDelegation(d.id, user.id, d.pin ?? "");
       logPersonaAction(user.id, "purchasing.delegation.acknowledge", dg.id);
-      tellDelegate(dg.delegateUserId, "หัวหน้างานรับทราบแล้ว", [`${dg.supervisorName} รับทราบให้คีย์ใบขอซื้อ (PR) แทนได้วันนี้`, "คีย์ได้จนถึงเที่ยงคืน"]);
+      tellDelegate(dg.delegateUserId, "หัวหน้างานรับทราบแล้ว", [`${dg.supervisorName} รับทราบให้คีย์ใบขอซื้อแทนได้วันนี้`, "คีย์ได้จนถึงเที่ยงคืน"]);
       return NextResponse.json({ ok: true, delegation: dg });
     }
     if (d.action === "decline") {
       const dg = declineDelegation(d.id, user.id);
       logPersonaAction(user.id, "purchasing.delegation.decline", dg.id);
-      tellDelegate(dg.delegateUserId, "หัวหน้างานยังไม่รับทราบ", [`${dg.supervisorName} ไม่รับทราบคำขอคีย์ PR แทน`]);
+      tellDelegate(dg.delegateUserId, "หัวหน้างานยังไม่รับทราบ", [`${dg.supervisorName} ไม่รับทราบคำขอคีย์ใบขอซื้อแทน`]);
       return NextResponse.json({ ok: true, delegation: dg });
     }
     const dg = cancelDelegation(d.id, user.id);

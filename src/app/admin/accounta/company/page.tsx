@@ -294,7 +294,7 @@ export default function CompanyOverviewPage({
       <div className="card">
         <h3 className="font-bold text-slate-800 mb-1">โครงสร้างต้นทุน · กฎ 100% ({thMonthLabel(month)})</h3>
         <p className="text-[11px] text-slate-400 mb-2">
-          ยอดขาย = 100% · ต้นทุนแต่ละก้อนเป็น % ของยอดขาย (ไม่รวม CapEx/เงินกู้) · COG% ที่เกินเพดานจะเป็นสีแดง
+          ยอดขาย = 100% · ต้นทุนแต่ละก้อนเป็น % ของยอดขาย (ไม่รวม CapEx/เงินกู้) · ต้นทุนสินค้า% ที่เกินเพดานจะเป็นสีแดง
           {!costMonthComplete && <span className="block text-amber-600">* เดือนนี้ยังไม่จบ — แสดง % ตามยอดขายถึงวันนี้ ยังไม่ตัดสินว่าเกินเพดาน (รอสิ้นเดือน)</span>}
         </p>
         <div className="overflow-x-auto">
@@ -302,7 +302,7 @@ export default function CompanyOverviewPage({
             <thead><tr className="text-[11px] text-slate-400 border-b border-slate-200">
               <th className="text-left py-1.5 pr-2">สาขา</th>
               <th className="text-right py-1.5 px-2">ยอดขาย</th>
-              <th className="text-right py-1.5 px-2">COG%</th>
+              <th className="text-right py-1.5 px-2">ต้นทุนสินค้า (COG) %</th>
               <th className="text-right py-1.5 px-2">ค่าแรง%</th>
               <th className="text-right py-1.5 px-2">ค่าธรรมเนียม%</th>
               <th className="text-right py-1.5 px-2">อื่นๆ%</th>
@@ -342,7 +342,7 @@ export default function CompanyOverviewPage({
             </tfoot>
           </table>
         </div>
-        <p className="text-[11px] text-slate-400 mt-2">ต้นทุน = บิลที่ยืนยันแล้วในเดือน · COG=วัตถุดิบ(GD) · ค่าแรง=เงินเดือน(LB) · ค่าธรรมเนียม=GP/แพลตฟอร์ม(FC) · กำไร = ยอดขาย − ต้นทุนดำเนินงานทั้งหมด</p>
+        <p className="text-[11px] text-slate-400 mt-2">ต้นทุน = บิลที่ยืนยันแล้วในเดือน · ต้นทุนสินค้า=วัตถุดิบ(GD) · ค่าแรง=เงินเดือน(LB) · ค่าธรรมเนียม=GP/แพลตฟอร์ม(FC) · กำไร = ยอดขาย − ต้นทุนดำเนินงานทั้งหมด</p>
       </div>
 
       {/* Panel 3 — tax this month + company payables */}

@@ -67,9 +67,11 @@ export type BookingFormMode = "customer" | "walkin" | "phone" | "line";
 
 export default function BookingForm({
   branch, liffId, mode = "customer", onSuccess,
-  initialTableId, initialBookingTime, initialBookingDate
+  initialTableId, initialBookingTime, initialBookingDate, closedDates = []
 }: {
   branch: Branch;
+  /** Specific closed dates (set in RESERVA); the weekly closed days come from the branch itself. Customers cannot book these. */
+  closedDates?: string[];
   liffId: string | null;
   mode?: BookingFormMode;
   /** Admin modes call this after a successful save instead of showing
@@ -345,6 +347,14 @@ export default function BookingForm({
   }, [branch.no_lunch_break_dates, branch.lunch_break_weekdays, form.booking_date]);
 
   // เวลาที่เลือกผ่านมาแล้วหรือไม่ (สำหรับวันนี้)
+  const isClosedDay = useMemo(() => {
+    if (mode !== "customer" || !form.booking_date) return false;
+    if (closedDates.includes(form.booking_date)) return true;
+    try {
+      const weekly = JSON.parse(branch.closed_weekdays ?? "[]") as number[];
+      return Array.isArray(weekly) && weekly.includes(new Date(`${form.booking_date}T00:00:00Z`).getUTCDay());
+    } catch { return false; }
+  }, [mode, form.booking_date, closedDates, branch.closed_weekdays]);
   const isPastTime = useMemo(() => {
     if (form.booking_date !== timeBounds.todayBkk) return false;
     const sel = hhmmToMin(form.booking_time);
@@ -772,6 +782,7 @@ export default function BookingForm({
               value={form.booking_date}
               onChange={(e) => setForm({ ...form, booking_date: e.target.value })}
             />
+            {isClosedDay && <p role="alert" className="mt-1 text-xs font-medium text-rose-600">{t("booking.closedDay")}</p>}
           </div>
           <div>
             <label className="label">{t("booking.field.time")} *</label>
@@ -941,7 +952,7 @@ export default function BookingForm({
         </div>
       )}
 
-      <button disabled={submitting || isPastTime} className="btn-primary w-full text-base py-3.5">
+      <button disabled={submitting || isPastTime || isClosedDay} className="btn-primary w-full text-base py-3.5">
         {submitting
           ? (mode === "customer" ? t("booking.cta.submitting") : t("booking.cta.searching"))
           : (mode === "customer" ? t("booking.cta.submitRequest") : t("booking.cta.findTable"))}

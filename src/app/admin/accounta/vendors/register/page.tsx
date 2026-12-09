@@ -6,7 +6,7 @@ import { listRegistrations } from "@/lib/vendor-checklist";
 import RegisterClient from "./RegisterClient";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "ACCOUNTA · ลงทะเบียน vendor" };
+export const metadata: Metadata = { title: "ACCOUNTA · ลงทะเบียนคู่ค้า" };
 
 // ทะเบียน vendor + Check list ก่อนทำงานด้วยกัน (owner 2026-12-03) — บนรายชื่อ vendor เดียวกับ INVENTA / ACCOUNTA / Memo / PR / PO.
 export default function VendorRegisterPage() {
@@ -21,9 +21,9 @@ export default function VendorRegisterPage() {
     <div className="space-y-4">
       <Link href="/admin/accounta/vendors" className="text-sm text-slate-500 hover:text-brand">← ผู้จำหน่าย / คู่ค้า</Link>
       <div>
-        <h1 className="text-2xl font-bold text-slate-800">ลงทะเบียน vendor</h1>
+        <h1 className="text-2xl font-bold text-slate-800">ลงทะเบียนคู่ค้า</h1>
         <p className="text-sm text-slate-500 mt-1">
-          สาขา <b>{branch?.name ?? `#${branchId}`}</b> · ตอบ Check list 8 ข้อก่อนทำงานกับ vendor ฝ่ายจัดซื้อกรอก ผู้ดูแลระบบกดอนุมัติ ระหว่างรออนุมัติยังใช้ vendor ในใบขอซื้อได้ตามปกติ
+          สาขา <b>{branch?.name ?? `#${branchId}`}</b> · ตอบรายการตรวจสอบ 8 ข้อก่อนทำงานกับ vendor ฝ่ายจัดซื้อกรอก ผู้ดูแลระบบกดอนุมัติ ระหว่างรออนุมัติยังใช้ vendor ในใบขอซื้อได้ตามปกติ
         </p>
       </div>
       <RegisterClient initial={listRegistrations(branchId)} canApprove={canApprove} />

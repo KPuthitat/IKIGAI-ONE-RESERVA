@@ -98,7 +98,7 @@ export default function StaffHomePage({
         } },
         { key: "purchasing", card: {
           href: "/staff/purchasing", icon: "inventa", tone: "emerald", eyebrow: moduleEyebrow,
-          title: "สั่งซื้อวัตถุดิบ (PR)", sub: "ดูโควตาคงเหลือและยอดสั่งแนะนำวันนี้ คีย์ใบขอซื้อ (ต้องให้หัวหน้างานรับทราบก่อน)", cta: openModule,
+          title: "สั่งซื้อวัตถุดิบ (ใบขอซื้อ)", sub: "ดูโควตาคงเหลือและยอดสั่งแนะนำวันนี้ คีย์ใบขอซื้อ (ต้องให้หัวหน้างานรับทราบก่อน)", cta: openModule,
         } },
         { key: "ir", card: {
           href: "/staff/ir", icon: "shield", tone: "amber", eyebrow: moduleEyebrow,

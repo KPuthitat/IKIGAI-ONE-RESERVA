@@ -84,7 +84,7 @@ export default function StaffPurchasingClient() {
         // The quote comparison (≥ 2 vendors) is entered on the ACCOUNTA page by the supervisor; the draft stays and keeps its quota deduction.
         if (j.error === "over_budget_reason_required") setNeedOver(true);
         const text = j.error === "compare_required"
-          ? `บันทึกเป็นร่างแล้ว (หักโควตาแล้ว) แต่ส่งอนุมัติยังไม่ได้ — ${humanizeApiError(j, "ต้องมีใบเสนอราคา")} · ให้หัวหน้างานเพิ่มใบเสนอราคาและส่งอนุมัติที่หน้า ACCOUNTA → งบ/PR/PO`
+          ? `บันทึกเป็นร่างแล้ว (หักโควตาแล้ว) แต่ส่งอนุมัติยังไม่ได้ — ${humanizeApiError(j, "ต้องมีใบเสนอราคา")} · ให้หัวหน้างานเพิ่มใบเสนอราคาและส่งอนุมัติที่หน้า ACCOUNTA → งบ/ใบขอซื้อ/ใบสั่งซื้อ`
           : humanizeApiError(j, "ไม่สำเร็จ");
         setMsg({ ok: false, text }); return { ok: false, j };
       }
@@ -135,10 +135,10 @@ export default function StaffPurchasingClient() {
 
       {!access.canKey && (
         <div className="card space-y-3">
-          <h2 className="font-semibold text-slate-800">ขอให้หัวหน้างานรับทราบก่อนคีย์ PR</h2>
+          <h2 className="font-semibold text-slate-800">ขอให้หัวหน้างานรับทราบก่อนคีย์ใบขอซื้อ</h2>
           {delegation.pending ? (
             <>
-              <p className="text-sm text-slate-600">ส่งคำขอแล้ว รอหัวหน้างานกดรับทราบ (ด้วย PIN) — ระบบแจ้งทาง LINE ให้แล้ว เมื่อรับทราบ หน้านี้จะเปิดให้คีย์ PR ได้ถึงเที่ยงคืนวันนี้</p>
+              <p className="text-sm text-slate-600">ส่งคำขอแล้ว รอหัวหน้างานกดรับทราบ (ด้วย PIN) — ระบบแจ้งทาง LINE ให้แล้ว เมื่อรับทราบ หน้านี้จะเปิดให้คีย์ใบขอซื้อได้ถึงเที่ยงคืนวันนี้</p>
               <div className="flex gap-2">
                 <button className="btn btn-secondary text-sm" onClick={load}>เช็กสถานะ</button>
                 <button className="btn btn-secondary text-sm" disabled={busy} onClick={() => post({ action: "cancel_request", id: delegation.pending!.id }, "ยกเลิกคำขอแล้ว")}>ยกเลิกคำขอ</button>
@@ -146,7 +146,7 @@ export default function StaffPurchasingClient() {
             </>
           ) : (
             <>
-              <p className="text-sm text-slate-600">หัวหน้างานของสาขาไม่ว่างหรือมอบหมายให้คุณคีย์แทน? กดขอให้หัวหน้างานรับทราบ ระบบจะ LINE แจ้งหัวหน้า เมื่อหัวหน้ากดรับทราบด้วย PIN คุณจึงคีย์ PR วัตถุดิบได้ (ถึงเที่ยงคืนวันนี้ · ออก PO รับของ ผูกบิล และอนุมัติยังเป็นของผู้บริหาร)</p>
+              <p className="text-sm text-slate-600">หัวหน้างานของสาขาไม่ว่างหรือมอบหมายให้คุณคีย์แทน? กดขอให้หัวหน้างานรับทราบ ระบบจะ LINE แจ้งหัวหน้า เมื่อหัวหน้ากดรับทราบด้วย PIN คุณจึงคีย์ใบขอซื้อวัตถุดิบได้ (ถึงเที่ยงคืนวันนี้ · ออกใบสั่งซื้อรับของ ผูกบิล และอนุมัติยังเป็นของผู้บริหาร)</p>
               <input className="input" placeholder="หมายเหตุถึงหัวหน้างาน (ถ้ามี เช่น หัวหน้าลาป่วย)" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
               <button className="btn btn-primary text-sm" disabled={busy} onClick={() => post({ action: "request", note: note.trim() || undefined }, "ส่งคำขอแล้ว — แจ้งหัวหน้างานทาง LINE")}>ขอให้หัวหน้างานรับทราบ</button>
             </>
@@ -156,7 +156,7 @@ export default function StaffPurchasingClient() {
 
       {access.canKey && !access.isAdmin && delegation.active && (
         <div className="rounded-lg bg-emerald-50 text-emerald-800 text-sm px-3 py-2">
-          {delegation.active.supervisorName} รับทราบแล้ว · คีย์ PR แทนได้ถึงเที่ยงคืนวันนี้ ({s.access.today})
+          {delegation.active.supervisorName} รับทราบแล้ว · คีย์ใบขอซื้อแทนได้ถึงเที่ยงคืนวันนี้ ({s.access.today})
         </div>
       )}
 
@@ -173,14 +173,14 @@ export default function StaffPurchasingClient() {
               <div className="text-3xl font-bold tabular-nums text-slate-800">{baht(quota.suggestedToday)} <span className="text-sm font-medium">บาท</span></div>
             </div>
           </div>
-          {remainingOver && <div className="text-sm text-rose-700 bg-rose-50 rounded-lg px-3 py-2">เกินโควตาแล้ว — PR ที่คีย์เพิ่มต้องใส่เหตุผลก่อนส่ง และผู้อนุมัติ/กลุ่ม HOD จะเห็นว่าเกิน</div>}
+          {remainingOver && <div className="text-sm text-rose-700 bg-rose-50 rounded-lg px-3 py-2">เกินโควตาแล้ว — ใบขอซื้อที่คีย์เพิ่มต้องใส่เหตุผลก่อนส่ง และผู้อนุมัติ/กลุ่ม HOD จะเห็นว่าเกิน</div>}
         </div>
       )}
-      {access.canKey && !quota && <div className="card text-sm text-slate-500">สาขานี้ยังไม่ได้เปิดโควตาวัตถุดิบ — คีย์ PR ได้ แต่จะไม่มียอดคงเหลือให้ดู</div>}
+      {access.canKey && !quota && <div className="card text-sm text-slate-500">สาขานี้ยังไม่ได้เปิดโควตาวัตถุดิบ — คีย์ใบขอซื้อได้ แต่จะไม่มียอดคงเหลือให้ดู</div>}
 
       {access.canKey && (
         <div className="card space-y-3">
-          <h2 className="font-semibold text-slate-800">{editId ? "แก้ใบขอซื้อ" : "คีย์ใบขอซื้อ (PR) วัตถุดิบ"}</h2>
+          <h2 className="font-semibold text-slate-800">{editId ? "แก้ใบขอซื้อ" : "คีย์ใบขอซื้อวัตถุดิบ"}</h2>
           {!s.category && <div className="text-sm text-rose-600">ยังไม่พบหมวด "ต้นทุนสินค้า/วัตถุดิบ" ในระบบบัญชี — แจ้งผู้ดูแล</div>}
           <input className="input" placeholder="เรื่อง / รายการหลัก เช่น วัตถุดิบประจำสัปดาห์" maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
           <div className="grid sm:grid-cols-2 gap-2">
@@ -246,7 +246,7 @@ export default function StaffPurchasingClient() {
 
       {access.canKey && (
         <div className="card space-y-2">
-          <h2 className="font-semibold text-slate-800">PR ที่ฉันคีย์เดือนนี้ ({s.prs.length})</h2>
+          <h2 className="font-semibold text-slate-800">ใบขอซื้อที่ฉันคีย์เดือนนี้ ({s.prs.length})</h2>
           {s.prs.length === 0 && <p className="text-sm text-slate-500">ยังไม่มี</p>}
           {s.prs.map((p) => (
             <div key={p.id} className="flex items-center justify-between gap-2 text-sm border-t border-slate-100 pt-2">

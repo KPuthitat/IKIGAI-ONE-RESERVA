@@ -78,7 +78,7 @@ export default function PurchasingClient({ openPrId }: { openPrId: number | null
           return (
             <div key={k} className="card">
               <div className="flex items-baseline justify-between">
-                <div className="font-bold text-slate-800">{KIND_LABEL[k]} <span className="text-xs font-normal text-slate-400">{k === "opex" ? "ค่าใช้จ่ายดำเนินงาน" : "รายจ่ายลงทุน/ครุภัณฑ์"}</span></div>
+                <div className="font-bold text-slate-800">{KIND_LABEL[k]} <span className="text-xs font-normal text-slate-400">{k === "opex" ? "Operating expenses" : "Capital expenditure"}</span></div>
                 {t.budget > 0
                   ? <span className={`text-sm font-bold tabular-nums ${t.remaining < 0 ? "text-rose-600" : "text-emerald-700"}`}>คงเหลือ ฿{fmtMoney(t.remaining)}</span>
                   : <span className="tag tag-mute">ยังไม่ได้ตั้งงบปีนี้</span>}
@@ -86,7 +86,7 @@ export default function PurchasingClient({ openPrId }: { openPrId: number | null
               <div className="mt-2 grid grid-cols-3 gap-2 text-center">
                 <div><div className="text-[11px] text-slate-400">งบ</div><div className="font-semibold tabular-nums">{fmtMoney(t.budget)}</div></div>
                 <div><div className="text-[11px] text-slate-400">ใช้จริง (บิล)</div><div className="font-semibold tabular-nums">{fmtMoney(t.actual)}</div></div>
-                <div><div className="text-[11px] text-slate-400">ผูกพัน (PR/PO)</div><div className="font-semibold tabular-nums text-amber-700">{fmtMoney(t.committed)}</div></div>
+                <div><div className="text-[11px] text-slate-400">ผูกพัน (ใบขอซื้อ/ใบสั่งซื้อ)</div><div className="font-semibold tabular-nums text-amber-700">{fmtMoney(t.committed)}</div></div>
               </div>
               {t.budget > 0 && <div className="mt-2"><Bar used={t.actual + t.committed} budget={t.budget} /></div>}
             </div>
@@ -105,7 +105,7 @@ export default function PurchasingClient({ openPrId }: { openPrId: number | null
                   <td className="py-1.5 pr-3"><span className={`tag ${u.kind === "capex" ? "tag-info" : "tag-mute"}`}>{KIND_LABEL[u.kind]}</span></td>
                   <td className="pr-3 whitespace-nowrap">{branchName(u.branchId)}</td>
                   <td className="pr-3">{u.category}</td>
-                  <td className="pr-3 text-right tabular-nums">{u.budget ? fmtMoney(u.budget) : <span className="text-slate-300">ไม่ได้ตั้ง</span>}</td>
+                  <td className="pr-3 text-right tabular-nums">{u.budget ? fmtMoney(u.budget) : <span className="text-slate-300">ไม่ได้ตั้ง</span>}{u.derived && <div className="text-[10px] font-normal text-slate-400">ตามเปอร์เซ็นต์ของยอดขาย</div>}</td>
                   <td className="pr-3 text-right tabular-nums">{fmtMoney(u.actual)}</td>
                   <td className="pr-3 text-right tabular-nums text-amber-700">{u.committed ? fmtMoney(u.committed) : "—"}</td>
                   <td className={`pr-3 text-right tabular-nums font-semibold ${u.remaining < 0 ? "text-rose-600" : "text-emerald-700"}`}>{fmtMoney(u.remaining)}</td>

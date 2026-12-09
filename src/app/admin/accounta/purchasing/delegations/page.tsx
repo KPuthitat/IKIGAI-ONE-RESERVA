@@ -7,7 +7,7 @@ import { canSupervise, pendingForSupervisor, todayBkk } from "@/lib/pr-delegatio
 import DelegationsClient from "./DelegationsClient";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "ACCOUNTA · รับทราบการคีย์ PR แทน" };
+export const metadata: Metadata = { title: "ACCOUNTA · รับทราบการคีย์ใบขอซื้อแทน" };
 
 // A supervisor acknowledges that a staff member keys purchase requests in their place today (owner 2026-12-05).
 export default function DelegationsPage() {
@@ -24,9 +24,9 @@ export default function DelegationsPage() {
   return (
     <div className="space-y-4">
       <div>
-        <Link href="/admin/accounta/purchasing" className="text-sm text-slate-500 hover:text-brand">← กลับ งบ/PR/PO</Link>
-        <h1 className="text-2xl font-bold text-slate-800 mt-1">รับทราบการคีย์ใบขอซื้อ (PR) แทนหัวหน้างาน</h1>
-        <p className="text-sm text-slate-500">พนักงานที่ทำแทนต้องได้รับการรับทราบจากหัวหน้างานก่อนจึงคีย์ PR วัตถุดิบได้ · มีผลเฉพาะวันนี้ (ถึงเที่ยงคืน) ทำได้เฉพาะคีย์/แก้/ส่ง PR และดูโควตา ส่วนออก PO รับของ ผูกบิล และอนุมัติยังเป็นของผู้บริหาร</p>
+        <Link href="/admin/accounta/purchasing" className="text-sm text-slate-500 hover:text-brand">← กลับ งบ/ใบขอซื้อ/ใบสั่งซื้อ</Link>
+        <h1 className="text-2xl font-bold text-slate-800 mt-1">รับทราบการคีย์ใบขอซื้อแทนหัวหน้างาน</h1>
+        <p className="text-sm text-slate-500">พนักงานที่ทำแทนต้องได้รับการรับทราบจากหัวหน้างานก่อนจึงคีย์ใบขอซื้อวัตถุดิบได้ · มีผลเฉพาะวันนี้ (ถึงเที่ยงคืน) ทำได้เฉพาะคีย์/แก้/ส่งใบขอซื้อและดูโควตา ส่วนออกใบสั่งซื้อรับของ ผูกบิล และอนุมัติยังเป็นของผู้บริหาร</p>
       </div>
       <DelegationsClient initialPending={pending.map((d) => ({ id: d.id, branch: d.branchName, delegate: d.delegateName, note: d.note, requestedAt: d.requestedAt }))} initialToday={today} />
     </div>

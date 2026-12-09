@@ -1,6 +1,6 @@
 export type Kind = "opex" | "capex";
 export type PrStatus = "draft" | "submitted" | "approved" | "rejected" | "ordered" | "received" | "closed" | "cancelled";
-export type Usage = { branchId: number; category: string; kind: Kind; budget: number; actual: number; committed: number; remaining: number };
+export type Usage = { branchId: number; category: string; kind: Kind; budget: number; actual: number; committed: number; remaining: number; derived?: boolean };
 export type Pr = {
   id: number; prNo: string; branchId: number; branchName: string; kind: Kind; category: string; title: string; reason: string; neededDate: string | null;
   status: PrStatus; vendorId: number | null; vendorName: string; vatRate: number; subtotal: number; vatAmount: number; total: number;
@@ -18,6 +18,8 @@ export type Overview = {
   accounts: Array<{ id: number; name: string; last4: string | null; purpose: string | null }>;
   /** The prepared text for "why no Memo" (owner 2026-12-08). */
   memoSkipDefault?: string;
+  /** categories whose budget is computed from the plan percent (not typed): shown read-only in the budget dialog */
+  derivedCategories?: string[];
 };
 export type Authority = { rule: string; ruleText: string; approved: boolean; approveCount: number; remainingText: string;
   approvals: Array<{ userId: number; name: string; decision: "approve" | "reject"; note: string; at: string; top: boolean }>; eligible: Array<{ id: number; name: string }> };
@@ -29,7 +31,7 @@ export const STATUS: Record<PrStatus, { label: string; cls: string }> = {
   rejected: { label: "ไม่อนุมัติ", cls: "tag-bad" }, ordered: { label: "สั่งซื้อแล้ว", cls: "tag-info" }, received: { label: "รับของแล้ว", cls: "tag-info" },
   closed: { label: "ปิดแล้ว", cls: "tag-ok" }, cancelled: { label: "ยกเลิก", cls: "tag-mute" }
 };
-export const KIND_LABEL: Record<Kind, string> = { opex: "OPEX", capex: "CAPEX" };
+export const KIND_LABEL: Record<Kind, string> = { opex: "ค่าใช้จ่ายดำเนินงาน (OPEX)", capex: "รายจ่ายลงทุน (CAPEX)" };
 
 export async function api<T = Record<string, unknown>>(url: string, init?: { method: string; body: unknown }): Promise<{ ok: boolean; j: T & { message?: string; error?: string } }> {
   const r = await fetch(url, init ? { method: init.method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(init.body) } : { cache: "no-store" });

@@ -45,7 +45,7 @@ export default function AccountaHome() {
     },
     {
       href: "/admin/accounta/purchasing", icon: "chart", tone: "amber", eyebrow, cta,
-      title: en ? "OPEX / CAPEX budget · PR / PO" : "งบ OPEX/CAPEX · ใบขอซื้อ (PR/PO)",
+      title: en ? "ค่าใช้จ่ายดำเนินงาน / รายจ่ายลงทุน budget · ใบขอซื้อ / ใบสั่งซื้อ" : "งบค่าใช้จ่ายดำเนินงาน / รายจ่ายลงทุน · ใบขอซื้อ (ใบขอซื้อ/ใบสั่งซื้อ)",
       sub: en
         ? "Annual budget vs spend · purchase requests · executive approval · purchase orders"
         : "ตั้งงบรายปี เทียบยอดใช้จริง · ใบขอซื้อ · ผู้บริหารอนุมัติ · ใบสั่งซื้อ"

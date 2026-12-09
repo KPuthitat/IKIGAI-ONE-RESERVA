@@ -213,7 +213,7 @@ export function mergeVendors(args: { branchId: number; keepId: number; mergeIds:
       changed += n;
       db.prepare("INSERT INTO vendor_merges (branch_id, keep_id, keep_name, merged_id, merged_name, undo_json, summary, merged_by) VALUES (?,?,?,?,?,?,?,?)")
         .run(args.branchId, keep.id, finalName, t.id, t.name, JSON.stringify(u),
-          `บิล ${u.bills.length + u.recurring.length} · สินค้า ${u.items.length} · PR ${u.prs.length} · PO ${u.pos.length}${u.keepRename ? ` · เปลี่ยนชื่อจาก “${u.keepRename.from}”` : ""}`, args.userId);
+          `บิล ${u.bills.length + u.recurring.length} · สินค้า ${u.items.length} · ใบขอซื้อ ${u.prs.length} · ใบสั่งซื้อ ${u.pos.length}${u.keepRename ? ` · เปลี่ยนชื่อจาก “${u.keepRename.from}”` : ""}`, args.userId);
     }
   })();
   return { merged: ids.length, changed, finalName };

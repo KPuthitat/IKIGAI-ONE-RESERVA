@@ -34,7 +34,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("a PR opened directly shows the memo steps as skipped and waits for its author to submit", state(f, "memo") === "skipped" && state(f, "sign") === "skipped" && state(f, "pr") === "current" && /ยังเป็นร่าง/.test(f.headline) && f.waitingIds.includes(author));
   P.submitPr(direct, V);
   f = F.buildFlow({ prId: direct });
-  ok("submitted: at the approval step, waiting for the executives who may approve", state(f, "approve") === "current" && f.waitingIds.includes(e1) && f.waitingIds.includes(e2) && /รออนุมัติ PR/.test(f.headline));
+  ok("submitted: at the approval step, waiting for the executives who may approve", state(f, "approve") === "current" && f.waitingIds.includes(e1) && f.waitingIds.includes(e2) && /รออนุมัติใบขอซื้อ/.test(f.headline));
 
   // memo path
   const id = M.createMemo({ branchId: b1, subject: "ขอซื้อโต๊ะ", category, items: [{ description: "โต๊ะ", qty: 2, unit: "ตัว", unit_price: 3000 }], signerIds: [e1, e2] }, V);
@@ -114,6 +114,10 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("a reason shorter than 5 characters does not count", (() => { P.updatePr(noWhy, { branchId: b1, category, title: "ซื้อกระดาษ", vendorName: "ร้าน B", overBudgetReason: "งบ", memoSkipReason: "  ไม่  ", items: [{ description: "กระดาษ", qty: 1, unit: "รีม", unit_price: 120 }] }, V); try { P.submitPr(noWhy, V); return false; } catch (e) { return (e as { code?: string }).code === "memo_skip_reason_required"; } })());
   ok("the prepared text is offered, and it is accepted as the reason", P.memoSkipDefault() === P.DEFAULT_MEMO_SKIP_REASON && (() => { P.updatePr(noWhy, { branchId: b1, category, title: "ซื้อกระดาษ", vendorName: "ร้าน B", overBudgetReason: "งบ", memoSkipReason: P.memoSkipDefault(), items: [{ description: "กระดาษ", qty: 1, unit: "รีม", unit_price: 120 }] }, V); return P.submitPr(noWhy, V).status === "submitted"; })());
   ok("the flow chart shows the reason on the skipped Memo step", F.buildFlow({ prId: noWhy }).steps.find((x) => x.key === "memo")!.lines.some((l) => l.includes(P.DEFAULT_MEMO_SKIP_REASON)));
+  const sum = F.stageSummary(V, [b1]);
+  const at = (k: string) => sum.find((x) => x.key === k)!;
+  ok("the overview has the seven steps in order", sum.map((x) => x.key).join() === "memo,sign,pr,approve,po,receive,bill");
+  ok("submitted PRs wait at the approval step; PRs opened directly are counted as skipping the memo", at("approve").pending >= 1 && at("memo").groups[0].n >= 1 && at("sign").groups.length === 2);
   const noWhy2 = P.createPr({ branchId: b1, category, title: "ซื้อปากกา", vendorName: "ร้าน C", overBudgetReason: "งบ", items: [{ description: "ปากกา", qty: 1, unit: "ด้าม", unit_price: 20 }] }, V);
   P.setMemoSkipReason(noWhy2, "สั่งซื้อของใช้ประจำตามโควตา ไม่ต้องทำบันทึกข้อความ", V);
   ok("the reason can be written on its own from the detail screen, then the PR submits", P.getPr(noWhy2)!.memoSkipReason.includes("ของใช้ประจำ") && (P.submitPr(noWhy2, V), P.getPr(noWhy2)!.status === "submitted"));

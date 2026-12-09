@@ -20,7 +20,7 @@ export function prNoticeLines(pr: PrRow, extra: string[] = []): string[] {
   return [
     `${pr.prNo} · ${pr.branchName}`,
     pr.title,
-    `${pr.kind === "capex" ? "CAPEX" : "OPEX"} · ${pr.category}`,
+    `${pr.kind === "capex" ? "รายจ่ายลงทุน" : "ค่าใช้จ่ายดำเนินงาน"} · ${pr.category}`,
     `ยอดรวม ฿${fmt(pr.total)}${pr.overBudget ? " · เกินงบ/เกินโควตา" : ""}`,
     `ผู้ขอ ${pr.requestedByName}${pr.delegatedForName ? ` (คีย์แทน ${pr.delegatedForName})` : ""}`,
     ...(pr.overBudget && pr.overBudgetReason ? [`เหตุผล: ${pr.overBudgetReason}`] : []),
@@ -49,7 +49,7 @@ export function notifyApprovers(pr: PrRow): void {
 
 /** A PR was submitted (waiting for the approvers). Fire-and-forget. */
 export function notifyHodPrSubmitted(pr: PrRow): void {
-  notifyHodGroup(pr.branchId, { title: "ใบขอซื้อ (PR) ใหม่ รออนุมัติ", lines: prNoticeLines(pr), url: link(pr.id), button: "เปิดดู PR" })
+  notifyHodGroup(pr.branchId, { title: "ใบขอซื้อใหม่ รออนุมัติ", lines: prNoticeLines(pr), url: link(pr.id), button: "เปิดดูใบขอซื้อ" })
     .then((r) => { if (!r.ok && r.error) console.warn(`[hod-notify] PR ${pr.prNo}: ${r.error}`); })
     .catch((e) => console.error("hod notify PR", e));
 }
@@ -57,7 +57,7 @@ export function notifyHodPrSubmitted(pr: PrRow): void {
 /** A PO was issued for an approved PR. Fire-and-forget. */
 export function notifyHodPoIssued(pr: PrRow, poNo: string): void {
   void notifyPoElsewhere(pr, poNo).catch((e) => console.error("po group notify", e));
-  notifyHodGroup(pr.branchId, { title: "ออกใบสั่งซื้อ (PO) แล้ว", lines: [`${poNo} ← ${pr.prNo} · ${pr.branchName}`, pr.title, `ยอดรวม ฿${fmt(pr.total)}`, pr.vendorName ? `ผู้ขาย ${pr.vendorName}` : "ยังไม่ระบุผู้ขาย"], url: link(pr.id), button: "เปิดดู PO" })
+  notifyHodGroup(pr.branchId, { title: "ออกใบสั่งซื้อแล้ว", lines: [`${poNo} ← ${pr.prNo} · ${pr.branchName}`, pr.title, `ยอดรวม ฿${fmt(pr.total)}`, pr.vendorName ? `ผู้ขาย ${pr.vendorName}` : "ยังไม่ระบุผู้ขาย"], url: link(pr.id), button: "เปิดดูใบสั่งซื้อ" })
     .then((r) => { if (!r.ok && r.error) console.warn(`[hod-notify] PO ${poNo}: ${r.error}`); })
     .catch((e) => console.error("hod notify PO", e));
 }
@@ -99,7 +99,7 @@ async function notifyPoElsewhere(pr: PrRow, poNo: string): Promise<void> {
   const po = getPo(pr.id);
   const hod = getLineGroupId(pr.branchId);
   // the central purchasing group(s): internal card with the total and the link
-  const internal = noticeFlex({ title: "ออกใบสั่งซื้อ (PO) แล้ว", lines: [`${poNo} ← ${pr.prNo} · ${pr.branchName}`, pr.title, `ผู้ขาย ${pr.vendorName || "-"} · ยอดรวม ฿${fmt(pr.total)}`, ...(po?.expectedDate ? [`ต้องการรับของ ${po.expectedDate}`] : [])], url: link(pr.id), button: "เปิดดู PO" });
+  const internal = noticeFlex({ title: "ออกใบสั่งซื้อแล้ว", lines: [`${poNo} ← ${pr.prNo} · ${pr.branchName}`, pr.title, `ผู้ขาย ${pr.vendorName || "-"} · ยอดรวม ฿${fmt(pr.total)}`, ...(po?.expectedDate ? [`ต้องการรับของ ${po.expectedDate}`] : [])], url: link(pr.id), button: "เปิดดูใบสั่งซื้อ" });
   for (const g of purchasingGroupsOfBranch(pr.branchId)) {
     if (g === hod) continue;   // the HOD group already got its own card
     const r = await sendLinePush(token, { to: g, messages: [internal] }).catch(() => null);

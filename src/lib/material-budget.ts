@@ -9,6 +9,7 @@ import { effectiveMonthlyTarget } from "./sales-target";
 import { branchForecast } from "./forecast";
 import { isClinicaBranch } from "./clinica-db";
 import { materialPurchaseQuota, type MaterialQuota, type MaterialPlan } from "./accounta-db";
+import { getPlanPcts } from "./budget-plan";
 
 function addIso(iso: string, n: number): string {
   return new Date(new Date(`${iso}T00:00:00Z`).getTime() + n * 86_400_000).toISOString().slice(0, 10);
@@ -43,5 +44,8 @@ export function materialPlan(branchId: number, date: string, salesToDate: number
  *  `salesToDate` = the month's sales so far (the ledger's figure on the page). */
 export function materialQuotaFor(branchId: number, date: string, salesToDate: number | null | undefined, runRateForecast?: number | null): MaterialQuota | null {
   const sold = Number(salesToDate) || 0;
-  return materialPurchaseQuota(branchId, date, runRateForecast ?? null, sold, materialPlan(branchId, date, sold));
+  // an explicit plan percent for COG (year default or this month) wins over the branch setting
+  const ym = date.slice(0, 7), plan = getPlanPcts(branchId, Number(ym.slice(0, 4)));
+  const cogPct = plan.months[ym]?.COG ?? plan.defaults.COG ?? null;
+  return materialPurchaseQuota(branchId, date, runRateForecast ?? null, sold, materialPlan(branchId, date, sold), cogPct);
 }

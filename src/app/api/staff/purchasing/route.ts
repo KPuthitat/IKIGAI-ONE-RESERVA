@@ -101,8 +101,8 @@ export async function POST(req: Request) {
         // LINE the supervisor(s): open the acknowledgement page, confirm with their PIN.
         pushIndividually(r.candidates.map((c) => c.lineUserId),
           noticeFlex({
-            title: "ขอให้รับทราบ: พนักงานจะคีย์ใบขอซื้อ (PR) แทน",
-            lines: [`${r.delegation.delegateName} · ${r.delegation.branchName}`, "ขอคีย์ PR วัตถุดิบแทนหัวหน้างานวันนี้", ...(r.delegation.note ? [`หมายเหตุ: ${r.delegation.note}`] : []), "กดรับทราบด้วย PIN ก่อน จึงจะคีย์ได้ (มีผลถึงเที่ยงคืนวันนี้)"],
+            title: "ขอให้รับทราบ: พนักงานจะคีย์ใบขอซื้อแทน",
+            lines: [`${r.delegation.delegateName} · ${r.delegation.branchName}`, "ขอคีย์ใบขอซื้อวัตถุดิบแทนหัวหน้างานวันนี้", ...(r.delegation.note ? [`หมายเหตุ: ${r.delegation.note}`] : []), "กดรับทราบด้วย PIN ก่อน จึงจะคีย์ได้ (มีผลถึงเที่ยงคืนวันนี้)"],
             url: `${baseUrl()}/admin/accounta/purchasing/delegations`, button: "เปิดดูและรับทราบ"
           })).catch((e) => console.error("delegation notify", e));
         logPersonaAction(user.id, "purchasing.delegation.request", r.delegation.id);

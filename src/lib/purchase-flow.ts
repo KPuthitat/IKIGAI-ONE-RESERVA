@@ -41,7 +41,7 @@ export function buildFlow(args: { memoId?: number | null; prId?: number | null }
 
   // 1–2: memo and its signatures (skipped when the PR was opened directly)
   if (!memo) {
-    steps.push(step("memo", "Memorandum บันทึกข้อความ", "skipped", ["เปิด PR โดยตรง — ไม่ผ่านบันทึกข้อความ", ...(pr ? [pr.memoSkipReason.trim() ? `เหตุผลที่ข้ามบันทึกข้อความ: ${pr.memoSkipReason.trim()}` : "ยังไม่ได้ระบุเหตุผลที่ข้ามบันทึกข้อความ"] : [])]));
+    steps.push(step("memo", "Memorandum บันทึกข้อความ", "skipped", ["เปิดใบขอซื้อโดยตรง — ไม่ผ่านบันทึกข้อความ", ...(pr ? [pr.memoSkipReason.trim() ? `เหตุผลที่ข้ามบันทึกข้อความ: ${pr.memoSkipReason.trim()}` : "ยังไม่ได้ระบุเหตุผลที่ข้ามบันทึกข้อความ"] : [])]));
     steps.push(step("sign", "Memorandum signing ลงนามบันทึกข้อความ", "skipped"));
   } else {
     const memoOk = memo.status !== "draft";
@@ -57,7 +57,7 @@ export function buildFlow(args: { memoId?: number | null; prId?: number | null }
     else if (memo.status === "pending") { headline = `รอลงนามบันทึกข้อความ: ${waiting.slice(0, MAX_WAIT).join(", ")}`; waitingOn = waiting; }
     else if (memo.status === "rejected") stopAt(`บันทึกข้อความไม่ได้รับความเห็นชอบ${rejected ? ` (${rejected.name})` : ""} — รอผู้เขียนแก้ไขแล้วส่งใหม่`);
     else if (memo.status === "cancelled") stopAt("บันทึกข้อความถูกยกเลิก");
-    else if (memo.status === "approved") { headline = `บันทึกข้อความลงนามครบแล้ว — รอ ${memo.authorName} เปิด PR`; waitingOn = [memo.authorName]; }
+    else if (memo.status === "approved") { headline = `บันทึกข้อความลงนามครบแล้ว — รอ ${memo.authorName} เปิดใบขอซื้อ`; waitingOn = [memo.authorName]; }
   }
 
   // 3–4: PR and its approvals
@@ -69,27 +69,27 @@ export function buildFlow(args: { memoId?: number | null; prId?: number | null }
     const people: FlowPerson[] = ap ? [...ap.approvals.map((a) => ({ id: a.userId, name: a.name, status: a.decision === "approve" ? "done" as const : "rejected" as const, at: a.at })),
       ...(ap.approved ? [] : ap.eligible.map((e) => ({ id: e.id, name: e.name, status: "waiting" as const })))] : [];
     const state: StepState = pr.status === "rejected" ? "failed" : pr.status === "draft" ? "todo" : pr.status === "submitted" ? "current" : pr.status === "cancelled" ? "failed" : "done";
-    steps.push(step("approve", "PR approval อนุมัติใบขอซื้อ", state, ap ? [`เกณฑ์: ${ap.ruleText}`, ap.approved ? "ครบตามเกณฑ์" : ap.remainingText] : [], people));
-    if (pr.status === "draft") { headline = "PR ยังเป็นร่าง — รอผู้ขอส่งอนุมัติ"; waitingOn = [pr.requestedByName]; }
-    else if (pr.status === "submitted" && ap) { const w = ap.eligible.map((e) => e.name); headline = `รออนุมัติ PR: ${ap.remainingText}${w.length ? ` (${w.slice(0, MAX_WAIT).join(", ")})` : ""}`; waitingOn = w; }
-    else if (pr.status === "rejected") stopAt(`PR ไม่อนุมัติ${pr.decisionNote ? `: ${pr.decisionNote}` : ""}`);
-    else if (pr.status === "cancelled") stopAt("PR ถูกยกเลิก");
+    steps.push(step("approve", "ใบขอซื้อ approval อนุมัติใบขอซื้อ", state, ap ? [`เกณฑ์: ${ap.ruleText}`, ap.approved ? "ครบตามเกณฑ์" : ap.remainingText] : [], people));
+    if (pr.status === "draft") { headline = "ใบขอซื้อยังเป็นร่าง — รอผู้ขอส่งอนุมัติ"; waitingOn = [pr.requestedByName]; }
+    else if (pr.status === "submitted" && ap) { const w = ap.eligible.map((e) => e.name); headline = `รออนุมัติใบขอซื้อ: ${ap.remainingText}${w.length ? ` (${w.slice(0, MAX_WAIT).join(", ")})` : ""}`; waitingOn = w; }
+    else if (pr.status === "rejected") stopAt(`ใบขอซื้อไม่อนุมัติ${pr.decisionNote ? `: ${pr.decisionNote}` : ""}`);
+    else if (pr.status === "cancelled") stopAt("ใบขอซื้อถูกยกเลิก");
   } else {
-    steps.push(step("approve", "PR approval อนุมัติใบขอซื้อ", "todo"));
+    steps.push(step("approve", "ใบขอซื้อ approval อนุมัติใบขอซื้อ", "todo"));
   }
 
   // 5–7: PO, goods, bills
   const po = pr ? getPo(pr.id) : null;
   const afterApproval = !!pr && ["approved", "ordered", "received", "closed"].includes(pr.status);
-  steps.push(step("po", "Purchase order (PO) ออกใบสั่งซื้อ", po ? "done" : pr?.status === "approved" ? "current" : "todo", po ? [`${po.poNo} · ${po.vendorName}`, po.expectedDate ? `กำหนดส่ง ${po.expectedDate}` : ""].filter(Boolean) : pr?.status === "approved" ? ["รอแอดมินสาขา/ผู้บริหารเปิด PO"] : []));
+  steps.push(step("po", "Purchase order (PO) ออกใบสั่งซื้อ", po ? "done" : pr?.status === "approved" ? "current" : "todo", po ? [`${po.poNo} · ${po.vendorName}`, po.expectedDate ? `กำหนดส่ง ${po.expectedDate}` : ""].filter(Boolean) : pr?.status === "approved" ? ["รอแอดมินสาขา/ผู้บริหารเปิดใบสั่งซื้อ"] : []));
   const toStock = pr ? listItems(pr.id).some((i) => i.inventaItemId) : false;
   steps.push(step("receive", "Goods receipt รับสินค้า", pr?.status === "received" || pr?.status === "closed" ? "done" : pr?.status === "ordered" ? "current" : "todo",
     po?.receivedAt ? [`รับเมื่อ ${po.receivedAt}`, po.stockAppliedAt ? "เพิ่มเข้าสต๊อก INVENTA แล้ว" : toStock ? "" : ""].filter(Boolean) : toStock ? ["รับแล้วสต๊อก INVENTA เพิ่มเอง"] : []));
   const bills = pr ? listLinkedBills(pr.id).length : 0;
   steps.push(step("bill", "Bill matching & close ผูกบิลและปิดงาน", pr?.status === "closed" ? "done" : pr?.status === "received" ? "current" : "todo", pr && (pr.status === "received" || pr.status === "closed") ? [`ผูกบิลแล้ว ${bills} ใบ`] : []));
   if (!failed && afterApproval) {
-    if (pr!.status === "approved") { headline = "PR อนุมัติแล้ว — รอเปิดใบสั่งซื้อ (PO)"; waitingOn = ["แอดมินสาขา / ผู้บริหาร"]; }
-    else if (pr!.status === "ordered") { headline = `สั่งซื้อแล้ว (${po?.poNo ?? "PO"}) — รอรับของ`; waitingOn = ["แอดมินสาขา"]; }
+    if (pr!.status === "approved") { headline = "ใบขอซื้ออนุมัติแล้ว — รอเปิดใบสั่งซื้อ"; waitingOn = ["แอดมินสาขา / ผู้บริหาร"]; }
+    else if (pr!.status === "ordered") { headline = `สั่งซื้อแล้ว (${po?.poNo ?? "ใบสั่งซื้อ"}) — รอรับของ`; waitingOn = ["แอดมินสาขา"]; }
     else if (pr!.status === "received") { headline = "รับของแล้ว — รอผูกบิลที่ลงบัญชีเพื่อปิดงาน"; waitingOn = ["ฝ่ายบัญชี"]; }
     else if (pr!.status === "closed") { headline = "เสร็จสิ้น — ผูกบิลครบแล้ว"; finished = true; }
   }
@@ -154,4 +154,33 @@ export function listInFlight(viewer: Viewer, branchIds: number[]): FlowRow[] {
     rows.push({ key: `p${p.id}`, kind: "purchase", title: p.title, number: p.poNo ? `${p.prNo} → ${p.poNo}` : p.prNo, amount: p.total, branchName: p.branchName, waitingMe: flow.waitingIds.includes(viewer.userId), flow });
   }
   return rows.sort((a, b) => Number(b.waitingMe) - Number(a.waitingMe));
+}
+
+// ── the overview: how many purchases sit at each step (owner 2026-12-09) ──
+export type StageGroup = { label: string; n: number; tone: "ok" | "bad" | "mute" };
+export type StageSummary = { key: "memo" | "sign" | "pr" | "approve" | "po" | "receive" | "bill"; pending: number; groups: StageGroup[] };
+
+/** Per step: what is waiting there right now (all time) and, for the year so far, what passed it / was turned down. */
+export function stageSummary(viewer: Viewer, branchIds: number[], now = new Date(Date.now() + 7 * 3600_000)): StageSummary[] {
+  const year = String(now.getUTCFullYear());
+  const memos = listMemos(viewer).filter((m) => m.kind === "purchase");
+  const memoThisYear = memos.filter((m) => m.createdAt.slice(0, 4) === year);
+  const prs = listPrs({ branchIds });
+  const prYear = listPrs({ branchIds, year: Number(year) });
+  const cnt = <T,>(l: T[], f: (x: T) => boolean) => l.filter(f).length;
+  const st = (...s: string[]) => (p: { status: string }) => s.includes(p.status);
+  const after = ["approved", "ordered", "received", "closed"];
+  return [
+    { key: "memo", pending: cnt(memos, st("draft")), groups: [{ label: "เปิดใบขอซื้อตรง (ข้ามบันทึกข้อความ)", n: cnt(prYear, (p) => p.memoId == null && p.status !== "draft" && p.status !== "cancelled"), tone: "mute" }] },
+    { key: "sign", pending: cnt(memos, st("pending")), groups: [
+      { label: "ลงนามครบ", n: cnt(memoThisYear, st("approved", "pr_opened")), tone: "ok" },
+      { label: "ไม่เห็นชอบ", n: cnt(memoThisYear, st("rejected")), tone: "bad" }] },
+    { key: "pr", pending: cnt(prs, st("draft")) + cnt(memos, (m) => m.status === "approved" && m.prId == null), groups: [{ label: "ส่งขออนุมัติแล้ว", n: cnt(prYear, (p) => p.status !== "draft" && p.status !== "cancelled"), tone: "ok" }] },
+    { key: "approve", pending: cnt(prs, st("submitted")), groups: [
+      { label: "อนุมัติ", n: cnt(prYear, (p) => after.includes(p.status)), tone: "ok" },
+      { label: "ปฏิเสธ", n: cnt(prYear, st("rejected")), tone: "bad" }] },
+    { key: "po", pending: cnt(prs, st("approved")), groups: [{ label: "ออกใบสั่งซื้อแล้ว", n: cnt(prYear, st("ordered", "received", "closed")), tone: "ok" }] },
+    { key: "receive", pending: cnt(prs, st("ordered")), groups: [{ label: "รับของแล้ว", n: cnt(prYear, st("received", "closed")), tone: "ok" }] },
+    { key: "bill", pending: cnt(prs, st("received")), groups: [{ label: "ปิดงานแล้ว", n: cnt(prYear, st("closed")), tone: "ok" }] }
+  ];
 }
