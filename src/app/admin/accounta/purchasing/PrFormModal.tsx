@@ -87,7 +87,7 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
                 <span className="text-[11px] text-slate-500">บัญชีที่เลือกกำหนดว่าใครอนุมัติได้ และกี่คน ตามยอดเงิน</span></label>
               <label className="field sm:col-span-2"><span>เรื่องที่ขอซื้อ</span><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="เช่น เครื่องวัดความดันเพิ่ม 2 เครื่อง" /></label>
               <label className="field sm:col-span-2"><span>เหตุผล / ความจำเป็น</span><textarea className="input" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
-              <label className="field sm:col-span-2"><span>Reason for skipping Memo เหตุผลที่ไม่ทำ Memo <span className="text-slate-400 font-normal">· ใช้ข้อความตั้งต้นได้ หรือแก้ตามจริง</span></span><textarea className="input" rows={2} maxLength={500} value={skip} onChange={(e) => setSkip(e.target.value)} /></label>
+              <label className="field sm:col-span-2"><span>Reason for skipping memorandum เหตุผลที่ไม่ทำบันทึกข้อความ <span className="text-slate-400 font-normal">· ใช้ข้อความตั้งต้นได้ หรือแก้ตามจริง</span></span><textarea className="input" rows={2} maxLength={500} value={skip} onChange={(e) => setSkip(e.target.value)} /></label>
               <label className="field"><span>ต้องการใช้ภายในวันที่</span><input type="date" className="input" value={needed} onChange={(e) => setNeeded(e.target.value)} /></label>
               <label className="field"><span>ผู้ขาย</span>
                 <select className="input" value={vendorId} onChange={(e) => setVendorId(e.target.value)}>

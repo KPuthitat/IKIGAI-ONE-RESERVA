@@ -26,7 +26,7 @@ const STATUS: Record<MemoStatus, { th: string; cls: string }> = {
 };
 const baht = (n: number) => n.toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const when = (s: string | null) => (s ? new Date(s.replace(" ", "T") + "Z").toLocaleString("th-TH", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" }) : "—");
-const EVENT_TH: Record<string, string> = { create: "สร้าง Memo", update: "แก้ไข", submit: "ส่งขอลงนาม", sign: "ลงลายมือชื่อ", approved: "ลงนามครบ — อนุมัติ Memo", reject: "ไม่เห็นชอบ", reopen: "ดึงกลับมาแก้ไข", cancel: "ยกเลิก", open_pr: "เปิด PR" };
+const EVENT_TH: Record<string, string> = { create: "สร้างบันทึกข้อความ", update: "แก้ไข", submit: "ส่งขอลงนาม", sign: "ลงลายมือชื่อ", approved: "ลงนามครบ — อนุมัติบันทึกข้อความ", reject: "ไม่เห็นชอบ", reopen: "ดึงกลับมาแก้ไข", cancel: "ยกเลิก", open_pr: "เปิด PR" };
 /** Fill a purchase form from below-safety stock items. A single supplier becomes the memo's vendor; rows stay linked to the stock item. */
 function fromLowStock(f: Form, items: LowStock[]): Form {
   const have = new Set(f.items.map((i) => i.inventa_item_id).filter(Boolean));
@@ -57,7 +57,7 @@ function printMemo(m: MemoDetail) {
     body{font-family:'LINE Seed Sans TH',system-ui,sans-serif;color:#0f172a;margin:28px;font-size:14px;line-height:1.55} h1{font-size:20px;margin:0 0 4px} .m{color:#475569;font-size:12px}
     table{width:100%;border-collapse:collapse;margin:10px 0} td,th{border:1px solid #94a3b8;padding:5px 8px;text-align:left} .r{text-align:right} .sigs{display:flex;flex-wrap:wrap;gap:24px;margin-top:28px}
     .sig{width:200px;text-align:center} .img{height:70px;display:flex;align-items:flex-end;justify-content:center;border-bottom:1px solid #334155} .img img{max-height:66px;max-width:190px} .n{margin-top:4px;font-weight:600} .d{font-size:11px;color:#475569}
-  </style></head><body><h1>บันทึกข้อความ (Memo) ${m.kind === "funding" ? "ขอเบิกเงิน" : "ขอซื้อ"}</h1><div class="m">${esc(m.memoNo)} · ${esc(m.branchName)} · ผู้ขอ ${esc(m.authorName)}${m.prNo ? ` · PR ${esc(m.prNo)}` : ""}</div>
+  </style></head><body><h1>บันทึกข้อความ (Memorandum) ${m.kind === "funding" ? "ขอเบิกเงิน" : "ขอซื้อ"}</h1><div class="m">${esc(m.memoNo)} · ${esc(m.branchName)} · ผู้ขอ ${esc(m.authorName)}${m.prNo ? ` · PR ${esc(m.prNo)}` : ""}</div>
     <p><b>เรื่อง</b> ${esc(m.subject)}</p>${m.body ? `<p>${esc(m.body).replace(/\n/g, "<br>")}</p>` : ""}
     ${m.kind === "funding" ? `<p class="m">โอนจาก ${esc(m.fromAccountName ?? "—")} ไปยัง ${esc(m.toAccountName ?? "—")}${m.weekStart ? ` · สัปดาห์เริ่ม ${esc(m.weekStart)}` : ""}</p><p><b>จำนวนเงินที่ขอเบิก ${baht(m.total)} บาท</b></p>` : `<p class="m">หมวด ${esc(m.category)} · ผู้จำหน่าย ${esc(m.vendorName || "—")} · วันที่ต้องการ ${esc(m.neededDate ?? "—")}${m.payAccountName ? ` · จ่ายจาก ${esc(m.payAccountName)}` : ""}</p>
     <table><thead><tr><th>#</th><th>รายการ</th><th class="r">จำนวน</th><th class="r">ราคา/หน่วย</th><th class="r">รวม</th></tr></thead><tbody>${rows}
@@ -84,7 +84,7 @@ export default function MemosClient({ openId }: { openId: number | null }) {
   }, []);
   const open = useCallback(async (id: number) => {
     const r = await call("GET", `/api/admin/memos?id=${id}`);
-    if (r.ok) { setDetail(r.j.memo as MemoDetail); setFlow((r.j.flow as Flow) ?? null); } else setMsg({ ok: false, text: "ไม่พบ Memo หรือท่านไม่มีสิทธิ์ดู" });
+    if (r.ok) { setDetail(r.j.memo as MemoDetail); setFlow((r.j.flow as Flow) ?? null); } else setMsg({ ok: false, text: "ไม่พบบันทึกข้อความหรือท่านไม่มีสิทธิ์ดู" });
   }, []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (openId) open(openId); }, [openId, open]);
@@ -122,21 +122,21 @@ export default function MemosClient({ openId }: { openId: number | null }) {
 
       {!data.me.hasSignature && (
         <div className="card flex flex-wrap items-center gap-3 border-amber-300 bg-amber-50">
-          <div className="text-sm text-amber-900 flex-1 min-w-[14rem]">ท่านยังไม่ได้ตั้งลายเซ็น — ต้องมีก่อนจึงลงลายมือชื่อ Memo ได้ (และต้องมี PIN ที่ตั้งไว้ที่หน้าลงเวลา)</div>
+          <div className="text-sm text-amber-900 flex-1 min-w-[14rem]">ท่านยังไม่ได้ตั้งลายเซ็น — ต้องมีก่อนจึงลงลายมือชื่อบันทึกข้อความได้ (และต้องมี PIN ที่ตั้งไว้ที่หน้าลงเวลา)</div>
           <button type="button" className="btn-primary min-h-[44px] px-4" onClick={() => setPad(true)}>วาดลายเซ็น</button>
         </div>
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        {([["sign", `รอฉันลงนาม (${data.awaiting.length})`], ["mine", `Memo ของฉัน (${mine.length})`], ["all", `ทั้งหมด (${data.memos.length})`]] as const).map(([k, th]) =>
+        {([["sign", `รอฉันลงนาม (${data.awaiting.length})`], ["mine", `บันทึกข้อความของฉัน (${mine.length})`], ["all", `ทั้งหมด (${data.memos.length})`]] as const).map(([k, th]) =>
           <button key={k} type="button" className={`chip ${tab === k ? "chip-active" : ""}`} onClick={() => setTab(k)}>{th}</button>)}
         <div className="flex-1" />
         {data.me.hasSignature && <button type="button" className="btn-secondary min-h-[44px] px-4 text-sm" onClick={() => setPad(true)}>ลายเซ็นของฉัน</button>}
-        {data.branches.length > 0 && <button type="button" className="btn-primary min-h-[44px] px-4" onClick={() => { setDetail(null); setForm(blank(defaultBranch)); }}>เขียน Memo ขอซื้อ</button>}
+        {data.branches.length > 0 && <button type="button" className="btn-primary min-h-[44px] px-4" onClick={() => { setDetail(null); setForm(blank(defaultBranch)); }}>เขียนบันทึกข้อความขอซื้อ</button>}
         {data.branches.length > 0 && data.accounts.length >= 2 && <button type="button" className="btn-secondary min-h-[44px] px-4" onClick={() => { setDetail(null); setForm(blank(defaultBranch, "funding", data.accounts)); }}>ขอเบิกเงิน (โอนระหว่างบัญชี)</button>}
       </div>
 
-      {list.length === 0 ? <div className="card text-sm text-slate-500 text-center py-8">{tab === "sign" ? "ไม่มี Memo รอลงนาม" : "ยังไม่มี Memo"}</div> : (
+      {list.length === 0 ? <div className="card text-sm text-slate-500 text-center py-8">{tab === "sign" ? "ไม่มีบันทึกข้อความรอลงนาม" : "ยังไม่มีบันทึกข้อความ"}</div> : (
         <ul className="space-y-2">
           {list.map((m) => (
             <li key={m.id}>
@@ -186,7 +186,7 @@ function MemoView({ m, flow, onChanged, data, busy, act, onEdit, onNeedSignature
   const canSign = m.status === "pending" && mySigner?.status === "pending";
 
   return (
-    <section className="card space-y-4" aria-label="รายละเอียด Memo">
+    <section className="card space-y-4" aria-label="รายละเอียดบันทึกข้อความ">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0"><div className="text-xs text-slate-500">{m.memoNo} · {m.branchName} · ผู้ขอ {m.authorName}</div><h2 className="text-lg font-bold text-slate-900 break-words">{m.subject}</h2></div>
         <div className="flex items-center gap-2"><span className={`rounded-full px-2.5 py-0.5 text-xs ${STATUS[m.status].cls}`}>{STATUS[m.status].th}</span><button type="button" className="text-sm text-slate-500 underline min-h-[44px]" onClick={onClose}>ปิด</button></div>
@@ -262,10 +262,10 @@ function MemoView({ m, flow, onChanged, data, busy, act, onEdit, onNeedSignature
         {isAuthor && m.status === "approved" && m.kind !== "funding" && <button type="button" className="btn-primary min-h-[44px] px-5" disabled={busy} onClick={async () => {
           const r = await act("open_pr", m.id, obr ? { over_budget_reason: obr } : {}, "เปิด PR แล้ว — ส่งให้ผู้บริหารอนุมัติ");
           if (r && r.detail === "over_budget_reason_required") { const why = window.prompt("ยอดนี้เกินงบ (หรือยังไม่ได้ตั้งงบ) กรุณาระบุเหตุผล"); if (why?.trim()) { setObr(why.trim()); await act("open_pr", m.id, { over_budget_reason: why.trim() }, "เปิด PR แล้ว — ส่งให้ผู้บริหารอนุมัติ"); } }
-        }}>เปิด PR จาก Memo</button>}
-        {isAuthor && ["draft", "pending", "rejected", "approved"].includes(m.status) && <button type="button" className="min-h-[44px] px-4 rounded-xl border border-rose-300 text-rose-700 text-sm" disabled={busy} onClick={() => { if (window.confirm("ยกเลิก Memo นี้?")) act("cancel", m.id, {}, "ยกเลิกแล้ว"); }}>ยกเลิก Memo</button>}
+        }}>เปิด PR จากบันทึกข้อความ</button>}
+        {isAuthor && ["draft", "pending", "rejected", "approved"].includes(m.status) && <button type="button" className="min-h-[44px] px-4 rounded-xl border border-rose-300 text-rose-700 text-sm" disabled={busy} onClick={() => { if (window.confirm("ยกเลิกบันทึกข้อความนี้?")) act("cancel", m.id, {}, "ยกเลิกแล้ว"); }}>ยกเลิกบันทึกข้อความ</button>}
         {m.prId && <a className="btn-secondary min-h-[44px] px-4 inline-flex items-center" href={apiUrl(`/admin/accounta/purchasing?pr=${m.prId}`)}>ดู {m.prNo}</a>}
-        <button type="button" className="btn-secondary min-h-[44px] px-4" onClick={() => printMemo(m)}>พิมพ์ Memo (พร้อมลายเซ็น)</button>
+        <button type="button" className="btn-secondary min-h-[44px] px-4" onClick={() => printMemo(m)}>พิมพ์บันทึกข้อความ (พร้อมลายเซ็น)</button>
       </div>
 
       <details className="text-sm"><summary className="cursor-pointer text-slate-600 min-h-[44px] flex items-center">ประวัติ ({m.events.length})</summary>
@@ -294,8 +294,8 @@ function MemoForm({ form, data, busy, onChange, onSave, onCancel }: { form: Form
   const valid = form.subject.trim() && form.signer_ids.length > 0 && (funding ? Number(form.amount) > 0 && form.from_account_id && form.to_account_id && form.from_account_id !== form.to_account_id : form.category && form.items.some((i) => i.description.trim() && Number(i.qty) > 0));
 
   return (
-    <section className="card space-y-3" aria-label="ฟอร์ม Memo">
-      <h2 className="text-lg font-bold text-slate-800">{form.id ? "แก้ไข Memo" : funding ? "ขอเบิกเงิน — โอนระหว่างบัญชี" : "เขียน Memo ขอซื้อ"}</h2>
+    <section className="card space-y-3" aria-label="ฟอร์มบันทึกข้อความ">
+      <h2 className="text-lg font-bold text-slate-800">{form.id ? "แก้ไขบันทึกข้อความ" : funding ? "ขอเบิกเงิน — โอนระหว่างบัญชี" : "เขียนบันทึกข้อความขอซื้อ"}</h2>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block text-sm"><span className="label">สาขา</span><select className="input w-full min-h-[44px]" value={form.branch_id} onChange={(e) => onChange({ ...form, branch_id: Number(e.target.value), vendor_id: null })} disabled={!!form.id}>{data.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
         {funding && <>
@@ -338,7 +338,7 @@ function MemoForm({ form, data, busy, onChange, onSave, onCancel }: { form: Form
       </div>}
 
       <div className="space-y-2">
-        <div className="text-sm font-semibold text-slate-800">ผู้ที่ต้องลงนาม (เลือกได้หลายคน — ลงนามครบทุกคนจึงอนุมัติ Memo)</div>
+        <div className="text-sm font-semibold text-slate-800">ผู้ที่ต้องลงนาม (เลือกได้หลายคน — ลงนามครบทุกคนจึงอนุมัติบันทึกข้อความ)</div>
         {funding && <p className="text-xs text-violet-800">การเบิกเงินต้องเลือกผู้ลงนามให้ครบตามอำนาจอนุมัติของบัญชีต้นทางและยอดนี้ — ผู้บริหารมีป้ายกำกับ</p>}
         <ul className="grid gap-2 sm:grid-cols-2">
           {data.signers.map((s) => (

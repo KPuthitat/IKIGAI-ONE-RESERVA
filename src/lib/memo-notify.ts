@@ -13,7 +13,7 @@ const warn = (what: string) => (e: unknown) => console.error(`memo notify ${what
 export function notifySigners(m: MemoRow): void {
   const rows = getDb().prepare("SELECT s.user_id FROM memo_signers s WHERE s.memo_id = ? AND s.status = 'pending' ORDER BY s.sort_no").all(m.id) as Array<{ user_id: number }>;
   void pushIndividually(rows.map((r) => userLine(r.user_id)), noticeFlex({
-    title: "มี Memo รอท่านลงนาม",
+    title: "มีบันทึกข้อความรอท่านลงนาม",
     lines: [`${m.memoNo} · ${m.branchName}`, m.subject, `ยอดรวม ฿${fmt(m.total)}`, `ผู้ขอ: ${m.authorName}`],
     url: url(m.id), button: "ดูและลงลายมือชื่อ"
   })).catch(warn("signers"));
@@ -21,17 +21,17 @@ export function notifySigners(m: MemoRow): void {
 
 export function notifyAuthorApproved(m: MemoRow): void {
   void pushIndividually([userLine(m.authorId)], noticeFlex({
-    title: "Memo ได้รับความเห็นชอบครบแล้ว",
-    lines: [`${m.memoNo} · ${m.subject}`, `ยอดรวม ฿${fmt(m.total)}`, "กดเปิด PR ได้เลย ข้อมูลจะดึงมาจาก Memo"],
+    title: "บันทึกข้อความได้รับความเห็นชอบครบแล้ว",
+    lines: [`${m.memoNo} · ${m.subject}`, `ยอดรวม ฿${fmt(m.total)}`, "กดเปิด PR ได้เลย ข้อมูลจะดึงมาจากบันทึกข้อความ"],
     url: url(m.id), button: "เปิด PR"
   })).catch(warn("approved"));
 }
 
 export function notifyAuthorRejected(m: MemoRow, byName: string, reason: string): void {
   void pushIndividually([userLine(m.authorId)], noticeFlex({
-    title: "Memo ไม่ได้รับความเห็นชอบ",
+    title: "บันทึกข้อความไม่ได้รับความเห็นชอบ",
     lines: [`${m.memoNo} · ${m.subject}`, `โดย ${byName}`, `เหตุผล: ${reason}`],
-    url: url(m.id), button: "ดู Memo"
+    url: url(m.id), button: "ดูบันทึกข้อความ"
   })).catch(warn("rejected"));
 }
 

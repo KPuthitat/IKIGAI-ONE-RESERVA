@@ -76,7 +76,7 @@ export default function ModuleSubnav({
   }
 
   const visible = sections.filter(
-    (s) => !s.pathPrefix || pathname === s.pathPrefix || pathname.startsWith(s.pathPrefix + "/")
+    (s) => !s.pathPrefix || (Array.isArray(s.pathPrefix) ? s.pathPrefix : [s.pathPrefix]).some((p) => pathname === p || pathname.startsWith(p + "/"))
   );
   const items = visible.flatMap((s) => s.items);
   if (items.length === 0) return null;

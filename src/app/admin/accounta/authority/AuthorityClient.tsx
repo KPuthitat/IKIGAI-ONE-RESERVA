@@ -34,7 +34,7 @@ export default function AuthorityClient() {
         <h2 className="font-bold text-slate-800">กฎเทียบใบเสนอราคา</h2>
         <label className="flex items-start gap-3 min-h-[44px] cursor-pointer">
           <input type="checkbox" className="mt-1 h-5 w-5" checked={snap.quotesRequired} onChange={(e) => act({ action: "set_quotes_required", value: e.target.checked }, e.target.checked ? "เปิดกฎเทียบใบเสนอราคาแล้ว" : "ปิดกฎเทียบใบเสนอราคาแล้ว")} />
-          <span className="text-sm"><b>บังคับเทียบใบเสนอราคาอย่างน้อย 2 ราย</b> (ยกเว้นสินค้า/บริการที่มีเพียงรายเดียวในตลาด — ต้องระบุเหตุผล) ก่อนส่ง Memo หรือ PR · ปิดชั่วคราวได้ถ้าติดขัดช่วงนำร่อง</span>
+          <span className="text-sm"><b>บังคับเทียบใบเสนอราคาอย่างน้อย 2 ราย</b> (ยกเว้นสินค้า/บริการที่มีเพียงรายเดียวในตลาด — ต้องระบุเหตุผล) ก่อนส่งบันทึกข้อความหรือ PR · ปิดชั่วคราวได้ถ้าติดขัดช่วงนำร่อง</span>
         </label>
       </section>
 

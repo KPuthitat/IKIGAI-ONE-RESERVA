@@ -42,7 +42,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("draft memo: current step is the memo, waiting for the author", state(f, "memo") === "current" && f.waitingIds.join() === String(author));
   M.submitMemo(id, V);
   f = F.buildFlow({ memoId: id });
-  ok("pending: both signers are waited for", state(f, "sign") === "current" && f.waitingIds.length === 2 && /รอลงนาม Memo/.test(f.headline));
+  ok("pending: both signers are waited for", state(f, "sign") === "current" && f.waitingIds.length === 2 && /รอลงนามบันทึกข้อความ/.test(f.headline));
   M.signMemo(id, e1, "1234");
   f = F.buildFlow({ memoId: id });
   ok("one signed: only the other is still waited for, the signed one is marked done", f.waitingIds.join() === String(e2) && f.steps[1].people.find((p) => p.id === e1)?.status === "done");

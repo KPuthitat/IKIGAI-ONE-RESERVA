@@ -64,8 +64,8 @@ export default function InventaPage() {
       </div>
       {canMemo && lowCount > 0 && (
         <div className="card flex flex-wrap items-center gap-3 border-amber-300 bg-amber-50">
-          <div className="flex-1 min-w-[14rem] text-sm text-amber-900">มี <b>{lowCount}</b> รายการที่ต่ำกว่าเกณฑ์สต๊อก — ขอซื้อผ่าน Memo → ลงลายมือชื่อ → PR → PO ได้เลย (รับของแล้วสต๊อกเพิ่มเอง)</div>
-          <Link href={`/admin/memos?lowstock=${branchId}`} className="btn-primary min-h-[44px] px-4 inline-flex items-center">ขอซื้อของที่ต่ำกว่าเกณฑ์ (Memo)</Link>
+          <div className="flex-1 min-w-[14rem] text-sm text-amber-900">มี <b>{lowCount}</b> รายการที่ต่ำกว่าเกณฑ์สต๊อก — ขอซื้อผ่านบันทึกข้อความ → ลงลายมือชื่อ → PR → PO ได้เลย (รับของแล้วสต๊อกเพิ่มเอง)</div>
+          <Link href={`/admin/memos?lowstock=${branchId}`} className="btn-primary min-h-[44px] px-4 inline-flex items-center">ขอซื้อของที่ต่ำกว่าเกณฑ์ (บันทึกข้อความ)</Link>
         </div>
       )}
       <InventaClient items={items} suppliers={suppliers} lookups={lookups}

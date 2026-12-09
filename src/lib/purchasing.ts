@@ -32,7 +32,7 @@ export const PURCHASING_ERROR_TH: Record<PurchasingErrorCode, string> = {
   invalid_category: "เลือกหมวดค่าใช้จ่ายไม่ถูกต้อง",
   invalid_vendor: "ผู้ขายไม่ถูกต้อง",
   invalid_amount: "จำนวนเงินไม่ถูกต้อง",
-  memo_skip_reason_required: "ใบขอซื้อที่ไม่ผ่าน Memo ต้องระบุเหตุผลที่ข้าม Memo ก่อนส่งอนุมัติ",
+  memo_skip_reason_required: "ใบขอซื้อที่ไม่ผ่านบันทึกข้อความต้องระบุเหตุผลที่ข้ามบันทึกข้อความก่อนส่งอนุมัติ",
   over_budget_reason_required: "ยอดนี้เกินงบคงเหลือของหมวดหรือเกินโควตาวัตถุดิบประจำเดือน — ต้องใส่เหตุผลขอเกินงบก่อนส่งอนุมัติ",
   reject_note_required: "ต้องใส่เหตุผลที่ไม่อนุมัติ",
   own_request: "ไม่สามารถอนุมัติใบขอซื้อของตัวเองได้",
@@ -112,7 +112,7 @@ export function usageTable(year: number, branchIds: number[]): BudgetUsage[] {
 }
 
 /** The text a PR opened without a Memo starts with (owner 2026-12-08: prepared so nobody types it each time); an executive can change it in purchasing_settings 'memo_skip_default'. */
-export const DEFAULT_MEMO_SKIP_REASON = "สั่งซื้อวัตถุดิบ/ของใช้ประจำตามโควตา และอยู่ในอำนาจอนุมัติของใบขอซื้อ (PR) จึงไม่จัดทำ Memo";
+export const DEFAULT_MEMO_SKIP_REASON = "สั่งซื้อวัตถุดิบ/ของใช้ประจำตามโควตา และอยู่ในอำนาจอนุมัติของใบขอซื้อ (PR) จึงไม่จัดทำบันทึกข้อความ";
 export function memoSkipDefault(): string {
   const v = (getDb().prepare("SELECT value FROM purchasing_settings WHERE key = 'memo_skip_default'").get() as { value: string } | undefined)?.value?.trim();
   return v || DEFAULT_MEMO_SKIP_REASON;
