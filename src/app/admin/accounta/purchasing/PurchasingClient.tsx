@@ -94,15 +94,38 @@ export default function PurchasingClient({ openPrId }: { openPrId: number | null
         })}
       </div>}
 
-      {!data.me.positionOnly && <div className="card overflow-x-auto">
+      {!data.me.positionOnly && <div className="card">
         <div className="font-semibold text-slate-700 mb-2">งบรายหมวด · เทียบยอดใช้จริงและยอดผูกพัน</div>
-        {usage.length === 0 ? <div className="text-sm text-slate-400 py-4 text-center">ยังไม่ได้ตั้งงบปีนี้{data.me.isApprover ? " — กด “ตั้ง/แก้งบประมาณ”" : ""}</div> : (
+        {usage.length === 0 ? <div className="text-sm text-slate-400 py-4 text-center">ยังไม่ได้ตั้งงบปีนี้{data.me.isApprover ? " — กด “ตั้ง/แก้งบประมาณ”" : ""}</div> : (<>
+          {/* Phone: one card per category (a 8-column table is unreadable at this width) */}
+          <ul className="space-y-2.5 md:hidden">
+            {usage.map((u: Usage) => (
+              <li key={`${u.branchId}|${u.category}`} className="rounded-xl border border-slate-200 p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-slate-800">{u.category}</div>
+                    <div className="text-[11px] text-slate-500">{branchName(u.branchId)}</div>
+                  </div>
+                  <span className={`tag shrink-0 whitespace-nowrap ${u.kind === "capex" ? "tag-info" : "tag-mute"}`}>{u.kind === "capex" ? "CAPEX" : "OPEX"}</span>
+                </div>
+                <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-sm">
+                  <div><div className="text-[10px] text-slate-400">งบ</div><div className="tabular-nums">{u.budget ? fmtMoney(u.budget) : <span className="text-slate-300">ไม่ได้ตั้ง</span>}</div></div>
+                  <div><div className="text-[10px] text-slate-400">คงเหลือ</div><div className={`tabular-nums font-semibold ${u.remaining < 0 ? "text-rose-600" : "text-emerald-700"}`}>{fmtMoney(u.remaining)}</div></div>
+                  <div><div className="text-[10px] text-slate-400">ใช้จริง</div><div className="tabular-nums">{fmtMoney(u.actual)}</div></div>
+                  <div><div className="text-[10px] text-slate-400">ผูกพัน</div><div className="tabular-nums text-amber-700">{u.committed ? fmtMoney(u.committed) : "—"}</div></div>
+                </div>
+                {u.derived && <div className="mt-1 text-[10px] text-slate-400">งบคิดตามเปอร์เซ็นต์ของยอดขาย</div>}
+                <div className="mt-2"><Bar used={u.actual + u.committed} budget={u.budget} /></div>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden overflow-x-auto md:block">
           <table className="w-full text-sm">
             <thead><tr className="text-left text-xs text-slate-500 border-b"><th className="py-1.5 pr-3">ประเภท</th><th className="pr-3">สาขา</th><th className="pr-3">หมวด</th><th className="pr-3 text-right">งบ</th><th className="pr-3 text-right">ใช้จริง</th><th className="pr-3 text-right">ผูกพัน</th><th className="pr-3 text-right">คงเหลือ</th><th></th></tr></thead>
             <tbody>
               {usage.map((u: Usage) => (
                 <tr key={`${u.branchId}|${u.category}`} className="border-b border-slate-100 last:border-0">
-                  <td className="py-1.5 pr-3"><span className={`tag ${u.kind === "capex" ? "tag-info" : "tag-mute"}`}>{KIND_LABEL[u.kind]}</span></td>
+                  <td className="py-1.5 pr-3"><span className={`tag whitespace-nowrap ${u.kind === "capex" ? "tag-info" : "tag-mute"}`}>{KIND_LABEL[u.kind]}</span></td>
                   <td className="pr-3 whitespace-nowrap">{branchName(u.branchId)}</td>
                   <td className="pr-3">{u.category}</td>
                   <td className="pr-3 text-right tabular-nums">{u.budget ? fmtMoney(u.budget) : <span className="text-slate-300">ไม่ได้ตั้ง</span>}{u.derived && <div className="text-[10px] font-normal text-slate-400">ตามเปอร์เซ็นต์ของยอดขาย</div>}</td>
@@ -114,7 +137,8 @@ export default function PurchasingClient({ openPrId }: { openPrId: number | null
               ))}
             </tbody>
           </table>
-        )}
+          </div>
+        </>)}
       </div>}
 
       <div className="card">
