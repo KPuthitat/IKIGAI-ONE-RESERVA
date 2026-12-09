@@ -57,10 +57,12 @@ export default function PurchasingClient({ openPrId }: { openPrId: number | null
 
   return (
     <div className="space-y-4">
-      <div className="card flex flex-wrap items-center gap-2">
-        <button type="button" className="chip" onClick={() => setYear((y) => y - 1)}>◀</button>
-        <div className="font-semibold text-slate-800 w-24 text-center">ปี {year + 543}</div>
-        <button type="button" className="chip" onClick={() => setYear((y) => y + 1)}>▶</button>
+      <div className="card flex flex-wrap items-center gap-3">
+        <div className="flex items-center gap-1 rounded-xl bg-slate-50 p-1">
+          <button type="button" aria-label="ปีก่อนหน้า" className="chip" onClick={() => setYear((y) => y - 1)}>◀</button>
+          <div className="w-24 text-center font-bold text-slate-800">ปี {year + 543}</div>
+          <button type="button" aria-label="ปีถัดไป" className="chip" onClick={() => setYear((y) => y + 1)}>▶</button>
+        </div>
         <select className="input !w-auto" value={branchFilter} onChange={(e) => setBranchFilter(e.target.value === "all" ? "all" : Number(e.target.value))}>
           <option value="all">ทุกสาขา</option>
           {data.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
@@ -77,14 +79,16 @@ export default function PurchasingClient({ openPrId }: { openPrId: number | null
             <div key={k} className="card">
               <div className="flex items-baseline justify-between">
                 <div className="font-bold text-slate-800">{KIND_LABEL[k]} <span className="text-xs font-normal text-slate-400">{k === "opex" ? "ค่าใช้จ่ายดำเนินงาน" : "รายจ่ายลงทุน/ครุภัณฑ์"}</span></div>
-                <span className={`text-sm font-bold tabular-nums ${t.remaining < 0 ? "text-rose-600" : "text-emerald-700"}`}>คงเหลือ ฿{fmtMoney(t.remaining)}</span>
+                {t.budget > 0
+                  ? <span className={`text-sm font-bold tabular-nums ${t.remaining < 0 ? "text-rose-600" : "text-emerald-700"}`}>คงเหลือ ฿{fmtMoney(t.remaining)}</span>
+                  : <span className="tag tag-mute">ยังไม่ได้ตั้งงบปีนี้</span>}
               </div>
               <div className="mt-2 grid grid-cols-3 gap-2 text-center">
                 <div><div className="text-[11px] text-slate-400">งบ</div><div className="font-semibold tabular-nums">{fmtMoney(t.budget)}</div></div>
                 <div><div className="text-[11px] text-slate-400">ใช้จริง (บิล)</div><div className="font-semibold tabular-nums">{fmtMoney(t.actual)}</div></div>
                 <div><div className="text-[11px] text-slate-400">ผูกพัน (PR/PO)</div><div className="font-semibold tabular-nums text-amber-700">{fmtMoney(t.committed)}</div></div>
               </div>
-              <div className="mt-2"><Bar used={t.actual + t.committed} budget={t.budget} /></div>
+              {t.budget > 0 && <div className="mt-2"><Bar used={t.actual + t.committed} budget={t.budget} /></div>}
             </div>
           );
         })}

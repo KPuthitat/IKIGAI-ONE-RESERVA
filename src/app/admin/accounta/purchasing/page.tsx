@@ -42,11 +42,16 @@ export default function PurchasingPage({ searchParams }: { searchParams: { pr?: 
   }
   return (
     <div className="space-y-4">
-      <div>
+      <div className="space-y-1">
         <Link href="/admin/accounta" className="text-sm text-slate-500 hover:text-brand">← กลับ ACCOUNTA</Link>
-        <h1 className="text-2xl font-bold text-slate-800 mt-1">Budget (OPEX / CAPEX) · Purchase request (PR) · Purchase order (PO) งบประมาณ · ใบขอซื้อ · ใบสั่งซื้อ</h1>
-        {user.role === "super_admin" && <Link href="/admin/accounta/authority" className="text-sm text-brand underline">ตั้งอำนาจอนุมัติ PR (ตามบัญชีและยอดเงิน)</Link>}
-        <p className="text-sm text-slate-500">ตั้งงบรายปีต่อสาขา เทียบกับยอดใช้จริงใน ACCOUNTA และยอดที่ผูกพันแล้ว · ผู้บริหารอนุมัติใบขอซื้อ แล้วออกใบสั่งซื้อ รับของ และผูกกับบิลที่ลงบัญชี</p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-800">Budget, PR &amp; PO</h1>
+            <div className="text-base font-semibold text-slate-600">งบประมาณ OPEX / CAPEX · ใบขอซื้อ (PR) · ใบสั่งซื้อ (PO)</div>
+          </div>
+          {user.role === "super_admin" && <Link href="/admin/accounta/authority" className="btn-secondary text-sm">ตั้งอำนาจอนุมัติ PR</Link>}
+        </div>
+        <p className="max-w-3xl text-sm text-slate-500">ตั้งงบรายปีต่อสาขา เทียบกับยอดใช้จริงใน ACCOUNTA และยอดที่ผูกพันแล้ว · ผู้บริหารอนุมัติใบขอซื้อ แล้วออกใบสั่งซื้อ รับของ และผูกกับบิลที่ลงบัญชี</p>
       </div>
       {pendingAck > 0 && (
         <Link href="/admin/accounta/purchasing/delegations" className="block rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900">

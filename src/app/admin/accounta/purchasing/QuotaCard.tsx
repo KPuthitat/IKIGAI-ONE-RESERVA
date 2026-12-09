@@ -52,7 +52,8 @@ export default function QuotaCard({ q }: { q: QuotaView }) {
     <div className={`card space-y-3 ${over ? "!border-rose-300" : ""}`}>
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div>
-          <h2 className="font-semibold text-slate-800">Raw-material purchase quota โควตาสั่งซื้อวัตถุดิบเดือนนี้</h2>
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Raw-material purchase quota</div>
+          <h2 className="text-lg font-bold text-slate-800">โควตาสั่งซื้อวัตถุดิบเดือนนี้</h2>
           <p className="text-xs text-slate-500 mt-0.5">PR ที่คีย์เข้าระบบหักจากโควตาทันที · คำนวณจากยอดขายเฉลี่ยรายวันตั้งแต่ต้นเดือน × จำนวนวันขาย</p>
         </div>
         <div className="text-right">
@@ -61,37 +62,37 @@ export default function QuotaCard({ q }: { q: QuotaView }) {
         </div>
       </div>
 
-      <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+      <div className="h-2.5 rounded-full bg-slate-100 overflow-hidden">
         <div className={`h-full ${over ? "bg-rose-500" : usedPct >= 80 ? "bg-amber-500" : "bg-emerald-500"}`} style={{ width: `${usedPct}%` }} />
       </div>
       <div className="text-[11px] text-slate-500">ใช้ไปแล้ว {baht(q.spent)} จากโควตา {baht(q.monthBudget)} บาท ({usedPct}%)</div>
       {over && <div className="text-sm text-rose-700 bg-rose-50 rounded-lg px-3 py-2">เกินโควตา {baht(-q.remaining)} บาท — PR ที่คีย์เพิ่มต้องใส่เหตุผลและแจ้งผู้อนุมัติ</div>}
 
       <div className="grid sm:grid-cols-2 gap-3 text-sm">
-        <div className="rounded-lg bg-slate-50 p-3 space-y-1">
-          <div className="font-medium text-slate-700">ที่มาของโควตา</div>
+        <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-1.5">
+          <div className="font-semibold text-slate-800">ที่มาของโควตา</div>
           {q.basis === "forecast" && q.avgDaily != null ? (
             <>
-              <div>ขายเฉลี่ย <b>{baht(q.avgDaily)}</b> บาท/วัน × <b>{q.sellingDaysTotal}</b> วันขาย = ยอดคาดการณ์ <b>{baht(q.forecast)}</b></div>
-              <div className="text-[11px] text-slate-500">ยอดขายสะสม {baht(q.salesToDate)} บาท ใน {q.elapsedSellingDays} วันขายที่ผ่านมา</div>
+              <div className="flex items-baseline justify-between gap-3"><span className="text-slate-600">ขายเฉลี่ย {baht(q.avgDaily)} บาท/วัน × {q.sellingDaysTotal} วันขาย = ยอดคาดการณ์</span><b className="tabular-nums">{baht(q.forecast)}</b></div>
+              <div className="text-[11px] text-slate-400">ยอดขายสะสม {baht(q.salesToDate)} บาท ใน {q.elapsedSellingDays} วันขายที่ผ่านมา</div>
             </>
           ) : (
             <div>ยังไม่มียอดขายในเดือนนี้ — ใช้เป้ายอดขาย <b>{baht(q.forecast)}</b> ไปก่อน</div>
           )}
-          <div>× COG {q.cogPct}% = <b>{baht(q.baseBudget)}</b></div>
-          {q.reservePct > 0 && <div>+ เงินสำรอง {q.reservePct}% ของยอดคาดการณ์ = <b>{baht(q.reserveAmount)}</b></div>}
-          <div className="border-t border-slate-200 pt-1">โควตาทั้งเดือน <b>{baht(q.monthBudget)}</b> บาท</div>
+          <div className="flex items-baseline justify-between gap-3"><span className="text-slate-600">× COG {q.cogPct}%</span><b className="tabular-nums">{baht(q.baseBudget)}</b></div>
+          {q.reservePct > 0 && <div className="flex items-baseline justify-between gap-3"><span className="text-slate-600">+ เงินสำรอง {q.reservePct}% ของยอดคาดการณ์</span><b className="tabular-nums">{baht(q.reserveAmount)}</b></div>}
+          <div className="flex items-baseline justify-between gap-3 border-t border-slate-200 pt-2 font-semibold text-slate-800"><span>โควตาทั้งเดือน</span><span className="tabular-nums">{baht(q.monthBudget)} บาท</span></div>
         </div>
-        <div className="rounded-lg bg-slate-50 p-3 space-y-1">
-          <div className="font-medium text-slate-700">ใช้ไปแล้ว</div>
-          <div>PR ที่คีย์เดือนนี้ ({q.prCount} ใบ) <b>{baht(q.prCommitted)}</b></div>
-          <div>บิลวัตถุดิบที่ยืนยันแล้ว (ที่ไม่อยู่ใน PR) <b>{baht(q.billsSpent)}</b></div>
-          <div className="border-t border-slate-200 pt-1">รวม <b>{baht(q.spent)}</b> บาท</div>
+        <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-1.5">
+          <div className="font-semibold text-slate-800">ใช้ไปแล้ว</div>
+          <div className="flex items-baseline justify-between gap-3"><span className="text-slate-600">PR ที่คีย์เดือนนี้ ({q.prCount} ใบ)</span><b className="tabular-nums">{baht(q.prCommitted)}</b></div>
+          <div className="flex items-baseline justify-between gap-3"><span className="text-slate-600">บิลวัตถุดิบที่ยืนยันแล้ว (ที่ไม่อยู่ใน PR)</span><b className="tabular-nums">{baht(q.billsSpent)}</b></div>
+          <div className="flex items-baseline justify-between gap-3 border-t border-slate-200 pt-2 font-semibold text-slate-800"><span>รวม</span><span className="tabular-nums">{baht(q.spent)} บาท</span></div>
         </div>
       </div>
 
       <div>
-        <button type="button" onClick={() => setOpen((o) => !o)} className="text-sm text-brand underline">
+        <button type="button" onClick={() => setOpen((o) => !o)} className="btn-secondary text-sm">
           {open ? "ซ่อน" : "ตั้งวันหยุดของเดือนนี้"} ({q.closedDates.length} วัน · {q.sellingDaysTotal} วันขาย)
         </button>
         {open && (
