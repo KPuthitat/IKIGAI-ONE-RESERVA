@@ -12,43 +12,53 @@ const STATUS: Record<string, { label: string; cls: string }> = {
 };
 
 export default function BreakSkipClient({
-  rows, today, todayBreak, hasActiveBranch
+  rows, today, todayBreak, yesterday, yesterdayBreak, hasActiveBranch
 }: {
   rows: BreakSkipRow[];
   today: string;
   todayBreak: { start: string; end: string } | null;
+  yesterday: string;
+  yesterdayBreak: { start: string; end: string } | null;
   hasActiveBranch: boolean;
 }) {
   const router = useRouter();
   const [reason, setReason] = useState("");
+  const [day, setDay] = useState<"today" | "yesterday">("today");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   // Local pre-check (server enforces authoritatively): before the break starts?
   const nowMin = (() => { const b = new Date(Date.now() + 7 * 3600_000); return b.getUTCHours() * 60 + b.getUTCMinutes(); })();
   const breakStartMin = todayBreak ? Number(todayBreak.start.slice(0, 2)) * 60 + Number(todayBreak.start.slice(3, 5)) : null;
-  const approvedToday = rows.find((r) => r.work_date === today && r.status === "approved");
-  const tooLate = breakStartMin != null && nowMin >= breakStartMin;
+  const selDate = day === "today" ? today : yesterday;
+  const selBreak = day === "today" ? todayBreak : yesterdayBreak;
+  const approvedSel = rows.find((r) => r.work_date === selDate && r.status === "approved");
+  const tooLate = day === "today" && breakStartMin != null && nowMin >= breakStartMin;
+  // Late today / yesterday = backdated: needs a reason; server checks the 24h window.
+  const backdated = day === "yesterday" || tooLate;
+  const reasonOk = !backdated || reason.trim().length >= 5;
   // A pending request can be re-filed (edit the reason); only an approved one locks.
-  const canRequest = hasActiveBranch && !!todayBreak && !tooLate && !approvedToday;
+  const canRequest = hasActiveBranch && !!selBreak && !approvedSel;
 
   async function submit() {
     setBusy(true); setMsg(null);
     try {
       const res = await fetch(apiUrl("/api/persona/break-skip-requests"), {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ reason: reason.trim() || undefined })
+        body: JSON.stringify({ reason: reason.trim() || undefined, date: day })
       });
       const j = await res.json().catch(() => ({}));
       if (res.ok) {
-        setMsg({ ok: true, text: "ส่งคำขอแล้ว รอหัวหน้าอนุมัติ" });
+        setMsg({ ok: true, text: backdated ? "ส่งคำขอย้อนหลังแล้ว รอหัวหน้าอนุมัติ" : "ส่งคำขอแล้ว รอหัวหน้าอนุมัติ" });
         setReason("");
         router.refresh();
       } else {
         const text = j.error === "already_approved" ? "วันนี้ได้รับอนุมัติแล้ว"
           : j.error === "no_break" ? "วันนี้ไม่มีเวลาพักให้ยกเลิก"
-          : j.error === "too_late" ? "เลยเวลาพักของวันนี้แล้ว — ต้องยื่นก่อนถึงเวลาพัก"
-          : j.error === "not_today" ? "ขอได้เฉพาะของวันนี้"
+          : j.error === "too_late" ? "เกิน 24 ชม. หลังกดออกงานแล้ว — ขอย้อนหลังไม่ได้ ให้แจ้งหัวหน้า"
+          : j.error === "reason_required" ? "ขอย้อนหลังต้องใส่เหตุผล (อย่างน้อย 5 ตัวอักษร)"
+          : j.error === "not_worked" ? "ไม่พบการลงเวลาทำงานของวันนั้น"
+          : j.error === "not_today" ? "ขอได้เฉพาะวันนี้หรือเมื่อวาน"
           : j.error === "no_active_branch" ? "ยังไม่ได้เลือกสาขา"
           : "ส่งคำขอไม่สำเร็จ ลองใหม่อีกครั้ง";
         setMsg({ ok: false, text });
@@ -61,26 +71,34 @@ export default function BreakSkipClient({
   return (
     <div className="space-y-4">
       <div className="card space-y-3">
-        <h2 className="font-bold text-slate-800 text-sm">ยื่นคำขอสำหรับวันนี้ ({today})</h2>
+        <h2 className="font-bold text-slate-800 text-sm">ยื่นคำขอ</h2>
+        <div className="flex gap-2 text-xs">
+          {(["today", "yesterday"] as const).map((d) => (
+            <button key={d} type="button" onClick={() => { setDay(d); setMsg(null); }}
+              className={`rounded-full px-3 py-1 font-semibold ${day === d ? "bg-slate-800 text-white" : "border border-slate-300 text-slate-600"}`}>
+              {d === "today" ? `วันนี้ (${today})` : `เมื่อวาน (${yesterday})`}
+            </button>
+          ))}
+        </div>
         {!hasActiveBranch ? (
           <p className="text-sm text-slate-500">ยังไม่ได้เลือกสาขา — กรุณาลงเวลาเข้างานก่อน</p>
-        ) : !todayBreak ? (
-          <p className="text-sm text-slate-500">วันนี้ไม่มีเวลาพักในตารางเวร จึงไม่ต้องขอ</p>
+        ) : !selBreak ? (
+          <p className="text-sm text-slate-500">{day === "today" ? "วันนี้" : "เมื่อวาน"}ไม่มีเวลาพักในตารางเวร จึงไม่ต้องขอ</p>
         ) : (
           <>
             <p className="text-sm text-slate-600">
-              เวลาพักของวันนี้: <b className="tabular-nums">{todayBreak.start}–{todayBreak.end}</b>
-              {tooLate && <span className="block text-rose-600 mt-1">เลยเวลาพักแล้ว — ต้องยื่นก่อน {todayBreak.start}</span>}
-              {approvedToday && <span className="block text-emerald-600 mt-1">วันนี้ได้รับอนุมัติแล้ว</span>}
+              เวลาพัก: <b className="tabular-nums">{selBreak.start}–{selBreak.end}</b>
+              {backdated && <span className="block text-amber-700 mt-1">ขอย้อนหลัง — ต้องอยู่ภายใน 24 ชม. หลังกดออกงาน และต้องใส่เหตุผล</span>}
+              {approvedSel && <span className="block text-emerald-600 mt-1">ได้รับอนุมัติแล้ว</span>}
             </p>
             <div>
-              <label className="label">เหตุผล (ถ้ามี)</label>
+              <label className="label">{backdated ? "เหตุผล (จำเป็น)" : "เหตุผล (ถ้ามี)"}</label>
               <textarea className="input" rows={2} value={reason} onChange={(e) => setReason(e.target.value)}
                 disabled={busy || !canRequest} placeholder="เช่น งานเยอะ อยากทำต่อเนื่อง" maxLength={500} />
             </div>
             {msg && <p className={`text-sm ${msg.ok ? "text-emerald-600" : "text-rose-600"}`}>{msg.text}</p>}
             <div className="flex justify-end">
-              <button type="button" disabled={busy || !canRequest} onClick={submit}
+              <button type="button" disabled={busy || !canRequest || !reasonOk} onClick={submit}
                 className="text-sm px-4 py-2 rounded-lg bg-brand text-white font-medium disabled:opacity-40">
                 {busy ? "กำลังส่ง…" : "ขอทำงานช่วงพัก"}
               </button>
@@ -106,7 +124,7 @@ export default function BreakSkipClient({
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id} className="border-b border-slate-100 last:border-0 align-top">
-                  <td className="py-2 pr-3 whitespace-nowrap tabular-nums text-slate-700">{r.work_date}</td>
+                  <td className="py-2 pr-3 whitespace-nowrap tabular-nums text-slate-700">{r.work_date}{r.is_backdated ? <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">ย้อนหลัง</span> : null}</td>
                   <td className="py-2 pr-3 whitespace-nowrap tabular-nums text-slate-600">{r.break_label ?? "—"}</td>
                   <td className="py-2 pr-3 text-slate-600">
                     {r.reason ?? "—"}

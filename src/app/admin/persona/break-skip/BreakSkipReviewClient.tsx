@@ -62,7 +62,7 @@ export default function BreakSkipReviewClient({ rows }: { rows: BreakSkipWithNam
                     <div className="font-medium text-slate-800">{nameWithPrefix(r.title_prefix, r.display_name)}</div>
                     <div className="text-[11px] text-slate-400">{r.branch_name ?? "—"}</div>
                   </td>
-                  <td className="py-2 pr-3 whitespace-nowrap tabular-nums text-slate-700">{r.work_date}</td>
+                  <td className="py-2 pr-3 whitespace-nowrap tabular-nums text-slate-700">{r.work_date}{r.is_backdated ? <span className="ml-1 rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">ย้อนหลัง</span> : null}</td>
                   <td className="py-2 pr-3 whitespace-nowrap tabular-nums text-slate-600">{r.break_label ?? "—"}</td>
                   <td className="py-2 pr-3 text-slate-600 max-w-[260px]">{r.reason ?? "—"}</td>
                   <td className="py-2 pr-3 text-right whitespace-nowrap">
@@ -92,7 +92,7 @@ export default function BreakSkipReviewClient({ rows }: { rows: BreakSkipWithNam
               {decided.map((r) => (
                 <tr key={r.id} className="border-b border-slate-100 last:border-0 align-top">
                   <td className="py-1.5 pr-3 whitespace-nowrap text-slate-700">{nameWithPrefix(r.title_prefix, r.display_name)}</td>
-                  <td className="py-1.5 pr-3 whitespace-nowrap tabular-nums text-slate-500">{r.work_date}</td>
+                  <td className="py-1.5 pr-3 whitespace-nowrap tabular-nums text-slate-500">{r.work_date}{r.is_backdated ? <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-700">ย้อนหลัง</span> : null}</td>
                   <td className="py-1.5 pr-3 whitespace-nowrap tabular-nums text-slate-500">{r.break_label ?? "—"}</td>
                   <td className="py-1.5 pr-3 text-slate-500 max-w-[240px]">
                     {r.reason ?? "—"}
