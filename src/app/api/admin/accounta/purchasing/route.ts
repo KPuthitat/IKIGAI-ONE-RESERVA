@@ -1,3 +1,4 @@
+import { listPaymentMethods } from "@/lib/accounta-db";
 import { hasExplicitPct, planKeyOfCategory } from "@/lib/budget-plan";
 import { NextResponse } from "next/server";
 import { getDb, logPersonaAction } from "@/lib/db";
@@ -10,7 +11,7 @@ import { listBankAccounts } from "@/lib/bank-recon";
 import { CAPEX_CATEGORY_NAME } from "@/lib/accounta";
 import { noticeFlex, pushIndividually } from "@/lib/special-duty-notify";
 import {
-  approverRecipients, budgetImpact, cancelPr, createPr, decidePr, memoSkipDefault, setMemoSkipReason, getPo, getPr, isApprover, issuePo, linkBills, listItems, listLinkableBills, listLinkedBills, listPrs,
+  approverRecipients, budgetImpact, cancelPr, createPr, decidePr, memoSkipDefault, receiveWithInvoice, setMemoSkipReason, getPo, getPr, isApprover, issuePo, linkBills, listItems, listLinkableBills, listLinkedBills, listPrs,
   receivePo, reopenPr, setBudget, submitPr, unlinkBill, updatePr, usageTable, userLine, type PrInput, type PrRow
 } from "@/lib/purchasing";
 import { awaitingOrDecidedBy, Body, purchasingError, purchasingGate, visibleBranches } from "@/lib/purchasing-api";
@@ -34,7 +35,7 @@ export async function GET(req: Request) {
   if (prId) {
     const pr = getPr(prId);
     if (!pr || !ids.includes(pr.branchId) || (g.positionOnly && !awaitingOrDecidedBy(prId, g.user.id))) return NextResponse.json({ error: "not_found" }, { status: 404 });
-    return NextResponse.json({ ok: true, flow: buildFlow({ prId }), authority: approvalState(prId), fund: fundWarning({ id: prId, payAccountId: pr.payAccountId, total: pr.total }), pr, items: listItems(prId), po: getPo(prId), bills: listLinkedBills(prId), linkable: ["ordered", "received", "closed"].includes(pr.status) ? listLinkableBills(prId) : [], impact: budgetImpact(pr) });
+    return NextResponse.json({ ok: true, flow: buildFlow({ prId }), authority: approvalState(prId), fund: fundWarning({ id: prId, payAccountId: pr.payAccountId, total: pr.total }), pr, items: listItems(prId), po: getPo(prId), bills: listLinkedBills(prId), linkable: ["ordered", "received", "closed"].includes(pr.status) ? listLinkableBills(prId) : [], impact: budgetImpact(pr), paymentMethods: listPaymentMethods().map((m) => m.name) });
   }
 
   const year = Number(q.get("year")) || new Date(Date.now() + 7 * 3600_000).getUTCFullYear();
@@ -119,6 +120,15 @@ export async function POST(req: Request) {
         return NextResponse.json({ ok: true, poNo: po.poNo });
       }
       case "receive": if (!d.id) return NextResponse.json({ error: "invalid_body" }, { status: 400 }); const rc = receivePo(d.id, d.note ?? "", v); logPersonaAction(g.user.id, "purchasing.po.receive", d.id); if (rc.stockLines) logPersonaAction(g.user.id, "purchasing.po.stock_in", d.id); return NextResponse.json({ ok: true, stockLines: rc.stockLines });
+      case "receive_check": {
+        if (!d.id || !d.receive) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
+        const r = d.receive;
+        const out = receiveWithInvoice(d.id, { note: r.note, lines: r.lines.map((l) => ({ lineNo: l.line_no, qty: l.qty, unitPrice: l.unit_price })), invoiceNo: r.invoice_no, invoiceDate: r.invoice_date, hasTaxInvoice: r.has_tax_invoice,
+          paymentStatus: r.payment_status, paymentMethod: r.payment_method ?? null, paidDate: r.paid_date ?? null, dueMode: r.due_mode ?? null, dueDate: r.due_date ?? null, diffReason: r.diff_reason }, v);
+        logPersonaAction(g.user.id, "purchasing.po.receive_check", d.id);
+        if (out.stockLines) logPersonaAction(g.user.id, "purchasing.po.stock_in", d.id);
+        return NextResponse.json({ ok: true, ...out });
+      }
       case "link_bills": if (!d.id || !d.expense_ids?.length) return NextResponse.json({ error: "invalid_body" }, { status: 400 }); linkBills(d.id, d.expense_ids, v); logPersonaAction(g.user.id, "purchasing.po.link", d.id); return NextResponse.json({ ok: true });
       case "unlink_bill": if (!d.id || !d.expense_id) return NextResponse.json({ error: "invalid_body" }, { status: 400 }); unlinkBill(d.id, d.expense_id, v); return NextResponse.json({ ok: true });
       case "set_budget": {

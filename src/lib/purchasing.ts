@@ -12,7 +12,7 @@ import { addStockQty } from "./inventa-stock";
 import { compareProblems } from "./quotes";
 import { approvalState, canApprove, ruleFor } from "./pr-authority";
 import { CAPEX_CATEGORY_NAME } from "./accounta";
-import { ledgerDashboard, COL_CODES } from "./accounta-db";
+import { ledgerDashboard, COL_CODES, createExpense } from "./accounta-db";
 import { annualBudgetOfKey, hasExplicitPct, planKeyOfCategory, planLines } from "./budget-plan";
 import { delegatedBranchIds, activeDelegation } from "./pr-delegation";
 import { materialQuotaFor } from "./material-budget";
@@ -22,10 +22,14 @@ export type PrStatus = "draft" | "submitted" | "approved" | "rejected" | "ordere
 
 export type PurchasingErrorCode =
   | "not_found" | "forbidden" | "bad_status" | "no_items" | "invalid_item" | "invalid_category" | "invalid_vendor" | "invalid_amount"
-  | "over_budget_reason_required" | "memo_skip_reason_required" | "reject_note_required" | "own_request" | "not_authorised" | "bill_invalid" | "bill_taken" | "no_bills" | "invalid_branch" | "compare_required";
+  | "over_budget_reason_required" | "memo_skip_reason_required" | "reject_note_required" | "own_request" | "not_authorised" | "bill_invalid" | "bill_taken" | "no_bills" | "invalid_branch" | "compare_required" | "receive_diff_reason_required" | "invoice_invalid" | "invoice_duplicate" | "receive_empty";
 export class PurchasingError extends Error { constructor(public code: PurchasingErrorCode, public detail?: string) { super(code); } }
 export const PURCHASING_ERROR_TH: Record<PurchasingErrorCode, string> = {
   not_found: "ไม่พบรายการ",
+  receive_diff_reason_required: "จำนวนที่รับหรือยอดตามใบกำกับไม่ตรงกับใบขอซื้อ ต้องเขียนเหตุผลก่อนบันทึก",
+  invoice_invalid: "ข้อมูลใบกำกับภาษีไม่ถูกต้อง (ต้องมีเลขที่เอกสารถ้าเป็นใบกำกับภาษี วันที่ต้องเป็นวันจริงและไม่เกินวันนี้)",
+  invoice_duplicate: "มีบิลเลขที่นี้ของผู้ขายรายนี้ในบัญชีแล้ว (กันบันทึกซ้ำ)",
+  receive_empty: "ยอดรวมที่รับเป็นศูนย์ — ถ้าไม่ได้รับของให้ยกเลิกใบขอซื้อแทน",
   forbidden: "ไม่มีสิทธิ์ทำรายการนี้",
   bad_status: "สถานะปัจจุบันทำรายการนี้ไม่ได้",
   no_items: "ต้องมีรายการสินค้า/บริการอย่างน้อย 1 รายการ",
@@ -304,10 +308,10 @@ export function updatePr(id: number, input: PrInput, viewer: Viewer): void {
   })();
 }
 
-export type PrItem = { lineNo: number; description: string; qty: number; unit: string; unitPrice: number; amount: number; inventaItemId: number | null };
+export type PrItem = { lineNo: number; description: string; qty: number; unit: string; unitPrice: number; amount: number; inventaItemId: number | null; receivedQty?: number | null; invoiceUnitPrice?: number | null };
 export function listItems(prId: number): PrItem[] {
-  return (getDb().prepare("SELECT line_no, description, qty, unit, unit_price, amount, inventa_item_id FROM purchase_request_items WHERE pr_id = ? ORDER BY line_no").all(prId) as Array<{ line_no: number; description: string; qty: number; unit: string; unit_price: number; amount: number; inventa_item_id: number | null }>)
-    .map((r) => ({ lineNo: r.line_no, description: r.description, qty: r.qty, unit: r.unit, unitPrice: r.unit_price, amount: r.amount, inventaItemId: r.inventa_item_id }));
+  return (getDb().prepare("SELECT line_no, description, qty, unit, unit_price, amount, inventa_item_id, received_qty, invoice_unit_price FROM purchase_request_items WHERE pr_id = ? ORDER BY line_no").all(prId) as Array<{ line_no: number; description: string; qty: number; unit: string; unit_price: number; amount: number; inventa_item_id: number | null; received_qty: number | null; invoice_unit_price: number | null }>)
+    .map((r) => ({ lineNo: r.line_no, description: r.description, qty: r.qty, unit: r.unit, unitPrice: r.unit_price, amount: r.amount, inventaItemId: r.inventa_item_id, receivedQty: r.received_qty, invoiceUnitPrice: r.invoice_unit_price }));
 }
 
 export type QuotaImpact = { monthBudget: number; spent: number; remaining: number; over: boolean };
@@ -401,11 +405,11 @@ export function cancelPr(id: number, viewer: Viewer): void {
 
 // ── PO, receiving, bills ─────────────────────────────────────────────────
 
-export type PoRow = { id: number; poNo: string; prId: number; vendorName: string; total: number; expectedDate: string | null; note: string; issuedAt: string; receivedAt: string | null; receiveNote: string; stockAppliedAt: string | null };
+export type PoRow = { id: number; poNo: string; prId: number; vendorName: string; total: number; expectedDate: string | null; note: string; issuedAt: string; receivedAt: string | null; receiveNote: string; stockAppliedAt: string | null; invoiceNo: string | null; invoiceDate: string | null; invoiceTotal: number | null; receiveDiffReason: string | null };
 export function getPo(prId: number): PoRow | null {
-  const r = getDb().prepare("SELECT id, po_no, pr_id, vendor_name, total, expected_date, note, issued_at, received_at, receive_note, stock_applied_at FROM purchase_orders WHERE pr_id = ?").get(prId) as
-    { id: number; po_no: string; pr_id: number; vendor_name: string; total: number; expected_date: string | null; note: string; issued_at: string; received_at: string | null; receive_note: string; stock_applied_at: string | null } | undefined;
-  return r ? { id: r.id, poNo: r.po_no, prId: r.pr_id, vendorName: r.vendor_name, total: r.total, expectedDate: r.expected_date, note: r.note, issuedAt: r.issued_at, receivedAt: r.received_at, receiveNote: r.receive_note, stockAppliedAt: r.stock_applied_at } : null;
+  const r = getDb().prepare("SELECT id, po_no, pr_id, vendor_name, total, expected_date, note, issued_at, received_at, receive_note, stock_applied_at, invoice_no, invoice_date, invoice_total, receive_diff_reason FROM purchase_orders WHERE pr_id = ?").get(prId) as
+    { invoice_no: string | null; invoice_date: string | null; invoice_total: number | null; receive_diff_reason: string | null; id: number; po_no: string; pr_id: number; vendor_name: string; total: number; expected_date: string | null; note: string; issued_at: string; received_at: string | null; receive_note: string; stock_applied_at: string | null } | undefined;
+  return r ? { id: r.id, poNo: r.po_no, prId: r.pr_id, vendorName: r.vendor_name, total: r.total, expectedDate: r.expected_date, note: r.note, issuedAt: r.issued_at, receivedAt: r.received_at, receiveNote: r.receive_note, stockAppliedAt: r.stock_applied_at, invoiceNo: r.invoice_no, invoiceDate: r.invoice_date, invoiceTotal: r.invoice_total, receiveDiffReason: r.receive_diff_reason } : null;
 }
 
 /** Approved PR → PO issued to the vendor (status ordered). A vendor name is required by then. */
@@ -432,7 +436,7 @@ function applyPoStock(prId: number): number {
   if (!po || po.stock_applied_at) return 0;
   const branchId = (db.prepare("SELECT branch_id FROM purchase_requests WHERE id = ?").get(prId) as { branch_id: number }).branch_id;
   let n = 0;
-  for (const l of db.prepare("SELECT inventa_item_id AS item, SUM(qty) AS qty FROM purchase_request_items WHERE pr_id = ? AND inventa_item_id IS NOT NULL GROUP BY inventa_item_id").all(prId) as Array<{ item: number; qty: number }>) {
+  for (const l of db.prepare("SELECT inventa_item_id AS item, SUM(COALESCE(received_qty, qty)) AS qty FROM purchase_request_items WHERE pr_id = ? AND inventa_item_id IS NOT NULL GROUP BY inventa_item_id").all(prId) as Array<{ item: number; qty: number }>) {
     if (!db.prepare("SELECT 1 FROM inventa_items WHERE id = ? AND branch_id = ?").get(l.item, branchId)) continue;   // never touch another branch's stock
     if (addStockQty(l.item, l.qty)) n++;
   }
@@ -450,6 +454,76 @@ export function receivePo(prId: number, note: string, viewer: Viewer): { stockLi
   const stockLines = db.transaction(() => applyPoStock(prId))();
   refreshClosed(prId);
   return { stockLines };
+}
+
+export type ReceiveInvoiceInput = {
+  note?: string;
+  lines: Array<{ lineNo: number; qty: number; unitPrice: number }>;   // what really arrived and the unit price on the invoice
+  invoiceNo?: string; invoiceDate: string; hasTaxInvoice: boolean;
+  paymentStatus: "paid" | "unpaid"; paymentMethod?: string | null; paidDate?: string | null; dueMode?: "on_receipt" | "cycle" | "date" | null; dueDate?: string | null;
+  diffReason?: string;
+};
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const realDay = (iso: string) => ISO_DAY.test(iso) && new Date(`${iso}T00:00:00Z`).toISOString().slice(0, 10) === iso;
+
+/**
+ * Goods arrived (owner 2026-12-09): check what was received and the invoice's prices against the PR, then in one go record the receipt, add
+ * the stock, and book the expense in ACCOUNTA dated by the TAX INVOICE and linked to the PO — which closes the purchase. Any difference
+ * from the approved PR (quantity, price or total) needs a written reason.
+ */
+export function receiveWithInvoice(prId: number, input: ReceiveInvoiceInput, viewer: Viewer): { expenseId: number; total: number; difference: number; stockLines: number } {
+  const cur = load(prId);
+  if (!canActOnBranch(viewer, cur.branchId)) throw new PurchasingError("forbidden");
+  if (cur.status !== "ordered") throw new PurchasingError("bad_status");
+  const db = getDb();
+  const po = getPo(prId); if (!po) throw new PurchasingError("bad_status");
+  const items = listItems(prId);
+  const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+  if (!realDay(input.invoiceDate) || input.invoiceDate > today) throw new PurchasingError("invoice_invalid");
+  const invoiceNo = (input.invoiceNo ?? "").trim().slice(0, 60);
+  if (input.hasTaxInvoice && !invoiceNo) throw new PurchasingError("invoice_invalid");
+  if (input.paymentStatus === "paid" && (input.paidDate && (!realDay(input.paidDate) || input.paidDate > today))) throw new PurchasingError("invoice_invalid");
+
+  // every PR line is checked; a line not sent keeps the ordered quantity and price
+  const byNo = new Map(input.lines.map((l) => [l.lineNo, l]));
+  const checked = items.map((i) => {
+    const l = byNo.get(i.lineNo);
+    const qty = l ? Number(l.qty) : i.qty, price = l ? Number(l.unitPrice) : i.unitPrice;
+    if (!Number.isFinite(qty) || qty < 0 || qty > 1_000_000 || !Number.isFinite(price) || price < 0 || price > 100_000_000) throw new PurchasingError("invalid_item");
+    return { ...i, gotQty: round2(qty), gotPrice: round2(price), gotAmount: round2(qty * price) };
+  });
+  const subtotal = round2(checked.reduce((s, c) => s + c.gotAmount, 0));
+  const vat = cur.vatRate === 7 ? round2(subtotal * 0.07) : 0;
+  const total = round2(subtotal + vat);
+  if (!(total > 0)) throw new PurchasingError("receive_empty");
+  const difference = round2(total - cur.total);
+  const differs = Math.abs(difference) > 0.5 || checked.some((c) => c.gotQty !== c.qty || c.gotPrice !== c.unitPrice);
+  const reason = (input.diffReason ?? "").trim().slice(0, 500);
+  if (differs && reason.length < 5) throw new PurchasingError("receive_diff_reason_required");
+  const vendor = (po.vendorName || cur.vendorName || "").trim();
+  if (input.hasTaxInvoice && invoiceNo && db.prepare("SELECT 1 FROM accounta_expenses WHERE invoice_no = ? COLLATE NOCASE AND COALESCE(vendor_name,'') = ? COLLATE NOCASE").get(invoiceNo, vendor)) throw new PurchasingError("invoice_duplicate");
+
+  const branch = db.prepare("SELECT company_id FROM branches WHERE id = ?").get(cur.branchId) as { company_id: number | null } | undefined;
+  let expenseId = 0, stockLines = 0;
+  db.transaction(() => {
+    for (const c of checked) db.prepare("UPDATE purchase_request_items SET received_qty = ?, invoice_unit_price = ? WHERE pr_id = ? AND line_no = ?").run(c.gotQty, c.gotPrice, prId, c.lineNo);
+    db.prepare("UPDATE purchase_orders SET received_at = datetime('now'), received_by = ?, receive_note = ?, invoice_no = ?, invoice_date = ?, invoice_total = ?, receive_diff_reason = ? WHERE pr_id = ?")
+      .run(viewer.userId, (input.note ?? "").trim(), invoiceNo || null, input.invoiceDate, total, differs ? reason : null, prId);
+    db.prepare("UPDATE purchase_requests SET status = 'received', updated_at = datetime('now') WHERE id = ?").run(prId);
+    stockLines = applyPoStock(prId);
+    expenseId = createExpense(viewer.userId, {
+      branch_id: cur.branchId, company_id: branch?.company_id ?? null, bill_date: input.invoiceDate, vendor_id: cur.vendorId, vendor_name: vendor || null,
+      doc_type: input.hasTaxInvoice ? "tax_invoice" : "cash_bill", category: cur.category, description: `${cur.prNo} ${cur.title}`.slice(0, 200),
+      amount_total: total, has_tax_invoice: input.hasTaxInvoice, vat_amount: vat, base_amount: subtotal,
+      payment_status: input.paymentStatus, payment_method: input.paymentStatus === "paid" ? (input.paymentMethod ?? null) : null,
+      paid_date: input.paymentStatus === "paid" ? (input.paidDate || input.invoiceDate) : null,
+      due_date: input.paymentStatus === "unpaid" && input.dueMode === "date" ? (input.dueDate || null) : null, due_mode: input.paymentStatus === "unpaid" ? (input.dueMode ?? "on_receipt") : null,
+      invoice_no: invoiceNo || null, note: `รับของจาก ${po.poNo}${differs ? ` · ไม่ตรงใบขอซื้อ: ${reason}` : ""}`.slice(0, 500)
+    });
+    db.prepare("INSERT INTO purchase_order_bills (po_id, expense_id, linked_by) VALUES (?, ?, ?)").run(po.id, expenseId, viewer.userId);
+  })();
+  refreshClosed(prId);   // received + a bill linked → the purchase closes
+  return { expenseId, total, difference, stockLines };
 }
 
 export type LinkedBill = { expenseId: number; billDate: string; vendorName: string; description: string; amount: number };
