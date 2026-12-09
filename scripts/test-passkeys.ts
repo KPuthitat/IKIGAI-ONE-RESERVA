@@ -111,12 +111,27 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("and signs in", await PK.completeLogin(httpRp, l2.token, d2.login(l2.options.challenge, { origin: "https://example.test" })) === exec);
   const dg2: { reason?: string } = {};
   const r3 = await PK.beginRegistration(admin, httpRp);
-  ok("a failure says why: another website → origin_mismatch", await PK.completeRegistration(admin, httpRp, r3.token, makeAuthenticator().register(r3.options.challenge, "https://evil.test"), "x", dg2) === false && dg2.reason === "origin_mismatch");
+  ok("a failure says why: another website → origin_mismatch", await PK.completeRegistration(admin, httpRp, r3.token, makeAuthenticator().register(r3.options.challenge, "https://evil.test"), "x", dg2) === false && /^origin_mismatch/.test(dg2.reason ?? ""));
   const dg3: { reason?: string } = {};
   ok("a failure says why: no challenge cookie → challenge_missing", await PK.completeRegistration(admin, httpRp, undefined, makeAuthenticator().register(r3.options.challenge), "x", dg3) === false && dg3.reason === "challenge_missing");
   const dg4: { reason?: string } = {};
   const l3 = await PK.beginLogin(httpRp);
   ok("a failure says why: unknown device → device_not_registered", await PK.completeLogin(httpRp, l3.token, makeAuthenticator().login(l3.options.challenge), dg4) === null && dg4.reason === "device_not_registered");
+
+  console.log("\nthe page is on a subdomain of the site (www.):");
+  db.prepare("DELETE FROM passkeys").run();
+  const rpW = { origin: "https://example.test", rpID: "example.test" };
+  const dw = makeAuthenticator();
+  const rw = await PK.beginRegistration(exec, rpW);
+  ok("a device on https://www.<site> registers (the rpID covers its host)", await PK.completeRegistration(exec, rpW, rw.token, dw.register(rw.options.challenge, "https://www.example.test"), "Mac") === true);
+  const lw = await PK.beginLogin(rpW);
+  ok("and signs in from there", await PK.completeLogin(rpW, lw.token, dw.login(lw.options.challenge, { origin: "https://www.example.test" })) === exec);
+  const dx: { reason?: string } = {};
+  const rx = await PK.beginRegistration(admin, rpW);
+  ok("a look-alike host (example.test.evil.com) is refused, and the reason names both origins", await PK.completeRegistration(admin, rpW, rx.token, makeAuthenticator().register(rx.options.challenge, "https://example.test.evil.com"), "x", dx) === false && /origin_mismatch/.test(dx.reason ?? "") && /evil\.com/.test(dx.reason ?? ""));
+  const dy: { reason?: string } = {};
+  const ry = await PK.beginRegistration(admin, rpW);
+  ok("a subdomain over plain http is refused", await PK.completeRegistration(admin, rpW, ry.token, makeAuthenticator().register(ry.options.challenge, "http://www.example.test"), "x", dy) === false);
 
   console.log(`\n${failed ? "FAILED" : "all passkey checks passed"}`);
   cleanup(); process.exit(failed ? 1 : 0);
