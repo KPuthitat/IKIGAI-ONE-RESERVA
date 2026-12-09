@@ -2,13 +2,16 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { apiUrl } from "@/lib/url";
+import { BRANCH_POSITIONS, MAX_ALTERNATIVES, MAX_SLOTS, POSITIONS, POSITION_TH, PRESETS, normalizeRule, parseRule, ruleText, type Position } from "@/lib/approval-rule";
 
-type Rule = "one_exec" | "two_execs_or_top" | "top_only";
+type Rule = string;
 type TierRow = { upTo: string; rule: Rule };
 type Tier = { id: number | null; accountId: number | null; upTo: number | null; rule: Rule };
 type Person = { id: number; name: string; role: string; cLevel: boolean; top: boolean };
 type Account = { id: number; name: string; last4: string | null; purpose: string | null; ownTiers: Tier[]; approverIds: number[]; effective: Tier[] };
-type Snap = { quotesRequired: boolean; accounts: Account[]; globalTiers: Tier[]; defaultTiers: Tier[]; people: Person[]; executiveIds: number[]; ruleText: Record<Rule, string> };
+type Holders = Record<"bh" | "dh" | "sup", number[]>;
+type BranchRow = { id: number; name: string; positions: Holders; explicit: Holders };
+type Snap = { quotesRequired: boolean; accounts: Account[]; globalTiers: Tier[]; defaultTiers: Tier[]; people: Person[]; executiveIds: number[]; branches: BranchRow[]; staff: Array<{ id: number; name: string }> };
 const PURPOSE_TH: Record<string, string> = { savings: "บัญชีออม", working: "เงินหมุนเวียน", payroll_tax: "Payroll + ภาษี", procurement: "จัดซื้อ", other: "อื่นๆ" };
 const baht = (n: number) => n.toLocaleString("th-TH");
 
@@ -40,7 +43,7 @@ export default function AuthorityClient() {
 
       <section className="card space-y-2" aria-label="ผู้บริหารสูงสุด">
         <h2 className="font-bold text-slate-800">ผู้บริหารสูงสุด</h2>
-        <p className="text-xs text-slate-500">ผู้ที่ติ๊กไว้ อนุมัติแทน “ผู้บริหาร 2 คน” ได้คนเดียว และเป็นผู้เดียวที่อนุมัติขั้น “ผู้บริหารสูงสุดเท่านั้น” ได้ ถ้ายังไม่มีใครถูกติ๊ก เจ้าของระบบ (super admin) ทำหน้าที่แทนชั่วคราว</p>
+        <p className="text-xs text-slate-500">ผู้ที่ติ๊กไว้ อนุมัติแทน “ผู้บริหาร 2 คน” ได้คนเดียว และเป็นผู้เดียวที่กรอกช่อง “ผู้บริหารสูงสุด” ในเกณฑ์ได้ ถ้ายังไม่มีใครถูกติ๊ก เจ้าของระบบ (super admin) ทำหน้าที่แทนชั่วคราว</p>
         <ul className="grid gap-2 sm:grid-cols-2">
           {execs.map((p) => (
             <li key={p.id}><label className={`flex items-center gap-3 rounded-xl border px-3 py-2 min-h-[48px] cursor-pointer ${p.top ? "border-brand bg-brand/5" : "border-slate-200"}`}>
@@ -52,11 +55,13 @@ export default function AuthorityClient() {
         {execs.length === 0 && <p className="text-sm text-slate-500">ยังไม่มีผู้บริหาร — ตั้งป้ายผู้บริหารที่หน้าพนักงานก่อน</p>}
       </section>
 
-      <TierSection title="ค่าเริ่มต้นทั้งบริษัท" hint="ใช้กับ PR ที่ไม่ระบุบัญชี หรือบัญชีที่ไม่ได้ตั้งขั้นเอง" tiers={snap.globalTiers} fallback={snap.defaultTiers} ruleText={snap.ruleText} onSave={(t) => act({ action: "set_tiers", accountId: null, tiers: t }, "บันทึกค่าเริ่มต้นแล้ว")} />
+      <PositionsSection branches={snap.branches} staff={snap.staff} onSave={(branchId, position, ids, label) => act({ action: "set_positions", branchId, position, userIds: ids }, `บันทึก${label}แล้ว`)} />
+
+      <TierSection title="ค่าเริ่มต้นทั้งบริษัท" hint="ใช้กับ PR ที่ไม่ระบุบัญชี หรือบัญชีที่ไม่ได้ตั้งขั้นเอง" tiers={snap.globalTiers} fallback={snap.defaultTiers} onSave={(t) => act({ action: "set_tiers", accountId: null, tiers: t }, "บันทึกค่าเริ่มต้นแล้ว")} />
 
       {snap.accounts.map((a) => (
         <section key={a.id} className="space-y-3">
-          <TierSection title={`${a.name}${a.last4 ? ` · ${a.last4}` : ""}${a.purpose ? ` · ${PURPOSE_TH[a.purpose]}` : ""}`} hint="ขั้นของบัญชีนี้โดยเฉพาะ (ว่าง = ใช้ค่าเริ่มต้นทั้งบริษัท)" tiers={a.ownTiers} fallback={a.effective} ruleText={snap.ruleText} onSave={(t) => act({ action: "set_tiers", accountId: a.id, tiers: t }, `บันทึกขั้นอนุมัติของ ${a.name} แล้ว`)} />
+          <TierSection title={`${a.name}${a.last4 ? ` · ${a.last4}` : ""}${a.purpose ? ` · ${PURPOSE_TH[a.purpose]}` : ""}`} hint="ขั้นของบัญชีนี้โดยเฉพาะ (ว่าง = ใช้ค่าเริ่มต้นทั้งบริษัท)" tiers={a.ownTiers} fallback={a.effective} onSave={(t) => act({ action: "set_tiers", accountId: a.id, tiers: t }, `บันทึกขั้นอนุมัติของ ${a.name} แล้ว`)} />
           <ApproverBox account={a} execs={execs} onSave={(ids) => act({ action: "set_approvers", accountId: a.id, userIds: ids }, `บันทึกผู้อนุมัติประจำ ${a.name} แล้ว`)} />
         </section>
       ))}
@@ -65,7 +70,7 @@ export default function AuthorityClient() {
   );
 }
 
-function TierSection({ title, hint, tiers, fallback, ruleText, onSave }: { title: string; hint: string; tiers: Tier[]; fallback: Tier[]; ruleText: Record<Rule, string>; onSave: (t: Array<{ upTo: number | null; rule: Rule }>) => Promise<boolean> }) {
+function TierSection({ title, hint, tiers, fallback, onSave }: { title: string; hint: string; tiers: Tier[]; fallback: Tier[]; onSave: (t: Array<{ upTo: number | null; rule: Rule }>) => Promise<boolean> }) {
   const init = (): TierRow[] => tiers.map((t) => ({ upTo: t.upTo == null ? "" : String(t.upTo), rule: t.rule }));
   const [rows, setRows] = useState<TierRow[]>(init);
   useEffect(() => setRows(init()), [JSON.stringify(tiers)]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -77,17 +82,17 @@ function TierSection({ title, hint, tiers, fallback, ruleText, onSave }: { title
   return (
     <div className="card space-y-3">
       <div><h2 className="font-bold text-slate-800 break-words">{title}</h2><p className="text-xs text-slate-500">{hint}</p></div>
-      {shown && <ul className="text-sm text-slate-600 space-y-0.5">{shown.map((t, i) => <li key={i}>{t.upTo == null ? (shown.length > 1 ? "ยอดที่เกินนั้น" : "ทุกยอด") : `ยอดไม่เกิน ฿${baht(t.upTo)}`}: <b>{ruleText[t.rule]}</b> <span className="text-xs text-slate-400">(ค่าที่ใช้อยู่)</span></li>)}</ul>}
+      {shown && <ul className="text-sm text-slate-600 space-y-0.5">{shown.map((t, i) => <li key={i}>{t.upTo == null ? (shown.length > 1 ? "ยอดที่เกินนั้น" : "ทุกยอด") : `ยอดไม่เกิน ฿${baht(t.upTo)}`}: <b>{ruleText(t.rule)}</b> <span className="text-xs text-slate-400">(ค่าที่ใช้อยู่)</span></li>)}</ul>}
       {rows.map((r, i) => (
         <div key={i} className="grid gap-2 grid-cols-1 sm:grid-cols-[15rem_1fr_auto] items-center rounded-xl border border-slate-200 p-2">
           {i === last ? <div className="text-sm text-slate-700 px-2">{rows.length > 1 ? "ยอดที่เกินขั้นก่อนหน้า" : "ทุกยอด"}</div>
             : <label className="flex items-center gap-2 text-sm"><span className="text-slate-600 whitespace-nowrap">ยอดไม่เกิน ฿</span><input className="input min-h-[44px] w-full min-w-0 flex-1 text-right" inputMode="decimal" value={r.upTo} onChange={(e) => set(i, { upTo: e.target.value.replace(/[^\d.,]/g, "") })} aria-label="ยอดสูงสุดของขั้น" /></label>}
-          <select className="input min-h-[44px] text-sm" value={r.rule} onChange={(e) => set(i, { rule: e.target.value as Rule })}>{(Object.keys(ruleText) as Rule[]).map((k) => <option key={k} value={k}>{ruleText[k]}</option>)}</select>
+          <RulePicker value={r.rule} onChange={(rule) => set(i, { rule })} />
           <button type="button" className="min-h-[44px] px-3 text-sm text-rose-600 justify-self-end" onClick={() => setRows(rows.filter((_, k) => k !== i))}>ลบขั้น</button>
         </div>
       ))}
       <div className="flex flex-wrap gap-2">
-        <button type="button" className="btn-secondary min-h-[44px] px-4 text-sm" disabled={rows.length >= 8} onClick={() => setRows(rows.length === 0 ? [{ upTo: "", rule: "two_execs_or_top" }] : [...rows.slice(0, -1), { upTo: "", rule: rows[last].rule }, { upTo: "", rule: rows[last].rule }].map((x, i, a) => ({ ...x, upTo: i === a.length - 1 ? "" : x.upTo })))}>+ เพิ่มขั้น</button>
+        <button type="button" className="btn-secondary min-h-[44px] px-4 text-sm" disabled={rows.length >= 8} onClick={() => setRows(rows.length === 0 ? [{ upTo: "", rule: "exec+exec|top" }] : [...rows.slice(0, -1), { upTo: "", rule: rows[last].rule }, { upTo: "", rule: rows[last].rule }].map((x, i, a) => ({ ...x, upTo: i === a.length - 1 ? "" : x.upTo })))}>+ เพิ่มขั้น</button>
         <button type="button" className="btn-primary min-h-[44px] px-5 text-sm" disabled={!valid} onClick={() => onSave(parsed)}>{rows.length === 0 ? "ใช้ค่าเริ่มต้น (ล้างขั้นที่ตั้งเอง)" : "บันทึก"}</button>
       </div>
       {!valid && <p className="text-xs text-rose-700">ยอดของแต่ละขั้นต้องเป็นตัวเลขและเพิ่มขึ้นตามลำดับ (ขั้นสุดท้ายไม่ต้องใส่ยอด)</p>}
@@ -107,6 +112,92 @@ function ApproverBox({ account, execs, onSave }: { account: Account; execs: Pers
         {execs.map((p) => <li key={p.id}><label className={`flex items-center gap-3 rounded-xl border px-3 py-2 min-h-[44px] cursor-pointer ${ids.includes(p.id) ? "border-brand bg-brand/5" : "border-slate-200"}`}><input type="checkbox" checked={ids.includes(p.id)} onChange={() => toggle(p.id)} /><span className="text-sm break-words">{p.name}</span></label></li>)}
       </ul>
       <button type="button" className="btn-secondary min-h-[44px] px-4 text-sm" onClick={() => onSave(ids)}>บันทึกผู้อนุมัติประจำบัญชี</button>
+    </div>
+  );
+}
+
+
+/** Pick a rule: a ready-made one, or build your own — alternatives ("หรือ") of position slots ("ร่วมกับ"). */
+function RulePicker({ value, onChange }: { value: Rule; onChange: (r: Rule) => void }) {
+  const norm = normalizeRule(value) ?? value;
+  const preset = PRESETS.find((p) => p.spec === norm);
+  const [custom, setCustom] = useState(!preset);
+  const alts: Position[][] = parseRule(norm) ?? [["exec"]];
+  const write = (a: Position[][]) => onChange(a.map((x) => x.join("+")).join("|"));
+  const setSlot = (ai: number, si: number, p: Position) => write(alts.map((a, i) => (i === ai ? a.map((x, k) => (k === si ? p : x)) : a)));
+  return (
+    <div className="space-y-2 min-w-0">
+      <select className="input min-h-[44px] w-full text-sm" value={custom ? "__custom" : norm} onChange={(e) => { if (e.target.value === "__custom") setCustom(true); else { setCustom(false); onChange(e.target.value); } }} aria-label="เกณฑ์อนุมัติ">
+        {PRESETS.map((p) => <option key={p.spec} value={p.spec}>{p.label}</option>)}
+        <option value="__custom">กำหนดเอง…</option>
+      </select>
+      {custom && (
+        <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/60 p-3 space-y-2">
+          {alts.map((a, ai) => (
+            <div key={ai} className="space-y-1.5">
+              {ai > 0 && <div className="text-center text-xs font-semibold text-slate-400">— หรือ —</div>}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {a.map((p, si) => (
+                  <span key={si} className="inline-flex items-center gap-1">
+                    {si > 0 && <span className="text-xs text-slate-500">ร่วมกับ</span>}
+                    <select className="input min-h-[40px] !w-auto text-sm" value={p} onChange={(e) => setSlot(ai, si, e.target.value as Position)} aria-label="ตำแหน่งผู้อนุมัติ">
+                      {POSITIONS.map((k) => <option key={k} value={k}>{POSITION_TH[k]} 1 คน</option>)}
+                    </select>
+                    {a.length > 1 && <button type="button" aria-label="เอาช่องนี้ออก" className="px-1.5 text-rose-500" onClick={() => write(alts.map((x, i) => (i === ai ? x.filter((_, k) => k !== si) : x)))}>×</button>}
+                  </span>
+                ))}
+                {a.length < MAX_SLOTS && <button type="button" className="rounded-lg border border-slate-300 px-2 py-1 text-xs text-slate-600" onClick={() => write(alts.map((x, i) => (i === ai ? [...x, "exec" as Position] : x)))}>+ ร่วมกับอีกตำแหน่ง</button>}
+                {alts.length > 1 && <button type="button" className="ml-auto text-xs text-rose-600" onClick={() => write(alts.filter((_, i) => i !== ai))}>ลบทางเลือกนี้</button>}
+              </div>
+            </div>
+          ))}
+          {alts.length < MAX_ALTERNATIVES && <button type="button" className="rounded-lg border border-slate-300 px-2 py-1 text-xs text-slate-600" onClick={() => write([...alts, ["exec"]])}>+ เพิ่มทางเลือก (หรือ)</button>}
+        </div>
+      )}
+      <p className="text-xs text-slate-500">ความหมาย: <b>{ruleText(norm)}</b></p>
+    </div>
+  );
+}
+
+/** หัวหน้าสาขา / หัวหน้าแผนก / หัวหน้างาน — handed out per branch. (Supervisors set in PERSONA count as หัวหน้างาน automatically.) */
+function PositionsSection({ branches, staff, onSave }: { branches: BranchRow[]; staff: Array<{ id: number; name: string }>; onSave: (branchId: number, position: string, ids: number[], label: string) => Promise<boolean> }) {
+  return (
+    <section className="card space-y-3" aria-label="ตำแหน่งผู้อนุมัติรายสาขา">
+      <div>
+        <h2 className="font-bold text-slate-800">ตำแหน่งผู้อนุมัติรายสาขา</h2>
+        <p className="text-xs text-slate-500">กำหนดว่าใครเป็นหัวหน้าสาขา หัวหน้าแผนก หัวหน้างาน ของแต่ละสาขา เพื่อใช้ในเกณฑ์อนุมัติด้านล่าง (ผู้บริหารสูงสุด / ผู้บริหาร ตั้งจากป้ายผู้บริหารตามปกติ) หัวหน้างานที่ตั้งในผังสายบังคับบัญชา (PERSONA) นับเป็นหัวหน้างานให้อัตโนมัติ</p>
+      </div>
+      {branches.map((b) => (
+        <div key={b.id} className="rounded-xl border border-slate-200 p-3 space-y-2">
+          <div className="font-semibold text-slate-800">{b.name}</div>
+          <div className="grid gap-3 md:grid-cols-3">
+            {BRANCH_POSITIONS.map((pos) => <HolderPicker key={pos} branch={b} pos={pos} staff={staff} onSave={onSave} />)}
+          </div>
+        </div>
+      ))}
+    </section>
+  );
+}
+function HolderPicker({ branch, pos, staff, onSave }: { branch: BranchRow; pos: "bh" | "dh" | "sup"; staff: Array<{ id: number; name: string }>; onSave: (branchId: number, position: string, ids: number[], label: string) => Promise<boolean> }) {
+  const [ids, setIds] = useState<number[]>(branch.explicit[pos]);
+  const [pick, setPick] = useState("");
+  useEffect(() => setIds(branch.explicit[pos]), [branch.explicit[pos].join()]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const auto = pos === "sup" ? branch.positions.sup.filter((x) => !branch.explicit.sup.includes(x)) : [];
+  const nameOf = (id: number) => staff.find((p) => p.id === id)?.name ?? `#${id}`;
+  const dirty = ids.join() !== branch.explicit[pos].join();
+  return (
+    <div className="space-y-1.5 min-w-0">
+      <div className="text-sm font-medium text-slate-700">{POSITION_TH[pos]}</div>
+      <ul className="space-y-1">
+        {ids.map((id) => <li key={id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2 py-1 text-sm"><span className="break-words min-w-0">{nameOf(id)}</span><button type="button" aria-label="เอาออก" className="text-rose-500 px-1" onClick={() => setIds(ids.filter((x) => x !== id))}>×</button></li>)}
+        {auto.map((id) => <li key={`a${id}`} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50/60 px-2 py-1 text-sm text-slate-500"><span className="break-words min-w-0">{nameOf(id)}</span><span className="text-[11px]">จากผังสายบังคับบัญชา</span></li>)}
+        {ids.length === 0 && auto.length === 0 && <li className="text-xs text-slate-400">ยังไม่ได้กำหนด</li>}
+      </ul>
+      <select className="input min-h-[40px] w-full text-sm" value={pick} onChange={(e) => { const v = Number(e.target.value); if (v && !ids.includes(v)) setIds([...ids, v]); setPick(""); }} aria-label={`เพิ่ม${POSITION_TH[pos]}`}>
+        <option value="">+ เพิ่ม{POSITION_TH[pos]}…</option>
+        {staff.filter((p) => !ids.includes(p.id)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+      </select>
+      <button type="button" className="btn-secondary min-h-[40px] w-full text-sm" disabled={!dirty} onClick={() => onSave(branch.id, pos, ids, `${POSITION_TH[pos]} ${branch.name}`)}>บันทึก</button>
     </div>
   );
 }

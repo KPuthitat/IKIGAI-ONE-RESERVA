@@ -69,10 +69,10 @@ export default function PurchasingClient({ openPrId }: { openPrId: number | null
         </select>
         <div className="flex-1" />
         {data.me.isApprover && <button type="button" className="btn-secondary text-sm" onClick={() => setBudgetOpen(true)}>ตั้ง/แก้งบประมาณ</button>}
-        <button type="button" className="btn-primary text-sm" onClick={() => setForm({ edit: null })}>+ สร้างใบขอซื้อ (PR)</button>
+        {!data.me.positionOnly && <button type="button" className="btn-primary text-sm" onClick={() => setForm({ edit: null })}>+ สร้างใบขอซื้อ (PR)</button>}
       </div>
 
-      <div className="grid gap-3 md:grid-cols-2">
+      {!data.me.positionOnly && <div className="grid gap-3 md:grid-cols-2">
         {(["opex", "capex"] as Kind[]).map((k) => {
           const t = sums[k];
           return (
@@ -92,9 +92,9 @@ export default function PurchasingClient({ openPrId }: { openPrId: number | null
             </div>
           );
         })}
-      </div>
+      </div>}
 
-      <div className="card overflow-x-auto">
+      {!data.me.positionOnly && <div className="card overflow-x-auto">
         <div className="font-semibold text-slate-700 mb-2">งบรายหมวด · เทียบยอดใช้จริงและยอดผูกพัน</div>
         {usage.length === 0 ? <div className="text-sm text-slate-400 py-4 text-center">ยังไม่ได้ตั้งงบปีนี้{data.me.isApprover ? " — กด “ตั้ง/แก้งบประมาณ”" : ""}</div> : (
           <table className="w-full text-sm">
@@ -115,7 +115,7 @@ export default function PurchasingClient({ openPrId }: { openPrId: number | null
             </tbody>
           </table>
         )}
-      </div>
+      </div>}
 
       <div className="card">
         <div className="flex flex-wrap items-center gap-2 mb-3">

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { canModule, requireUser } from "@/lib/auth";
 import { isApprover, viewerOf } from "@/lib/purchasing";
+import { holdsApprovingPosition } from "@/lib/pr-authority";
 import PurchasingClient from "./PurchasingClient";
 import QuotaCard, { type QuotaView } from "./QuotaCard";
 import { ledgerDashboard } from "@/lib/accounta-db";
@@ -16,14 +17,15 @@ export const metadata: Metadata = { title: "ACCOUNTA · งบ OPEX/CAPEX · PR/
 // ระบบสำหรับผู้บริหาร: งบ OPEX/CAPEX เทียบยอดใช้จริง + ใบขอซื้อ (PR) → อนุมัติ → ใบสั่งซื้อ (PO) → รับของ → ผูกบิล (owner 2026-10-27).
 export default function PurchasingPage({ searchParams }: { searchParams: { pr?: string } }) {
   const user = requireUser();
-  if (!canModule(user, "accounta.manage") && !isApprover(viewerOf(user))) redirect("/admin");
+  if (!canModule(user, "accounta.manage") && !isApprover(viewerOf(user)) && !holdsApprovingPosition(user.id)) redirect("/admin");
   // Staff waiting for this person to acknowledge that they key PRs in their place (owner 2026-12-05).
+  const positionOnly = !canModule(user, "accounta.manage") && !isApprover(viewerOf(user));
   let pendingAck = 0;
   try { pendingAck = pendingForSupervisor(user.id).length; } catch { pendingAck = 0; }
   // Monthly material-purchase quota for the active branch (owner 2026-12-05) — null when the branch has not enabled it.
   let quota: QuotaView | null = null;
   const branchId = user.activeBranchId ?? null;
-  if (branchId != null) {
+  if (branchId != null && !positionOnly) {
     try {
       const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
       const md = ledgerDashboard(branchId, "month", today);
@@ -43,7 +45,7 @@ export default function PurchasingPage({ searchParams }: { searchParams: { pr?: 
   return (
     <div className="space-y-4">
       <div className="space-y-1">
-        <Link href="/admin/accounta" className="text-sm text-slate-500 hover:text-brand">← กลับ ACCOUNTA</Link>
+        {!positionOnly && <Link href="/admin/accounta" className="text-sm text-slate-500 hover:text-brand">← กลับ ACCOUNTA</Link>}
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold text-slate-800">Budget, PR &amp; PO</h1>

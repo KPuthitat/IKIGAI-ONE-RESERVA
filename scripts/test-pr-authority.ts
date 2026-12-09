@@ -31,7 +31,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
 
   // ── default: two executives, or the top executive
   const p1 = pr(scb, 5000);
-  ok("default rule (no tiers): two executives, or one top executive", A.ruleFor(scb, 5000) === "two_execs_or_top" && A.ruleFor(null, 1e9) === "two_execs_or_top");
+  ok("default rule (no tiers): two executives, or one top executive", A.ruleFor(scb, 5000) === "exec+exec|top" && A.ruleFor(null, 1e9) === "exec+exec|top");
   ok("a plain admin (not an executive) cannot approve", code(() => P.decidePr(p1, true, "", v(plain))) === "forbidden");
   P.decidePr(p1, true, "", v(e1));
   ok("one executive: the PR stays submitted, 1 of 2 recorded, and says what is still needed", status(p1) === "submitted" && A.approvalState(p1).approveCount === 1 && A.approvalState(p1).remainingText.includes("อีก 1 คน"));
@@ -52,12 +52,12 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
 
   // ── tiers by amount on SCB
   db.prepare("INSERT INTO pr_approval_tiers (account_id, up_to, rule, sort_no) VALUES (?, 20000, 'one_exec', 1), (?, 100000, 'two_execs_or_top', 2), (?, NULL, 'top_only', 3)").run(scb, scb, scb);
-  ok("tiers pick the rule by total: ≤20,000 one executive · ≤100,000 two or top · above that the top executive only", A.ruleFor(scb, 20000) === "one_exec" && A.ruleFor(scb, 20000.01) === "two_execs_or_top" && A.ruleFor(scb, 100000) === "two_execs_or_top" && A.ruleFor(scb, 100001) === "top_only");
+  ok("tiers pick the rule by total: ≤20,000 one executive · ≤100,000 two or top · above that the top executive only", A.ruleFor(scb, 20000) === "exec" && A.ruleFor(scb, 20000.01) === "exec+exec|top" && A.ruleFor(scb, 100000) === "exec+exec|top" && A.ruleFor(scb, 100001) === "top");
   const s1 = pr(scb, 15000); P.decidePr(s1, true, "", v(e1));
   ok("a small PR: one executive is enough", status(s1) === "approved");
   const s2 = pr(scb, 150000);
   ok("a large PR: ordinary executives are refused; only the top executive approves", code(() => P.decidePr(s2, true, "", v(e1))) === "not_authorised" && (P.decidePr(s2, true, "", v(top)), status(s2) === "approved"));
-  ok("another account without tiers keeps the company default", A.ruleFor(kbank, 500000) === "two_execs_or_top");
+  ok("another account without tiers keeps the company default", A.ruleFor(kbank, 500000) === "exec+exec|top");
 
   // ── KBANK: its own approver
   db.prepare("INSERT INTO pr_approval_tiers (account_id, up_to, rule, sort_no) VALUES (?, NULL, 'one_exec', 1)").run(kbank);
@@ -75,9 +75,38 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   const bad = (fn: () => unknown) => { try { fn(); return ""; } catch (e) { return e instanceof AD.AuthorityError ? e.code : String(e); } };
   ok("tier editing is validated: limits must rise, the last tier has no limit, bad rule refused", bad(() => AD.setTiers(sme, [{ upTo: 100, rule: "one_exec" }, { upTo: 50, rule: "top_only" }, { upTo: null, rule: "top_only" }], owner)) === "invalid" && bad(() => AD.setTiers(sme, [{ upTo: 100, rule: "one_exec" }], owner)) === "invalid" && bad(() => AD.setTiers(sme, [{ upTo: null, rule: "anyone" }], owner)) === "invalid" && bad(() => AD.setTiers(99999, [], owner)) === "not_found");
   AD.setTiers(sme, [{ upTo: 10000, rule: "one_exec" }, { upTo: null, rule: "two_execs_or_top" }], owner);
-  ok("saved tiers apply at once; clearing them returns the account to the company default", A.ruleFor(sme, 9000) === "one_exec" && A.ruleFor(sme, 10001) === "two_execs_or_top" && (AD.setTiers(sme, [], owner), A.ruleFor(sme, 9000) === "two_execs_or_top"));
+  ok("saved tiers apply at once; clearing them returns the account to the company default", A.ruleFor(sme, 9000) === "exec" && A.ruleFor(sme, 10001) === "exec+exec|top" && (AD.setTiers(sme, [], owner), A.ruleFor(sme, 9000) === "exec+exec|top"));
   ok("account approvers must be executives; the top-executive flag can be set and read back", bad(() => AD.setAccountApprovers(kbank, [plain], owner)) === "invalid" && (AD.setAccountApprovers(kbank, [kb, e1], owner), A.accountApproverIds(kbank).sort().join() === [kb, e1].sort().join()) && (AD.setTopExec(top, true, owner), A.topExecIds().join() === String(top)));
   ok("the snapshot lists accounts, their own and effective tiers, people and who is top", (() => { const sn = AD.authoritySnapshot(); return sn.accounts.length === 3 && sn.people.some((x) => x.top) && sn.defaultTiers.length >= 1; })());
+
+  // ── flexible positions (owner 2026-12-09): top+exec, sup+exec, sup…
+  const R = await import("../src/lib/approval-rule");
+  ok("rules are data: parse, normalise and describe", R.normalizeRule("exec+top") === "top+exec" && R.normalizeRule("nope") === null && R.ruleText("top+exec") === "ผู้บริหารสูงสุด 1 คน ร่วมกับผู้บริหารคนใดคนหนึ่ง" && R.ruleText("sup+exec|bh") === "หัวหน้างาน 1 คน ร่วมกับผู้บริหารคนใดคนหนึ่ง หรือ หัวหน้าสาขา 1 คน");
+  const sup = mk("sup1", "staff"), bh = mk("bh1", "staff"), dh = mk("dh1", "staff"), sup2 = mk("sup2", "staff");
+  AD.setPositionHolders(br, "bh", [bh], owner); AD.setPositionHolders(br, "dh", [dh], owner); AD.setPositionHolders(br, "sup", [sup, sup2], owner);
+  ok("branch positions are stored per branch; a bad position or user is refused", A.branchPositions(br).bh.join() === String(bh) && A.branchPositions(br).sup.length === 2 && bad(() => AD.setPositionHolders(br, "top", [bh], owner)) === "invalid" && bad(() => AD.setPositionHolders(br, "bh", [99999], owner)) === "invalid");
+  const sc2 = acct("FLEX");
+  AD.setTiers(sc2, [{ upTo: null, rule: "top+exec" }], owner);
+  const q1 = pr(sc2, 5000);
+  ok("top+exec: the top executive alone is not enough; executive alone is not enough", (P.decidePr(q1, true, "", v(top)), status(q1) === "submitted") && (P.decidePr(q1, true, "", v(e1)), status(q1) === "approved"));
+  const q2 = pr(sc2, 5000);
+  ok("top+exec: two ordinary executives never satisfy it", (P.decidePr(q2, true, "", v(e1)), P.decidePr(q2, true, "", v(e2)), status(q2) === "submitted" && A.approvalState(q2).remainingText.includes("ผู้บริหารสูงสุด")));
+  AD.setTiers(sc2, [{ upTo: null, rule: "sup+exec" }], owner);
+  const q3 = pr(sc2, 5000);
+  ok("sup+exec: a branch supervisor may decide; an unrelated person may not; an executive plus the supervisor approves", code(() => P.decidePr(q3, true, "", P.viewerOf({ id: plain, role: "admin", adminBranchIds: [br] }))) === "forbidden"
+    && (P.decidePr(q3, true, "", P.viewerOf({ id: sup, role: "staff", adminBranchIds: [] })), status(q3) === "submitted") && (P.decidePr(q3, true, "", v(e1)), status(q3) === "approved"));
+  const q4 = pr(sc2, 5000);
+  ok("sup+exec: a supervisor of the SAME branch only; one executive cannot fill both slots", (P.decidePr(q4, true, "", v(e1)), status(q4) === "submitted"));
+  AD.setTiers(sc2, [{ upTo: null, rule: "sup" }], owner);
+  const q5 = pr(sc2, 5000);
+  ok("sup: one branch supervisor is enough; a head of branch is not a supervisor", code(() => P.decidePr(q5, true, "", P.viewerOf({ id: bh, role: "staff", adminBranchIds: [] }))) === "forbidden" && (P.decidePr(q5, true, "", P.viewerOf({ id: sup2, role: "staff", adminBranchIds: [] })), status(q5) === "approved"));
+  AD.setTiers(sc2, [{ upTo: null, rule: "bh|dh" }], owner);
+  const q6 = pr(sc2, 5000);
+  ok("bh|dh: either position approves", (P.decidePr(q6, true, "", P.viewerOf({ id: dh, role: "staff", adminBranchIds: [] })), status(q6) === "approved"));
+  const q7 = (() => { AD.setTiers(sc2, [{ upTo: null, rule: "sup" }], owner); return pr(sc2, 5000); })();
+  ok("the PR author who is also a supervisor cannot approve their own PR", (() => { db.prepare("UPDATE purchase_requests SET requested_by = ? WHERE id = ?").run(sup, q7); return code(() => P.decidePr(q7, true, "", P.viewerOf({ id: sup, role: "staff", adminBranchIds: [] }))); })() === "own_request");
+  ok("who holds a position anywhere is known (the PR page opens for them)", A.holdsApprovingPosition(sup) && A.holdsApprovingPosition(bh) && !A.holdsApprovingPosition(plain) && A.positionBranchIds(dh).join() === String(br));
+  ok("legacy rule names still work when saving tiers", (AD.setTiers(sc2, [{ upTo: null, rule: "top_only" }], owner), A.ruleFor(sc2, 1) === "top"));
 
   cleanup();
   if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }

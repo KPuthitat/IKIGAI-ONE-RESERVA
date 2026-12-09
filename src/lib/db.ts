@@ -4058,6 +4058,12 @@ function runMigrations(db: Database.Database): void {
       rule       TEXT NOT NULL CHECK (rule IN ('one_exec','two_execs_or_top','top_only')),
       sort_no    INTEGER NOT NULL DEFAULT 0
     );
+    CREATE TABLE IF NOT EXISTS pr_approver_positions (
+      branch_id INTEGER NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
+      user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      position  TEXT NOT NULL CHECK (position IN ('bh','dh','sup')),   -- หัวหน้าสาขา / หัวหน้าแผนก / หัวหน้างาน (owner 2026-12-09)
+      PRIMARY KEY (branch_id, user_id, position)
+    );
     CREATE TABLE IF NOT EXISTS account_approvers (
       account_id INTEGER NOT NULL REFERENCES accounta_cash_accounts(id) ON DELETE CASCADE,
       user_id    INTEGER NOT NULL REFERENCES users(id),
@@ -4080,6 +4086,9 @@ function runMigrations(db: Database.Database): void {
       created_at       TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
+  // Flexible approval rules (owner 2026-12-09): the rule text ("top+exec", "exec+exec|top"…) lives in rule_spec; the old CHECK-constrained
+  // `rule` column keeps the nearest legacy value so nothing has to be rebuilt.
+  if (!columnExists(db, "pr_approval_tiers", "rule_spec")) db.exec("ALTER TABLE pr_approval_tiers ADD COLUMN rule_spec TEXT");
   {
     const mcols = (db.prepare("PRAGMA table_info(memos)").all() as Array<{ name: string }>).map((c) => c.name);
     const addM = (n: string, ddl: string) => { if (!mcols.includes(n)) db.exec(`ALTER TABLE memos ADD COLUMN ${ddl}`); };
