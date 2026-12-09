@@ -24,6 +24,7 @@
     "test:svc-meeting-review": "node --import tsx scripts/test-svc-meeting-review.ts",
     "test:ot-budget": "node --import tsx scripts/test-ot-budget.ts",
     "test:break-skip": "node --import tsx scripts/test-break-skip-backdate.ts",
+    "test:ot-file": "node --import tsx scripts/test-ot-file.ts",
     "test:receive-invoice": "node --import tsx scripts/test-receive-invoice.ts",
     "test:food-cert": "node --import tsx scripts/test-food-cert.ts",
     "test:budget-plan": "node --import tsx scripts/test-budget-plan.ts",

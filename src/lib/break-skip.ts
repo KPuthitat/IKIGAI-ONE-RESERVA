@@ -38,7 +38,7 @@ function bkkNow(): { date: string; minutes: number } {
   };
 }
 
-function hhmmToMin(hhmm: string | null | undefined): number | null {
+export function hhmmToMin(hhmm: string | null | undefined): number | null {
   if (!hhmm) return null;
   const m = /^(\d{2}):(\d{2})/.exec(hhmm);
   return m ? Number(m[1]) * 60 + Number(m[2]) : null;
@@ -51,7 +51,7 @@ export type CreateBreakSkipError =
 /** A past request is accepted for this long after the clock-out (owner 2026-12-09). */
 export const BACKDATE_WINDOW_HOURS = 24;
 
-function prevDay(dateBkk: string): string {
+export function prevDay(dateBkk: string): string {
   const d = new Date(`${dateBkk}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() - 1);
   return d.toISOString().slice(0, 10);
@@ -62,7 +62,7 @@ function prevDay(dateBkk: string): string {
  * clock-out punch of that day (up to 36h after midnight, to cover late shifts),
  * else the scheduled shift end, else the end of the day.
  */
-function windowReferenceMs(db: Database.Database, userId: number, branchId: number, workDate: string): number {
+export function windowReferenceMs(db: Database.Database, userId: number, branchId: number, workDate: string): number {
   const dayStart = new Date(`${workDate}T00:00:00+07:00`).getTime();
   const row = db.prepare(
     "SELECT MAX(ts) AS tout FROM time_entries WHERE branch_id = ? AND user_id = ? AND type = 'out' AND ts >= ? AND ts <= ?"
