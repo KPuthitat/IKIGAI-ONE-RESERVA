@@ -9,6 +9,7 @@ import PurchaseFlowChart from "@/app/components/PurchaseFlowChart";
 import TrackLinkButton from "@/app/components/TrackLinkButton";
 import QuoteCompare from "@/app/components/QuoteCompare";
 import ReceiveModal from "./ReceiveModal";
+import { ApprovalCard, BudgetImpactCard } from "./PrInfographics";
 import { api, KIND_LABEL, STATUS, type Detail, type Overview } from "./types";
 
 const URL_ = "/api/admin/accounta/purchasing";
@@ -92,30 +93,10 @@ export default function PrDetailModal({ id, me, memoSkipDefault, onClose, onChan
             </tfoot>
           </table>
 
-          <div className={`rounded-xl border px-4 py-3 ${impact.over ? "border-rose-300 bg-rose-50" : "border-slate-200 bg-slate-50"}`}>
-            <div className="font-semibold text-slate-700">Budget impact ผลต่องบ {pr.category} ({KIND_LABEL[pr.kind]})</div>
-            <div className="text-slate-600 mt-0.5">งบ ฿{fmtMoney(impact.usage.budget)} · ใช้จริง ฿{fmtMoney(impact.usage.actual)} · ผูกพัน (รวมใบนี้ถ้าอยู่ระหว่างดำเนินการ) ฿{fmtMoney(impact.usage.committed)}</div>
-            <div className={`font-semibold ${impact.afterRemaining < 0 ? "text-rose-700" : "text-emerald-700"}`}>คงเหลือหลังใบนี้ ฿{fmtMoney(impact.afterRemaining)}{impact.afterRemaining < 0 ? " (เกินงบ)" : ""}</div>
-            {impact.quota && (
-              <div className={`mt-1 border-t pt-1 ${impact.quota.over ? "border-rose-200" : "border-slate-200"}`}>
-                <div className="text-slate-600">โควตาวัตถุดิบเดือนนี้ ฿{fmtMoney(impact.quota.monthBudget)} · ใช้ไปแล้ว (รวมใบนี้) ฿{fmtMoney(impact.quota.spent)}</div>
-                <div className={`font-semibold ${impact.quota.over ? "text-rose-700" : "text-emerald-700"}`}>
-                  โควตาคงเหลือ ฿{fmtMoney(impact.quota.remaining)}{impact.quota.over ? " — เกินโควตา ต้องใส่เหตุผลและแจ้งผู้อนุมัติ" : ""}
-                </div>
-              </div>
-            )}
-          </div>
+          <BudgetImpactCard impact={impact} pr={pr} />
 
           {/* who must approve, and where it stands */}
-          {d.authority && (
-            <div className="rounded-xl border border-slate-200 px-4 py-3 space-y-1">
-              <div className="flex flex-wrap items-center justify-between gap-2"><div className="font-semibold text-slate-700">การอนุมัติ</div><div className="text-xs text-slate-500">{pr.payAccountName ? `จ่ายจาก ${pr.payAccountName} · ` : "ไม่ได้ระบุบัญชี · "}เกณฑ์: {d.authority.ruleText}</div></div>
-              {d.authority.approvals.length === 0 ? <div className="text-slate-500">ยังไม่มีผู้อนุมัติ{st === "submitted" ? ` — ${d.authority.remainingText}` : ""}</div> : (
-                <ul className="text-sm">{d.authority.approvals.map((a) => <li key={a.userId} className={a.decision === "approve" ? "text-emerald-700" : "text-rose-700"}>{a.decision === "approve" ? "✓ อนุมัติ" : "✕ ไม่อนุมัติ"} · {a.name}{a.top ? " (ผู้บริหารสูงสุด)" : ""} · {a.at}{a.note ? ` — ${a.note}` : ""}</li>)}</ul>
-              )}
-              {st === "submitted" && d.authority.approvals.length > 0 && <div className="text-amber-700 text-sm">{d.authority.remainingText}</div>}
-            </div>
-          )}
+          {d.authority && <ApprovalCard a={d.authority} status={st} pr={pr} />}
           {d.fund?.over && (
             <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-amber-900 text-sm">
               ⚠ ใบนี้เกินยอดที่เบิกมาไว้ในบัญชี {pr.payAccountName} อยู่ ฿{fmtMoney(d.fund.shortBy)} (เบิกมาแล้ว ฿{fmtMoney(d.fund.received)} · ผูกพันแล้ว ฿{fmtMoney(d.fund.committed)} · คงเหลือ ฿{fmtMoney(d.fund.remaining)}) — เป็นเพียงคำเตือน อนุมัติได้ ควรให้ฝ่ายจัดซื้อขอเบิกเพิ่ม
@@ -202,7 +183,7 @@ export default function PrDetailModal({ id, me, memoSkipDefault, onClose, onChan
                   </div>
                 )}
                 {canAct && <button type="button" className="text-sm text-slate-500 hover:underline" disabled={busy} onClick={() => window.confirm("ยกเลิกใบขอซื้อนี้?") && act({ action: "cancel" })}>ยกเลิกใบขอซื้อ</button>}
-                {!canDecide && <div className="text-slate-500">{alreadyDecided ? "ท่านลงความเห็นแล้ว — รอผู้อนุมัติที่เหลือ" : me.isApprover ? "ท่านไม่อยู่ในผู้มีอำนาจอนุมัติใบนี้ (ตามบัญชีและยอดเงิน)" : "รอผู้บริหารพิจารณา"}</div>}
+                {!canDecide && <div className="inline-block rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-600">{alreadyDecided ? "ท่านลงความเห็นแล้ว" : me.isApprover ? "ท่านไม่ใช่ผู้อนุมัติใบนี้" : "รอผู้บริหารพิจารณา"}</div>}
               </div>
             )}
             {st === "rejected" && canAct && (
