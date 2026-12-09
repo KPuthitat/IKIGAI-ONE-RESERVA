@@ -66,7 +66,7 @@ export default function RegisterClient({ initial, canApprove }: { initial: Vendo
       {form ? (
         <section className="card space-y-3">
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <h2 className="font-bold text-slate-800">{form.vendorId ? "Check list ของ vendor" : "ลงทะเบียน vendor ใหม่"}</h2>
+            <h2 className="font-bold text-slate-800">{form.vendorId ? "Check list ของคู่ค้า" : "ลงทะเบียนคู่ค้าใหม่"}</h2>
             <span className={`text-xs font-semibold ${answered === CHECKLIST_QUESTIONS ? "text-emerald-700" : "text-slate-500"}`}>ตอบแล้ว {answered} / {CHECKLIST_QUESTIONS} ข้อ</span>
           </div>
           <div className="grid sm:grid-cols-2 gap-2">
@@ -115,7 +115,7 @@ export default function RegisterClient({ initial, canApprove }: { initial: Vendo
           </div>
         </section>
       ) : (
-        <button type="button" className="btn-primary" onClick={() => setForm(blank())}>+ ลงทะเบียน vendor ใหม่</button>
+        <button type="button" className="btn-primary" onClick={() => setForm(blank())}>+ ลงทะเบียนคู่ค้าใหม่</button>
       )}
 
       <div className="flex items-center gap-2 flex-wrap text-xs">

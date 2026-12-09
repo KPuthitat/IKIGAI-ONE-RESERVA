@@ -1,3 +1,4 @@
+import { closureOn } from "@/lib/branch-closures";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { getDb, type Branch } from "@/lib/db";
@@ -40,7 +41,7 @@ function computeTodayStatus(b: Branch, todayBkk: string): TodayStatus {
   // Check closed_weekdays
   const closedDays = parseClosedWeekdays(b.closed_weekdays);
   const dow = new Date(`${todayBkk}T00:00:00Z`).getUTCDay();
-  if (closedDays.includes(dow)) return { kind: "closed" };
+  if (closedDays.includes(dow) || closureOn(b.id, todayBkk)) return { kind: "closed" };
 
   // Check lunch break
   if (!b.lunch_break_start || !b.lunch_break_end) return { kind: "openAllDay" };

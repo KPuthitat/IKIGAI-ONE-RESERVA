@@ -1,9 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { apiUrl } from "@/lib/url";
-import { humanizeApiError } from "@/lib/error-messages";
 
 // Monthly material-purchase quota (owner 2026-12-05): forecast = average daily sales since the 1st × selling days;
 // quota = forecast × (COG% + reserve%); PRs keyed are deducted at once. Shows what is left to manage and lets the
@@ -25,34 +23,13 @@ const MONTHS_TH = ["มกราคม", "กุมภาพันธ์", "ม�
 const baht = (n: number) => n.toLocaleString("th-TH", { maximumFractionDigits: 0 });
 
 export default function QuotaCard({ q }: { q: QuotaView }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [closed, setClosed] = useState<string[]>(q.closedDates);
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const closed = q.closedDates;
   const over = q.remaining < 0;
   const usedPct = q.monthBudget > 0 ? Math.min(100, Math.round((q.spent / q.monthBudget) * 100)) : 0;
 
   const days = Array.from({ length: q.daysInMonth }, (_, i) => `${q.month}-${String(i + 1).padStart(2, "0")}`);
   const weeklyClosed = (iso: string) => q.closedWeekdays.includes(new Date(`${iso}T00:00:00Z`).getUTCDay());
-  const toggle = (iso: string) => setClosed((c) => (c.includes(iso) ? c.filter((x) => x !== iso) : [...c, iso].sort()));
-  const dirty = closed.join() !== q.closedDates.join();
-  // past days with no sales booked at all: very likely the shop was closed
-  const noSalesDays = q.calendar.filter((c) => c.sales === 0 && c.iso < q.today && !weeklyClosed(c.iso) && !closed.includes(c.iso)).map((c) => c.iso);
-
-  async function save() {
-    setBusy(true); setMsg(null);
-    try {
-      const res = await fetch(apiUrl("/api/admin/accounta/closed-dates"), {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ month: q.month, dates: closed })
-      });
-      const j = await res.json().catch(() => ({}));
-      if (!res.ok || !j.ok) { setMsg({ ok: false, text: humanizeApiError(j, "บันทึกไม่สำเร็จ") }); return; }
-      setMsg({ ok: true, text: "บันทึกแล้ว — โควตาคำนวณใหม่" });
-      router.refresh();
-    } catch { setMsg({ ok: false, text: "เชื่อมต่อไม่สำเร็จ ลองใหม่อีกครั้ง" }); }
-    finally { setBusy(false); }
-  }
 
   return (
     <div className={`card space-y-3 ${over ? "!border-rose-300" : ""}`}>
@@ -99,11 +76,11 @@ export default function QuotaCard({ q }: { q: QuotaView }) {
 
       <div>
         <button type="button" onClick={() => setOpen((o) => !o)} className="btn-secondary text-sm">
-          {open ? "ซ่อน" : "ตั้งวันหยุดของเดือนนี้"} ({q.closedDates.length} วัน · {q.sellingDaysTotal} วันขาย)
+          {open ? "ซ่อน" : "ดูปฏิทินวันขายของเดือนนี้"} ({q.closedDates.length} วัน · {q.sellingDaysTotal} วันขาย)
         </button>
         {open && (
           <div className="mt-2 space-y-2">
-            <p className="text-xs text-slate-500">ติ๊กวันที่ร้านปิดในเดือนนี้ — ไม่นับเป็นวันขาย (วันหยุดประจำสัปดาห์ที่ตั้งไว้ในสาขาถูกหักให้อยู่แล้ว)</p>
+            <p className="text-xs text-slate-500">วันที่ร้านปิดไม่นับเป็นวันขาย ตั้งได้ที่ <a className="text-brand underline" href={apiUrl("/admin/reserva/settings")}>RESERVA › ตั้งค่า › วันปิดทำการเฉพาะวัน</a> (ลูกค้าจะจองวันนั้นไม่ได้ด้วย) วันหยุดนักขัตฤกษ์ไม่ถือว่าปิดอัตโนมัติ</p>
             <div className="text-sm font-semibold text-slate-700">{MONTHS_TH[Number(q.month.slice(5, 7)) - 1]} {Number(q.month.slice(0, 4)) + 543}</div>
             <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-semibold text-slate-500 sm:text-xs">
               {WEEKDAYS_TH.map((w) => <div key={w} className="py-1">{w}</div>)}
@@ -117,7 +94,7 @@ export default function QuotaCard({ q }: { q: QuotaView }) {
                 const isToday = iso === q.today;
                 const noSales = !wk && info?.sales === 0 && iso < q.today;
                 return (
-                  <button key={iso} type="button" disabled={wk} onClick={() => toggle(iso)}
+                  <div key={iso}
                     title={[wk ? "วันหยุดประจำสัปดาห์" : "", info?.holiday ?? "", ...(info?.notes ?? [])].filter(Boolean).join(" · ") || undefined}
                     className={`flex min-h-[3.25rem] flex-col rounded-lg border p-1 text-left transition sm:min-h-[5rem] sm:p-1.5 ${wk ? "border-slate-200 bg-slate-100 text-slate-400" : on ? "border-rose-400 bg-rose-100 text-rose-800" : "border-slate-200 bg-white text-slate-700 hover:border-brand"} ${isToday ? "ring-2 ring-brand/60" : ""}`}>
                     <span className="flex items-center justify-between">
@@ -129,7 +106,7 @@ export default function QuotaCard({ q }: { q: QuotaView }) {
                     {!wk && !on && info?.holiday && <span className="hidden truncate text-[10px] leading-tight text-sky-700 sm:block">{info.holiday}</span>}
                     {!wk && !on && (info?.notes.length ?? 0) > 0 && <span className="hidden truncate text-[10px] leading-tight text-amber-700 sm:block">{info?.notes[0]}</span>}
                     {info?.sales != null && !wk && <span className={`mt-auto hidden text-right text-[10px] tabular-nums sm:block ${noSales ? "font-semibold text-rose-600" : "text-slate-500"}`}>{noSales ? "ไม่มียอดขาย" : baht(info.sales)}</span>}
-                  </button>
+                  </div>
                 );
               })}
             </div>
@@ -137,11 +114,6 @@ export default function QuotaCard({ q }: { q: QuotaView }) {
               <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-sky-500" />วันหยุดนักขัตฤกษ์ (จาก PERSONA)</span>
               <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-amber-500" />โน้ตเหตุการณ์ของสาขา (จาก ANALYTICA)</span>
               <span>ตัวเลขในช่อง = ยอดขายที่ลงบัญชีแล้ว (จาก ACCOUNTA)</span>
-            </div>
-            {noSalesDays.length > 0 && <button type="button" className="btn-secondary text-sm" onClick={() => setClosed((c) => [...new Set([...c, ...noSalesDays])].sort())}>ติ๊กวันที่ผ่านมาที่ไม่มียอดขายให้ ({noSalesDays.length} วัน)</button>}
-            <div className="flex items-center gap-2">
-              <button type="button" className="btn btn-primary text-sm" disabled={busy || !dirty} onClick={save}>{busy ? "กำลังบันทึก…" : "บันทึกวันหยุด"}</button>
-              {msg && <span className={`text-sm ${msg.ok ? "text-emerald-700" : "text-rose-600"}`}>{msg.text}</span>}
             </div>
           </div>
         )}

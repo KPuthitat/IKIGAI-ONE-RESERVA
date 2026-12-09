@@ -15,7 +15,7 @@ import { eventNotesByDate } from "@/lib/event-notes";
 import { salesRevenueInRange } from "@/lib/accounta-db";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "ACCOUNTA · งบ OPEX/CAPEX · PR/PO" };
+export const metadata: Metadata = { title: "ACCOUNTA · OPEX/CAPEX · PR/PO" };
 
 // ระบบสำหรับผู้บริหาร: งบ OPEX/CAPEX เทียบยอดใช้จริง + ใบขอซื้อ (PR) → อนุมัติ → ใบสั่งซื้อ (PO) → รับของ → ผูกบิล (owner 2026-10-27).
 export default function PurchasingPage({ searchParams }: { searchParams: { pr?: string } }) {

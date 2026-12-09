@@ -1,3 +1,4 @@
+import { closureOn } from "@/lib/branch-closures";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb, OCCASION_KINDS, type Branch, type Booking } from "@/lib/db";
@@ -67,6 +68,11 @@ export async function POST(req: Request) {
   const todayBkk = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
   if (data.booking_date < todayBkk) {
     return NextResponse.json({ error: "ไม่สามารถจองย้อนหลังได้" }, { status: 400 });
+  }
+
+  // Closed that day (weekly closed day, or a closed date set in RESERVA): no online bookings (owner 2026-12-09).
+  if (closureOn(branch.id, data.booking_date)) {
+    return NextResponse.json({ error: "สาขาปิดทำการในวันที่เลือก กรุณาเลือกวันอื่น", code: "closed_day" }, { status: 409 });
   }
 
   // No table_id race-condition check needed — admin picks the table later

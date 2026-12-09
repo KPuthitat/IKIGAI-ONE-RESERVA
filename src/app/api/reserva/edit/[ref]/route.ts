@@ -14,6 +14,7 @@
 // 2 hours of booking_time is rejected (the customer must call the
 // restaurant directly at that point).
 
+import { closureOn } from "@/lib/branch-closures";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb, type Booking, type Branch } from "@/lib/db";
@@ -97,6 +98,7 @@ export async function PATCH(req: Request, { params }: { params: { ref: string } 
   if (!branch) return NextResponse.json({ error: "branch_not_found" }, { status: 500 });
 
   const dateChanged = newDate !== booking.booking_date;
+  if (dateChanged && closureOn(booking.branch_id, newDate)) return NextResponse.json({ error: "สาขาปิดทำการในวันที่เลือก กรุณาเลือกวันอื่น", code: "closed_day" }, { status: 409 });
   const timeChanged = newTime !== booking.booking_time;
   if (booking.table_id && (dateChanged || timeChanged)) {
     const free = isTableFree({

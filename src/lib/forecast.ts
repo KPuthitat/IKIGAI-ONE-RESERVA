@@ -112,12 +112,15 @@ export function branchForecast(branchId: number, fromIso: string, days: number, 
   const momentumPct = baseAvg > 0 && recentAvg > 0 ? round2((momentum - 1) * 100) : null;
   const hasBaseline = meanWeekday > 0;
 
+  // specific closed dates set in RESERVA (owner 2026-12-09) count like the weekly closed days
+  let closedDates = new Set<string>();
+  try { closedDates = new Set((getDb().prepare("SELECT date FROM branch_closed_dates WHERE branch_id = ? AND date BETWEEN ? AND ?").all(branchId, fromIso, addDaysIso(fromIso, Math.max(0, days - 1))) as Array<{ date: string }>).map((r) => r.date)); } catch { closedDates = new Set(); }
   const rows: ForecastDay[] = [];
   for (let i = 0; i < days; i++) {
     const date = addDaysIso(fromIso, i);
     const dow = new Date(`${date}T00:00:00Z`).getUTCDay();
     const dom = Number(date.slice(8, 10));
-    const closed = closedWeekdays.includes(dow);
+    const closed = closedWeekdays.includes(dow) || closedDates.has(date);
     const weekdayAvg = avgByDow.get(dow) ?? 0;
     const predictedNett = closed ? 0 : (weekdayAvg > 0 ? round2(weekdayAvg * momentum) : null);
     const holiday = holidayOn(date);
