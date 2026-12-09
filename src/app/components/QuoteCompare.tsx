@@ -45,6 +45,7 @@ export default function QuoteCompare({ scope, refId, onChanged }: { scope: "memo
   const [sole, setSole] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState<boolean | null>(null);   // null = automatic: folded once the comparison is complete
 
   const apply = useCallback((j: Record<string, unknown>) => {
     const c = j.compare as Compare; setCmp(c); setPerms(j.perms as ComparePerms); if (j.vendors) setVendors(j.vendors as Vendor[]);
@@ -57,7 +58,11 @@ export default function QuoteCompare({ scope, refId, onChanged }: { scope: "memo
     const r = await call("POST", "", { scope, id: refId, ...body });
     setBusy(false);
     if (!r.ok) { setMsg({ ok: false, text: (r.j.message as string) ?? "ไม่สำเร็จ" }); return false; }
-    apply(r.j); if (okText) setMsg({ ok: true, text: okText }); onChanged?.(); return true;
+    apply(r.j);
+    const c = r.j.compare as Compare;
+    // saved and now complete → fold the box away instead of leaving the messages on screen (owner 2026-12-09)
+    if (c.required && c.ready.ok) { setOpen(false); setMsg(null); } else if (okText) setMsg({ ok: true, text: okText });
+    onChanged?.(); return true;
   }
 
   const ranked = useMemo(() => {
@@ -70,6 +75,20 @@ export default function QuoteCompare({ scope, refId, onChanged }: { scope: "memo
   if (!cmp) return <div className="rounded-xl border border-slate-200 p-3 text-sm text-slate-500">{msg?.text ?? "กำลังโหลดใบเสนอราคา…"}</div>;
   const top = ranked[0]?.score;
   const chosen = cmp.quotes.find((q) => q.id === cmp.chosenQuoteId);
+  const complete = cmp.required && cmp.ready.ok;
+  const expanded = open ?? !complete;
+  if (complete && !expanded) {
+    const summary = cmp.soleSource ? `มีเพียงรายเดียวในตลาด — ${cmp.soleReason}` : chosen ? `เลือก ${chosen.vendorName} ฿${baht(chosen.amount)} จากใบเสนอราคา ${cmp.quotes.length} ราย` : `ใบเสนอราคา ${cmp.quotes.length} ราย`;
+    return (
+      <section className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3" aria-label="เปรียบเทียบใบเสนอราคา">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2"><h3 className="font-bold text-slate-800">เปรียบเทียบใบเสนอราคา</h3><span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">ครบถ้วน</span></div>
+          <p className="mt-0.5 line-clamp-2 break-words text-xs text-slate-600">{summary}</p>
+        </div>
+        <button type="button" className="btn-secondary min-h-[40px] px-4 text-sm" onClick={() => setOpen(true)}>ดู / แก้ไข</button>
+      </section>
+    );
+  }
 
   return (
     <section className="rounded-xl border-2 border-slate-200 p-3 space-y-3" aria-label="เปรียบเทียบใบเสนอราคา">
@@ -78,6 +97,7 @@ export default function QuoteCompare({ scope, refId, onChanged }: { scope: "memo
           <h3 className="font-bold text-slate-800">เปรียบเทียบใบเสนอราคา</h3>
           <p className="text-xs text-slate-500">สินค้า/บริการที่ไม่ได้มีเพียงรายเดียวในตลาด ต้องมีคู่เทียบอย่างน้อย 2 ราย ให้คะแนนด้านราคาและด้านประโยชน์อื่น (%) พร้อมเหตุผล แล้วชั่งน้ำหนักเพื่อเลือก</p>
         </div>
+        {complete && <button type="button" className="text-xs text-slate-500 underline" onClick={() => setOpen(false)}>ซ่อน</button>}
         <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${!cmp.required ? "bg-slate-100 text-slate-600" : cmp.ready.ok ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>{!cmp.required ? "ปิดกฎเทียบราคาอยู่" : cmp.ready.ok ? "ครบถ้วน" : "ยังไม่ครบ"}</span>
       </div>
       {msg && <div role="status" className={`rounded-lg px-3 py-2 text-sm border ${msg.ok ? "bg-emerald-50 text-emerald-800 border-emerald-200" : "bg-rose-50 text-rose-800 border-rose-200"}`}>{msg.text}</div>}

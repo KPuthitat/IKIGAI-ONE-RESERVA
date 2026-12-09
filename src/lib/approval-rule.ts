@@ -118,7 +118,7 @@ export function remainingText(spec: Rule, approverIds: number[], rolesOf: (id: n
     go(0, new Set(), []);
     const counts = new Map<Position, number>();
     for (const s of best) counts.set(s, (counts.get(s) ?? 0) + 1);
-    return [...counts.entries()].map(([p, n]) => `${POSITION_TH[p]}${ids.length ? "อีก " : ""}${n} คน`).join(" และ ");
+    return [...counts.entries()].map(([p, n]) => `${POSITION_TH[p]}${ids.length ? "อีก " : " "}${n} คน`).join(" และ ");
   });
   return `รอ${[...new Set(parts)].join(" หรือ ")}`;
 }

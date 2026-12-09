@@ -54,9 +54,27 @@ export function branchPositions(branchId: number | null): BranchPositions {
   out.sup = [...new Set([...out.sup, ...sups.map((r) => r.user_id)])];
   return out;
 }
+/**
+ * The executives who may act on a PR of this branch (owner 2026-12-09: the approvers must match the branch). Top executives and super admins always may;
+ * other executives only when they belong to a branch of the same company as the PR's branch. A company with no executive of its own falls back to all
+ * executives, so a PR can never be left with nobody to approve it. No branch (funding memos) or a branch without a company → everyone.
+ */
+export function executivesFor(branchId: number | null): number[] {
+  const all = [...new Set([...executiveIds(), ...topExecIds()])];
+  if (branchId == null) return all;
+  const db = getDb();
+  const co = (db.prepare("SELECT company_id FROM branches WHERE id = ?").get(branchId) as { company_id: number | null } | undefined)?.company_id ?? null;
+  if (co == null) return all;
+  const tops = new Set(topExecIds());
+  const supers = new Set((db.prepare("SELECT id FROM users WHERE role = 'super_admin'").all() as Array<{ id: number }>).map((r) => r.id));
+  const sameCompany = new Set((db.prepare("SELECT DISTINCT ub.user_id AS id FROM user_branches ub JOIN branches b ON b.id = ub.branch_id WHERE b.company_id = ?").all(co) as Array<{ id: number }>).map((r) => r.id));
+  const kept = all.filter((id) => tops.has(id) || supers.has(id) || sameCompany.has(id));
+  return kept.some((id) => !tops.has(id) && !supers.has(id)) ? kept : all;
+}
+
 /** What each person may fill on a PR of this branch. */
 export function rolesFor(branchId: number | null): (id: number) => Set<Position> {
-  const tops = new Set(topExecIds()), execs = new Set([...executiveIds(), ...tops]), bp = branchPositions(branchId);
+  const tops = new Set(topExecIds()), execs = new Set([...executivesFor(branchId), ...tops]), bp = branchPositions(branchId);
   return (id) => {
     const r = new Set<Position>();
     if (tops.has(id)) r.add("top");
@@ -74,7 +92,7 @@ export function eligibleApprovers(accountId: number | null, rule: Rule, branchId
   if (spec === "exec" && accountId != null) { const own = accountApproverIds(accountId); if (own.length) return own; }   // e.g. the procurement-side executive for KBANK
   const used = positionsIn(spec), bp = branchPositions(branchId), out = new Set<number>();
   if (used.has("top")) topExecIds().forEach((i) => out.add(i));
-  if (used.has("exec")) [...executiveIds(), ...topExecIds()].forEach((i) => out.add(i));
+  if (used.has("exec")) executivesFor(branchId).forEach((i) => out.add(i));
   if (used.has("bh")) bp.bh.forEach((i) => out.add(i));
   if (used.has("dh")) bp.dh.forEach((i) => out.add(i));
   if (used.has("sup")) bp.sup.forEach((i) => out.add(i));

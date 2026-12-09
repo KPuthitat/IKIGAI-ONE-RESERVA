@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import type { Flow, FlowStep, StepState } from "@/lib/purchase-flow";
 
 // The purchase flow chart (owner 2026-11-26): every step of Memo → PR → PO → goods → bills with who has done it and who it is waiting for.
@@ -18,26 +19,43 @@ export function FlowHeadline({ flow }: { flow: Flow }) {
   return <div className={`rounded-xl border px-3 py-2 text-sm font-medium break-words ${cls}`} role="status">{flow.headline}</div>;
 }
 
+/** "Purchase request (PR) ออกใบขอซื้อ" → Thai part for the bold line, English part small underneath. */
+function splitLabel(label: string): { th: string; en: string } {
+  const i = label.search(/[\u0E00-\u0E7F]/);
+  if (i <= 0) return { th: label, en: "" };
+  return { th: label.slice(i).trim(), en: label.slice(0, i).trim() };
+}
+
 export default function PurchaseFlowChart({ flow, compact = false }: { flow: Flow; compact?: boolean }) {
+  const road = useRef<HTMLDivElement>(null);
+  const currentKey = flow.steps.find((x) => x.state === "current")?.key ?? "";
+  useEffect(() => {
+    const box = road.current, el = box?.querySelector<HTMLElement>('[data-current="1"]');
+    if (box && el) box.scrollTo({ left: Math.max(0, el.offsetLeft - box.clientWidth / 2 + el.clientWidth / 2), behavior: "auto" });
+  }, [currentKey]);
   const detailed = flow.steps.filter((s) => s.state === "current" || s.lines.length > 0 || s.people.length > 0);
   return (
     <div className="space-y-3" aria-label="ขั้นตอนการจัดซื้อ">
       <FlowHeadline flow={flow} />
-      {/* the whole road on one line: where the purchase has been and where it is now */}
-      <ol className="flex items-start" aria-label="ลำดับขั้นตอน">
-        {flow.steps.map((s, i) => {
-          const t = TONE[s.state];
-          return (
-            <li key={s.key} className="relative flex-1 min-w-0 flex flex-col items-center text-center px-0.5" aria-current={s.state === "current" ? "step" : undefined}>
-              {i > 0 && <span aria-hidden className={`absolute top-3 right-1/2 h-0.5 w-full -z-0 ${flow.steps[i - 1].state === "done" || flow.steps[i - 1].state === "skipped" ? "bg-emerald-300" : "bg-slate-200"}`} />}
-              <span className={`relative z-10 inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${t.dot} ${s.state === "current" ? "ring-4 ring-brand/20" : ""}`}>{MARK[s.state] || i + 1}</span>
-              <span className={`mt-1 text-[10px] sm:text-xs leading-tight break-words ${s.state === "current" ? "font-bold text-slate-900" : t.text}`}>{s.label}</span>
-              {s.state === "current" && <span className="mt-0.5 text-[9px] font-semibold text-brand">ตอนนี้อยู่ที่นี่</span>}
-              {s.state === "skipped" && <span className="mt-0.5 text-[9px] text-slate-400">ข้าม</span>}
-            </li>
-          );
-        })}
-      </ol>
+      {/* the whole road on one line, slides left / right on a phone; the step the purchase is at is brought into view (owner 2026-12-09) */}
+      <div ref={road} className="-mx-1 overflow-x-auto px-1 pb-1 snap-x" role="group" aria-label="ลำดับขั้นตอน (เลื่อนซ้ายขวาได้)">
+        <ol className="flex min-w-max items-start">
+          {flow.steps.map((s, i) => {
+            const t = TONE[s.state];
+            const { th, en } = splitLabel(s.label);
+            return (
+              <li key={s.key} data-current={s.state === "current" ? "1" : undefined} className="relative flex w-[5.75rem] shrink-0 snap-center flex-col items-center px-1 text-center" aria-current={s.state === "current" ? "step" : undefined}>
+                {i > 0 && <span aria-hidden className={`absolute right-1/2 top-3 -z-0 h-0.5 w-full ${flow.steps[i - 1].state === "done" || flow.steps[i - 1].state === "skipped" ? "bg-emerald-300" : "bg-slate-200"}`} />}
+                <span className={`relative z-10 inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${t.dot} ${s.state === "current" ? "ring-4 ring-brand/20" : ""}`}>{MARK[s.state] || i + 1}</span>
+                <span className={`mt-1 text-xs leading-tight break-words ${s.state === "current" ? "font-bold text-slate-900" : t.text}`}>{th}</span>
+                {en && <span className="text-[10px] leading-tight text-slate-400 break-words">{en}</span>}
+                {s.state === "current" && <span className="mt-0.5 text-[10px] font-semibold text-brand">ตอนนี้อยู่ที่นี่</span>}
+                {s.state === "skipped" && <span className="mt-0.5 text-[10px] text-slate-400">ข้าม</span>}
+              </li>
+            );
+          })}
+        </ol>
+      </div>
       {!compact && detailed.length > 0 && (
         <ul className="space-y-2">
           {detailed.map((s) => <Detail key={s.key} s={s} />)}
