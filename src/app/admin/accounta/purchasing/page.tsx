@@ -10,6 +10,9 @@ import { ledgerDashboard } from "@/lib/accounta-db";
 import { materialQuotaFor } from "@/lib/material-budget";
 import { closedWeekdaysOf } from "@/lib/purchase-quota";
 import { pendingForSupervisor } from "@/lib/pr-delegation";
+import { getDb } from "@/lib/db";
+import { eventNotesByDate } from "@/lib/event-notes";
+import { salesRevenueInRange } from "@/lib/accounta-db";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "ACCOUNTA · งบ OPEX/CAPEX · PR/PO" };
@@ -37,7 +40,8 @@ export default function PurchasingPage({ searchParams }: { searchParams: { pr?: 
           forecast: mq.xUsed, basis: mq.xBasis, cogPct: mq.budgetPct, reservePct: mq.reservePct, baseBudget: mq.baseBudget,
           reserveAmount: mq.reserveAmount, monthBudget: mq.monthBudget, prCommitted: mq.prCommitted, prCount: mq.prCount,
           billsSpent: mq.billsSpent, spent: mq.spentThisMonth, remaining: mq.remainingBudget,
-          closedDates: mq.closedDates, closedWeekdays: closedWeekdaysOf(branchId)
+          closedDates: mq.closedDates, closedWeekdays: closedWeekdaysOf(branchId),
+          calendar: calendarOf(branchId, today.slice(0, 7), mq.daysInMonth, today)
         };
       }
     } catch { quota = null; }
@@ -64,4 +68,18 @@ export default function PurchasingPage({ searchParams }: { searchParams: { pr?: 
       <PurchasingClient openPrId={searchParams.pr ? Number(searchParams.pr) || null : null} />
     </div>
   );
+}
+
+/** What the other modules already know about each day of the month: public holidays (PERSONA), the branch's event notes (ANALYTICA), and the sales booked (ACCOUNTA, past days only). */
+function calendarOf(branchId: number, ym: string, daysInMonth: number, today: string): QuotaView["calendar"] {
+  const first = `${ym}-01`, last = `${ym}-${String(daysInMonth).padStart(2, "0")}`;
+  const holidays = new Map((getDb().prepare("SELECT date, name_th FROM public_holidays WHERE date BETWEEN ? AND ?").all(first, last) as Array<{ date: string; name_th: string }>).map((h) => [h.date, h.name_th]));
+  let notes: Record<string, string[]> = {};
+  try { notes = eventNotesByDate(branchId, first, last); } catch { notes = {}; }
+  return Array.from({ length: daysInMonth }, (_, i) => {
+    const iso = `${ym}-${String(i + 1).padStart(2, "0")}`;
+    let sales: number | null = null;
+    if (iso <= today) { try { sales = salesRevenueInRange({ branchId, start: iso, end: iso }); } catch { sales = null; } }
+    return { iso, sales, holiday: holidays.get(iso) ?? null, notes: notes[iso] ?? [] };
+  });
 }

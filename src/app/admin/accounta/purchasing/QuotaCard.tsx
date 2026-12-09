@@ -16,7 +16,11 @@ export type QuotaView = {
   cogPct: number; reservePct: number; baseBudget: number; reserveAmount: number; monthBudget: number;
   prCommitted: number; prCount: number; billsSpent: number; spent: number; remaining: number;
   closedDates: string[]; closedWeekdays: number[];
+  /** per day of the month, pulled from the other modules */
+  calendar: Array<{ iso: string; sales: number | null; holiday: string | null; notes: string[] }>;
 };
+const WEEKDAYS_TH = ["อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์"];
+const MONTHS_TH = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
 
 const baht = (n: number) => n.toLocaleString("th-TH", { maximumFractionDigits: 0 });
 
@@ -33,6 +37,8 @@ export default function QuotaCard({ q }: { q: QuotaView }) {
   const weeklyClosed = (iso: string) => q.closedWeekdays.includes(new Date(`${iso}T00:00:00Z`).getUTCDay());
   const toggle = (iso: string) => setClosed((c) => (c.includes(iso) ? c.filter((x) => x !== iso) : [...c, iso].sort()));
   const dirty = closed.join() !== q.closedDates.join();
+  // past days with no sales booked at all: very likely the shop was closed
+  const noSalesDays = q.calendar.filter((c) => c.sales === 0 && c.iso < q.today && !weeklyClosed(c.iso) && !closed.includes(c.iso)).map((c) => c.iso);
 
   async function save() {
     setBusy(true); setMsg(null);
@@ -98,19 +104,41 @@ export default function QuotaCard({ q }: { q: QuotaView }) {
         {open && (
           <div className="mt-2 space-y-2">
             <p className="text-xs text-slate-500">ติ๊กวันที่ร้านปิดในเดือนนี้ — ไม่นับเป็นวันขาย (วันหยุดประจำสัปดาห์ที่ตั้งไว้ในสาขาถูกหักให้อยู่แล้ว)</p>
-            <div className="grid grid-cols-7 gap-1 text-center">
+            <div className="text-sm font-semibold text-slate-700">{MONTHS_TH[Number(q.month.slice(5, 7)) - 1]} {Number(q.month.slice(0, 4)) + 543}</div>
+            <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-semibold text-slate-500 sm:text-xs">
+              {WEEKDAYS_TH.map((w) => <div key={w} className="py-1">{w}</div>)}
+            </div>
+            <div className="grid grid-cols-7 gap-1">
+              {Array.from({ length: new Date(`${q.month}-01T00:00:00Z`).getUTCDay() }, (_, i) => <div key={`b${i}`} />)}
               {days.map((iso) => {
+                const info = q.calendar.find((c) => c.iso === iso);
                 const wk = weeklyClosed(iso);
                 const on = closed.includes(iso);
+                const isToday = iso === q.today;
+                const noSales = !wk && info?.sales === 0 && iso < q.today;
                 return (
                   <button key={iso} type="button" disabled={wk} onClick={() => toggle(iso)}
-                    title={wk ? "วันหยุดประจำสัปดาห์" : undefined}
-                    className={`rounded-md border py-1 text-xs tabular-nums ${wk ? "bg-slate-100 text-slate-400 border-slate-200" : on ? "bg-rose-100 border-rose-400 text-rose-700 font-semibold" : "bg-white border-slate-200 text-slate-700"}`}>
-                    {Number(iso.slice(8, 10))}
+                    title={[wk ? "วันหยุดประจำสัปดาห์" : "", info?.holiday ?? "", ...(info?.notes ?? [])].filter(Boolean).join(" · ") || undefined}
+                    className={`flex min-h-[3.25rem] flex-col rounded-lg border p-1 text-left transition sm:min-h-[5rem] sm:p-1.5 ${wk ? "border-slate-200 bg-slate-100 text-slate-400" : on ? "border-rose-400 bg-rose-100 text-rose-800" : "border-slate-200 bg-white text-slate-700 hover:border-brand"} ${isToday ? "ring-2 ring-brand/60" : ""}`}>
+                    <span className="flex items-center justify-between">
+                      <span className={`text-sm font-bold tabular-nums ${on ? "text-rose-700" : ""}`}>{Number(iso.slice(8, 10))}</span>
+                      <span className="flex gap-0.5">{info?.holiday && <span className="h-1.5 w-1.5 rounded-full bg-sky-500" />}{(info?.notes.length ?? 0) > 0 && <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />}</span>
+                    </span>
+                    {wk && <span className="hidden text-[10px] leading-tight sm:block">หยุดประจำสัปดาห์</span>}
+                    {on && <span className="hidden text-[10px] font-semibold leading-tight sm:block">ร้านปิด</span>}
+                    {!wk && !on && info?.holiday && <span className="hidden truncate text-[10px] leading-tight text-sky-700 sm:block">{info.holiday}</span>}
+                    {!wk && !on && (info?.notes.length ?? 0) > 0 && <span className="hidden truncate text-[10px] leading-tight text-amber-700 sm:block">{info?.notes[0]}</span>}
+                    {info?.sales != null && !wk && <span className={`mt-auto hidden text-right text-[10px] tabular-nums sm:block ${noSales ? "font-semibold text-rose-600" : "text-slate-500"}`}>{noSales ? "ไม่มียอดขาย" : baht(info.sales)}</span>}
                   </button>
                 );
               })}
             </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
+              <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-sky-500" />วันหยุดนักขัตฤกษ์ (จาก PERSONA)</span>
+              <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-amber-500" />โน้ตเหตุการณ์ของสาขา (จาก ANALYTICA)</span>
+              <span>ตัวเลขในช่อง = ยอดขายที่ลงบัญชีแล้ว (จาก ACCOUNTA)</span>
+            </div>
+            {noSalesDays.length > 0 && <button type="button" className="btn-secondary text-sm" onClick={() => setClosed((c) => [...new Set([...c, ...noSalesDays])].sort())}>ติ๊กวันที่ผ่านมาที่ไม่มียอดขายให้ ({noSalesDays.length} วัน)</button>}
             <div className="flex items-center gap-2">
               <button type="button" className="btn btn-primary text-sm" disabled={busy || !dirty} onClick={save}>{busy ? "กำลังบันทึก…" : "บันทึกวันหยุด"}</button>
               {msg && <span className={`text-sm ${msg.ok ? "text-emerald-700" : "text-rose-600"}`}>{msg.text}</span>}
