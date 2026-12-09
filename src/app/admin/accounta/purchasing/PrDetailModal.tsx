@@ -8,6 +8,7 @@ import PinPromptModal from "@/app/components/PinPromptModal";
 import PurchaseFlowChart from "@/app/components/PurchaseFlowChart";
 import TrackLinkButton from "@/app/components/TrackLinkButton";
 import QuoteCompare from "@/app/components/QuoteCompare";
+import ReceiveModal from "./ReceiveModal";
 import { api, KIND_LABEL, STATUS, type Detail, type Overview } from "./types";
 
 const URL_ = "/api/admin/accounta/purchasing";
@@ -24,7 +25,8 @@ export default function PrDetailModal({ id, me, memoSkipDefault, onClose, onChan
   const [rejecting, setRejecting] = useState(false); const [note, setNote] = useState("");
   const [po, setPo] = useState({ vendor: "", date: "", note: "" }); const [recvNote, setRecvNote] = useState("");
   const [picked, setPicked] = useState<number[]>([]);
-  const [skip, setSkip] = useState<string | null>(null);   // the "why no บันทึกข้อความ" text being typed (null = untouched)
+  const [skip, setSkip] = useState<string | null>(null);
+  const [receiving, setReceiving] = useState(false);   // the "why no บันทึกข้อความ" text being typed (null = untouched)
 
   const load = useCallback(async () => {
     const r = await api<Detail>(apiUrl(`${URL_}?id=${id}`));
@@ -221,8 +223,7 @@ export default function PrDetailModal({ id, me, memoSkipDefault, onClose, onChan
             {st === "ordered" && canAct && (
               <div className="space-y-2">
                 {items.some((i) => i.inventaItemId) && <div className="text-xs text-emerald-800">รายการที่มีป้าย “คลัง” จะเพิ่มเข้าสต็อก INVENTA ของสาขาโดยอัตโนมัติเมื่อกด “รับของแล้ว” (ครั้งเดียว)</div>}
-                <input className="input" placeholder="หมายเหตุการรับของ (ถ้ามี)" value={recvNote} onChange={(e) => setRecvNote(e.target.value)} />
-                <button type="button" className="btn-primary text-sm" disabled={busy} onClick={() => act({ action: "receive", note: recvNote })}>รับของแล้ว</button>
+                <button type="button" className="btn-primary text-sm" disabled={busy} onClick={() => setReceiving(true)}>ตรวจรับของและบันทึกรายจ่าย</button>
               </div>
             )}
             {st === "received" && <div className="text-slate-500">รับของแล้ว — ผูกบิลที่ลงบัญชีเพื่อปิดใบขอซื้อ</div>}
@@ -238,6 +239,7 @@ export default function PrDetailModal({ id, me, memoSkipDefault, onClose, onChan
             setPin(false); await load(); await onChanged(); return { ok: true as const };
           }} />
       )}
+      {receiving && d && <ReceiveModal pr={pr} items={items} paymentMethods={d.paymentMethods ?? []} onClose={() => setReceiving(false)} onDone={async () => { await load(); await onChanged(); }} />}
     </div>,
     document.body
   );
