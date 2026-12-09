@@ -41,29 +41,29 @@ export function buildFlow(args: { memoId?: number | null; prId?: number | null }
 
   // 1–2: memo and its signatures (skipped when the PR was opened directly)
   if (!memo) {
-    steps.push(step("memo", "Memorandum (Memo) เขียนบันทึกข้อความ", "skipped", ["เปิด PR โดยตรง — ไม่ผ่าน Memo", ...(pr ? [pr.memoSkipReason.trim() ? `เหตุผลที่ข้าม Memo: ${pr.memoSkipReason.trim()}` : "ยังไม่ได้ระบุเหตุผลที่ข้าม Memo"] : [])]));
-    steps.push(step("sign", "Memo signing ลงนามบันทึกข้อความ", "skipped"));
+    steps.push(step("memo", "Memorandum บันทึกข้อความ", "skipped", ["เปิด PR โดยตรง — ไม่ผ่านบันทึกข้อความ", ...(pr ? [pr.memoSkipReason.trim() ? `เหตุผลที่ข้ามบันทึกข้อความ: ${pr.memoSkipReason.trim()}` : "ยังไม่ได้ระบุเหตุผลที่ข้ามบันทึกข้อความ"] : [])]));
+    steps.push(step("sign", "Memorandum signing ลงนามบันทึกข้อความ", "skipped"));
   } else {
     const memoOk = memo.status !== "draft";
-    steps.push(step("memo", "Memorandum (Memo) เขียนบันทึกข้อความ", memoOk ? "done" : memo.status === "cancelled" ? "failed" : "current",
+    steps.push(step("memo", "Memorandum บันทึกข้อความ", memoOk ? "done" : memo.status === "cancelled" ? "failed" : "current",
       [`${memo.memoNo} · ${memo.authorName}`, compareLine("memo", memo.id), memo.status === "draft" ? "ร่าง — ยังไม่ส่งขอลงนาม" : memo.status === "cancelled" ? "ยกเลิก" : ""].filter(Boolean)));
     const people: FlowPerson[] = memo.signers.map((s) => ({ id: s.userId, name: s.name, status: s.status === "signed" ? "done" : s.status === "rejected" ? "rejected" : "waiting", at: s.signedAt }));
     const waiting = people.filter((p) => p.status === "waiting").map((p) => p.name);
     const rejected = people.find((p) => p.status === "rejected");
     const signed = memo.status === "approved" || memo.status === "pr_opened";
     const signState: StepState = signed ? "done" : memo.status === "pending" ? "current" : memo.status === "rejected" || memo.status === "cancelled" ? "failed" : "todo";
-    steps.push(step("sign", "Memo signing ลงนามบันทึกข้อความ", signState, [`ลงนามแล้ว ${memo.signed}/${memo.signerCount}`], people));
-    if (memo.status === "draft") headline = "Memo ยังเป็นร่าง — รอผู้เขียนส่งขอลงนาม", waitingOn = [memo.authorName];
-    else if (memo.status === "pending") { headline = `รอลงนาม Memo: ${waiting.slice(0, MAX_WAIT).join(", ")}`; waitingOn = waiting; }
-    else if (memo.status === "rejected") stopAt(`Memo ไม่ได้รับความเห็นชอบ${rejected ? ` (${rejected.name})` : ""} — รอผู้เขียนแก้ไขแล้วส่งใหม่`);
-    else if (memo.status === "cancelled") stopAt("Memo ถูกยกเลิก");
-    else if (memo.status === "approved") { headline = `Memo ลงนามครบแล้ว — รอ ${memo.authorName} เปิด PR`; waitingOn = [memo.authorName]; }
+    steps.push(step("sign", "Memorandum signing ลงนามบันทึกข้อความ", signState, [`ลงนามแล้ว ${memo.signed}/${memo.signerCount}`], people));
+    if (memo.status === "draft") headline = "บันทึกข้อความยังเป็นร่าง — รอผู้เขียนส่งขอลงนาม", waitingOn = [memo.authorName];
+    else if (memo.status === "pending") { headline = `รอลงนามบันทึกข้อความ: ${waiting.slice(0, MAX_WAIT).join(", ")}`; waitingOn = waiting; }
+    else if (memo.status === "rejected") stopAt(`บันทึกข้อความไม่ได้รับความเห็นชอบ${rejected ? ` (${rejected.name})` : ""} — รอผู้เขียนแก้ไขแล้วส่งใหม่`);
+    else if (memo.status === "cancelled") stopAt("บันทึกข้อความถูกยกเลิก");
+    else if (memo.status === "approved") { headline = `บันทึกข้อความลงนามครบแล้ว — รอ ${memo.authorName} เปิด PR`; waitingOn = [memo.authorName]; }
   }
 
   // 3–4: PR and its approvals
   const prStarted = !!pr && pr.status !== "draft";
   steps.push(step("pr", "Purchase request (PR) ออกใบขอซื้อ", pr ? (pr.status === "cancelled" ? "failed" : pr.status === "draft" ? "current" : "done") : memo?.status === "approved" ? "current" : "todo",
-    pr ? [`${pr.prNo} · ${pr.requestedByName}`, memo ? "" : compareLine("pr", pr.id), pr.status === "draft" ? "ร่าง — ยังไม่ส่งอนุมัติ" : ""].filter(Boolean) : memo?.status === "approved" ? ["ดึงรายการจาก Memo มาให้อัตโนมัติ"] : []));
+    pr ? [`${pr.prNo} · ${pr.requestedByName}`, memo ? "" : compareLine("pr", pr.id), pr.status === "draft" ? "ร่าง — ยังไม่ส่งอนุมัติ" : ""].filter(Boolean) : memo?.status === "approved" ? ["ดึงรายการจากบันทึกข้อความมาให้อัตโนมัติ"] : []));
   if (pr) {
     const ap = pr.status === "draft" ? null : approvalState(pr.id);
     const people: FlowPerson[] = ap ? [...ap.approvals.map((a) => ({ id: a.userId, name: a.name, status: a.decision === "approve" ? "done" as const : "rejected" as const, at: a.at })),
@@ -119,15 +119,15 @@ function fundingFlow(memo: MemoDetail): Flow {
   const signed = memo.status === "approved";
   const failed = memo.status === "rejected" || memo.status === "cancelled" || t?.status === "cancelled";
   const steps = [
-    step("memo", "Funding memorandum (Memo) เขียนบันทึกข้อความขอเบิกเงิน", memo.status === "draft" ? "current" : "done", [`${memo.memoNo} · ${memo.authorName}`, `${memo.fromAccountName ?? ""} → ${memo.toAccountName ?? ""}`]),
+    step("memo", "Funding memorandum บันทึกข้อความขอเบิกเงิน", memo.status === "draft" ? "current" : "done", [`${memo.memoNo} · ${memo.authorName}`, `${memo.fromAccountName ?? ""} → ${memo.toAccountName ?? ""}`]),
     step("sign", "Signing ลงนาม", signed ? "done" : memo.status === "pending" ? "current" : failed ? "failed" : "todo", [`ลงนามแล้ว ${memo.signed}/${memo.signerCount}`], people),
     step("transfer", "Finance transfer ฝ่ายการเงินโอนเงิน", t?.status === "transferred" ? "done" : t?.status === "awaiting" ? "current" : t?.status === "cancelled" ? "failed" : "todo", t?.status === "awaiting" ? ["รอบันทึกว่าโอนแล้ว (หรือรอจับคู่จาก statement)"] : []),
     step("funds", "Funds received เงินเข้าบัญชีจัดซื้อ", t?.status === "transferred" ? "done" : "todo", t?.status === "transferred" ? [`โอนเมื่อ ${t.transferred_on ?? "—"}${t.actual_amount != null ? ` · ฿${t.actual_amount.toLocaleString("th-TH")}` : ""}`, t.out_line_id != null ? "จับคู่จาก statement อัตโนมัติ" : ""].filter(Boolean) : [])
   ];
   let headline = "", waitingOn: string[] = [], finished = false;
-  if (memo.status === "draft") { headline = "Memo ยังเป็นร่าง — รอผู้เขียนส่งขอลงนาม"; waitingOn = [memo.authorName]; }
+  if (memo.status === "draft") { headline = "บันทึกข้อความยังเป็นร่าง — รอผู้เขียนส่งขอลงนาม"; waitingOn = [memo.authorName]; }
   else if (memo.status === "pending") { headline = `รอลงนาม: ${waiting.slice(0, MAX_WAIT).join(", ")}`; waitingOn = waiting; }
-  else if (failed) headline = memo.status === "rejected" ? "Memo ไม่ได้รับความเห็นชอบ" : "ยกเลิกแล้ว";
+  else if (failed) headline = memo.status === "rejected" ? "บันทึกข้อความไม่ได้รับความเห็นชอบ" : "ยกเลิกแล้ว";
   else if (t?.status === "awaiting") { headline = "ลงนามครบแล้ว — รอฝ่ายการเงินโอนเงิน"; waitingOn = ["ฝ่ายการเงิน"]; }
   else if (t?.status === "transferred") { headline = "โอนเงินแล้ว — พร้อมให้ฝ่ายจัดซื้อใช้"; finished = true; }
   return { kind: "funding", steps, headline, waitingOn, waitingIds: waitingIdsOf(steps, memo, null), finished, failed, memoId: memo.id, memoNo: memo.memoNo, prId: null, prNo: null, poNo: null };

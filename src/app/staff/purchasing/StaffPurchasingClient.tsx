@@ -229,7 +229,7 @@ export default function StaffPurchasingClient() {
             <button type="button" className="text-sm text-brand underline" onClick={() => setLines((a) => [...a, emptyLine()])}>+ เพิ่มรายการ</button>
           </div>
           <textarea className="input" rows={2} placeholder="เหตุผล / หมายเหตุ (ถ้ามี)" maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)} />
-          <label className="block text-xs text-slate-600">เหตุผลที่ไม่ทำ Memo (ข้าม Memo) — ใช้ข้อความตั้งต้นได้ หรือแก้ตามจริง
+          <label className="block text-xs text-slate-600">เหตุผลที่ไม่ทำบันทึกข้อความ (ข้ามบันทึกข้อความ) — ใช้ข้อความตั้งต้นได้ หรือแก้ตามจริง
             <textarea className="input mt-1" rows={2} maxLength={500} value={skip ?? s?.memoSkipDefault ?? ""} onChange={(e) => setSkip(e.target.value)} />
           </label>
           {(remainingOver || needOver) && <textarea className="input" rows={2} placeholder="เหตุผลที่ต้องสั่งเกินโควตา/งบ (จำเป็นถ้าเกิน)" maxLength={1000} value={over} onChange={(e) => setOver(e.target.value)} />}

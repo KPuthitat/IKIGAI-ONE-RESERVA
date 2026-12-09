@@ -251,10 +251,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     // เบิกจ่าย — Memo → ลงลายมือชื่อ → PR → PO. Open to admins and executives (a signer may have no ACCOUNTA access).
     ...(memoUser ? [{
       label: "เบิกจ่าย",
-      pathPrefix: "/admin/memos",
+      pathPrefix: ["/admin/memos", "/admin/purchase-flow", "/admin/accounta/purchasing", "/admin/accounta/funding"],
       items: [
         // in the order the work happens (owner 2026-12-08): memo → PR / PO → goods into stock → follow it all
-        { href: "/admin/memos", label: "Memo ขอซื้อ · ลงนาม", badge: memoAwaiting > 0 ? memoAwaiting : undefined, step: 1 },
+        { href: "/admin/memos", label: "บันทึกข้อความ · ลงนาม", badge: memoAwaiting > 0 ? memoAwaiting : undefined, step: 1 },
         ...(canModule(user, "accounta.manage") || viewerOf(user).isCLevel ? [{ href: "/admin/accounta/purchasing", label: "ใบขอซื้อ (PR) · ใบสั่งซื้อ (PO)", step: 2 }] : []),
         { href: "/staff/inventa", label: "คลังสินค้า (INVENTA)", step: 3 },
         { href: "/admin/purchase-flow", label: "ติดตามการจัดซื้อ (Flow)", step: 4 }

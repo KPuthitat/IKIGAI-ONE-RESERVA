@@ -40,7 +40,7 @@ export type SidebarSection = {
    * module — e.g. PERSONA items only show when in /admin/persona/*.
    * Omit to always render the section.
    */
-  pathPrefix?: string;
+  pathPrefix?: string | string[];
 };
 
 const STORAGE_KEY = "sidebar-open";
@@ -163,7 +163,7 @@ export default function Sidebar({
 
   // Filter sections by current pathname (sections without pathPrefix always show)
   const visibleSections = sections.filter((s) =>
-    !s.pathPrefix || pathname === s.pathPrefix || pathname.startsWith(s.pathPrefix + "/")
+    !s.pathPrefix || (Array.isArray(s.pathPrefix) ? s.pathPrefix : [s.pathPrefix]).some((p) => pathname === p || pathname.startsWith(p + "/"))
   );
 
   return (

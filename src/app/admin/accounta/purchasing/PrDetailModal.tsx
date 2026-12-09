@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { fmtMoney } from "@/lib/format";
 import { apiUrl } from "@/lib/url";
 import PinPromptModal from "@/app/components/PinPromptModal";
@@ -47,8 +48,9 @@ export default function PrDetailModal({ id, me, onClose, onChanged, onEdit }: {
   const alreadyDecided = !!d.authority?.approvals.some((a) => a.userId === me.userId);
   const st = pr.status;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/50 p-3 overflow-y-auto" onClick={onClose}>
+  // Rendered on <body> so no sticky header / transformed ancestor can clip the top of the dialog (owner 2026-12-09).
+  return createPortal(
+    <div className="fixed inset-0 z-[100] flex items-start justify-center bg-black/50 p-3 overflow-y-auto overscroll-contain" onClick={onClose}>
       <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full my-4" onClick={(e) => e.stopPropagation()}>
         <div className="px-6 pt-5 pb-3 border-b border-slate-100 flex items-start justify-between gap-3">
           <div>
@@ -116,7 +118,7 @@ export default function PrDetailModal({ id, me, onClose, onChanged, onEdit }: {
               ⚠ ใบนี้เกินยอดที่เบิกมาไว้ในบัญชี {pr.payAccountName} อยู่ ฿{fmtMoney(d.fund.shortBy)} (เบิกมาแล้ว ฿{fmtMoney(d.fund.received)} · ผูกพันแล้ว ฿{fmtMoney(d.fund.committed)} · คงเหลือ ฿{fmtMoney(d.fund.remaining)}) — เป็นเพียงคำเตือน อนุมัติได้ ควรให้ฝ่ายจัดซื้อขอเบิกเพิ่ม
             </div>
           )}
-          {pr.memoId && <div className="text-xs text-slate-500">เปิดจาก Memo (ลงนามครบแล้ว)</div>}
+          {pr.memoId && <div className="text-xs text-slate-500">เปิดจากบันทึกข้อความ (ลงนามครบแล้ว)</div>}
 
           {pr.decidedAt && (
             <div className={`rounded-xl px-4 py-2 ${st === "rejected" ? "bg-rose-50 text-rose-800" : "bg-emerald-50 text-emerald-800"}`}>
@@ -225,6 +227,7 @@ export default function PrDetailModal({ id, me, onClose, onChanged, onEdit }: {
             setPin(false); await load(); await onChanged(); return { ok: true as const };
           }} />
       )}
-    </div>
+    </div>,
+    document.body
   );
 }

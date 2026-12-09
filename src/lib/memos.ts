@@ -20,9 +20,9 @@ export type MemoErrorCode =
   | "reject_reason_required" | "bad_signature_image" | "pr_failed" | "bad_account" | "signers_not_authorised" | "compare_required";
 export class MemoError extends Error { constructor(public code: MemoErrorCode, public detail?: string) { super(code); } }
 export const MEMO_ERROR_TH: Record<MemoErrorCode, string> = {
-  not_found: "ไม่พบ Memo", forbidden: "ท่านไม่มีสิทธิ์ทำรายการนี้", bad_status: "สถานะของ Memo ไม่ให้ทำรายการนี้", invalid: "ข้อมูลไม่ครบหรือไม่ถูกต้อง",
-  no_items: "ต้องมีรายการอย่างน้อย 1 รายการและยอดรวมมากกว่า 0", no_signers: "ต้องเลือกผู้ลงนามอย่างน้อย 1 คน", bad_signer: "ผู้ลงนามต้องเป็นผู้ใช้ที่ทำงานอยู่ และไม่ใช่ผู้เขียน Memo",
-  no_signature: "ยังไม่ได้ตั้งลายเซ็น กรุณาวาดลายเซ็นก่อน", no_pin: "ยังไม่ได้ตั้ง PIN", wrong_pin: "PIN ไม่ถูกต้อง", not_signer: "ท่านไม่ได้เป็นผู้ลงนามของ Memo นี้",
+  not_found: "ไม่พบบันทึกข้อความ", forbidden: "ท่านไม่มีสิทธิ์ทำรายการนี้", bad_status: "สถานะของบันทึกข้อความไม่ให้ทำรายการนี้", invalid: "ข้อมูลไม่ครบหรือไม่ถูกต้อง",
+  no_items: "ต้องมีรายการอย่างน้อย 1 รายการและยอดรวมมากกว่า 0", no_signers: "ต้องเลือกผู้ลงนามอย่างน้อย 1 คน", bad_signer: "ผู้ลงนามต้องเป็นผู้ใช้ที่ทำงานอยู่ และไม่ใช่ผู้เขียนบันทึกข้อความ",
+  no_signature: "ยังไม่ได้ตั้งลายเซ็น กรุณาวาดลายเซ็นก่อน", no_pin: "ยังไม่ได้ตั้ง PIN", wrong_pin: "PIN ไม่ถูกต้อง", not_signer: "ท่านไม่ได้เป็นผู้ลงนามของบันทึกข้อความนี้",
   already_signed: "ท่านลงนามหรือปฏิเสธไปแล้ว", reject_reason_required: "กรุณาระบุเหตุผลที่ไม่เห็นชอบ", bad_signature_image: "ลายเซ็นไม่ถูกต้อง (ต้องเป็นภาพ PNG ขนาดไม่เกิน 300 KB)",
   pr_failed: "เปิด PR ไม่สำเร็จ", bad_account: "เลือกบัญชีธนาคารไม่ถูกต้อง (ต้องเป็นบัญชีธนาคารที่ใช้งานอยู่ และบัญชีต้นทาง/ปลายทางต้องต่างกัน)",
   signers_not_authorised: "ผู้ลงนามที่เลือกยังไม่ครบตามอำนาจอนุมัติของยอดนี้", compare_required: "ต้องเทียบใบเสนอราคาก่อนส่ง"

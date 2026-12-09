@@ -17,7 +17,7 @@ export default function PurchaseFlowPage() {
     <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-bold text-slate-800">ติดตามการจัดซื้อ</h1>
-        <p className="text-sm text-slate-500">ทุกรายการที่ยังไม่เสร็จ — อยู่ขั้นไหน ใครลงนาม/อนุมัติแล้ว และกำลังรอใครอยู่ · ซื้อของเล็กน้อยไม่ต้องทำ Memo ได้ โดย <Link className="text-brand underline" href="/admin/accounta/purchasing">เปิดใบขอซื้อ (PR) ตรง</Link> ขั้น Memo จะแสดงว่า “ข้าม”</p>
+        <p className="text-sm text-slate-500">ทุกรายการที่ยังไม่เสร็จ — อยู่ขั้นไหน ใครลงนาม/อนุมัติแล้ว และกำลังรอใครอยู่ · ซื้อของเล็กน้อยไม่ต้องทำบันทึกข้อความได้ โดย <Link className="text-brand underline" href="/admin/accounta/purchasing">เปิดใบขอซื้อ (PR) ตรง</Link> ขั้นบันทึกข้อความจะแสดงว่า “ข้าม”</p>
       </div>
       <FlowTrackerClient />
     </div>

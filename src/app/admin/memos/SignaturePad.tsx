@@ -37,7 +37,7 @@ export default function SignaturePad({ current, onSaved, onClose }: { current: s
     <div className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-3" role="dialog" aria-modal="true" aria-label="ตั้งลายเซ็น">
       <div className="w-full max-w-lg bg-white rounded-2xl p-4 space-y-3 shadow-xl">
         <div className="font-bold text-slate-800">ลายเซ็นของฉัน</div>
-        <p className="text-sm text-slate-600">วาดลายเซ็นในกรอบด้านล่าง ระบบเก็บไว้ในโปรไฟล์ของท่านและใช้ทุกครั้งที่ลงลายมือชื่อใน Memo (ทุกครั้งต้องยืนยันด้วย PIN) วาดใหม่เมื่อไรก็ได้</p>
+        <p className="text-sm text-slate-600">วาดลายเซ็นในกรอบด้านล่าง ระบบเก็บไว้ในโปรไฟล์ของท่านและใช้ทุกครั้งที่ลงลายมือชื่อในบันทึกข้อความ (ทุกครั้งต้องยืนยันด้วย PIN) วาดใหม่เมื่อไรก็ได้</p>
         {current && <div className="text-xs text-slate-500">ลายเซ็นปัจจุบัน: {/* eslint-disable-next-line @next/next/no-img-element */}<img src={current} alt="ลายเซ็นปัจจุบัน" className="inline-block h-10 align-middle border border-slate-200 rounded bg-white ml-1" /></div>}
         <canvas ref={ref} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} className="w-full h-44 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 touch-none" aria-label="พื้นที่วาดลายเซ็น" />
         {err && <div role="alert" className="text-sm text-rose-700">{err}</div>}
