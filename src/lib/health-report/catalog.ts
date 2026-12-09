@@ -43,6 +43,9 @@ const ge = (low: number): Ref => r(low, undefined, { lowIncl: true });          
 const NEG = ["Negative", "Trace", "1+", "2+", "3+", "4+"];
 const PN = ["Negative", "Positive"];
 const NORMAL_ABN = ["ปกติ", "ผิดปกติ"];
+/** Urine microscopic ranges as the MARUNIX customer file reports them (owner 2026-12-09). */
+export const HPF_BINS = ["0-1", "1-2", "2-3", "3-5", "5-10", "10-20", "20-30", "30-50", "50-100", ">100"];
+export const FEW_BINS = ["Not found", "0-1", "1-2", "2-5", "5-10", ">10"];
 
 const n = (code: string, test: string, section: string, en: string, th: string, unit: string, refs: Ref[], plausible: [number, number], extra: Partial<Item> = {}): Item =>
   ({ code, test, section, en, th, unit, kind: "number", refs, plausible, ...extra });
@@ -120,13 +123,15 @@ export const ITEMS: Item[] = [
   c("UA_PRO", "URINE", "ua", "Protein", "การตรวจหาโปรตีนในปัสสาวะ", NEG, ["Negative"]),
   c("UA_GLU", "URINE", "ua", "Glucose", "การตรวจหาน้ำตาลในปัสสาวะ", NEG, ["Negative"]),
   c("UA_KET", "URINE", "ua", "Ketone", "การตรวจหาสารคีโตนในปัสสาวะ", NEG, ["Negative"]),
-  n("UA_RBC", "URINE", "ua", "Red blood cell", "การส่องตรวจดูเม็ดเลือดแดงด้วยกล้องจุลทรรศน์", "cells/HPF", [r(0, 2)], [0, 1000]),
-  n("UA_WBC", "URINE", "ua", "White blood cell", "การส่องตรวจดูเม็ดเลือดขาวด้วยกล้องจุลทรรศน์", "cells/HPF", [r(0, 5)], [0, 1000]),
-  n("UA_EPI", "URINE", "ua", "Epithelium cell", "การส่องตรวจดูเซลล์เยื่อบุด้วยกล้องจุลทรรศน์", "cells/HPF", [r(15, 20)], [0, 1000]),   // template prints 15 – 20 (usual lab range is 0 – 5)
-  t("UA_CAST", "URINE", "ua", "Cast", "การส่องตรวจดูกราบตะกอนด้วยกล้องจุลทรรศน์"),
-  t("UA_CRYSTAL", "URINE", "ua", "Crystal", "การส่องตรวจดูผลึกสารเคมีด้วยกล้องจุลทรรศน์"),
-  t("UA_MUCOUS", "URINE", "ua", "Mucous", "การส่องตรวจดูเมือกด้วยกล้องจุลทรรศน์"),
-  c("UA_BACT", "URINE", "ua", "Bacteria/Yeast/Parasite", "การส่องตรวจดูเชื้อก่อโรคด้วยกล้องจุลทรรศน์", ["Not found", "Found"], ["Not found"], { refText: "Not found" }),
+  // Microscopic rows (owner 2026-12-09): reported the way the MARUNIX customer file does — a range per field (0-1 /HPF …) picked from a list, the
+  // reference 0-1 per field, casts per low-power field. The booklet keeps its 7 rows (casts / crystals by type are not split).
+  c("UA_RBC", "URINE", "ua", "Red blood cell", "การส่องตรวจดูเม็ดเลือดแดงด้วยกล้องจุลทรรศน์", HPF_BINS, ["0-1"], { unit: "cells/HPF", refText: "0-1" }),
+  c("UA_WBC", "URINE", "ua", "White blood cell", "การส่องตรวจดูเม็ดเลือดขาวด้วยกล้องจุลทรรศน์", HPF_BINS, ["0-1"], { unit: "cells/HPF", refText: "0-1" }),
+  c("UA_EPI", "URINE", "ua", "Epithelium cell", "การส่องตรวจดูเซลล์เยื่อบุด้วยกล้องจุลทรรศน์", HPF_BINS, ["0-1"], { unit: "cells/HPF", refText: "0-1" }),
+  c("UA_CAST", "URINE", "ua", "Cast", "การส่องตรวจดูกราบตะกอนด้วยกล้องจุลทรรศน์", FEW_BINS, ["Not found", "0-1"], { unit: "/LPF", refText: "0-1" }),
+  c("UA_CRYSTAL", "URINE", "ua", "Crystal", "การส่องตรวจดูผลึกสารเคมีด้วยกล้องจุลทรรศน์", FEW_BINS, ["Not found", "0-1"], { unit: "/HPF", refText: "0-1" }),
+  c("UA_MUCOUS", "URINE", "ua", "Mucous", "การส่องตรวจดูเมือกด้วยกล้องจุลทรรศน์", ["Not found", "Few", "1+", "2+", "3+"], ["Not found", "Few", "1+"], { refText: "1+" }),
+  c("UA_BACT", "URINE", "ua", "Bacteria/Yeast/Parasite", "การส่องตรวจดูเชื้อก่อโรคด้วยกล้องจุลทรรศน์", ["Not found", "Few", "Moderate", "Many"], ["Not found", "Few"], { refText: "Not found" }),
 
   // ── blood chemistry ──
   n("FBS", "GLUCOSE", "chem", "Fasting blood sugar", "ระดับน้ำตาลกลูโคสในเลือดหลังอดอาหาร", "mg/dL", [r(70, 99)], [20, 800]),

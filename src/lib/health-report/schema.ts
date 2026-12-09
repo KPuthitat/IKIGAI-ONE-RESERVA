@@ -216,6 +216,20 @@ export function ensureHealthReportSchema(db: Database.Database): void {
       db.prepare("UPDATE annual_checkup_items SET needs_check = 0 WHERE needs_check = 1").run();
       db.prepare("INSERT INTO annual_checkup_config (key, value) VALUES ('refs_follow_booklet', '1')").run();
     }
+    // Owner 2026-12-09: the urine microscopic rows follow the MARUNIX customer file — a range picked from a list (0-1, 1-2 … per field), not a
+    // number. Applied once to a database seeded before the change (the catalogue already has it for a fresh one); after that the settings
+    // screen stays the truth. Stored values are not touched: a number left in one of these rows shows as it is until it is entered again.
+    if (!db.prepare("SELECT 1 FROM annual_checkup_config WHERE key = 'ua_micro_marunix'").get()) {
+      const upd = db.prepare("UPDATE annual_checkup_items SET kind = 'choice', choices_json = ?, normal_json = ?, unit = ?, ref_text = ?, plausible_min = NULL, plausible_max = NULL, decimals = NULL WHERE code = ?");
+      const delRefs = db.prepare("DELETE FROM annual_checkup_item_refs WHERE item_id = (SELECT id FROM annual_checkup_items WHERE code = ?)");
+      for (const code of ["UA_RBC", "UA_WBC", "UA_EPI", "UA_CAST", "UA_CRYSTAL", "UA_MUCOUS", "UA_BACT"]) {
+        const it = ITEMS.find((x) => x.code === code);
+        if (!it || it.kind !== "choice") continue;
+        upd.run(JSON.stringify(it.choices ?? []), JSON.stringify(it.normal ?? []), it.unit ?? null, it.refText ?? null, code);
+        delRefs.run(code);
+      }
+      db.prepare("INSERT INTO annual_checkup_config (key, value) VALUES ('ua_micro_marunix', '1')").run();
+    }
     const pp = db.prepare("INSERT OR IGNORE INTO annual_checkup_payer_prefixes (payer_name, prefix) VALUES (?, ?)");
     pp.run('บริษัท ทรานซิสเตอร์ ริช จำกัด', 'TSR'); pp.run('บริษัท ไพร์ม วัน อาร์คิเทคท์ จำกัด', 'POA');
   })();

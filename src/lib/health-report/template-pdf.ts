@@ -11,7 +11,7 @@ import type { Report, RRow, RSection } from "./report";
 import fieldsJson from "./template-fields.json";
 import { bmi, bmiCategory } from "./interpret";
 
-type Field = { id: string; rect: number[]; x: number; base: number; size: number; align: "left" | "center" | "right"; maxW: number; lines?: number; leading?: number; bx?: number; baseMax?: number; bullet?: boolean; image?: boolean };
+type Field = { id: string; rect: number[]; x: number; base: number; size: number; align: "left" | "center" | "right"; maxW: number; lines?: number; leading?: number; bx?: number; baseMax?: number; bullet?: boolean; image?: boolean; cover?: string };
 const FIELDS = fieldsJson as unknown as Record<string, { fields: Field[] }>;
 /** The ids of a page's fields (for the test: every value must have a place). */
 export const fieldIds = (page: string): Set<string> | null => (FIELDS[page] ? new Set(FIELDS[page].fields.map((f) => f.id)) : null);
@@ -32,6 +32,8 @@ export type TemplatePage = { page: string; puts: Put[]; draft?: boolean };
 export type TemplateImages = { cxr?: Buffer | null; ecg?: Buffer | null };
 
 const abnormal = (c: { flag: string | null } | null | undefined) => !!(c && c.flag && c.flag !== "normal" && c.flag !== "info");
+/** Marks a line of a bulleted paragraph as a heading: bold, no bullet, at the bullet's place. */
+const HEAD = "\u0001";
 /** Items of a bulleted paragraph: every non-empty line of every string is one bullet. */
 const bullets = (...texts: Array<string | null | undefined>): string | null => {
   const items = texts.flatMap((t) => (t ?? "").split(/\r?\n/)).map((x) => x.trim()).filter(Boolean);
@@ -97,7 +99,12 @@ export function templatePages(report: Report, images: TemplateImages = {}): Temp
     add(5, []);                                   // "what is each CBC item" — the master's own text
   }
   if (ua) {
-    add(6, [...years(), ...cells(ua, ["UA_COLOR", "UA_APPEAR", "UA_SG", "UA_PH", "UA_URO", "UA_BIL", "UA_NIT", "UA_LE", "UA_ERY", "UA_PRO", "UA_GLU", "UA_KET", "UA_RBC", "UA_WBC", "UA_EPI", "UA_CAST", "UA_CRYSTAL", "UA_MUCOUS", "UA_BACT"])]);
+    // the microscopic rows report as the MARUNIX file does (owner 2026-12-09): their reference and unit come from the item, written over the master's own
+    const micro: Put[] = ["UA_RBC", "UA_WBC", "UA_EPI", "UA_CAST", "UA_CRYSTAL", "UA_MUCOUS"].flatMap((c) => {
+      const r = ua.rows.find((x) => x.code === c); if (!r) return [];
+      return [{ id: `${c}_ref`, text: dash(r.ref) }, { id: `${c}_unit`, text: dash(r.unit) }];
+    });
+    add(6, [...years(), ...cells(ua, ["UA_COLOR", "UA_APPEAR", "UA_SG", "UA_PH", "UA_URO", "UA_BIL", "UA_NIT", "UA_LE", "UA_ERY", "UA_PRO", "UA_GLU", "UA_KET", "UA_RBC", "UA_WBC", "UA_EPI", "UA_CAST", "UA_CRYSTAL", "UA_MUCOUS", "UA_BACT"]), ...micro]);
     add(7, [{ id: "summary", text: bullets(ua.note?.summary, ...ua.lines) }]);
   }
   if (chem) {
@@ -145,7 +152,12 @@ export function templatePages(report: Report, images: TemplateImages = {}): Temp
   if (drug || other?.note) {
     add(17, [...current(drug, ["DRUG_AMPH"]), { id: "otherSummary", text: bullets(other?.note?.summary, ...(other?.lines ?? []), other?.note?.recommendation ? `คำแนะนำโดยแพทย์: ${other.note.recommendation}` : null) }]);
   }
-  if (drug || other?.note) add(18, []);           // page 16 of the master: the empty box that continues the other-laboratory summary (room for notes)
+  // page 16 of the master (an empty box): the doctor's interpretation and the occupational-medicine advice go here (owner 2026-12-09: no other page has room)
+  const ov = report.summary.overall;
+  const doctorNotes = ov.verdict || ov.summary.trim() || ov.recommendation.trim()
+    ? [HEAD + "แปลผลโดยแพทย์", ov.verdict ? `ผลการตรวจสุขภาพโดยรวม: ${ov.verdict}` : null, ov.summary, HEAD + "คำแนะนำทางอาชีวเวชศาสตร์", ov.recommendation.trim() || "-"]
+    : null;
+  if (drug || other?.note || doctorNotes) add(18, doctorNotes ? [{ id: "doctorNotes", text: bullets(...doctorNotes) }] : []);
   // the booklet is printed on A5 sheets folded into a book: pad with the master's blank page so the page count (with the back cover) is a multiple of 4
   while ((pages.length + 1) % 4 !== 0) pages.push({ page: "p19", puts: [] });
   pages.push({ page: "p20", puts: [] });
@@ -203,6 +215,7 @@ export async function generateTemplateReportPdf(report: Report, o: { draft?: boo
       if (!chosen) return;
       chosen.out.forEach((ln, i) => {
         const b = f.base + i * chosen!.lead;
+        if (ln.t.startsWith(HEAD)) { baseline(ln.t.slice(HEAD.length), f.bx ?? f.x, b, chosen!.sz, { bold: true, color: o2.color, align: "left", maxW: f.maxW }); return; }
         if (f.bullet && f.bx != null && ln.first) baseline("-", f.bx, b, chosen!.sz, { bold: o2.bold, color: o2.color, align: "left", maxW: 10 });
         baseline(ln.t, f.x, b, chosen!.sz, { bold: o2.bold, color: o2.color, align: f.align, maxW: f.maxW });
       });
@@ -218,6 +231,8 @@ export async function generateTemplateReportPdf(report: Report, o: { draft?: boo
             continue;
           }
           if (p.text == null || p.text === "") continue;
+          // a field over the master's own printed text: paint the row's colour first, then write
+          if (f.cover) doc.save().rect(f.rect[0], f.rect[1], f.rect[2], f.rect[3]).fill(f.cover).restore();
           if (p.text.startsWith("\u0000")) { paragraph(f, p.text, { bold: p.bold, color: p.color }); continue; }
           baseline(san(p.text), f.x, f.base, f.size, { bold: p.bold, color: p.color, align: f.align, maxW: f.maxW });
         }

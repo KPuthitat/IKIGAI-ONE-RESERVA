@@ -89,6 +89,10 @@ export function parseCell(item: DbItem, raw: string): CellParse {
   if (item.kind === "choice") {
     const direct = item.choices?.find((c) => c.toLowerCase() === t.toLowerCase());
     if (direct) return { value: direct };
+    // a range as the lab prints it ("0-1 /HPF", "10 - 20/HPF", "+2") → the list's own spelling ("0-1", "10-20", "2+")
+    const bare = t.replace(/\s*\/\s*[hl]pf$/i, "").replace(/\s+/g, "").replace(/^\+(\d)$/, "$1+").toLowerCase();
+    const ranged = item.choices?.find((c) => c.toLowerCase().replace(/\s+/g, "") === bare);
+    if (ranged) return { value: ranged };
     for (const [re, targets] of SYN) if (re.test(t)) { const hit = targets.find((x) => item.choices?.includes(x)); if (hit) return { value: hit }; }
     return { value: null, problem: "bad_choice" };
   }

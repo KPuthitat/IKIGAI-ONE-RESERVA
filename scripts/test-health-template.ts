@@ -89,6 +89,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("audiometry has a cell for each ear and year", ["500_0", "500_5", "8000_5"].every((k) => g2("p10", `AUD_${k}`) !== undefined));
   ok("a high fasting sugar is red and bold on the chemistry page", fp.find((p) => p.page === "p08")!.puts.some((x) => x.id === "FBS_2" && x.color && x.bold));
   ok("the doctor's recommendation reaches its box", (g2("p10", "recommend") ?? "").includes("ตรวจซ้ำตามนัด"));
+  ok("urine microscopic rows carry their own reference and unit over the master's (MARUNIX ranges)", ["UA_RBC", "UA_WBC", "UA_EPI", "UA_CAST", "UA_CRYSTAL", "UA_MUCOUS"].every((c) => g2("p06", `${c}_ref`) !== undefined && g2("p06", `${c}_unit`) !== undefined) && g2("p06", "UA_CAST_unit") === "/LPF");
   ok("every id of every page exists in the field map", fp.every((pg) => pg.puts.every((x) => (T.fieldIds(pg.page) ?? new Set()).has(x.id))));
   const fbuf = await T.generateTemplateReportPdf(full, { images: { cxr: png, ecg: png } });
   ok("the full booklet is a valid PDF of 20 A5 pages", (await PDFDocument.load(fbuf)).getPageCount() === 20);
@@ -99,7 +100,9 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   if (process.env.FULL_OUT) fs.writeFileSync(process.env.FULL_OUT, fbuf);
 
   console.log("\nthe values:");
-  ok("the pages follow the sections this person has: cover, blank, general, CBC (+ its explanation), chemistry (+ explanation), audiometry, blank filler to a multiple of 4, back cover", pages.map((p) => p.page).join() === "p01,p02,p03,p04,p05,p08,p09,p10,p19,p19,p19,p20");
+  ok("the pages follow the sections this person has: cover, blank, general, CBC (+ its explanation), chemistry (+ explanation), audiometry, the doctor's page, blank filler to a multiple of 4, back cover", pages.map((p) => p.page).join() === "p01,p02,p03,p04,p05,p08,p09,p10,p18,p19,p19,p20");
+  const dn = String(get("p18", "doctorNotes") ?? "");
+  ok("the doctor's interpretation and the occupational-medicine advice are written on master page 16 under their own headings", dn.includes("\u0001แปลผลโดยแพทย์") && dn.includes("\u0001คำแนะนำทางอาชีวเวชศาสตร์") && dn.indexOf("แปลผลโดยแพทย์") < dn.indexOf("คำแนะนำทางอาชีวเวชศาสตร์"));
   ok("header: date, name, age, company, position, employee code", get("p03", "examDate") !== "-" && String(get("p03", "name")).includes("emp") && get("p03", "age") === "51" && get("p03", "company") === "บริษัท ทดสอบ จำกัด" && get("p03", "employeeCode") === "IKG-W47");
   ok("weight, height, blood group, BMI and its words", get("p03", "weight") === "70.0" && get("p03", "height") === "160.0" && get("p03", "bloodGroup") === "O Rh+" && get("p03", "bmiValue") === "27.3" && get("p03", "bmiText") === "อ้วนระดับ 1");
   ok("an exam not recorded prints '-' (not the template's sample 'ปกติ')", get("p03", "exam0") === "-" && get("p03", "exam4") === "ปกติ");
