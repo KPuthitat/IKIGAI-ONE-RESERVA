@@ -4086,6 +4086,35 @@ function runMigrations(db: Database.Database): void {
       created_at       TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
+  // Medical certificates for food handlers, form สณ.๑๑ (owner 2026-12-09): issued by a clinic doctor to the staff of the restaurants (Well Trade:
+  // NAMA / HYPO …). Everything printed on the certificate is copied into the row when it is issued (doctor, licence, facility, stamp text, the
+  // doctor's signature at that moment), so later edits never change a certificate already given out. Valid one month from the exam date.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS food_handler_certs (
+      id             INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      exam_date      TEXT NOT NULL,                       -- YYYY-MM-DD
+      issued_on      TEXT NOT NULL,                       -- date written on the certificate (Bangkok)
+      person_name    TEXT NOT NULL,                       -- with the title: นายสมชาย ใจดี
+      person_age     INTEGER,
+      doctor_id      INTEGER NOT NULL REFERENCES users(id),
+      doctor_name    TEXT NOT NULL,                       -- with นายแพทย์ / แพทย์หญิง
+      doctor_license TEXT NOT NULL,
+      doctor_position TEXT NOT NULL DEFAULT '',
+      facility_name  TEXT NOT NULL,
+      facility_license TEXT NOT NULL DEFAULT '',
+      facility_address TEXT NOT NULL DEFAULT '',
+      other_disease  TEXT NOT NULL DEFAULT '',
+      opinion        TEXT NOT NULL DEFAULT '',
+      signature_png  TEXT,                                -- the doctor's saved signature at issue time
+      issued_by      INTEGER REFERENCES users(id),
+      created_at     TEXT NOT NULL DEFAULT (datetime('now')),
+      voided_at      TEXT,
+      void_reason    TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS idx_food_certs_user ON food_handler_certs(user_id, exam_date);
+  `);
+
   // Budget plan by the 100% rule (owner 2026-12-09): sales = 100% = profit target + COG + COL + every other operating cost. A cost line is a
   // PERCENT of the month's sales; scope = 'YYYY' is the default for the whole year, 'YYYY-MM' overrides one month (like the sales target).
   // key = 'COG' | 'COL' | 'cat:<category name>' | '__profit'. The baht budget is computed (percent × the month's sales base), never typed.
