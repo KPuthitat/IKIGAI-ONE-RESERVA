@@ -12,9 +12,10 @@ export default function BudgetModal({ data, onClose, onSaved }: { data: Overview
   const [branchId, setBranchId] = useState<number>(data.branches[0]?.id ?? 0);
   const initial = useMemo(() => {
     const m: Record<string, string> = {};
-    for (const u of data.usage) if (u.branchId === branchId && u.budget > 0) m[u.category] = String(u.budget);
+    for (const u of data.usage) if (u.branchId === branchId && u.budget > 0 && !u.derived) m[u.category] = String(u.budget);
     return m;
   }, [data.usage, branchId]);
+  const derived = new Set(data.derivedCategories ?? []);
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [pin, setPin] = useState(false);
   const val = (c: string) => edits[c] ?? initial[c] ?? "";
@@ -35,7 +36,9 @@ export default function BudgetModal({ data, onClose, onSaved }: { data: Overview
             <div key={c.name} className="flex items-center gap-2">
               <span className={`tag ${c.kind === "capex" ? "tag-info" : "tag-mute"} w-14 text-center`}>{KIND_LABEL[c.kind]}</span>
               <span className="flex-1 text-sm text-slate-700">{c.name}</span>
-              <input className="input !w-36 text-right tabular-nums" inputMode="decimal" placeholder="0" value={val(c.name)} onChange={(e) => setEdits((x) => ({ ...x, [c.name]: e.target.value }))} />
+              {derived.has(c.name)
+                ? <a className="w-36 text-right text-xs text-brand underline" href={apiUrl("/admin/accounta/budget-plan")}>ตามเปอร์เซ็นต์ของยอดขาย</a>
+                : <input className="input !w-36 text-right tabular-nums" inputMode="decimal" placeholder="0" value={val(c.name)} onChange={(e) => setEdits((x) => ({ ...x, [c.name]: e.target.value }))} />}
             </div>
           ))}
         </div>
@@ -48,7 +51,7 @@ export default function BudgetModal({ data, onClose, onSaved }: { data: Overview
       {pin && (
         <PinPromptModal title="ยืนยันการตั้งงบประมาณ" description={<p className="text-xs text-slate-600">บันทึกงบปี {data.year + 543} ของสาขาที่เลือก</p>} submitLabel="บันทึก" onClose={() => setPin(false)}
           onSubmit={async (p) => {
-            const budget = data.categories.map((c) => ({ branch_id: branchId, category: c.name, amount: num(c.name) }));
+            const budget = data.categories.filter((c) => !derived.has(c.name)).map((c) => ({ branch_id: branchId, category: c.name, amount: num(c.name) }));
             const r = await api(apiUrl("/api/admin/accounta/purchasing"), { method: "POST", body: { action: "set_budget", year: data.year, budget, pin: p } });
             if (!r.ok) return { ok: false as const, message: r.j.message ?? "บันทึกไม่สำเร็จ" };
             onSaved(); return { ok: true as const };

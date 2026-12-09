@@ -12,7 +12,8 @@ import { addStockQty } from "./inventa-stock";
 import { compareProblems } from "./quotes";
 import { approvalState, canApprove, ruleFor } from "./pr-authority";
 import { CAPEX_CATEGORY_NAME } from "./accounta";
-import { ledgerDashboard } from "./accounta-db";
+import { ledgerDashboard, COL_CODES } from "./accounta-db";
+import { annualBudgetOfKey, hasExplicitPct, planKeyOfCategory, planLines } from "./budget-plan";
 import { delegatedBranchIds, activeDelegation } from "./pr-delegation";
 import { materialQuotaFor } from "./material-budget";
 
@@ -68,7 +69,7 @@ export const canKeyPr = (v: Viewer, branchId: number) => canActOnBranch(v, branc
 
 // ── budget ───────────────────────────────────────────────────────────────
 
-export type BudgetUsage = { branchId: number; category: string; kind: Kind; budget: number; actual: number; committed: number; remaining: number };
+export type BudgetUsage = { branchId: number; category: string; kind: Kind; budget: number; actual: number; committed: number; remaining: number; /** true = the budget is computed from the plan percent × sales (see lib/budget-plan.ts), not typed */ derived?: boolean };
 
 function categoryExists(category: string): boolean {
   return !!getDb().prepare("SELECT 1 FROM accounta_categories WHERE name = ? AND active = 1").get(category);
@@ -106,6 +107,29 @@ export function usageTable(year: number, branchIds: number[]): BudgetUsage[] {
   for (const r of db.prepare(`SELECT branch_id AS b, category AS c, SUM(total) AS a FROM purchase_requests
                                WHERE branch_id IN (${q}) AND status IN (${COMMITTED.map(() => "?").join(",")}) AND substr(COALESCE(needed_date, created_at), 1, 4) = ?
                                GROUP BY branch_id, category`).all(...branchIds, ...COMMITTED, String(year)) as Array<{ b: number; c: string; a: number }>) slot(r.b, r.c).committed = round2(r.a);
+  // The plan percent drives the budget of COG, COL and every line given a percent of its own (owner 2026-12-09): budget = Σ of the
+  // 12 months' percent × sales. The three payroll categories are one line, "ค่าแรง (COL)".
+  const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+  const cats = db.prepare("SELECT code, name FROM accounta_categories WHERE active = 1").all() as Array<{ code: string | null; name: string }>;
+  for (const b of branchIds) {
+    const colNames = cats.filter((c) => c.code && COL_CODES.has(c.code)).map((c) => c.name);
+    const colRows = colNames.map((n) => map.get(`${b}|${n}`)).filter((u): u is BudgetUsage => !!u);
+    const colBudget = annualBudgetOfKey(b, year, "COL", today);
+    if (colBudget != null && colNames.length) {
+      const merged: BudgetUsage = { branchId: b, category: "ค่าแรง (COL)", kind: "opex", budget: colBudget, actual: round2(colRows.reduce((s, u) => s + u.actual, 0)), committed: round2(colRows.reduce((s, u) => s + u.committed, 0)), remaining: 0, derived: true };
+      for (const n of colNames) map.delete(`${b}|${n}`);
+      map.set(`${b}|${merged.category}`, merged);
+    }
+    for (const l of planLines()) {
+      if (l.kind === "col") continue;
+      if (l.kind === "other" && !hasExplicitPct(b, year, l.key)) continue;
+      const budget = annualBudgetOfKey(b, year, l.key, today);
+      if (budget == null) continue;
+      const cat = cats.find((c) => planKeyOfCategory(c) === l.key);
+      if (!cat) continue;
+      const u = slot(b, cat.name); u.budget = budget; u.derived = true;
+    }
+  }
   const out = [...map.values()];
   for (const u of out) u.remaining = round2(u.budget - u.actual - u.committed);
   return out.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "opex" ? -1 : 1) || a.branchId - b.branchId || a.category.localeCompare(b.category, "th"));

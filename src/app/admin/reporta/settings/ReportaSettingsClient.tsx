@@ -71,8 +71,7 @@ export default function ReportaSettingsClient({
         // branches.opens_on column (also editable in RESERVA), so re-sending an
         // untouched value could revert a concurrent edit there.
         body: JSON.stringify({
-          lineGroupId: groupId.trim() || null, monthlyTarget: defaultNum, merchantName: merchant.trim() || null, cardColor: color,
-          ...(Object.keys(monthTargets).length ? { monthTargets } : {}),
+          lineGroupId: groupId.trim() || null, merchantName: merchant.trim() || null, cardColor: color,
           ...(opensOn !== (initialOpensOn ?? "") ? { opensOn: opensOn || null } : {})
         })
       }).then((x) => x.json());
@@ -93,56 +92,13 @@ export default function ReportaSettingsClient({
     <div className="space-y-4">
       <SaveBar />
 
-      {/* ── Card 1: sales targets (full width) ── */}
-      <div className="card space-y-4">
-        <div className="flex items-start justify-between gap-4 flex-wrap">
-          <div>
-            <h2 className="font-bold text-slate-800">เป้ายอดขาย</h2>
-            <p className="text-xs text-slate-500 mt-0.5">ใช้แสดงแถบความคืบหน้าและคาดการณ์สิ้นเดือนของเดือนนั้น · เป้าทั้งปี = ผลรวมเป้า 12 เดือน</p>
-          </div>
-          <div className="flex items-center gap-3 flex-wrap">
-            <label className="text-sm text-slate-600">เป้าเริ่มต้น/เดือน</label>
-            <MoneyInput value={target} onChange={setTarget} placeholder="600,000" className="!w-40" ariaLabel="เป้าเริ่มต้นต่อเดือน" />
-            <span className="text-xs text-slate-400">บาท · ใช้กับทุกเดือนที่ไม่ได้ตั้งเป้าเฉพาะ</span>
-          </div>
+      {/* ── Sales targets moved to ACCOUNTA's budget plan (owner 2026-12-09) — one place for the target, the profit goal and the cost percentages ── */}
+      <div className="card flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-bold text-slate-800">เป้ายอดขาย</h2>
+          <p className="text-xs text-slate-500 mt-0.5">ย้ายไปตั้งรวมกับเป้ากำไรและงบรายหมวดแล้ว ที่หน้า “แผนงบประมาณตามกฎ 100%” (ACCOUNTA) ANALYTICA ยังอ่านเป้าชุดเดียวกัน ค่าที่เคยตั้งไว้ไม่หาย</p>
         </div>
-
-        <div className="rounded-xl border border-slate-200 overflow-hidden">
-          <div className="flex items-center justify-between gap-3 flex-wrap bg-slate-50 px-4 py-2.5">
-            <div className="text-sm font-semibold text-slate-700">เป้ารายเดือน 12 เดือนข้างหน้า <span className="font-normal text-slate-400 text-xs">· เว้นว่าง = ใช้เป้าเริ่มต้น</span></div>
-            <div className="flex items-center gap-1.5 text-xs">
-              <span className="text-slate-400">เติมแบบเติบโต:</span>
-              {[3, 5, 10].map((p) => (
-                <button key={p} type="button" onClick={() => applyGrowth(p)} className="px-2.5 py-1 rounded-full border border-slate-200 bg-white text-slate-600 hover:border-brand/40">+{p}% ต่อเดือน</button>
-              ))}
-              <button type="button" onClick={() => setMonthInputs(Object.fromEntries(months.map((ym) => [ym, ""])))} className="px-2.5 py-1 rounded-full border border-slate-200 bg-white text-slate-500 hover:border-brand/40">ล้างทั้งหมด</button>
-            </div>
-          </div>
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-px bg-slate-100">
-            {months.map((ym) => {
-              const v = monthInputs[ym] ?? "";
-              const eff = effective(ym);
-              const overridden = v.trim() !== "";
-              return (
-                <div key={ym} className="bg-white px-4 py-3 space-y-1.5">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-sm font-medium text-slate-700">{ymLabel(ym)}</span>
-                    <span className={`text-[11px] ${overridden ? "font-medium text-brand" : "text-slate-400"}`}>{overridden ? "เป้าเฉพาะเดือน" : eff ? "ใช้เป้าเริ่มต้น" : "ไม่ตั้งเป้า"}</span>
-                  </div>
-                  <div className="relative">
-                    <MoneyInput value={v} onChange={(d) => setMonthInputs((m) => ({ ...m, [ym]: d }))}
-                      placeholder={defaultNum ? withCommas(String(defaultNum)) : "—"} className="w-full !py-1.5 !pr-12" ariaLabel={`เป้าเดือน ${ymLabel(ym)}`} />
-                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">บาท</span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          <div className="flex items-center justify-end gap-2 bg-slate-50 px-4 py-2.5 text-sm">
-            <span className="text-slate-500">รวม 12 เดือน</span>
-            <b className="tabular-nums text-slate-800">{yearSum > 0 ? `${withCommas(String(Math.round(yearSum)))} บาท` : "—"}</b>
-          </div>
-        </div>
+        <a className="btn-primary min-h-[44px] inline-flex items-center px-5 text-sm" href="/admin/accounta/budget-plan">ไปตั้งเป้ายอดขายและงบ</a>
       </div>
 
       <div className="grid lg:grid-cols-2 gap-4 items-start">

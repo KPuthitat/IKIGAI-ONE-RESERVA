@@ -2739,13 +2739,15 @@ const TH_WEEKDAYS = ["อาทิตย์", "จันทร์", "อัง�
  *     Purchase weekday: window = the next 7 days. Other days: tomorrow only.
  *   • No forecast available: R ÷ days-left (the previous even spread). */
 export function materialPurchaseQuota(
-  branchId: number, date: string, forecastSales?: number | null, salesToDate?: number | null, plan?: MaterialPlan | null
+  branchId: number, date: string, forecastSales?: number | null, salesToDate?: number | null, plan?: MaterialPlan | null, cogPctOverride?: number | null
 ): MaterialQuota | null {
   const db = getDb();
   const b = db.prepare(
     "SELECT material_quota_enabled AS en, material_target_sales AS x, material_budget_pct AS y, material_budget_pct2 AS y2, material_purchase_weekday AS wd, material_reserve_pct AS rp FROM branches WHERE id = ?"
   ).get(branchId) as { en: number; x: number; y: number; y2: number | null; wd: number; rp: number | null } | undefined;
   if (!b || !b.en) return null;
+  // the budget plan (owner 2026-12-09) sets the COG percent of the month; the branch setting is the fallback
+  if (cogPctOverride != null && cogPctOverride > 0) b.y = cogPctOverride;
   const month = date.slice(0, 7);
   const gd = db.prepare("SELECT name FROM accounta_categories WHERE code = 'GD'")
     .get() as { name: string } | undefined;

@@ -105,7 +105,7 @@ export default function PurchasingClient({ openPrId }: { openPrId: number | null
                   <td className="py-1.5 pr-3"><span className={`tag ${u.kind === "capex" ? "tag-info" : "tag-mute"}`}>{KIND_LABEL[u.kind]}</span></td>
                   <td className="pr-3 whitespace-nowrap">{branchName(u.branchId)}</td>
                   <td className="pr-3">{u.category}</td>
-                  <td className="pr-3 text-right tabular-nums">{u.budget ? fmtMoney(u.budget) : <span className="text-slate-300">ไม่ได้ตั้ง</span>}</td>
+                  <td className="pr-3 text-right tabular-nums">{u.budget ? fmtMoney(u.budget) : <span className="text-slate-300">ไม่ได้ตั้ง</span>}{u.derived && <div className="text-[10px] font-normal text-slate-400">ตามเปอร์เซ็นต์ของยอดขาย</div>}</td>
                   <td className="pr-3 text-right tabular-nums">{fmtMoney(u.actual)}</td>
                   <td className="pr-3 text-right tabular-nums text-amber-700">{u.committed ? fmtMoney(u.committed) : "—"}</td>
                   <td className={`pr-3 text-right tabular-nums font-semibold ${u.remaining < 0 ? "text-rose-600" : "text-emerald-700"}`}>{fmtMoney(u.remaining)}</td>
