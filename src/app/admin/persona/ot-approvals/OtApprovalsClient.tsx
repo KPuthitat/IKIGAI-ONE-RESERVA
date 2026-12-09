@@ -29,6 +29,8 @@ export type OtRow = {
   est_cost?: number | null;
   over_budget?: number;
   over_budget_reason?: string | null;
+  is_backdated?: number;
+  backdate_reason?: string | null;
 };
 
 export type OtStaff = {
@@ -284,6 +286,7 @@ function PendingRow({ row, onChanged }: { row: OtRow; onChanged: () => void }) {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="font-bold text-slate-800 text-sm">{nameWithPrefix(row.title_prefix, row.display_name)}</span>
         <span className="text-xs text-slate-500">{row.branch_name ?? "—"} · วันที่ {row.work_date}</span>
+        {!!row.is_backdated && <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">ย้อนหลัง</span>}
         {!!row.over_budget && <span className="rounded-full border border-rose-300 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700" title={row.over_budget_reason ?? undefined}>เกินงบ OT</span>}
         {row.est_cost != null && row.est_cost > 0 && <span className="text-[11px] text-slate-500">ประมาณ {Math.round(row.est_cost).toLocaleString("th-TH")} บาท</span>}
         {/* If one segment is already decided, show it for context. */}
@@ -294,6 +297,7 @@ function PendingRow({ row, onChanged }: { row: OtRow; onChanged: () => void }) {
           <span className="flex items-center gap-1 text-[11px] text-slate-400">ถึง {row.requested_until} น. <SegBadge status={row.status} /></span>
         )}
       </div>
+      {!!row.is_backdated && row.backdate_reason && <p className="rounded-lg bg-amber-50 px-3 py-1.5 text-xs text-amber-800">ขอย้อนหลัง — เหตุผล: {row.backdate_reason}</p>}
       {!!row.over_budget && row.over_budget_reason && <p className="rounded-lg bg-rose-50 px-3 py-1.5 text-xs text-rose-800">ขอเกินงบ OT — เหตุผล: {row.over_budget_reason}</p>}
       {earlyActionable(row) && (
         <SegmentEditor row={row} segment="early" onChanged={onChanged} />

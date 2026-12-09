@@ -1,47 +1,66 @@
-// /staff/persona/ot-request — พนักงานขอค่าล่วงเวลา (OT) ย้อนหลัง (owner 2026-09-26).
-// เลือกวันที่ทำงานจริงในรอบเงินเดือนที่ยังไม่ปิด แล้วระบุเวลาที่มาก่อนเวลา (early)
-// และ/หรืออยู่เกินเวลา (late) → หัวหน้าอนุมัติ → ระบบจ่ายเป็น OT ให้.
+// /staff/persona/ot-request — ฟอร์มเดียวขอ OT (owner 2026-12-09): ก่อนเข้างาน / หลังเลิกงาน /
+// ช่วงพัก. ระบบแยกเองว่าเป็น "ล่วงหน้า" หรือ "ย้อนหลัง" จากวันและเวลาที่กรอก. ทั้งสองแบบต้องอนุมัติ;
+// ย้อนหลังต้องใส่เหตุผลและทำได้ภายใน 24 ชม. หลังกดออกงาน.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { openPeriodsForUser, eligibleBackdateDays, type BackdateDay } from "@/lib/ot-backdate";
-import OtRequestClient from "./OtRequestClient";
+import { breakWindowForUserDate, effectiveShiftStartForUserDate, scheduledShiftEndForUserDate } from "@/lib/roster";
+import OtRequestClient, { type DayInfo, type MyRow } from "./OtRequestClient";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "ขอค่าล่วงเวลาย้อนหลัง · PERSONA" };
+export const metadata: Metadata = { title: "ขอ OT · PERSONA" };
 
 export default function StaffOtRequestPage() {
   const user = requireUser();
   const db = getDb();
-  const todayBkk = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+  const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
   const branchId = user.activeBranchId ?? null;
+  const shift = (n: number) => new Date(new Date(`${today}T00:00:00Z`).getTime() + n * 86400_000).toISOString().slice(0, 10);
 
-  const employmentType = (db.prepare("SELECT employment_type FROM users WHERE id = ?").get(user.id) as { employment_type: string | null } | undefined)?.employment_type ?? null;
-
-  let days: BackdateDay[] = [];
+  const days: DayInfo[] = [];
   if (branchId != null) {
-    const byDate = new Map<string, BackdateDay>();
-    for (const period of openPeriodsForUser(db, { branchId, employmentType })) {
-      for (const d of eligibleBackdateDays(db, { userId: user.id, branchId, period, todayBkk })) {
-        if (!byDate.has(d.date)) byDate.set(d.date, d);
-      }
+    for (let n = -1; n <= 14; n++) {
+      const date = shift(n);
+      const br = breakWindowForUserDate(user.id, branchId, date);
+      days.push({
+        date,
+        shiftStart: effectiveShiftStartForUserDate(user.id, branchId, date),
+        shiftEnd: scheduledShiftEndForUserDate(user.id, branchId, date),
+        breakStart: br?.start ?? null,
+        breakEnd: br?.end ?? null
+      });
     }
-    days = [...byDate.values()].sort((a, b) => (a.date < b.date ? 1 : -1));
   }
+
+  const since = shift(-45);
+  const ot = db.prepare(
+    `SELECT work_date, requested_from, requested_until, status, early_status, is_backdated, backdate_reason, est_cost
+       FROM ot_requests WHERE user_id = ? AND work_date >= ? ORDER BY work_date DESC LIMIT 40`
+  ).all(user.id, since) as Array<{ work_date: string; requested_from: string | null; requested_until: string; status: string; early_status: string | null; is_backdated: number; backdate_reason: string | null; est_cost: number | null }>;
+  const bs = db.prepare(
+    `SELECT work_date, break_label, status, is_backdated, reason FROM break_skip_requests WHERE user_id = ? AND work_date >= ? ORDER BY work_date DESC LIMIT 40`
+  ).all(user.id, since) as Array<{ work_date: string; break_label: string | null; status: string; is_backdated: number; reason: string | null }>;
+
+  const mine: MyRow[] = [];
+  for (const r of ot) {
+    if (r.requested_from) mine.push({ key: `e${r.work_date}`, date: r.work_date, kind: "before", detail: `เข้า ${r.requested_from}`, status: r.early_status ?? "pending", backdated: !!r.is_backdated, reason: r.backdate_reason, cost: r.est_cost });
+    if (r.requested_until) mine.push({ key: `l${r.work_date}`, date: r.work_date, kind: "after", detail: `ออก ${r.requested_until}`, status: r.status, backdated: !!r.is_backdated, reason: r.backdate_reason, cost: r.est_cost });
+  }
+  for (const r of bs) mine.push({ key: `b${r.work_date}`, date: r.work_date, kind: "break", detail: `ไม่พัก ${r.break_label ?? ""}`, status: r.status, backdated: !!r.is_backdated, reason: r.reason, cost: null });
+  mine.sort((a, b) => (a.date < b.date ? 1 : -1));
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold text-slate-800">ขอค่าล่วงเวลา (OT) ย้อนหลัง</h1>
+        <h1 className="text-xl font-bold text-slate-800">ขอทำงานล่วงเวลา (OT)</h1>
         <Link href="/staff/persona" className="text-sm text-brand hover:underline">← ลงเวลา</Link>
       </div>
       <p className="text-sm text-slate-500 -mt-2">
-        เลือกวันที่ทำงานจริงในรอบเงินเดือนที่ยังไม่ปิด แล้วระบุเวลาที่ <b>อยู่เกินเวลา</b> (และ <b>มาก่อนเวลา</b> ถ้ามี)
-        จากนั้นให้หัวหน้าอนุมัติ เมื่ออนุมัติแล้วส่วนที่เกิน 8 ชม./วัน จะจ่ายเป็นค่าล่วงเวลา (OT).
-        ของวันนี้ให้ขอตอนกดออกงานตามปกติ
+        ฟอร์มเดียวสำหรับ OT ก่อนเข้างาน หลังเลิกงาน และช่วงพัก — ขอล่วงหน้าได้ ขอย้อนหลังได้ภายใน <b>24 ชม. หลังกดออกงาน</b>
+        ทั้งสองแบบต้องให้หัวหน้าอนุมัติ ส่วนย้อนหลังต้องใส่เหตุผลด้วย
       </p>
-      <OtRequestClient days={days} hasActiveBranch={branchId != null} />
+      <OtRequestClient days={days} mine={mine} today={today} hasActiveBranch={branchId != null} />
     </div>
   );
 }

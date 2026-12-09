@@ -827,6 +827,9 @@ function runMigrations(db: Database.Database): void {
     if (!cols.some((c) => c.name === "est_cost")) db.exec("ALTER TABLE ot_requests ADD COLUMN est_cost REAL");
     if (!cols.some((c) => c.name === "over_budget")) db.exec("ALTER TABLE ot_requests ADD COLUMN over_budget INTEGER NOT NULL DEFAULT 0");
     if (!cols.some((c) => c.name === "over_budget_reason")) db.exec("ALTER TABLE ot_requests ADD COLUMN over_budget_reason TEXT");
+    // One OT form (owner 2026-12-09): a request filed after the work started/for a past day is flagged backdated and carries its reason.
+    if (!cols.some((c) => c.name === "is_backdated")) db.exec("ALTER TABLE ot_requests ADD COLUMN is_backdated INTEGER NOT NULL DEFAULT 0");
+    if (!cols.some((c) => c.name === "backdate_reason")) db.exec("ALTER TABLE ot_requests ADD COLUMN backdate_reason TEXT");
   }
 
   // break_skip_requests (owner 2026-09-13) — a staffer who does NOT want to take

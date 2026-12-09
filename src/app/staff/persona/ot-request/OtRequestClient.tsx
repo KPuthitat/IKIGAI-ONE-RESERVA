@@ -4,151 +4,143 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiUrl } from "@/lib/url";
 import ActionBar from "@/app/components/ActionBar";
-import type { BackdateDay } from "@/lib/ot-backdate";
 import Mascot from "@/app/components/Mascot";
+import { otTiming, type OtKind } from "@/lib/ot-timing";
+
+export type DayInfo = { date: string; shiftStart: string | null; shiftEnd: string | null; breakStart: string | null; breakEnd: string | null };
+export type MyRow = { key: string; date: string; kind: OtKind; detail: string; status: string; backdated: boolean; reason: string | null; cost: number | null };
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   pending: { label: "รออนุมัติ", cls: "tag-warn" },
   approved: { label: "อนุมัติแล้ว", cls: "tag-ok" },
-  rejected: { label: "ไม่อนุมัติ", cls: "tag-bad" },
+  rejected: { label: "ไม่อนุมัติ", cls: "tag-bad" }
+};
+const KIND: Record<OtKind, { label: string; hint: string }> = {
+  before: { label: "ก่อนเข้างาน", hint: "มาก่อนเวลาเข้ากะ" },
+  after: { label: "หลังเลิกงาน", hint: "อยู่เกินเวลาเลิกกะ" },
+  break: { label: "ช่วงพัก", hint: "ไม่พัก ทำงานต่อ" }
+};
+const WEEK = ["อา.", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส."];
+const dateLabel = (d: string, today: string) => {
+  const w = WEEK[new Date(`${d}T00:00:00Z`).getUTCDay()];
+  const rel = d === today ? "วันนี้" : d < today ? "เมื่อวาน" : "";
+  return `${w} ${d.slice(8)}/${d.slice(5, 7)}${rel ? ` · ${rel}` : ""}`;
 };
 
-function StatusPill({ status }: { status: string | null }) {
-  if (!status || !STATUS[status]) return <span className="text-slate-400">—</span>;
-  const s = STATUS[status];
-  return <span className={`tag ${s.cls}`}>{s.label}</span>;
-}
-
-const hhmm = (n: number) => `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
-
-export default function OtRequestClient({ days, hasActiveBranch }: { days: BackdateDay[]; hasActiveBranch: boolean }) {
+export default function OtRequestClient({ days, mine, today, hasActiveBranch }: { days: DayInfo[]; mine: MyRow[]; today: string; hasActiveBranch: boolean }) {
   const router = useRouter();
-  const [selDate, setSelDate] = useState(days[0]?.date ?? "");
-  const selected = useMemo(() => days.find((d) => d.date === selDate) ?? null, [days, selDate]);
-
-  const [late, setLate] = useState("");
-  const [early, setEarly] = useState("");
+  const [kind, setKind] = useState<OtKind>("after");
+  const [date, setDate] = useState(today);
+  const [from, setFrom] = useState("");
+  const [until, setUntil] = useState("");
+  const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
-  // Prefill when the picked day changes (existing request wins, else the shift).
-  const [primed, setPrimed] = useState<string | null>(null);
-  if (selected && primed !== selected.date) {
-    setPrimed(selected.date);
-    // Prefill with the real clocked times (an existing request wins): the actual
-    // clock-out is the true late-end; the clock-in prefills early only when it
-    // beat the scheduled start.
-    setLate(selected.requestedUntil ?? selected.actualOut ?? selected.scheduledEnd ?? "");
-    const earlyPrefill = selected.requestedFrom
-      ?? (selected.actualIn && selected.scheduledStart && selected.actualIn < selected.scheduledStart ? selected.actualIn : "");
-    setEarly(earlyPrefill);
-    setMsg(null);
-  }
+  const info = useMemo(() => days.find((d) => d.date === date) ?? null, [days, date]);
+  const nowMin = (() => { const b = new Date(Date.now() + 7 * 3600_000); return b.getUTCHours() * 60 + b.getUTCMinutes(); })();
+  const timing = otTiming({ kind, workDate: date, todayBkk: today, nowMinutes: nowMin, from: from || null, until: until || null, shiftStart: info?.shiftStart ?? null, breakStart: info?.breakStart ?? null });
+  const backdated = timing === "backdated";
+  const timeOk = kind === "break" || (kind === "before" ? !!from : !!until);
+  const reasonOk = !backdated || reason.trim().length >= 5;
+  const canSubmit = hasActiveBranch && timeOk && reasonOk && !busy;
 
   async function submit() {
-    if (!selDate || !late) { setMsg({ ok: false, text: "เลือกวันและกรอกเวลาที่อยู่เกินเวลาก่อน" }); return; }
     setBusy(true); setMsg(null);
     try {
-      const res = await fetch(apiUrl("/api/persona/ot-requests/backdate"), {
+      const res = await fetch(apiUrl("/api/persona/ot-requests/file"), {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ work_date: selDate, requested_until: late, requested_from: early.trim() || null }),
+        body: JSON.stringify({ kind, work_date: date, from: from || null, until: until || null, reason: reason.trim() || null })
       });
       const j = await res.json().catch(() => ({}));
       if (res.ok) {
-        setMsg({ ok: true, text: "ส่งคำขอ OT ย้อนหลังแล้ว รอหัวหน้าอนุมัติ" });
-        router.refresh();
-      } else {
-        setMsg({ ok: false, text: j.message ?? (j.error === "not_backdated" ? "หน้านี้สำหรับขอย้อนหลังเท่านั้น" : "ส่งคำขอไม่สำเร็จ ลองใหม่อีกครั้ง") });
-      }
-    } catch {
-      setMsg({ ok: false, text: "เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง" });
-    } finally { setBusy(false); }
+        setMsg({ ok: true, text: `ส่งคำขอ${j.timing === "backdated" ? "ย้อนหลัง" : "ล่วงหน้า"}แล้ว รอหัวหน้าอนุมัติ${j.overBudget ? " (ประมาณการเกินงบ OT — หัวหน้าจะเห็นเครื่องหมายเตือน)" : ""}` });
+        setReason(""); router.refresh();
+      } else setMsg({ ok: false, text: j.message ?? "ส่งคำขอไม่สำเร็จ ลองใหม่อีกครั้ง" });
+    } catch { setMsg({ ok: false, text: "เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง" }); }
+    finally { setBusy(false); }
   }
 
   return (
     <div className="space-y-4">
       <div className="card space-y-3">
-        <h2 className="font-bold text-slate-800 text-sm">ยื่นขอ OT ย้อนหลัง</h2>
-        {!hasActiveBranch ? (
-          <p className="text-sm text-slate-500">ยังไม่ได้เลือกสาขา — กรุณาลงเวลาเข้างานก่อน</p>
-        ) : days.length === 0 ? (
-          <p className="text-sm text-slate-500">ยังไม่มีวันที่ขอย้อนหลังได้ — ต้องเป็นวันที่ลงเวลาทำงานจริงและอยู่ในรอบเงินเดือนที่ยังไม่ปิด</p>
-        ) : (
-          <>
+        {!hasActiveBranch ? <p className="text-sm text-slate-500">ยังไม่ได้เลือกสาขา — กรุณาลงเวลาเข้างานก่อน</p> : (<>
+          <div>
+            <label className="label">ประเภท</label>
+            <div className="grid grid-cols-3 gap-2">
+              {(Object.keys(KIND) as OtKind[]).map((k) => (
+                <button key={k} type="button" onClick={() => { setKind(k); setMsg(null); }}
+                  className={`rounded-xl border px-2 py-2 text-center text-sm font-semibold ${kind === k ? "border-brand bg-brand/10 text-brand" : "border-slate-200 text-slate-600"}`}>
+                  {KIND[k].label}<span className="block text-[10px] font-normal opacity-70">{KIND[k].hint}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <label className="label">วันที่ทำงาน</label>
+            <select className="input" value={date} onChange={(e) => setDate(e.target.value)} disabled={busy}>
+              {days.map((d) => <option key={d.date} value={d.date}>{dateLabel(d.date, today)}{d.shiftStart && d.shiftEnd ? ` · กะ ${d.shiftStart}–${d.shiftEnd}` : ""}</option>)}
+            </select>
+          </div>
+
+          {kind === "before" && (
             <div>
-              <label className="label">วันที่ทำงาน</label>
-              <select className="input" value={selDate} onChange={(e) => setSelDate(e.target.value)} disabled={busy}>
-                {days.map((d) => (
-                  <option key={d.date} value={d.date}>
-                    {d.date}{d.scheduledStart && d.scheduledEnd ? ` · กะ ${d.scheduledStart}–${d.scheduledEnd}` : ""} · ทำงาน {hhmm(d.workedMinutes)} ชม.
-                  </option>
-                ))}
-              </select>
+              <label className="label">เข้างานตั้งแต่เวลา</label>
+              <input type="time" step={900} className="input" value={from} onChange={(e) => setFrom(e.target.value)} disabled={busy} />
+              <p className="text-[11px] text-slate-400 mt-0.5">ต้องก่อนเวลาเข้ากะ {info?.shiftStart ?? "—"}</p>
             </div>
-            {selected && (
-              <p className="text-[11px] text-slate-500 -mt-1">
-                กะที่ลงไว้ {selected.scheduledStart ?? "—"}–{selected.scheduledEnd ?? "—"} · ลงเวลาทำงานจริง {hhmm(selected.workedMinutes)} ชม.
-              </p>
-            )}
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="label">อยู่เกินเวลาถึง <span className="text-rose-500">*</span></label>
-                <input type="time" step={900} className="input" value={late} onChange={(e) => setLate(e.target.value)} disabled={busy} />
-                <p className="text-[10px] text-slate-400 mt-0.5">เวลาที่เลิกงานจริง (หลังเวลาเลิกกะ)</p>
-              </div>
-              <div>
-                <label className="label">มาก่อนเวลาตั้งแต่ (ถ้ามี)</label>
-                <input type="time" step={900} className="input" value={early} onChange={(e) => setEarly(e.target.value)} disabled={busy} />
-                <p className="text-[10px] text-slate-400 mt-0.5">เวลาที่เข้างานจริง (ก่อนเวลาเข้ากะ)</p>
-              </div>
+          )}
+          {kind === "after" && (
+            <div>
+              <label className="label">ทำงานถึงเวลา</label>
+              <input type="time" step={900} className="input" value={until} onChange={(e) => setUntil(e.target.value)} disabled={busy} />
+              <p className="text-[11px] text-slate-400 mt-0.5">ต้องหลังเวลาเลิกกะ {info?.shiftEnd ?? "—"}</p>
             </div>
-            {msg && (
-              <div className="flex items-center gap-2">
-                {msg.ok && <Mascot pose="cheer" size={56} />}
-                <p className={`text-sm ${msg.ok ? "text-emerald-600" : "text-rose-600"}`}>{msg.text}</p>
-              </div>
-            )}
-            <ActionBar>
-              <button type="button" disabled={busy || !selDate || !late} onClick={submit} className="btn-primary">
-                {busy ? "กำลังส่ง…" : "ส่งคำขอ OT"}
-              </button>
-            </ActionBar>
-          </>
-        )}
+          )}
+          {kind === "break" && (
+            <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
+              {info?.breakStart ? <>เวลาพักของวันนั้น <b className="tabular-nums">{info.breakStart}–{info.breakEnd}</b> — เมื่ออนุมัติ เวลาพักจะไม่ถูกหัก</> : "วันนั้นไม่มีเวลาพักในตารางเวร"}
+            </p>
+          )}
+
+          <div className={`rounded-lg px-3 py-2 text-sm ${backdated ? "bg-amber-50 text-amber-900" : "bg-emerald-50 text-emerald-900"}`}>
+            {backdated
+              ? <><b>ขอย้อนหลัง</b> — งานเกิดขึ้นแล้ว ต้องใส่เหตุผล และต้องอยู่ภายใน 24 ชม. หลังกดออกงาน</>
+              : <><b>ขอล่วงหน้า</b> — ยังไม่ถึงเวลา ไม่ต้องใส่เหตุผล</>}
+          </div>
+          <div>
+            <label className="label">{backdated ? "เหตุผล (จำเป็น)" : "เหตุผล (ถ้ามี)"}</label>
+            <textarea className="input" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} disabled={busy} maxLength={500}
+              placeholder={backdated ? "เช่น ลูกค้าเยอะ ไม่ได้พัก / ลืมกดขอ" : "เช่น งานเยอะ อยากทำต่อเนื่อง"} />
+          </div>
+          {msg && (
+            <div className="flex items-center gap-2">
+              {msg.ok && <Mascot pose="cheer" size={56} />}
+              <p className={`text-sm ${msg.ok ? "text-emerald-600" : "text-rose-600"}`}>{msg.text}</p>
+            </div>
+          )}
+          <ActionBar>
+            <button type="button" disabled={!canSubmit} onClick={submit} className="btn-primary">{busy ? "กำลังส่ง…" : "ส่งคำขอ OT"}</button>
+          </ActionBar>
+        </>)}
       </div>
 
-      <div className="card overflow-x-auto">
-        <h2 className="font-bold text-slate-800 text-sm mb-2">วันทำงานในรอบที่ยังเปิด</h2>
-        {days.length === 0 ? (
-          <p className="text-sm text-slate-400 py-4 text-center">ไม่มีข้อมูล</p>
-        ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-xs text-slate-500 border-b border-slate-200">
-                <th className="py-2 pr-3">วันที่</th>
-                <th className="py-2 pr-3">กะ</th>
-                <th className="py-2 pr-3">OT ที่ขอ</th>
-                <th className="py-2 pr-3">สถานะ</th>
-              </tr>
-            </thead>
-            <tbody>
-              {days.map((d) => (
-                <tr key={d.date} className="border-b border-slate-100 last:border-0 align-top">
-                  <td className="py-2 pr-3 whitespace-nowrap tabular-nums text-slate-700">{d.date}</td>
-                  <td className="py-2 pr-3 whitespace-nowrap tabular-nums text-slate-500">{d.scheduledStart ?? "—"}–{d.scheduledEnd ?? "—"}</td>
-                  <td className="py-2 pr-3 whitespace-nowrap tabular-nums text-slate-600">
-                    {d.requestedFrom && <span>เข้า {d.requestedFrom} </span>}
-                    {d.requestedUntil ? <span>ออก {d.requestedUntil}</span> : (!d.requestedFrom && "—")}
-                  </td>
-                  <td className="py-2 pr-3 whitespace-nowrap space-x-1">
-                    {d.requestedUntil && <StatusPill status={d.status} />}
-                    {d.requestedFrom && <StatusPill status={d.earlyStatus} />}
-                    {!d.requestedUntil && !d.requestedFrom && <span className="text-slate-400">ยังไม่ได้ขอ</span>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <div className="card">
+        <h2 className="font-bold text-slate-800 text-sm mb-2">คำขอของฉัน (45 วันล่าสุด)</h2>
+        {mine.length === 0 ? <p className="text-sm text-slate-400 py-4 text-center">ยังไม่มีคำขอ</p> : (
+          <ul className="divide-y divide-slate-100">
+            {mine.map((r) => (
+              <li key={r.key} className="py-2 text-sm">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="tabular-nums font-medium text-slate-700">{dateLabel(r.date, today)}</span>
+                  <span className="text-slate-500">{KIND[r.kind].label} · {r.detail}</span>
+                  {r.backdated && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">ย้อนหลัง</span>}
+                  <span className={`tag ${STATUS[r.status]?.cls ?? ""}`}>{STATUS[r.status]?.label ?? r.status}</span>
+                </div>
+                {r.reason && <div className="text-[11px] text-slate-400">เหตุผล: {r.reason}</div>}
+              </li>
+            ))}
+          </ul>
         )}
       </div>
     </div>
