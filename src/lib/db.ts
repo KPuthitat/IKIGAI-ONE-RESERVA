@@ -823,6 +823,10 @@ function runMigrations(db: Database.Database): void {
         "UPDATE ot_requests SET early_status = status WHERE requested_from IS NOT NULL AND early_status IS NULL"
       );
     }
+    // OT against the labour budget (owner 2026-12-09): the estimated cost when the request was made, and whether it went beyond the OT headroom (with the reason).
+    if (!cols.some((c) => c.name === "est_cost")) db.exec("ALTER TABLE ot_requests ADD COLUMN est_cost REAL");
+    if (!cols.some((c) => c.name === "over_budget")) db.exec("ALTER TABLE ot_requests ADD COLUMN over_budget INTEGER NOT NULL DEFAULT 0");
+    if (!cols.some((c) => c.name === "over_budget_reason")) db.exec("ALTER TABLE ot_requests ADD COLUMN over_budget_reason TEXT");
   }
 
   // break_skip_requests (owner 2026-09-13) — a staffer who does NOT want to take

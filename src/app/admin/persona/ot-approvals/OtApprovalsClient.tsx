@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { apiUrl } from "@/lib/url";
 import { nameWithPrefix } from "@/lib/name";
@@ -8,6 +8,7 @@ import { thMonthLabel, thDayLabel, groupByMonthDay } from "@/lib/th-month";
 import { snapTo15 } from "@/lib/time";
 import PinPromptModal from "@/app/components/PinPromptModal";
 import EmptyState from "@/app/components/EmptyState";
+import OtBudgetPanel from "./OtBudgetPanel";
 
 type SegStatus = "pending" | "approved" | "rejected";
 
@@ -25,6 +26,9 @@ export type OtRow = {
   title_prefix: string | null;
   branch_name: string | null;
   decided_by_name: string | null;
+  est_cost?: number | null;
+  over_budget?: number;
+  over_budget_reason?: string | null;
 };
 
 export type OtStaff = {
@@ -51,13 +55,15 @@ const isActionable = (r: OtRow) => lateActionable(r) || earlyActionable(r);
 export default function OtApprovalsClient({ rows, staff }: { rows: OtRow[]; staff: OtStaff[] }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
-  const refresh = () => startTransition(() => router.refresh());
+  const [budgetKey, setBudgetKey] = useState(0);
+  const refresh = () => { setBudgetKey((k) => k + 1); startTransition(() => router.refresh()); };
 
   const pending = rows.filter(isActionable);
   const decided = rows.filter((r) => !isActionable(r));
 
   return (
     <div className="space-y-4">
+      <OtBudgetPanel refreshKey={budgetKey} />
       <AddOtForm staff={staff} onAdded={refresh} />
 
       <div className="card space-y-3">
@@ -137,12 +143,29 @@ function AddOtForm({ staff, onAdded }: { staff: OtStaff[]; onAdded: () => void }
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [pinOpen, setPinOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [est, setEst] = useState<{ cost: number; minutes: number; headroom: number | null; over: boolean; people: number | null } | null>(null);
 
   const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
   const validUntil = HHMM.test(until);
   const validFrom = HHMM.test(from);
   // At least one of early-start / late-end is required (owner 2026-07-28).
   const ready = userId !== "" && /^\d{4}-\d{2}-\d{2}$/.test(date) && (validUntil || validFrom);
+
+  // live estimate of this request against the OT headroom (owner 2026-12-09)
+  useEffect(() => {
+    setEst(null);
+    if (!ready) return;
+    const t = setTimeout(async () => {
+      try {
+        const q = new URLSearchParams({ date, user_id: userId, ...(validFrom ? { from: snapTo15(from, "nearest") } : {}), ...(validUntil ? { until: snapTo15(until, "nearest") } : {}) });
+        const r = await fetch(apiUrl(`/api/admin/persona/ot-budget?${q}`), { cache: "no-store" });
+        const j = await r.json();
+        if (r.ok && j.ok && j.estimate) setEst({ cost: j.estimate.cost, minutes: j.estimate.minutes, headroom: j.budget.headroom, over: !!j.over, people: j.budget.today.people });
+      } catch { /* the estimate is a convenience */ }
+    }, 300);
+    return () => clearTimeout(t);
+  }, [ready, userId, date, from, until, validFrom, validUntil]);
 
   async function submit(pin: string): Promise<{ ok: true } | { ok: false; message: string }> {
     setBusy(true);
@@ -156,7 +179,8 @@ function AddOtForm({ staff, onAdded }: { staff: OtStaff[]; onAdded: () => void }
           user_id: Number(userId), work_date: date,
           ...(validUntil ? { requested_until: snapTo15(until, "nearest") } : {}),
           ...(validFrom ? { requested_from: snapTo15(from, "nearest") } : {}),
-          pin
+          pin,
+          ...(est?.over ? { over_budget_reason: reason } : {})
         })
       });
       const j = await res.json().catch(() => ({}));
@@ -164,10 +188,12 @@ function AddOtForm({ staff, onAdded }: { staff: OtStaff[]; onAdded: () => void }
         setMsg("เพิ่ม OT เรียบร้อย (อนุมัติแล้ว · คำนวณให้อัตโนมัติ)");
         setUntil("");
         setFrom("");
+        setReason("");
         onAdded();
         return { ok: true };
       }
-      const m = j?.error === "wrong_pin" ? "PIN ไม่ถูกต้อง"
+      const m = j?.error === "ot_over_budget_reason_required" ? (j.message ?? "เกินงบ OT — ต้องเขียนเหตุผล")
+        : j?.error === "wrong_pin" ? "PIN ไม่ถูกต้อง"
         : j?.error === "no_pin" ? "ยังไม่ได้ตั้ง PIN"
         : j?.error === "not_eligible_for_ot" ? "พนักงานนี้ไม่มีประเภทการจ้าง (PT/FT)"
         : j?.error === "user_not_in_branch" ? "ไม่พบพนักงานในสาขานี้"
@@ -215,11 +241,23 @@ function AddOtForm({ staff, onAdded }: { staff: OtStaff[]; onAdded: () => void }
           <input type="time" step={900} className="input !w-auto !py-1 text-sm" value={until}
             onChange={(e) => setUntil(e.target.value)} />
         </div>
-        <button type="button" disabled={busy || !ready} onClick={() => setPinOpen(true)}
+        <button type="button" disabled={busy || !ready || (!!est?.over && reason.trim().length < 5)} onClick={() => setPinOpen(true)}
           className="text-xs px-4 py-1.5 rounded-full bg-brand text-white font-bold hover:opacity-90 disabled:opacity-50">
           เพิ่ม OT
         </button>
       </div>
+      {est && (
+        <div className={`rounded-xl px-3 py-2 text-sm ${est.over ? "border border-amber-300 bg-amber-50 text-amber-900" : "bg-slate-50 text-slate-700"}`}>
+          ค่า OT ประมาณ <b>{Math.round(est.cost).toLocaleString("th-TH")} บาท</b> ({est.minutes} นาที)
+          {est.headroom != null && <> · งบ OT คงเหลือ {Math.round(est.headroom).toLocaleString("th-TH")} บาท → หลังคำขอนี้เหลือ {Math.round(est.headroom - est.cost).toLocaleString("th-TH")} บาท</>}
+          {est.over && <div className="mt-1 font-semibold">เกินงบ OT — ขอได้ แต่ต้องเขียนเหตุผล และผู้อนุมัติจะเห็นเครื่องหมายเตือน</div>}
+        </div>
+      )}
+      {est?.over && (
+        <label className="block text-xs font-medium text-slate-600">เหตุผลที่ต้องขอ OT เกินงบ
+          <textarea className="input mt-1 w-full" rows={2} maxLength={300} placeholder="เช่น ลูกค้าเยอะผิดปกติ / พนักงานลา ต้องมีคนปิดร้าน" value={reason} onChange={(e) => setReason(e.target.value)} />
+        </label>
+      )}
       {err && <p className="text-xs text-rose-600">{err}</p>}
       {msg && <p className="text-xs text-emerald-700 font-medium">{msg}</p>}
       {pinOpen && (
@@ -246,6 +284,8 @@ function PendingRow({ row, onChanged }: { row: OtRow; onChanged: () => void }) {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="font-bold text-slate-800 text-sm">{nameWithPrefix(row.title_prefix, row.display_name)}</span>
         <span className="text-xs text-slate-500">{row.branch_name ?? "—"} · วันที่ {row.work_date}</span>
+        {!!row.over_budget && <span className="rounded-full border border-rose-300 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700" title={row.over_budget_reason ?? undefined}>เกินงบ OT</span>}
+        {row.est_cost != null && row.est_cost > 0 && <span className="text-[11px] text-slate-500">ประมาณ {Math.round(row.est_cost).toLocaleString("th-TH")} บาท</span>}
         {/* If one segment is already decided, show it for context. */}
         {hasEarly(row) && !earlyActionable(row) && (
           <span className="flex items-center gap-1 text-[11px] text-slate-400">เข้าก่อน {row.requested_from} น. <SegBadge status={row.early_status ?? "pending"} /></span>
@@ -254,6 +294,7 @@ function PendingRow({ row, onChanged }: { row: OtRow; onChanged: () => void }) {
           <span className="flex items-center gap-1 text-[11px] text-slate-400">ถึง {row.requested_until} น. <SegBadge status={row.status} /></span>
         )}
       </div>
+      {!!row.over_budget && row.over_budget_reason && <p className="rounded-lg bg-rose-50 px-3 py-1.5 text-xs text-rose-800">ขอเกินงบ OT — เหตุผล: {row.over_budget_reason}</p>}
       {earlyActionable(row) && (
         <SegmentEditor row={row} segment="early" onChanged={onChanged} />
       )}

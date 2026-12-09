@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { estimateOt, otBudget } from "@/lib/ot-budget";
 import { isWorkDateInPaidPeriod, PAID_PERIOD_LOCKED_MESSAGE } from "@/lib/paid-period-lock";
 
 // POST /api/persona/ot-requests — a staff member records that they had
@@ -48,6 +49,15 @@ export async function POST(req: Request) {
       decided_by = NULL,
       decided_at = NULL
   `).run(user.id, branchId, work_date, requested_until, new Date().toISOString());
+
+  // OT against the labour budget (owner 2026-12-09): stamp the estimated cost and whether it goes beyond the headroom, so the approver sees it. Never blocks a staff request.
+  try {
+    if (branchId != null) {
+      const est = estimateOt(user.id, branchId, work_date, null, requested_until);
+      const bud = otBudget(branchId, work_date.slice(0, 7), new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10));
+      db.prepare("UPDATE ot_requests SET est_cost = ?, over_budget = ?, over_budget_reason = NULL WHERE user_id = ? AND work_date = ?").run(est.cost, bud.headroom != null && est.cost > bud.headroom ? 1 : 0, user.id, work_date);
+    }
+  } catch (e) { console.warn("[ot-request] budget stamp failed:", e); }
 
   // No immediate LINE push — pending OT is summarised in the daily
   // pending-requests digest to the HR group (owner 2026-06-08).

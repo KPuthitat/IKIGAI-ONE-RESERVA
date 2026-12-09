@@ -29,7 +29,7 @@ export default function OtApprovalsPage() {
   const rows = db.prepare(`
     SELECT o.id, o.user_id, o.work_date, o.requested_until, o.requested_from,
            o.status, o.early_status,
-           o.created_at, o.decided_at,
+           o.created_at, o.decided_at, o.est_cost, o.over_budget, o.over_budget_reason,
            u.display_name, u.title_prefix,
            b.name AS branch_name,
            du.display_name AS decided_by_name

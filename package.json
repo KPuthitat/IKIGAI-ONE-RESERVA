@@ -22,6 +22,7 @@
     "test:recruita-offer": "node --import tsx scripts/test-recruita-offer.ts",
     "test:policy-notices": "node --import tsx scripts/test-policy-notices.ts",
     "test:svc-meeting-review": "node --import tsx scripts/test-svc-meeting-review.ts",
+    "test:ot-budget": "node --import tsx scripts/test-ot-budget.ts",
     "test:receive-invoice": "node --import tsx scripts/test-receive-invoice.ts",
     "test:food-cert": "node --import tsx scripts/test-food-cert.ts",
     "test:budget-plan": "node --import tsx scripts/test-budget-plan.ts",
