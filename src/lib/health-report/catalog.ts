@@ -40,7 +40,8 @@ const M = (low?: number, high?: number, o: Partial<Ref> = {}): Ref => r(low, hig
 const F = (low?: number, high?: number, o: Partial<Ref> = {}): Ref => r(low, high, { sex: "F", ...o });
 const lt = (high: number): Ref => r(undefined, high, { highIncl: false });          // "< 200"
 const ge = (low: number): Ref => r(low, undefined, { lowIncl: true });              // "≥ 90"
-const NEG = ["Negative", "Trace", "1+", "2+", "3+", "4+"];
+/** Urine strip grades (owner 2026-12-09): Negative, Trace, +1 … +4 — the grade only, never the amount per microlitre. */
+const NEG = ["Negative", "Trace", "+1", "+2", "+3", "+4"];
 const PN = ["Negative", "Positive"];
 const NORMAL_ABN = ["ปกติ", "ผิดปกติ"];
 /** Urine microscopic ranges as the MARUNIX customer file reports them (owner 2026-12-09). */
@@ -130,7 +131,7 @@ export const ITEMS: Item[] = [
   c("UA_EPI", "URINE", "ua", "Epithelium cell", "การส่องตรวจดูเซลล์เยื่อบุด้วยกล้องจุลทรรศน์", HPF_BINS, ["0-1"], { unit: "cells/HPF", refText: "0-1" }),
   c("UA_CAST", "URINE", "ua", "Cast", "การส่องตรวจดูกราบตะกอนด้วยกล้องจุลทรรศน์", FEW_BINS, ["Not found", "0-1"], { unit: "/LPF", refText: "0-1" }),
   c("UA_CRYSTAL", "URINE", "ua", "Crystal", "การส่องตรวจดูผลึกสารเคมีด้วยกล้องจุลทรรศน์", FEW_BINS, ["Not found", "0-1"], { unit: "/HPF", refText: "0-1" }),
-  c("UA_MUCOUS", "URINE", "ua", "Mucous", "การส่องตรวจดูเมือกด้วยกล้องจุลทรรศน์", ["Not found", "Few", "1+", "2+", "3+"], ["Not found", "Few", "1+"], { refText: "1+" }),
+  c("UA_MUCOUS", "URINE", "ua", "Mucous", "การส่องตรวจดูเมือกด้วยกล้องจุลทรรศน์", ["Not found", "Few", "+1", "+2", "+3"], ["Not found", "Few", "+1"], { refText: "+1" }),
   c("UA_BACT", "URINE", "ua", "Bacteria/Yeast/Parasite", "การส่องตรวจดูเชื้อก่อโรคด้วยกล้องจุลทรรศน์", ["Not found", "Few", "Moderate", "Many"], ["Not found", "Few"], { refText: "Not found" }),
 
   // ── blood chemistry ──

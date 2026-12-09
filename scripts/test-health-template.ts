@@ -89,6 +89,8 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("audiometry has a cell for each ear and year", ["500_0", "500_5", "8000_5"].every((k) => g2("p10", `AUD_${k}`) !== undefined));
   ok("a high fasting sugar is red and bold on the chemistry page", fp.find((p) => p.page === "p08")!.puts.some((x) => x.id === "FBS_2" && x.color && x.bold));
   ok("the doctor's recommendation reaches its box", (g2("p10", "recommend") ?? "").includes("ตรวจซ้ำตามนัด"));
+  const numbered = T.templatePages({ ...full, summary: { ...full.summary, overall: { verdict: "ผิดปกติ", summary: "1. ไขมันในเลือดสูง\n2. กรดยูริกสูง", recommendation: "1. ทำงานได้ตามปกติ" } } });
+  ok("a numbered problem list reaches the doctor's page line by line", String(numbered.find((p) => p.page === "p18")?.puts.find((x) => x.id === "doctorNotes")?.text ?? "").includes("\u00001. ไขมันในเลือดสูง\u00002. กรดยูริกสูง"));
   ok("urine microscopic rows carry their own reference and unit over the master's (MARUNIX ranges)", ["UA_RBC", "UA_WBC", "UA_EPI", "UA_CAST", "UA_CRYSTAL", "UA_MUCOUS"].every((c) => g2("p06", `${c}_ref`) !== undefined && g2("p06", `${c}_unit`) !== undefined) && g2("p06", "UA_CAST_unit") === "/LPF");
   ok("every id of every page exists in the field map", fp.every((pg) => pg.puts.every((x) => (T.fieldIds(pg.page) ?? new Set()).has(x.id))));
   const fbuf = await T.generateTemplateReportPdf(full, { images: { cxr: png, ecg: png } });

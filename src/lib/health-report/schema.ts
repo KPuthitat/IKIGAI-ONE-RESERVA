@@ -230,6 +230,15 @@ export function ensureHealthReportSchema(db: Database.Database): void {
       }
       db.prepare("INSERT INTO annual_checkup_config (key, value) VALUES ('ua_micro_marunix', '1')").run();
     }
+    // Owner 2026-12-09 (later the same day): strip grades are Negative, Trace, +1 … +4, and mucous writes +1 the same way. Once, as above.
+    if (!db.prepare("SELECT 1 FROM annual_checkup_config WHERE key = 'ua_strip_grades'").get()) {
+      const upd = db.prepare("UPDATE annual_checkup_items SET choices_json = ?, normal_json = ?, ref_text = COALESCE(?, ref_text) WHERE code = ? AND kind = 'choice'");
+      for (const code of ["UA_BIL", "UA_LE", "UA_ERY", "UA_PRO", "UA_GLU", "UA_KET", "UA_MUCOUS"]) {
+        const it = ITEMS.find((x) => x.code === code);
+        if (it?.kind === "choice") upd.run(JSON.stringify(it.choices ?? []), JSON.stringify(it.normal ?? []), it.refText ?? null, code);
+      }
+      db.prepare("INSERT INTO annual_checkup_config (key, value) VALUES ('ua_strip_grades', '1')").run();
+    }
     const pp = db.prepare("INSERT OR IGNORE INTO annual_checkup_payer_prefixes (payer_name, prefix) VALUES (?, ?)");
     pp.run('บริษัท ทรานซิสเตอร์ ริช จำกัด', 'TSR'); pp.run('บริษัท ไพร์ม วัน อาร์คิเทคท์ จำกัด', 'POA');
   })();

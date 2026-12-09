@@ -89,10 +89,13 @@ export function parseCell(item: DbItem, raw: string): CellParse {
   if (item.kind === "choice") {
     const direct = item.choices?.find((c) => c.toLowerCase() === t.toLowerCase());
     if (direct) return { value: direct };
-    // a range as the lab prints it ("0-1 /HPF", "10 - 20/HPF", "+2") → the list's own spelling ("0-1", "10-20", "2+")
-    const bare = t.replace(/\s*\/\s*[hl]pf$/i, "").replace(/\s+/g, "").replace(/^\+(\d)$/, "$1+").toLowerCase();
-    const ranged = item.choices?.find((c) => c.toLowerCase().replace(/\s+/g, "") === bare);
-    if (ranged) return { value: ranged };
+    // as the lab prints it → the list's own spelling: "0-1 /HPF" / "10 - 20/HPF" → "0-1" / "10-20"; a strip grade with its amount
+    // ("(+1) 8.6 umol/L", "+- 15 cell/uL", "2+") → "+1" / "Trace" / "+2" (the grade only)
+    const key = (s: string) => s.toLowerCase().replace(/\s*\/\s*[hl]pf$/, "").replace(/\s+/g, "").replace(/^(\d)\+$/, "+$1");
+    const grade = /^\(?\s*([+-]\s*-?\s*\d?|\d\+|±|trace|neg(?:ative)?)\s*\)?(?:\s|$)/i.exec(t)?.[1].replace(/\s+/g, "").toLowerCase();
+    const gradeKey = grade == null ? null : grade === "+-" || grade === "±" || grade === "trace" ? "trace" : grade.startsWith("neg") || grade === "-" ? "negative" : key(grade);
+    const hit = item.choices?.find((c) => key(c) === key(t)) ?? (gradeKey ? item.choices?.find((c) => key(c) === gradeKey) : undefined);
+    if (hit) return { value: hit };
     for (const [re, targets] of SYN) if (re.test(t)) { const hit = targets.find((x) => item.choices?.includes(x)); if (hit) return { value: hit }; }
     return { value: null, problem: "bad_choice" };
   }

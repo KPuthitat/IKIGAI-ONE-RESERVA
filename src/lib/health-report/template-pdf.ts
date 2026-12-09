@@ -216,7 +216,8 @@ export async function generateTemplateReportPdf(report: Report, o: { draft?: boo
       chosen.out.forEach((ln, i) => {
         const b = f.base + i * chosen!.lead;
         if (ln.t.startsWith(HEAD)) { baseline(ln.t.slice(HEAD.length), f.bx ?? f.x, b, chosen!.sz, { bold: true, color: o2.color, align: "left", maxW: f.maxW }); return; }
-        if (f.bullet && f.bx != null && ln.first) baseline("-", f.bx, b, chosen!.sz, { bold: o2.bold, color: o2.color, align: "left", maxW: 10 });
+        // a doctor's numbered problem list ("1. …") carries its own number, so no dash in front of it
+        if (f.bullet && f.bx != null && ln.first && !/^\d+[.)]\s/.test(ln.t)) baseline("-", f.bx, b, chosen!.sz, { bold: o2.bold, color: o2.color, align: "left", maxW: 10 });
         baseline(ln.t, f.x, b, chosen!.sz, { bold: o2.bold, color: o2.color, align: f.align, maxW: f.maxW });
       });
     };
