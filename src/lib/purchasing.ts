@@ -333,11 +333,12 @@ export function submitPr(id: number, viewer: Viewer): PrRow {
  */
 export function decidePr(id: number, approve: boolean, note: string, viewer: Viewer): PrRow {
   const cur = load(id);
-  if (!isApprover(viewer)) throw new PurchasingError("forbidden");
+  const rule = ruleFor(cur.payAccountId, cur.total);
+  // executives always may look at the decision; a branch position holder (หัวหน้าสาขา / แผนก / งาน) only when the rule names their position
+  if (!isApprover(viewer) && !canApprove(viewer.userId, cur.payAccountId, rule, cur.branchId)) throw new PurchasingError("forbidden");
   if (cur.status !== "submitted") throw new PurchasingError("bad_status");
   if (cur.requestedBy === viewer.userId && viewer.role !== "super_admin") throw new PurchasingError("own_request");
-  const rule = ruleFor(cur.payAccountId, cur.total);
-  if (!canApprove(viewer.userId, cur.payAccountId, rule)) throw new PurchasingError("not_authorised");
+  if (!canApprove(viewer.userId, cur.payAccountId, rule, cur.branchId)) throw new PurchasingError("not_authorised");
   const n = (note ?? "").trim();
   if (!approve && !n) throw new PurchasingError("reject_note_required");
   const db = getDb();

@@ -12,7 +12,8 @@ import { verifyAdminPin } from "./admin-pin";
 import { createPr, getPr, submitPr, type PrInput, type Viewer, canActOnBranch, isApprover, PurchasingError } from "./purchasing";
 import { compareProblems, copyCompare } from "./quotes";
 import { notifyHodPrSubmitted } from "./purchase-notify";
-import { eligibleApprovers, executiveIds, ruleFor, topExecIds, RULE_TH, type Rule } from "./pr-authority";
+import { eligibleApprovers, rolesFor, ruleFor, type Rule } from "./pr-authority";
+import { isMet, ruleText } from "./approval-rule";
 
 export type MemoStatus = "draft" | "pending" | "approved" | "rejected" | "cancelled" | "pr_opened";
 export type MemoErrorCode =
@@ -119,10 +120,8 @@ const isBankAccount = (id: number | null | undefined): boolean => id != null && 
 function checkFundingSigners(fromAccountId: number, amount: number, signerIds: number[]): void {
   const rule: Rule = ruleFor(fromAccountId, amount);
   const eligible = new Set(eligibleApprovers(fromAccountId, rule));
-  const execs = new Set(executiveIds()), tops = new Set(topExecIds());
   const chosen = signerIds.filter((id) => eligible.has(id));
-  const okRule = rule === "two_execs_or_top" ? chosen.some((id) => tops.has(id)) || chosen.filter((id) => execs.has(id)).length >= 2 : rule === "top_only" ? chosen.some((id) => tops.has(id)) : chosen.length >= 1;
-  if (!okRule) throw new MemoError("signers_not_authorised", RULE_TH[rule]);
+  if (!isMet(rule, chosen, rolesFor(null))) throw new MemoError("signers_not_authorised", ruleText(rule));   // a funding memo belongs to no branch: only executive positions count
 }
 
 function writeBody(memoId: number, input: MemoInput, authorId: number, kind: MemoKind): void {

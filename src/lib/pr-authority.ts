@@ -1,16 +1,15 @@
-// Who may approve a PR, and how many approvals it needs (owner 2026-11-26, round 2).
+// Who may approve a PR, and how many approvals it needs (owner 2026-11-26, round 2; positions + flexible rules 2026-12-09).
 //
 // A PR is paid from one company account. The rule depends on the PR's total and is read from tiers kept per account (or company-wide for
-// accounts without their own tiers); with no tiers at all the rule is "two executives, or the top executive alone".
-//   one_exec          one approver: the account's own approvers when it has any (e.g. the procurement-side executive for KBANK), else any executive
-//   two_execs_or_top  two different executives, or one top executive
-//   top_only          one top executive
-// Executives = users flagged C-level, plus super admins. Top executives = users flagged "ผู้บริหารสูงสุด"; if nobody is flagged yet, super
-// admins stand in (so the system never locks up before the owner sets the flag).
+// accounts without their own tiers); with no tiers at all the rule is "two executives, or the top executive alone". A rule is data
+// (lib/approval-rule.ts): alternatives of position slots, e.g. "top+exec" = the top executive together with any other executive.
+// Positions: ผู้บริหารสูงสุด / ผู้บริหาร come from the person's flags (executives = C-level + super admins; top = flagged "ผู้บริหารสูงสุด",
+// super admins stand in while nobody is flagged); หัวหน้าสาขา / หัวหน้าแผนก / หัวหน้างาน are handed out PER BRANCH
+// (table pr_approver_positions; branch supervisors from the PERSONA chain of command count as หัวหน้างาน too).
 import { getDb } from "./db";
+import { isMet, parseRule, positionsIn, remainingText as remainingTextOf, ruleText, specOf, type Position, type Rule } from "./approval-rule";
 
-export type Rule = "one_exec" | "two_execs_or_top" | "top_only";
-export const RULE_TH: Record<Rule, string> = { one_exec: "ผู้บริหาร 1 คน", two_execs_or_top: "ผู้บริหาร 2 คน หรือผู้บริหารสูงสุด 1 คน", top_only: "ผู้บริหารสูงสุดเท่านั้น" };
+export type { Rule, Position };
 export type Tier = { id: number | null; accountId: number | null; upTo: number | null; rule: Rule; sortNo: number };
 
 const ACTIVE = "status NOT IN ('disabled','resigned','terminated') AND COALESCE(is_test_account, 0) = 0";
@@ -31,11 +30,11 @@ export const accountApproverIds = (accountId: number): number[] =>
 /** The tiers that apply to a PR paid from `accountId`: the account's own, else the company-wide ones, else the default. Sorted by limit (no limit last). */
 export function tiersFor(accountId: number | null): Tier[] {
   const db = getDb();
-  const read = (acc: number | null) => (db.prepare(`SELECT id, account_id, up_to, rule, sort_no FROM pr_approval_tiers WHERE ${acc == null ? "account_id IS NULL" : "account_id = ?"}`).all(...(acc == null ? [] : [acc])) as Array<{ id: number; account_id: number | null; up_to: number | null; rule: Rule; sort_no: number }>)
-    .map((r) => ({ id: r.id, accountId: r.account_id, upTo: r.up_to, rule: r.rule, sortNo: r.sort_no }));
+  const read = (acc: number | null) => (db.prepare(`SELECT id, account_id, up_to, rule, rule_spec, sort_no FROM pr_approval_tiers WHERE ${acc == null ? "account_id IS NULL" : "account_id = ?"}`).all(...(acc == null ? [] : [acc])) as Array<{ id: number; account_id: number | null; up_to: number | null; rule: string; rule_spec: string | null; sort_no: number }>)
+    .map((r) => ({ id: r.id, accountId: r.account_id, upTo: r.up_to, rule: specOf(r.rule, r.rule_spec), sortNo: r.sort_no }));
   let t: Tier[] = accountId != null ? read(accountId) : [];
   if (!t.length) t = read(null);
-  if (!t.length) t = [{ id: null, accountId: null, upTo: null, rule: "two_execs_or_top", sortNo: 0 }];
+  if (!t.length) t = [{ id: null, accountId: null, upTo: null, rule: "exec+exec|top", sortNo: 0 }];
   return t.sort((a, b) => (a.upTo ?? Infinity) - (b.upTo ?? Infinity));
 }
 export function ruleFor(accountId: number | null, total: number): Rule {
@@ -43,13 +42,55 @@ export function ruleFor(accountId: number | null, total: number): Rule {
   return (tiers.find((t) => t.upTo == null || round2(total) <= t.upTo) ?? tiers[tiers.length - 1]).rule;
 }
 
-/** Who may press "approve" on a PR under this rule. */
-export function eligibleApprovers(accountId: number | null, rule: Rule): number[] {
-  if (rule === "top_only") return topExecIds();
-  if (rule === "one_exec" && accountId != null) { const own = accountApproverIds(accountId); if (own.length) return own; }
-  return [...new Set([...executiveIds(), ...topExecIds()])];
+export type BranchPositions = Record<"bh" | "dh" | "sup", number[]>;
+/** The people holding the branch-level positions at one branch (หัวหน้างาน also includes the branch's PERSONA supervisors). */
+export function branchPositions(branchId: number | null): BranchPositions {
+  const out: BranchPositions = { bh: [], dh: [], sup: [] };
+  if (branchId == null) return out;
+  const db = getDb();
+  const rows = db.prepare(`SELECT p.position, p.user_id FROM pr_approver_positions p JOIN users u ON u.id = p.user_id WHERE p.branch_id = ? AND u.${ACTIVE}`).all(branchId) as Array<{ position: "bh" | "dh" | "sup"; user_id: number }>;
+  for (const r of rows) out[r.position].push(r.user_id);
+  const sups = db.prepare(`SELECT t.user_id FROM branch_approval_tiers t JOIN users u ON u.id = t.user_id WHERE t.branch_id = ? AND t.tier_level = 1 AND u.${ACTIVE}`).all(branchId) as Array<{ user_id: number }>;
+  out.sup = [...new Set([...out.sup, ...sups.map((r) => r.user_id)])];
+  return out;
 }
-export const canApprove = (userId: number, accountId: number | null, rule: Rule): boolean => eligibleApprovers(accountId, rule).includes(userId);
+/** What each person may fill on a PR of this branch. */
+export function rolesFor(branchId: number | null): (id: number) => Set<Position> {
+  const tops = new Set(topExecIds()), execs = new Set([...executiveIds(), ...tops]), bp = branchPositions(branchId);
+  return (id) => {
+    const r = new Set<Position>();
+    if (tops.has(id)) r.add("top");
+    if (execs.has(id)) r.add("exec");
+    if (bp.bh.includes(id)) r.add("bh");
+    if (bp.dh.includes(id)) r.add("dh");
+    if (bp.sup.includes(id)) r.add("sup");
+    return r;
+  };
+}
+
+/** Who may press "approve" on a PR under this rule: everybody who could fill any slot of it. */
+export function eligibleApprovers(accountId: number | null, rule: Rule, branchId: number | null = null): number[] {
+  const spec = specOf(rule);
+  if (spec === "exec" && accountId != null) { const own = accountApproverIds(accountId); if (own.length) return own; }   // e.g. the procurement-side executive for KBANK
+  const used = positionsIn(spec), bp = branchPositions(branchId), out = new Set<number>();
+  if (used.has("top")) topExecIds().forEach((i) => out.add(i));
+  if (used.has("exec")) [...executiveIds(), ...topExecIds()].forEach((i) => out.add(i));
+  if (used.has("bh")) bp.bh.forEach((i) => out.add(i));
+  if (used.has("dh")) bp.dh.forEach((i) => out.add(i));
+  if (used.has("sup")) bp.sup.forEach((i) => out.add(i));
+  return [...out];
+}
+export const canApprove = (userId: number, accountId: number | null, rule: Rule, branchId: number | null = null): boolean => eligibleApprovers(accountId, rule, branchId).includes(userId);
+/** Does this person hold a branch-level approving position anywhere (so the PR page opens for them)? */
+export const holdsApprovingPosition = (userId: number): boolean => {
+  const db = getDb();
+  return !!db.prepare("SELECT 1 FROM pr_approver_positions WHERE user_id = ?").get(userId) || !!db.prepare("SELECT 1 FROM branch_approval_tiers WHERE user_id = ? AND tier_level = 1").get(userId);
+};
+/** Branches where this person holds a branch-level approving position. */
+export const positionBranchIds = (userId: number): number[] => {
+  const db = getDb();
+  return [...new Set([...(db.prepare("SELECT branch_id FROM pr_approver_positions WHERE user_id = ?").all(userId) as Array<{ branch_id: number }>), ...(db.prepare("SELECT branch_id FROM branch_approval_tiers WHERE user_id = ? AND tier_level = 1").all(userId) as Array<{ branch_id: number }>)].map((r) => r.branch_id))];
+};
 
 export type ApprovalState = {
   rule: Rule; ruleText: string; approved: boolean; approvals: Array<{ userId: number; name: string; decision: "approve" | "reject"; note: string; at: string; top: boolean }>;
@@ -60,14 +101,16 @@ const nameOf = (id: number) => { const u = getDb().prepare("SELECT display_name,
 /** Where a submitted PR stands against its rule. */
 export function approvalState(prId: number): ApprovalState {
   const db = getDb();
-  const pr = db.prepare("SELECT pay_account_id, total FROM purchase_requests WHERE id = ?").get(prId) as { pay_account_id: number | null; total: number } | undefined;
+  const pr = db.prepare("SELECT pay_account_id, total, branch_id FROM purchase_requests WHERE id = ?").get(prId) as { pay_account_id: number | null; total: number; branch_id: number } | undefined;
   const rule = ruleFor(pr?.pay_account_id ?? null, pr?.total ?? 0);
   const tops = new Set(topExecIds());
   const rows = db.prepare("SELECT user_id, decision, note, decided_at FROM pr_approvals WHERE pr_id = ? ORDER BY id").all(prId) as Array<{ user_id: number; decision: "approve" | "reject"; note: string; decided_at: string }>;
   const approvals = rows.map((r) => ({ userId: r.user_id, name: nameOf(r.user_id), decision: r.decision, note: r.note, at: r.decided_at, top: tops.has(r.user_id) }));
   const ok = approvals.filter((a) => a.decision === "approve");
-  const approved = rule === "top_only" ? ok.some((a) => a.top) : rule === "one_exec" ? ok.length >= 1 : ok.some((a) => a.top) || ok.length >= 2;
-  const remainingText = approved ? "ครบตามเกณฑ์" : rule === "two_execs_or_top" ? (ok.length === 0 ? "รอผู้บริหาร 2 คน หรือผู้บริหารสูงสุด 1 คน" : "รอผู้บริหารอีก 1 คน หรือผู้บริหารสูงสุด") : rule === "top_only" ? "รอผู้บริหารสูงสุด" : "รอผู้บริหารที่มีสิทธิ์อนุมัติ 1 คน";
-  const eligible = eligibleApprovers(pr?.pay_account_id ?? null, rule).filter((id) => !rows.some((r) => r.user_id === id)).map((id) => ({ id, name: nameOf(id) }));
-  return { rule, ruleText: RULE_TH[rule], approved, approvals, approveCount: ok.length, remainingText, eligible };
+  const roles = rolesFor(pr?.branch_id ?? null);
+  const okIds = ok.map((a) => a.userId);
+  const approved = isMet(rule, okIds, roles);
+  const eligible = eligibleApprovers(pr?.pay_account_id ?? null, rule, pr?.branch_id ?? null).filter((id) => !rows.some((r) => r.user_id === id)).map((id) => ({ id, name: nameOf(id) }));
+  return { rule, ruleText: ruleText(rule), approved, approvals, approveCount: ok.length, remainingText: remainingTextOf(rule, okIds, roles), eligible };
 }
+export { parseRule };

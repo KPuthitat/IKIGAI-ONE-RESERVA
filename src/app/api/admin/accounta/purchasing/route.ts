@@ -12,7 +12,7 @@ import {
   approverRecipients, budgetImpact, cancelPr, createPr, decidePr, memoSkipDefault, getPo, getPr, isApprover, issuePo, linkBills, listItems, listLinkableBills, listLinkedBills, listPrs,
   receivePo, reopenPr, setBudget, submitPr, unlinkBill, updatePr, usageTable, userLine, type PrInput, type PrRow
 } from "@/lib/purchasing";
-import { Body, purchasingError, purchasingGate, visibleBranches } from "@/lib/purchasing-api";
+import { awaitingOrDecidedBy, Body, purchasingError, purchasingGate, visibleBranches } from "@/lib/purchasing-api";
 import { notifyApprovers, notifyHodPrSubmitted, notifyHodPoIssued } from "@/lib/purchase-notify";
 
 // Executive purchasing console (owner 2026-10-27): OPEX/CAPEX budgets and PR → approval → PO → receiving → ACCOUNTA bills.
@@ -32,7 +32,7 @@ export async function GET(req: Request) {
   const prId = Number(q.get("id"));
   if (prId) {
     const pr = getPr(prId);
-    if (!pr || !ids.includes(pr.branchId)) return NextResponse.json({ error: "not_found" }, { status: 404 });
+    if (!pr || !ids.includes(pr.branchId) || (g.positionOnly && !awaitingOrDecidedBy(prId, g.user.id))) return NextResponse.json({ error: "not_found" }, { status: 404 });
     return NextResponse.json({ ok: true, flow: buildFlow({ prId }), authority: approvalState(prId), fund: fundWarning({ id: prId, payAccountId: pr.payAccountId, total: pr.total }), pr, items: listItems(prId), po: getPo(prId), bills: listLinkedBills(prId), linkable: ["ordered", "received", "closed"].includes(pr.status) ? listLinkableBills(prId) : [], impact: budgetImpact(pr) });
   }
 
@@ -43,12 +43,12 @@ export async function GET(req: Request) {
     (vendors[v.branch_id] ??= []).push({ id: v.id, name: v.name });
   return NextResponse.json({
     ok: true, year,
-    me: { userId: g.user.id, isApprover: isApprover(g.viewer), adminBranchIds: g.viewer.adminBranchIds },
+    me: { userId: g.user.id, isApprover: isApprover(g.viewer), adminBranchIds: g.viewer.adminBranchIds, positionOnly: g.positionOnly },
     branches, vendors,
     accounts: listBankAccounts().map((a) => ({ id: a.id, name: a.name, last4: a.accountLast4, purpose: a.purpose })),
     categories: listCategories().map((c) => ({ name: c.name, kind: c.name === CAPEX_CATEGORY_NAME ? "capex" : "opex" })),
-    usage: usageTable(year, ids),
-    prs: listPrs({ branchIds: ids, year }),
+    usage: g.positionOnly ? [] : usageTable(year, ids),
+    prs: g.positionOnly ? listPrs({ branchIds: ids, year }).filter((r) => r.status === "submitted" && awaitingOrDecidedBy(r.id, g.user.id)) : listPrs({ branchIds: ids, year }),
     memoSkipDefault: memoSkipDefault()
   });
 }
@@ -72,6 +72,7 @@ export async function POST(req: Request) {
   const p = Body.safeParse(await req.json().catch(() => ({})));
   if (!p.success) return NextResponse.json({ error: "invalid_body", message: "ข้อมูลไม่ถูกต้อง" }, { status: 400 });
   const d = p.data; const v = g.viewer;
+  if (g.positionOnly && d.action !== "decide") return NextResponse.json({ error: "forbidden", message: "ตำแหน่งนี้ใช้ได้เฉพาะพิจารณาใบขอซื้อที่รอท่านอนุมัติ" }, { status: 403 });
   const pinOk = (): NextResponse | null => {
     const c = verifyAdminPin(g.user.id, (d.pin ?? "").trim());
     return c.ok ? null : NextResponse.json({ error: c.reason, message: c.reason === "no_pin" ? "ยังไม่ได้ตั้ง PIN" : "PIN ไม่ถูกต้อง" }, { status: 401 });

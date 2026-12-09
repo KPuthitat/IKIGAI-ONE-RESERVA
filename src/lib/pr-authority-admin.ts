@@ -1,10 +1,10 @@
 // Editing the approval authority (owner only): tiers per account, the account's own approvers, who is the top executive.
 import { quotesRequired } from "./quotes";
 import { getDb, logPersonaAction } from "./db";
-import { accountApproverIds, executiveIds, tiersFor, type Rule, type Tier } from "./pr-authority";
+import { accountApproverIds, branchPositions, executiveIds, tiersFor, type Tier } from "./pr-authority";
+import { BRANCH_POSITIONS, legacyColumnOf, normalizeRule, specOf } from "./approval-rule";
 
 export class AuthorityError extends Error { constructor(public code: "invalid" | "not_found", msg: string) { super(msg); } }
-const RULES = new Set(["one_exec", "two_execs_or_top", "top_only"]);
 
 export function authoritySnapshot() {
   const db = getDb();
@@ -15,28 +15,54 @@ export function authoritySnapshot() {
       WHERE status NOT IN ('disabled','resigned','terminated') AND COALESCE(is_test_account,0) = 0 AND (role IN ('admin','super_admin') OR COALESCE(is_c_level,0) = 1 OR COALESCE(is_top_exec,0) = 1) ORDER BY top DESC, c DESC, display_name`).all() as
     Array<{ id: number; display_name: string; title_prefix: string | null; role: string; c: number; top: number }>)
     .map((u) => ({ id: u.id, name: `${u.title_prefix ?? ""}${u.display_name}`, role: u.role, cLevel: u.c === 1, top: u.top === 1 }));
-  return { accounts, globalTiers: ownTiers(null), defaultTiers: tiersFor(null), people, executiveIds: executiveIds(), quotesRequired: quotesRequired() };
+  const branches = (db.prepare("SELECT id, name FROM branches ORDER BY display_order, name").all() as Array<{ id: number; name: string }>).map((b) => ({ ...b, positions: branchPositions(b.id), explicit: explicitPositions(b.id) }));
+  const staff = (db.prepare(`SELECT id, display_name, title_prefix, nickname_th FROM users WHERE status NOT IN ('disabled','resigned','terminated') AND COALESCE(is_test_account,0) = 0 AND role IN ('staff','admin','super_admin') ORDER BY display_name`).all() as Array<{ id: number; display_name: string; title_prefix: string | null; nickname_th: string | null }>)
+    .map((u) => ({ id: u.id, name: `${u.title_prefix ?? ""}${u.display_name}${u.nickname_th ? ` (${u.nickname_th})` : ""}` }));
+  return { accounts, globalTiers: ownTiers(null), defaultTiers: tiersFor(null), people, executiveIds: executiveIds(), quotesRequired: quotesRequired(), branches, staff };
 }
 function ownTiers(accountId: number | null): Tier[] {
-  const rows = getDb().prepare(`SELECT id, account_id, up_to, rule, sort_no FROM pr_approval_tiers WHERE ${accountId == null ? "account_id IS NULL" : "account_id = ?"} ORDER BY COALESCE(up_to, 1e18), id`).all(...(accountId == null ? [] : [accountId])) as Array<{ id: number; account_id: number | null; up_to: number | null; rule: Rule; sort_no: number }>;
-  return rows.map((r) => ({ id: r.id, accountId: r.account_id, upTo: r.up_to, rule: r.rule, sortNo: r.sort_no }));
+  const rows = getDb().prepare(`SELECT id, account_id, up_to, rule, rule_spec, sort_no FROM pr_approval_tiers WHERE ${accountId == null ? "account_id IS NULL" : "account_id = ?"} ORDER BY COALESCE(up_to, 1e18), id`).all(...(accountId == null ? [] : [accountId])) as Array<{ id: number; account_id: number | null; up_to: number | null; rule: string; rule_spec: string | null; sort_no: number }>;
+  return rows.map((r) => ({ id: r.id, accountId: r.account_id, upTo: r.up_to, rule: specOf(r.rule, r.rule_spec), sortNo: r.sort_no }));
+}
+/** The positions handed out explicitly at a branch (the PERSONA supervisors are counted on top of these, not stored here). */
+function explicitPositions(branchId: number): Record<"bh" | "dh" | "sup", number[]> {
+  const out: Record<"bh" | "dh" | "sup", number[]> = { bh: [], dh: [], sup: [] };
+  for (const r of getDb().prepare("SELECT position, user_id FROM pr_approver_positions WHERE branch_id = ?").all(branchId) as Array<{ position: "bh" | "dh" | "sup"; user_id: number }>) out[r.position].push(r.user_id);
+  return out;
+}
+
+/** Hand out one branch-level position (หัวหน้าสาขา / หัวหน้าแผนก / หัวหน้างาน) at one branch: replaces that position's list. */
+export function setPositionHolders(branchId: number, position: string, userIds: number[], userId: number): void {
+  const db = getDb();
+  if (!(BRANCH_POSITIONS as string[]).includes(position)) throw new AuthorityError("invalid", "ตำแหน่งไม่ถูกต้อง");
+  if (!db.prepare("SELECT 1 FROM branches WHERE id = ?").get(branchId)) throw new AuthorityError("not_found", "ไม่พบสาขา");
+  const ids = [...new Set(userIds)];
+  if (ids.length > 30) throw new AuthorityError("invalid", "ตั้งได้ไม่เกิน 30 คนต่อตำแหน่ง");
+  for (const id of ids) if (!db.prepare("SELECT 1 FROM users WHERE id = ? AND status NOT IN ('disabled','resigned','terminated') AND COALESCE(is_test_account,0) = 0").get(id)) throw new AuthorityError("invalid", "ผู้ใช้ไม่ถูกต้อง");
+  db.transaction(() => {
+    db.prepare("DELETE FROM pr_approver_positions WHERE branch_id = ? AND position = ?").run(branchId, position);
+    const ins = db.prepare("INSERT INTO pr_approver_positions (branch_id, user_id, position) VALUES (?,?,?)");
+    ids.forEach((id) => ins.run(branchId, id, position));
+  })();
+  logPersonaAction(userId, "authority.positions", branchId);
 }
 
 /** Replace the tiers of one account (or the company-wide ones). Limits must rise; the last tier has no limit. An empty list removes them (back to the default). */
 export function setTiers(accountId: number | null, tiers: Array<{ upTo: number | null; rule: string }>, userId: number): void {
+  const norm = tiers.map((t) => ({ upTo: t.upTo, spec: normalizeRule(specOf(t.rule)) }));
   const db = getDb();
   if (accountId != null && !db.prepare("SELECT 1 FROM accounta_cash_accounts WHERE id = ? AND type = 'bank'").get(accountId)) throw new AuthorityError("not_found", "ไม่พบบัญชี");
   if (tiers.length > 8) throw new AuthorityError("invalid", "ตั้งได้ไม่เกิน 8 ขั้น");
   tiers.forEach((t, i) => {
-    if (!RULES.has(t.rule)) throw new AuthorityError("invalid", "เกณฑ์ไม่ถูกต้อง");
+    if (!norm[i].spec) throw new AuthorityError("invalid", "เกณฑ์ไม่ถูกต้อง");
     const last = i === tiers.length - 1;
     if (last ? t.upTo != null : !(typeof t.upTo === "number" && t.upTo > 0 && Number.isFinite(t.upTo))) throw new AuthorityError("invalid", last ? "ขั้นสุดท้ายต้องไม่จำกัดยอด" : "ทุกขั้นก่อนขั้นสุดท้ายต้องระบุยอดสูงสุดเป็นตัวเลขมากกว่า 0");
     if (i > 0 && !(t.upTo == null || (tiers[i - 1].upTo != null && t.upTo > (tiers[i - 1].upTo as number)))) throw new AuthorityError("invalid", "ยอดของแต่ละขั้นต้องเพิ่มขึ้นตามลำดับ");
   });
   db.transaction(() => {
     db.prepare(`DELETE FROM pr_approval_tiers WHERE ${accountId == null ? "account_id IS NULL" : "account_id = ?"}`).run(...(accountId == null ? [] : [accountId]));
-    const ins = db.prepare("INSERT INTO pr_approval_tiers (account_id, up_to, rule, sort_no) VALUES (?,?,?,?)");
-    tiers.forEach((t, i) => ins.run(accountId, t.upTo, t.rule, i + 1));
+    const ins = db.prepare("INSERT INTO pr_approval_tiers (account_id, up_to, rule, rule_spec, sort_no) VALUES (?,?,?,?,?)");
+    tiers.forEach((t, i) => ins.run(accountId, t.upTo, legacyColumnOf(norm[i].spec as string), norm[i].spec, i + 1));
   })();
   logPersonaAction(userId, accountId == null ? "authority.tiers.global" : "authority.tiers.account", accountId ?? 0);
 }

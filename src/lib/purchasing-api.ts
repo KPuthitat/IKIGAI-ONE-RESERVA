@@ -3,23 +3,32 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { canModule, getSessionUser, type SessionUser } from "./auth";
 import { getDb } from "./db";
+import { approvalState, holdsApprovingPosition, positionBranchIds } from "./pr-authority";
 import { isApprover, PurchasingError, PURCHASING_ERROR_TH, viewerOf, type Viewer } from "./purchasing";
 
 /** Branch admins with ACCOUNTA access, and every approver (C-level / super_admin) even without the module. */
-export function purchasingGate(): { user: SessionUser; viewer: Viewer } | { error: NextResponse } {
+export function purchasingGate(): { user: SessionUser; viewer: Viewer; positionOnly: boolean } | { error: NextResponse } {
   const user = getSessionUser();
   if (!user) return { error: NextResponse.json({ error: "unauthenticated" }, { status: 401 }) };
   const viewer = viewerOf(user);
-  if (!canModule(user, "accounta.manage") && !isApprover(viewer)) return { error: NextResponse.json({ error: "forbidden" }, { status: 403 }) };
-  return { user, viewer };
+  const full = canModule(user, "accounta.manage") || isApprover(viewer);
+  // a หัวหน้าสาขา / หัวหน้าแผนก / หัวหน้างาน gets in only to decide the PRs that wait for them (owner 2026-12-09)
+  if (!full && !holdsApprovingPosition(user.id)) return { error: NextResponse.json({ error: "forbidden" }, { status: 403 }) };
+  return { user, viewer, positionOnly: !full };
+}
+/** A position holder sees a PR only while it waits for them (or after they decided it). */
+export function awaitingOrDecidedBy(prId: number, userId: number): boolean {
+  const st = approvalState(prId);
+  return st.eligible.some((e) => e.id === userId) || st.approvals.some((a) => a.userId === userId);
 }
 
 /** The branches this viewer works with: approvers see the company's branches, an admin only their own. */
 export function visibleBranches(user: SessionUser, viewer: Viewer): Array<{ id: number; name: string }> {
   const db = getDb();
   if (isApprover(viewer)) return db.prepare("SELECT id, name FROM branches ORDER BY display_order, name").all() as Array<{ id: number; name: string }>;
-  if (viewer.adminBranchIds.length === 0) return [];
-  return db.prepare(`SELECT id, name FROM branches WHERE id IN (${viewer.adminBranchIds.map(() => "?").join(",")}) ORDER BY display_order, name`).all(...viewer.adminBranchIds) as Array<{ id: number; name: string }>;
+  const ids = [...new Set([...(canModule(user, "accounta.manage") ? viewer.adminBranchIds : []), ...positionBranchIds(user.id)])];
+  if (ids.length === 0) return [];
+  return db.prepare(`SELECT id, name FROM branches WHERE id IN (${ids.map(() => "?").join(",")}) ORDER BY display_order, name`).all(...ids) as Array<{ id: number; name: string }>;
 }
 
 const Item = z.object({ description: z.string().max(200), qty: z.number().positive().max(1_000_000), unit: z.string().max(20).optional(), unit_price: z.number().min(0).max(100_000_000), inventa_item_id: z.number().int().positive().nullable().optional() });
