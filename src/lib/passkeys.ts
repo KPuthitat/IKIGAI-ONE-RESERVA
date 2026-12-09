@@ -15,7 +15,18 @@ const MAX_PER_USER = 6;
 
 export type Rp = { origin: string; rpID: string };
 /** The origins an answer may come from: the configured one, and the same site over https (a base URL set to http:// by mistake must not lock everyone out). */
-export const expectedOrigins = (rp: Rp): string[] => Array.from(new Set([rp.origin, `https://${rp.rpID}`]));
+export const expectedOrigins = (rp: Rp, response?: { response: { clientDataJSON: string } }): string[] => {
+  const list = [rp.origin, `https://${rp.rpID}`];
+  // The browser only lets a page use an rpID that covers its own host, so the origin it reports is one of OUR sites (www., an app. subdomain …). Accept it when it is https and
+  // the rpID itself or a subdomain of it — never any other host.
+  const seen = originOf(response);
+  if (seen) { try { const u = new URL(seen); if (u.protocol === "https:" && (u.hostname === rp.rpID || u.hostname.endsWith(`.${rp.rpID}`)) && u.origin === seen) list.push(seen); } catch { /* ignore */ } }
+  return Array.from(new Set(list));
+};
+/** The origin the browser wrote into the signed client data (read only to compare it with our own domain; the library still verifies the signature over it). */
+export function originOf(response?: { response: { clientDataJSON: string } }): string | null {
+  try { const j = JSON.parse(Buffer.from(response?.response.clientDataJSON ?? "", "base64url").toString("utf8")); return typeof j.origin === "string" ? j.origin : null; } catch { return null; }
+}
 /** Why a check failed, as a short code the person can read out (shown on screen and written to the server log). */
 export type Diag = { reason?: string };
 function reasonOf(e: unknown): string {
@@ -92,15 +103,15 @@ export async function completeRegistration(userId: number, rp: Rp, token: string
   if (!ch) { diag.reason = "challenge_missing"; return false; }          // the cookie did not come back, or 5 minutes passed
   if (ch.userId !== userId) { diag.reason = "challenge_other_user"; return false; }
   try {
-    const v = await verifyRegistrationResponse({ response, expectedChallenge: ch.challenge, expectedOrigin: expectedOrigins(rp), expectedRPID: rp.rpID, requireUserVerification: true });
+    const v = await verifyRegistrationResponse({ response, expectedChallenge: ch.challenge, expectedOrigin: expectedOrigins(rp, response), expectedRPID: rp.rpID, requireUserVerification: true });
     if (!v.verified || !v.registrationInfo) { diag.reason = "not_verified"; return false; }
     const info = v.registrationInfo;
     getDb().prepare("INSERT INTO passkeys (user_id, credential_id, public_key, counter, transports, device_name) VALUES (?,?,?,?,?,?)")
       .run(userId, info.credentialID, Buffer.from(info.credentialPublicKey), info.counter, JSON.stringify(response.response.transports ?? []), (deviceName || "อุปกรณ์ของฉัน").trim().slice(0, 60));
     return true;
   } catch (e) {
-    diag.reason = reasonOf(e);
-    console.error(`[passkey] register failed (${diag.reason}) origin=${rp.origin} rpID=${rp.rpID}:`, e instanceof Error ? e.message : e);
+    diag.reason = reasonOf(e); if (diag.reason === "origin_mismatch") diag.reason += ` (เบราว์เซอร์ ${originOf(response) ?? "?"} · เซิร์ฟเวอร์ ${rp.origin})`;
+    console.error(`[passkey] register failed (${diag.reason}) configured=${rp.origin} rpID=${rp.rpID} browser=${originOf(response)}:`, e instanceof Error ? e.message : e);
     return false;
   }
 }
@@ -122,7 +133,7 @@ export async function completeLogin(rp: Rp, token: string | undefined, response:
   let v;
   try {
     v = await verifyAuthenticationResponse({
-      response, expectedChallenge: ch.challenge, expectedOrigin: expectedOrigins(rp), expectedRPID: rp.rpID, requireUserVerification: true,
+      response, expectedChallenge: ch.challenge, expectedOrigin: expectedOrigins(rp, response), expectedRPID: rp.rpID, requireUserVerification: true,
       authenticator: { credentialID: response.id, credentialPublicKey: new Uint8Array(row.public_key), counter: row.counter, transports: parseTransports(row.transports) }
     });
   } catch (e) { diag.reason = reasonOf(e); console.error(`[passkey] login failed (${diag.reason}) origin=${rp.origin} rpID=${rp.rpID}:`, e instanceof Error ? e.message : e); return null; }
