@@ -20,6 +20,10 @@ export default function StaffBreakSkipPage() {
   const todayBreak = user.activeBranchId
     ? breakWindowForUserDate(user.id, user.activeBranchId, today)
     : null;
+  const yesterday = new Date(new Date(`${today}T00:00:00Z`).getTime() - 86400_000).toISOString().slice(0, 10);
+  const yesterdayBreak = user.activeBranchId
+    ? breakWindowForUserDate(user.id, user.activeBranchId, yesterday)
+    : null;
 
   return (
     <div className="space-y-4">
@@ -29,12 +33,14 @@ export default function StaffBreakSkipPage() {
       </div>
       <p className="text-sm text-slate-500 -mt-2">
         ถ้าวันนี้ไม่ต้องการพัก กดขอที่นี่ <b>ก่อนถึงเวลาพัก</b> แล้วให้หัวหน้าอนุมัติ เมื่ออนุมัติแล้วเวลาพักจะไม่ถูกหัก
-        และเวลาที่ทำให้เกิน 8 ชม./วัน จะจ่ายเป็นค่าล่วงเวลา (OT)
+        และเวลาที่ทำให้เกิน 8 ชม./วัน จะจ่ายเป็นค่าล่วงเวลา (OT) — ลืมกดก็ขอย้อนหลังได้ <b>ภายใน 24 ชม. หลังกดออกงาน</b> โดยต้องใส่เหตุผล
       </p>
       <BreakSkipClient
         rows={rows}
         today={today}
         todayBreak={todayBreak}
+        yesterday={yesterday}
+        yesterdayBreak={yesterdayBreak}
         hasActiveBranch={user.activeBranchId != null}
       />
     </div>

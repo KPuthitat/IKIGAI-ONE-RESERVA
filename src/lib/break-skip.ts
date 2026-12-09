@@ -7,7 +7,9 @@
 // ot_requests: หนึ่งแถวต่อ (user, วัน) ยื่นซ้ำได้และรีเซ็ตเป็น pending.
 
 import type Database from "better-sqlite3";
-import { breakWindowForUserDate } from "@/lib/roster";
+import {
+  breakWindowForUserDate, scheduledShiftEndForUserDate
+} from "@/lib/roster";
 
 export type BreakSkipStatus = "pending" | "approved" | "rejected";
 
@@ -23,6 +25,8 @@ export type BreakSkipRow = {
   decided_at: string | null;
   decision_note: string | null;
   created_at: string;
+  /** 1 = filed after the break started / for a past day (needs a reason). */
+  is_backdated: number;
 };
 
 /** Today's date + wall-clock minutes in Asia/Bangkok. */
@@ -41,14 +45,43 @@ function hhmmToMin(hhmm: string | null | undefined): number | null {
 }
 
 export type CreateBreakSkipError =
-  | "already_approved" | "no_active_branch" | "not_today" | "no_break" | "too_late";
+  | "already_approved" | "no_active_branch" | "not_today" | "no_break" | "too_late"
+  | "reason_required" | "not_worked";
+
+/** A past request is accepted for this long after the clock-out (owner 2026-12-09). */
+export const BACKDATE_WINDOW_HOURS = 24;
+
+function prevDay(dateBkk: string): string {
+  const d = new Date(`${dateBkk}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
 
 /**
- * File (or re-file) a "work through the break" request for TODAY. Rules:
- *   • work_date must be today (BKK) — you decide before the day's break.
- *   • the day must have a scheduled break window at this branch (else nothing to
- *     skip).
- *   • it must be filed BEFORE that break starts.
+ * Epoch ms of the reference moment for the 24h window of `workDate`: the last
+ * clock-out punch of that day (up to 36h after midnight, to cover late shifts),
+ * else the scheduled shift end, else the end of the day.
+ */
+function windowReferenceMs(db: Database.Database, userId: number, branchId: number, workDate: string): number {
+  const dayStart = new Date(`${workDate}T00:00:00+07:00`).getTime();
+  const row = db.prepare(
+    "SELECT MAX(ts) AS tout FROM time_entries WHERE branch_id = ? AND user_id = ? AND type = 'out' AND ts >= ? AND ts <= ?"
+  ).get(branchId, userId, new Date(dayStart).toISOString(), new Date(dayStart + 36 * 3600_000).toISOString()) as { tout: string | null };
+  if (row.tout) return new Date(row.tout).getTime();
+  const end = hhmmToMin(scheduledShiftEndForUserDate(userId, branchId, workDate));
+  if (end != null) return dayStart + end * 60_000;
+  return dayStart + 24 * 3600_000;
+}
+
+/**
+ * File (or re-file) a "work through the break" request. Rules:
+ *   • normal: work_date is TODAY and it is filed BEFORE the break starts — no
+ *     reason needed.
+ *   • backdated (owner 2026-12-09): after the break started, or for YESTERDAY,
+ *     as long as it is within 24h of that day's clock-out. Needs a reason
+ *     (≥5 chars), the person must have actually worked that day, and the row is
+ *     flagged is_backdated so the approver sees it.
+ *   • the day must have a scheduled break window at this branch.
  * One row per (user, work_date): a pending/rejected row is overwritten, an
  * already-approved day is locked. Returns the row id or a typed error.
  */
@@ -58,12 +91,26 @@ export function createBreakSkipRequest(
 ): { id: number } | { error: CreateBreakSkipError } {
   if (args.branchId == null) return { error: "no_active_branch" };
   const now = bkkNow();
-  if (args.workDate !== now.date) return { error: "not_today" };
+  if (args.workDate !== now.date && args.workDate !== prevDay(now.date)) return { error: "not_today" };
 
   const win = breakWindowForUserDate(args.userId, args.branchId, args.workDate);
   if (!win) return { error: "no_break" };
   const breakStartMin = hhmmToMin(win.start);
-  if (breakStartMin != null && now.minutes >= breakStartMin) return { error: "too_late" };
+  const isPast = args.workDate !== now.date;
+  const lateToday = !isPast && breakStartMin != null && now.minutes >= breakStartMin;
+  const backdated = isPast || lateToday;
+  if (backdated) {
+    // Must have actually clocked in that day (a still-open shift counts).
+    const dayStart = new Date(`${args.workDate}T00:00:00+07:00`).getTime();
+    const worked = db.prepare(
+      "SELECT 1 FROM time_entries WHERE branch_id = ? AND user_id = ? AND type = 'in' AND ts >= ? AND ts <= ? LIMIT 1"
+    ).get(args.branchId, args.userId, new Date(dayStart).toISOString(), new Date(dayStart + 24 * 3600_000).toISOString());
+    if (!worked) return { error: "not_worked" };
+    if (Date.now() > windowReferenceMs(db, args.userId, args.branchId, args.workDate) + BACKDATE_WINDOW_HOURS * 3600_000) {
+      return { error: "too_late" };
+    }
+    if ((args.reason?.trim().length ?? 0) < 5) return { error: "reason_required" };
+  }
   const label = `${win.start}–${win.end}`;
 
   const existing = db.prepare(
@@ -75,16 +122,16 @@ export function createBreakSkipRequest(
   if (existing) {
     db.prepare(`
       UPDATE break_skip_requests
-      SET branch_id = ?, break_label = ?, reason = ?, status = 'pending',
+      SET branch_id = ?, break_label = ?, reason = ?, is_backdated = ?, status = 'pending',
           decided_by = NULL, decided_at = NULL, decision_note = NULL, created_at = ?
       WHERE id = ?
-    `).run(args.branchId, label, reason, new Date().toISOString(), existing.id);
+    `).run(args.branchId, label, reason, backdated ? 1 : 0, new Date().toISOString(), existing.id);
     return { id: existing.id };
   }
   const r = db.prepare(`
-    INSERT INTO break_skip_requests (user_id, branch_id, work_date, break_label, reason, status, created_at)
-    VALUES (?, ?, ?, ?, ?, 'pending', ?)
-  `).run(args.userId, args.branchId, args.workDate, label, reason, new Date().toISOString());
+    INSERT INTO break_skip_requests (user_id, branch_id, work_date, break_label, reason, is_backdated, status, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)
+  `).run(args.userId, args.branchId, args.workDate, label, reason, backdated ? 1 : 0, new Date().toISOString());
   return { id: Number(r.lastInsertRowid) };
 }
 

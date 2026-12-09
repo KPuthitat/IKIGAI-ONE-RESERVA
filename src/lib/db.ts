@@ -856,6 +856,14 @@ function runMigrations(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_break_skip_status ON break_skip_requests(status, work_date);
     CREATE INDEX IF NOT EXISTS idx_break_skip_user_date ON break_skip_requests(user_id, work_date);
   `);
+  // Backdated break-skip (owner 2026-12-09): filed after the break started, or for
+  // yesterday, within 24h of the clock-out. Needs a reason; the approver sees a flag.
+  {
+    const bsCols = db.prepare("PRAGMA table_info(break_skip_requests)").all() as Array<{ name: string }>;
+    if (!bsCols.some((c) => c.name === "is_backdated")) {
+      db.exec("ALTER TABLE break_skip_requests ADD COLUMN is_backdated INTEGER NOT NULL DEFAULT 0");
+    }
+  }
 
   // early_leave_requests (owner 2026-07-30) — a staffer who redeemed the free
   // lunch coupon but needs to leave the ≥8h shift early asks permission FIRST.
