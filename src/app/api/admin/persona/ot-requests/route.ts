@@ -4,6 +4,7 @@ import { getSessionUser } from "@/lib/auth";
 import { getDb, logPersonaAction } from "@/lib/db";
 import { verifyAdminPin } from "@/lib/admin-pin";
 import { recomputeLine } from "@/lib/payroll-compute";
+import { estimateOt, otBudget } from "@/lib/ot-budget";
 
 // POST /api/admin/persona/ot-requests
 //
@@ -27,7 +28,9 @@ const Body = z.object({
   // (requested_from), or both — at least one is required (owner 2026-07-28).
   requested_until: z.string().regex(HHMM).optional(),
   requested_from: z.string().regex(HHMM).optional(),
-  pin: z.string().min(1)
+  pin: z.string().min(1),
+  // required when the request goes beyond the OT headroom of the labour budget (owner 2026-12-09)
+  over_budget_reason: z.string().max(300).optional()
 }).refine((d) => !!d.requested_until || !!d.requested_from, { message: "time_required" });
 
 export async function POST(req: Request) {
@@ -45,7 +48,7 @@ export async function POST(req: Request) {
   if (!parsed.success) {
     return NextResponse.json({ error: "invalid_body", detail: parsed.error.flatten() }, { status: 400 });
   }
-  const { user_id, work_date, requested_until, requested_from, pin } = parsed.data;
+  const { user_id, work_date, requested_until, requested_from, pin, over_budget_reason } = parsed.data;
 
   // Adding OT is a pay change → require the admin's PIN.
   const pinRes = verifyAdminPin(user.id, pin);
@@ -67,6 +70,20 @@ export async function POST(req: Request) {
   if (target.employment_type !== "pt" && target.employment_type !== "ft") {
     return NextResponse.json({ error: "not_eligible_for_ot" }, { status: 400 });
   }
+
+  // OT against the labour budget: beyond the headroom the request is still allowed, but needs a reason and is flagged for the approver.
+  let estCost: number | null = null, overBudget = 0, overReason: string | null = null;
+  try {
+    const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+    const est = estimateOt(user_id, branchId, work_date, requested_from ?? null, requested_until ?? null);
+    const bud = otBudget(branchId, work_date.slice(0, 7), today);
+    estCost = est.cost;
+    if (bud.headroom != null && est.cost > bud.headroom) {
+      overReason = (over_budget_reason ?? "").trim();
+      if (overReason.length < 5) return NextResponse.json({ error: "ot_over_budget_reason_required", message: `งบ OT เหลือ ${Math.max(0, Math.round(bud.headroom)).toLocaleString("th-TH")} บาท แต่คำขอนี้ประมาณ ${Math.round(est.cost).toLocaleString("th-TH")} บาท — ต้องเขียนเหตุผลก่อนบันทึก`, headroom: bud.headroom, estimate: est.cost }, { status: 409 });
+      overBudget = 1;
+    }
+  } catch (e) { console.warn("[ot.admin_add] budget check failed:", e); }
 
   const now = new Date().toISOString();
   // Merge with any existing row so granting only one side (early OR late)
@@ -91,8 +108,8 @@ export async function POST(req: Request) {
     : (existing?.early_status ?? (finalFrom ? "pending" : null));
   db.prepare(`
     INSERT INTO ot_requests
-      (user_id, branch_id, work_date, requested_until, requested_from, status, early_status, decided_by, decided_at, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      (user_id, branch_id, work_date, requested_until, requested_from, status, early_status, decided_by, decided_at, created_at, est_cost, over_budget, over_budget_reason)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (user_id, work_date) DO UPDATE SET
       requested_until = excluded.requested_until,
       requested_from = excluded.requested_from,
@@ -100,8 +117,11 @@ export async function POST(req: Request) {
       status = excluded.status,
       early_status = excluded.early_status,
       decided_by = excluded.decided_by,
-      decided_at = excluded.decided_at
-  `).run(user_id, branchId, work_date, finalUntil, finalFrom, finalStatus, finalEarlyStatus, user.id, now, now);
+      decided_at = excluded.decided_at,
+      est_cost = excluded.est_cost,
+      over_budget = excluded.over_budget,
+      over_budget_reason = excluded.over_budget_reason
+  `).run(user_id, branchId, work_date, finalUntil, finalFrom, finalStatus, finalEarlyStatus, user.id, now, now, estCost, overBudget, overReason);
 
   logPersonaAction(user.id, "ot.admin_add", user_id);
 
