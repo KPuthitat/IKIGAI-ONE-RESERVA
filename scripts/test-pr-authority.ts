@@ -108,6 +108,17 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("who holds a position anywhere is known (the PR page opens for them)", A.holdsApprovingPosition(sup) && A.holdsApprovingPosition(bh) && !A.holdsApprovingPosition(plain) && A.positionBranchIds(dh).join() === String(br));
   ok("legacy rule names still work when saving tiers", (AD.setTiers(sc2, [{ upTo: null, rule: "top_only" }], owner), A.ruleFor(sc2, 1) === "top"));
 
+  // ── the approvers must match the PR's branch (owner 2026-12-09)
+  const coA = Number(db.prepare("INSERT INTO companies (name_th) VALUES ('บริษัท A')").run().lastInsertRowid), coB = Number(db.prepare("INSERT INTO companies (name_th) VALUES ('บริษัท B')").run().lastInsertRowid);
+  const brA = Number(db.prepare("INSERT INTO branches (slug, name, company_id) VALUES ('ba','CLINIC',?)").run(coA).lastInsertRowid), brB = Number(db.prepare("INSERT INTO branches (slug, name, company_id) VALUES ('bb','RESTO',?)").run(coB).lastInsertRowid);
+  db.prepare("INSERT INTO user_branches (user_id, branch_id) VALUES (?,?)").run(e1, brA); db.prepare("INSERT INTO user_branches (user_id, branch_id) VALUES (?,?)").run(e2, brB);
+  const exA = A.executivesFor(brA);
+  ok("executives of another company are not asked: company A's PR goes to its own executive, the top executive and the system owner", exA.includes(e1) && !exA.includes(e2) && exA.includes(top) && exA.includes(owner));
+  ok("a branch without a company, or no branch at all, keeps every executive", A.executivesFor(null).includes(e2) && A.executivesFor(br).includes(e2));
+  db.prepare("DELETE FROM user_branches WHERE user_id = ? AND branch_id = ?").run(e1, brA);
+  ok("a company with no executive of its own falls back to all executives (a PR is never left without approvers)", A.executivesFor(brA).includes(e2));
+  ok("eligible approvers and what a person may fill follow the same restriction", (() => { db.prepare("INSERT INTO user_branches (user_id, branch_id) VALUES (?,?)").run(e1, brA); return !A.eligibleApprovers(null, "exec", brA).includes(e2) && A.eligibleApprovers(null, "exec", brA).includes(e1) && !A.rolesFor(brA)(e2).has("exec") && A.rolesFor(brA)(e1).has("exec"); })());
+
   cleanup();
   if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
   console.log("\nall PR authority checks passed");
