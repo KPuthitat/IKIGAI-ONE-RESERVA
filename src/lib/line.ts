@@ -2103,9 +2103,9 @@ export function shiftOpenFlex(args: ShiftOpenCardArgs): LineFlexMessage {
   // supervisor to double-check), otherwise it's just skipped-with-notes
   // (amber, informational).
   const supervisorWarning =
-    "Check list ก่อนเริ่มงานยังไม่ครบถ้วน ให้หัวหน้างานตรวจสอบอีกครั้ง";
+    "รายการตรวจสอบก่อนเริ่มงานยังไม่ครบถ้วน ให้หัวหน้างานตรวจสอบอีกครั้ง";
   const summary = allDone
-    ? { text: "✓ Check list ครบทุกข้อ", color: "#059669" }
+    ? { text: "✓ รายการตรวจสอบครบทุกข้อ", color: "#059669" }
     : incompleteCount > 0
       ? {
           text: skippedCount > 0
@@ -2206,7 +2206,7 @@ export function shiftOpenFlex(args: ShiftOpenCardArgs): LineFlexMessage {
         {
           type: "box", layout: "baseline", margin: "md",
           contents: [
-            { type: "text", text: "Check list ก่อนเริ่มงาน", color: "#ffffff", size: "lg", weight: "bold", wrap: true }
+            { type: "text", text: "รายการตรวจสอบก่อนเริ่มงาน", color: "#ffffff", size: "lg", weight: "bold", wrap: true }
           ]
         }
       ]
@@ -2257,7 +2257,7 @@ export function shiftOpenFlex(args: ShiftOpenCardArgs): LineFlexMessage {
 
   return {
     type: "flex",
-    altText: `Check list ก่อนเริ่มงาน ${args.branchName} · ${dateStr} · ${args.openerName}`,
+    altText: `รายการตรวจสอบก่อนเริ่มงาน ${args.branchName} · ${dateStr} · ${args.openerName}`,
     contents: bubble
   };
 }
@@ -2298,9 +2298,9 @@ function checklistFlexBlock(
   const allDone = answerable.length > 0 && doneCount === answerable.length;
 
   const supervisorWarning =
-    "Check list ยังไม่ครบถ้วน ให้หัวหน้างานตรวจสอบอีกครั้ง";
+    "รายการตรวจสอบยังไม่ครบถ้วน ให้หัวหน้างานตรวจสอบอีกครั้ง";
   const summary = allDone
-    ? { text: "✓ Check list ครบทุกข้อ", color: "#059669" }
+    ? { text: "✓ รายการตรวจสอบครบทุกข้อ", color: "#059669" }
     : incompleteCount > 0
       ? {
           text: skippedCount > 0
@@ -2573,7 +2573,7 @@ export function shiftCloseFlex(args: ShiftCloseCardArgs): LineFlexMessage {
         {
           type: "box", layout: "baseline", margin: "md",
           contents: [
-            { type: "text", text: "Check list หลังเลิกงาน", color: "#ffffff", size: "lg", weight: "bold", wrap: true }
+            { type: "text", text: "รายการตรวจสอบหลังเลิกงาน", color: "#ffffff", size: "lg", weight: "bold", wrap: true }
           ]
         }
       ]
@@ -2620,7 +2620,7 @@ export function shiftCloseFlex(args: ShiftCloseCardArgs): LineFlexMessage {
   };
   return {
     type: "flex",
-    altText: `Check list หลังเลิกงาน ${args.branchName} · ${dateStr} · ${args.closerName}`,
+    altText: `รายการตรวจสอบหลังเลิกงาน ${args.branchName} · ${dateStr} · ${args.closerName}`,
     contents: bubble
   };
 }
@@ -2886,8 +2886,8 @@ const REPORT_TYPE_LABEL_TH: Record<
   "shift_open" | "shift_close" | "readiness_1130" | "readiness_1600",
   string
 > = {
-  shift_open:     "Check list ก่อนเริ่มงาน",
-  shift_close:    "Check list หลังเลิกงาน",
+  shift_open:     "รายการตรวจสอบก่อนเริ่มงาน",
+  shift_close:    "รายการตรวจสอบหลังเลิกงาน",
   readiness_1130: "รายงานความพร้อมรอบเช้า",
   readiness_1600: "รายงานความพร้อมรอบบ่าย"
 };

@@ -119,7 +119,7 @@ export default function ShiftCloseFlexPreview({
               <span className="text-[10px] font-bold text-rose-300 tracking-wide">NOKHOOK OS</span>
               <span className="text-[10px] text-slate-300">PERSONA • STAFF</span>
             </div>
-            <div className="text-base font-bold mt-1">Check list หลังเลิกงาน</div>
+            <div className="text-base font-bold mt-1">รายการตรวจสอบหลังเลิกงาน</div>
           </div>
 
           {/* Body */}

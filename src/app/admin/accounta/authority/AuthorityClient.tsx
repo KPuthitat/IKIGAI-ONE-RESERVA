@@ -37,7 +37,7 @@ export default function AuthorityClient() {
         <h2 className="font-bold text-slate-800">กฎเทียบใบเสนอราคา</h2>
         <label className="flex items-start gap-3 min-h-[44px] cursor-pointer">
           <input type="checkbox" className="mt-1 h-5 w-5" checked={snap.quotesRequired} onChange={(e) => act({ action: "set_quotes_required", value: e.target.checked }, e.target.checked ? "เปิดกฎเทียบใบเสนอราคาแล้ว" : "ปิดกฎเทียบใบเสนอราคาแล้ว")} />
-          <span className="text-sm"><b>บังคับเทียบใบเสนอราคาอย่างน้อย 2 ราย</b> (ยกเว้นสินค้า/บริการที่มีเพียงรายเดียวในตลาด — ต้องระบุเหตุผล) ก่อนส่งบันทึกข้อความหรือ PR · ปิดชั่วคราวได้ถ้าติดขัดช่วงนำร่อง</span>
+          <span className="text-sm"><b>บังคับเทียบใบเสนอราคาอย่างน้อย 2 ราย</b> (ยกเว้นสินค้า/บริการที่มีเพียงรายเดียวในตลาด — ต้องระบุเหตุผล) ก่อนส่งบันทึกข้อความหรือใบขอซื้อ · ปิดชั่วคราวได้ถ้าติดขัดช่วงนำร่อง</span>
         </label>
       </section>
 
@@ -57,7 +57,7 @@ export default function AuthorityClient() {
 
       <PositionsSection branches={snap.branches} staff={snap.staff} onSave={(branchId, position, ids, label) => act({ action: "set_positions", branchId, position, userIds: ids }, `บันทึก${label}แล้ว`)} />
 
-      <TierSection title="ค่าเริ่มต้นทั้งบริษัท" hint="ใช้กับ PR ที่ไม่ระบุบัญชี หรือบัญชีที่ไม่ได้ตั้งขั้นเอง" tiers={snap.globalTiers} fallback={snap.defaultTiers} onSave={(t) => act({ action: "set_tiers", accountId: null, tiers: t }, "บันทึกค่าเริ่มต้นแล้ว")} />
+      <TierSection title="ค่าเริ่มต้นทั้งบริษัท" hint="ใช้กับใบขอซื้อที่ไม่ระบุบัญชี หรือบัญชีที่ไม่ได้ตั้งขั้นเอง" tiers={snap.globalTiers} fallback={snap.defaultTiers} onSave={(t) => act({ action: "set_tiers", accountId: null, tiers: t }, "บันทึกค่าเริ่มต้นแล้ว")} />
 
       {snap.accounts.map((a) => (
         <section key={a.id} className="space-y-3">

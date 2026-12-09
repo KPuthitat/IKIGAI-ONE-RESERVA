@@ -112,7 +112,7 @@ export function usageTable(year: number, branchIds: number[]): BudgetUsage[] {
 }
 
 /** The text a PR opened without a Memo starts with (owner 2026-12-08: prepared so nobody types it each time); an executive can change it in purchasing_settings 'memo_skip_default'. */
-export const DEFAULT_MEMO_SKIP_REASON = "สั่งซื้อวัตถุดิบ/ของใช้ประจำตามโควตา และอยู่ในอำนาจอนุมัติของใบขอซื้อ (PR) จึงไม่จัดทำบันทึกข้อความ";
+export const DEFAULT_MEMO_SKIP_REASON = "สั่งซื้อวัตถุดิบ/ของใช้ประจำตามโควตา และอยู่ในอำนาจอนุมัติของใบขอซื้อจึงไม่จัดทำบันทึกข้อความ";
 export function memoSkipDefault(): string {
   const v = (getDb().prepare("SELECT value FROM purchasing_settings WHERE key = 'memo_skip_default'").get() as { value: string } | undefined)?.value?.trim();
   return v || DEFAULT_MEMO_SKIP_REASON;

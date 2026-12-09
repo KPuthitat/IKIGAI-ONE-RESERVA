@@ -40,7 +40,7 @@ export default function AccountaVendorsPage() {
         </p>
       </div>
       <div className="card flex items-center justify-between gap-3 flex-wrap text-sm">
-        <span className="text-slate-600">ก่อนทำงานกับ vendor ใหม่ ให้ลงทะเบียนและตอบ Check list 8 ข้อ (มี VAT ไหม · เครดิต · วิธีชำระ · แบบบิล · ส่งบิลพร้อมของไหม · เอกสารออนไลน์ไหม · ส่งวันไหน · ถึงในกี่วัน)</span>
+        <span className="text-slate-600">ก่อนทำงานกับ vendor ใหม่ ให้ลงทะเบียนและตอบรายการตรวจสอบ 8 ข้อ (มี VAT ไหม · เครดิต · วิธีชำระ · แบบบิล · ส่งบิลพร้อมของไหม · เอกสารออนไลน์ไหม · ส่งวันไหน · ถึงในกี่วัน)</span>
         <Link href="/admin/accounta/vendors/register" className="btn-primary !py-1.5">ลงทะเบียนคู่ค้า →</Link>
       </div>
       <VendorsClient initialVendors={listVendorsManage(branchId)} initialGroups={similarVendorGroups(branchId)} initialMerges={recentMerges(branchId)} />

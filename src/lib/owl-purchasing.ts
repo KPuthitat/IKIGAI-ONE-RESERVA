@@ -94,7 +94,7 @@ export function handlePurchasingSetup(a: { groupId: string; lineUserId?: string;
   if (ids.length === 0) return hint;
   for (const id of ids) getDb().prepare("INSERT OR IGNORE INTO owl_purchasing_branches (group_id, branch_id, set_by) VALUES (?, ?, ?)").run(a.groupId, id, owner.id);
   const now = purchasingGroupBranches(a.groupId);
-  return `ตั้งกลุ่มนี้เป็นกลุ่มจัดซื้อแล้วครับ สาขาในกลุ่มนี้: ${now.map((b) => b.name).join(", ")}\nคนที่มีสิทธิ์คีย์ PR แท็กนกฮูกพร้อมรายการสั่งของได้เลย ถ้ากลุ่มมีหลายสาขา ให้เขียนชื่อสาขาไว้ในข้อความ (เช่น “สั่งของ นามะ …”) นกฮูกจะเตรียม PR ร่างให้ (ต้องกดยืนยัน)`;
+  return `ตั้งกลุ่มนี้เป็นกลุ่มจัดซื้อแล้วครับ สาขาในกลุ่มนี้: ${now.map((b) => b.name).join(", ")}\nคนที่มีสิทธิ์คีย์ใบขอซื้อแท็กนกฮูกพร้อมรายการสั่งของได้เลย ถ้ากลุ่มมีหลายสาขา ให้เขียนชื่อสาขาไว้ในข้อความ (เช่น “สั่งของ นามะ …”) นกฮูกจะเตรียมใบขอซื้อร่างให้ (ต้องกดยืนยัน)`;
 }
 
 function viewerForLine(line: string | undefined, branchId: number): { name: string; viewer: Viewer } | null {
@@ -125,10 +125,10 @@ function resolveBranch(groupBranches: Br[], text: string, line: string | undefin
   if (!line) return { reply: "ผู้สั่งต้องผูก LINE กับระบบก่อนครับ" };
   const named = branchesNamedIn(text, groupBranches);
   if (named.length > 1) return { reply: `ข้อความมีหลายสาขา (${named.map((b) => b.name).join(", ")}) ครับ กรุณาแยกส่งทีละสาขา` };
-  if (named[0]) return viewerForLine(line, named[0].id) ? { branch: named[0] } : { reply: `ผู้สั่งไม่มีสิทธิ์คีย์ PR ของสาขา ${named[0].name} ครับ (หัวหน้าสาขา หรือผู้ที่ได้รับมอบหมายและหัวหน้ากดรับทราบแล้ววันนี้)` };
+  if (named[0]) return viewerForLine(line, named[0].id) ? { branch: named[0] } : { reply: `ผู้สั่งไม่มีสิทธิ์คีย์ใบขอซื้อของสาขา ${named[0].name} ครับ (หัวหน้าสาขา หรือผู้ที่ได้รับมอบหมายและหัวหน้ากดรับทราบแล้ววันนี้)` };
   const mine = groupBranches.filter((b) => viewerForLine(line, b.id));
   if (mine.length === 1) return { branch: mine[0] };
-  if (mine.length === 0) return { reply: "ผู้สั่งต้องผูก LINE กับระบบและมีสิทธิ์คีย์ PR ของสาขาในกลุ่มนี้ก่อนครับ (หัวหน้าสาขา หรือผู้ที่ได้รับมอบหมายและหัวหน้ากดรับทราบแล้ววันนี้)" };
+  if (mine.length === 0) return { reply: "ผู้สั่งต้องผูก LINE กับระบบและมีสิทธิ์คีย์ใบขอซื้อของสาขาในกลุ่มนี้ก่อนครับ (หัวหน้าสาขา หรือผู้ที่ได้รับมอบหมายและหัวหน้ากดรับทราบแล้ววันนี้)" };
   return { choose: mine };
 }
 
@@ -140,7 +140,7 @@ export function vendorLinkCard(branch: { id: number; name: string }, vendor: { i
     header: { type: "box" as const, layout: "vertical" as const, backgroundColor: "#14532d", paddingAll: "14px", contents: [{ type: "text" as const, text: `สั่งของ ${vendor.name}`, color: "#ffffff", weight: "bold" as const, size: "md" as const, wrap: true }] },
     body: { type: "box" as const, layout: "vertical" as const, spacing: "sm" as const, paddingAll: "14px", contents: [
       { type: "text" as const, text: branch.name, weight: "bold" as const, size: "md" as const, color: "#1a1a2e" },
-      { type: "text" as const, text: "กดปุ่มเพื่อเข้าไปเลือกสินค้าและจำนวนของร้านนี้ แล้วบันทึกเป็นใบขอซื้อ (PR) ในระบบ", size: "sm" as const, color: "#1a1a2e", wrap: true } ] },
+      { type: "text" as const, text: "กดปุ่มเพื่อเข้าไปเลือกสินค้าและจำนวนของร้านนี้ แล้วบันทึกเป็นใบขอซื้อในระบบ", size: "sm" as const, color: "#1a1a2e", wrap: true } ] },
     footer: { type: "box" as const, layout: "vertical" as const, contents: [{ type: "button" as const, style: "primary" as const, color: "#15803d", action: { type: "uri" as const, label: "เลือกสินค้า", uri: url } }] }
   } } };
 }
@@ -176,7 +176,7 @@ function answerBranchAsk(a: { groupId: string; lineUserId?: string; text: string
   const named = branchesNamedIn(a.text, groupBranches);
   if (named.length !== 1) return quiet ? undefined : `ไม่แน่ใจว่าสาขาไหนครับ พิมพ์ชื่อสาขาเดียว (${groupBranches.map((b) => b.name).join(" / ")}) หรือพิมพ์ “ยกเลิก”`;
   const b = named[0];
-  if (!viewerForLine(a.lineUserId, b.id)) { del(); return `ผู้สั่งไม่มีสิทธิ์คีย์ PR ของสาขา ${b.name} ครับ`; }
+  if (!viewerForLine(a.lineUserId, b.id)) { del(); return `ผู้สั่งไม่มีสิทธิ์คีย์ใบขอซื้อของสาขา ${b.name} ครับ`; }
   const v = vendorNamedIn(b.id, a.text.replace(new RegExp(branchAliases(b).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "gi"), " "));
   if (typeof v === "object") { del(); return vendorLinkCard(b, v); }
   getDb().prepare("UPDATE owl_pr_asks SET branch_id = ?, created_at = CURRENT_TIMESTAMP WHERE group_id = ? AND issuer_line = ?").run(b.id, a.groupId, a.lineUserId);
@@ -187,7 +187,7 @@ function answerVendorAsk(a: { groupId: string; lineUserId?: string; text: string
   if (!branch || !a.lineUserId) return undefined;
   const del = () => getDb().prepare("DELETE FROM owl_pr_asks WHERE group_id = ? AND issuer_line = ?").run(a.groupId, a.lineUserId);
   if (/^(ยกเลิก|ไม่สั่ง|ไม่เอา)/.test(a.text.trim())) { del(); return "ยกเลิกแล้วครับ"; }
-  if (!viewerForLine(a.lineUserId, branch.id)) { del(); return `ผู้สั่งไม่มีสิทธิ์คีย์ PR ของสาขา ${branch.name} แล้วครับ`; }
+  if (!viewerForLine(a.lineUserId, branch.id)) { del(); return `ผู้สั่งไม่มีสิทธิ์คีย์ใบขอซื้อของสาขา ${branch.name} แล้วครับ`; }
   const v = vendorNamedIn(branch.id, a.text);
   if (typeof v === "object") { del(); return vendorLinkCard(branch, v); }
   if (quiet && v === "none") return undefined;   // untagged chatter that matches nothing: stay silent
@@ -218,7 +218,7 @@ export async function handleOrderMessage(a: {
   if (!a.lineUserId) return undefined;
   const branchId = branch.id;
   const who = viewerForLine(a.lineUserId, branchId);
-  if (!who) return `ผู้สั่งไม่มีสิทธิ์คีย์ PR ของสาขา ${branch.name} ครับ (หัวหน้าสาขา หรือผู้ที่ได้รับมอบหมายและหัวหน้ากดรับทราบแล้ววันนี้)`;
+  if (!who) return `ผู้สั่งไม่มีสิทธิ์คีย์ใบขอซื้อของสาขา ${branch.name} ครับ (หัวหน้าสาขา หรือผู้ที่ได้รับมอบหมายและหัวหน้ากดรับทราบแล้ววันนี้)`;
   if (!materialCategoryName()) return "ยังไม่มีหมวดวัตถุดิบ (GD) ในระบบครับ";
   const today = a.today ?? new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
   let parsed: ParsedOrder;
@@ -240,7 +240,7 @@ export async function handleOrderMessage(a: {
     e.lines.push(l); byVendor.set(m.name, e);
   }
   if (none.length || amb.length) {
-    return `ยังไม่สร้าง PR ครับ เพราะชื่อผู้จำหน่ายไม่ตรงกับระบบ:\n${none.map((v) => `• ${v} — ไม่พบในรายชื่อ`).join("\n")}${none.length && amb.length ? "\n" : ""}${amb.map((v) => `• ${v} — ตรงหลายราย`).join("\n")}\nแก้ชื่อในข้อความให้ตรง หรือให้เพิ่ม vendor ที่ ACCOUNTA → ผู้จำหน่าย / คู่ค้า แล้วส่งใหม่ครับ`;
+    return `ยังไม่สร้างใบขอซื้อครับ เพราะชื่อผู้จำหน่ายไม่ตรงกับระบบ:\n${none.map((v) => `• ${v} — ไม่พบในรายชื่อ`).join("\n")}${none.length && amb.length ? "\n" : ""}${amb.map((v) => `• ${v} — ตรงหลายราย`).join("\n")}\nแก้ชื่อในข้อความให้ตรง หรือให้เพิ่ม vendor ที่ ACCOUNTA → ผู้จำหน่าย / คู่ค้า แล้วส่งใหม่ครับ`;
   }
 
   const draft: Draft = { date: parsed.date ?? today, vendors: [...byVendor.values()].map((v) => ({ vendorId: v.id, vendorName: v.name, items: v.lines.map((l) => ({ description: l.item, qty: l.qty, unit: l.unit, unit_price: Math.round((l.total / l.qty) * 100) / 100 })) })) };
@@ -252,15 +252,15 @@ export async function handleOrderMessage(a: {
     ...draft.vendors.map((v) => `• ${v.vendorName}: ${baht(v.items.reduce((s, i) => s + i.qty * i.unit_price, 0))} บาท (${v.items.length} รายการ)`),
     `รวม ${baht(sum)} บาท${parsed.statedTotal != null ? ` (ข้อความเขียน ${baht(parsed.statedTotal)})` : ""}`,
     ...(mismatch ? ["⚠ ยอดรวมที่เขียนไม่ตรงกับผลรวมรายการ กรุณาตรวจก่อนกดยืนยัน"] : []),
-    "สร้างเป็น PR สถานะ “ร่าง” ยังไม่ส่งอนุมัติ ตรวจ/แก้ในระบบก่อนส่ง", "กดยืนยันภายใน 5 นาที เฉพาะผู้สั่งเท่านั้นที่กดได้"
+    "สร้างเป็นใบขอซื้อสถานะ “ร่าง” ยังไม่ส่งอนุมัติ ตรวจ/แก้ในระบบก่อนส่ง", "กดยืนยันภายใน 5 นาที เฉพาะผู้สั่งเท่านั้นที่กดได้"
   ];
-  return { flex: { type: "flex", altText: `ยืนยันสร้าง PR ร่าง ${draft.vendors.length} ใบ`, contents: {
+  return { flex: { type: "flex", altText: `ยืนยันสร้างใบขอซื้อร่าง ${draft.vendors.length} ใบ`, contents: {
     type: "bubble", size: "kilo",
-    header: { type: "box", layout: "vertical", backgroundColor: mismatch ? "#92400e" : "#14532d", paddingAll: "14px", contents: [{ type: "text", text: "ยืนยันสร้าง PR ร่างจากรายการสั่งของ", color: "#ffffff", weight: "bold", size: "md", wrap: true }] },
+    header: { type: "box", layout: "vertical", backgroundColor: mismatch ? "#92400e" : "#14532d", paddingAll: "14px", contents: [{ type: "text", text: "ยืนยันสร้างใบขอซื้อร่างจากรายการสั่งของ", color: "#ffffff", weight: "bold", size: "md", wrap: true }] },
     body: { type: "box", layout: "vertical", spacing: "sm", paddingAll: "14px", contents: lines.map((t, i) => ({ type: "text", text: t, size: i === 0 ? "md" : "sm", weight: i === 0 ? "bold" : "regular", color: "#1a1a2e", wrap: true })) },
     footer: { type: "box", layout: "horizontal", spacing: "sm", contents: [
       { type: "button", style: "secondary", action: { type: "postback", label: "ยกเลิก", data: dataOf("n", id, a.lineUserId, a.secret) } },
-      { type: "button", style: "primary", color: "#15803d", action: { type: "postback", label: "สร้าง PR ร่าง", data: dataOf("y", id, a.lineUserId, a.secret) } }] }
+      { type: "button", style: "primary", color: "#15803d", action: { type: "postback", label: "สร้างใบขอซื้อร่าง", data: dataOf("y", id, a.lineUserId, a.secret) } }] }
   } } };
 }
 
@@ -276,12 +276,12 @@ export function handlePrPostback(a: { data: string; groupId: string; lineUserId?
   const db = getDb();
   const row = db.prepare("SELECT * FROM owl_pr_drafts WHERE id = ? AND group_id = ?").get(Number(idStr), a.groupId) as { id: number; branch_id: number; payload: string; used_at: string | null } | undefined;
   if (!row) return null;
-  if (kind === "n") { db.prepare("UPDATE owl_pr_drafts SET used_at = datetime('now') WHERE id = ? AND used_at IS NULL").run(row.id); return "ยกเลิกแล้วครับ ไม่ได้สร้าง PR"; }
+  if (kind === "n") { db.prepare("UPDATE owl_pr_drafts SET used_at = datetime('now') WHERE id = ? AND used_at IS NULL").run(row.id); return "ยกเลิกแล้วครับ ไม่ได้สร้างใบขอซื้อ"; }
   if (kind !== "y") return null;
   // claim first so a double tap can never create twins
   if (db.prepare("UPDATE owl_pr_drafts SET used_at = datetime('now') WHERE id = ? AND used_at IS NULL").run(row.id).changes === 0) return "รายการนี้ถูกดำเนินการไปแล้วครับ";
   const who = viewerForLine(a.lineUserId, row.branch_id);
-  if (!who) { db.prepare("UPDATE owl_pr_drafts SET used_at = NULL WHERE id = ?").run(row.id); return "สิทธิ์คีย์ PR ของท่านใช้ไม่ได้แล้วครับ"; }
+  if (!who) { db.prepare("UPDATE owl_pr_drafts SET used_at = NULL WHERE id = ?").run(row.id); return "สิทธิ์คีย์ใบขอซื้อของท่านใช้ไม่ได้แล้วครับ"; }
   const d = JSON.parse(row.payload) as Draft;
   const made: string[] = [];
   try {
@@ -298,7 +298,7 @@ export function handlePrPostback(a: { data: string; groupId: string; lineUserId?
     db.prepare("UPDATE owl_pr_drafts SET used_at = NULL WHERE id = ?").run(row.id);
     return e instanceof PurchasingError ? `สร้างไม่สำเร็จ: ${PURCHASING_ERROR_TH[e.code]}` : "สร้างไม่สำเร็จ ลองใหม่อีกครั้งครับ";
   }
-  return `สร้าง PR ร่างแล้ว ${made.length} ใบครับ\n${made.map((m) => `• ${m}`).join("\n")}\nเปิดตรวจ/แก้ที่ระบบจัดซื้อ แล้วกดส่งอนุมัติ (ยังไม่ได้ส่ง)`;
+  return `สร้างใบขอซื้อร่างแล้ว ${made.length} ใบครับ\n${made.map((m) => `• ${m}`).join("\n")}\nเปิดตรวจ/แก้ที่ระบบจัดซื้อ แล้วกดส่งอนุมัติ (ยังไม่ได้ส่ง)`;
 }
 
 // ── answers without the tag (owner 2026-12-07): ONLY the reply to a question the bot itself opened for that person, for 10 minutes ──

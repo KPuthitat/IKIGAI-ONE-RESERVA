@@ -637,7 +637,7 @@ function DayDetail({
                     <td className="py-1 px-2">
                       <div className="text-slate-700 flex items-center gap-1.5 flex-wrap">
                         {r.channel || (auto ? "ยอดขายรวม" : "—")}
-                        {auto && <span className="text-[9px] font-normal bg-sky-50 text-sky-700 border border-sky-200 rounded-full px-1.5 py-px">Check list หลังเลิกงาน</span>}
+                        {auto && <span className="text-[9px] font-normal bg-sky-50 text-sky-700 border border-sky-200 rounded-full px-1.5 py-px">รายการตรวจสอบหลังเลิกงาน</span>}
                         {!!r.is_outstanding && (r.settled_date
                           ? <span className="text-[9px] font-normal bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full px-1.5 py-px">รับชำระแล้ว</span>
                           : <span className="text-[9px] font-normal bg-amber-50 text-amber-700 border border-amber-200 rounded-full px-1.5 py-px">ค้างชำระ</span>)}
@@ -657,7 +657,7 @@ function DayDetail({
                       {auto ? (
                         <button type="button" onClick={() => { setPinRow(r); setRowErr(null); }} disabled={savingId === r.id}
                           className="text-[11px] text-slate-400 hover:text-rose-600 disabled:opacity-50"
-                          title="ยอดนี้มาจาก Check list หลังเลิกงาน — กดแล้วจะให้ใส่ PIN ยืนยัน">ลบออก</button>
+                          title="ยอดนี้มาจากรายการตรวจสอบหลังเลิกงาน — กดแล้วจะให้ใส่ PIN ยืนยัน">ลบออก</button>
                       ) : editing ? (
                         <>
                           <button type="button" onClick={() => saveAmount(r)} disabled={savingId === r.id}
@@ -917,7 +917,7 @@ function DayDetail({
 
       {pinRow && (
         <PinPromptModal
-          title="ลบยอดจาก Check list หลังเลิกงาน"
+          title="ลบยอดจากรายการตรวจสอบหลังเลิกงาน"
           description={<>ยอด <b>{pinRow.channel || "ยอดขายรวม"} ฿{fmtMoney(pinRow.amount)}</b> มาจากรายงานปิดกะ — ใส่ PIN เพื่อยืนยันการลบ (จะกลับมาอีกถ้าปิดกะวันนี้ใหม่)</>}
           submitLabel="ลบ"
           onSubmit={delAuto}
@@ -1027,7 +1027,7 @@ function FinancialAnalysisCard({
 
       {!analysis && !error && !loading && (
         <p className="mt-3 text-[11px] text-slate-400">
-          วิเคราะห์จากตัวเลขรอบที่กำลังดูอยู่ — สุขภาพการเงิน จุดแข็ง สัญญาณเตือน ต้นทุน %COG และคำแนะนำลงมือทำ
+          วิเคราะห์จากตัวเลขรอบที่กำลังดูอยู่ — สุขภาพการเงิน จุดแข็ง สัญญาณเตือน ต้นทุน %ต้นทุนสินค้าและคำแนะนำลงมือทำ
         </p>
       )}
     </div>
@@ -1331,7 +1331,7 @@ export default function LedgerDashboardClient({
                 <span className="text-xs text-slate-500">
                   สั่งซื้อได้วันนี้ ·{" "}
                   <span className={`text-sm font-bold ${cogColor}`}>
-                    COG ตอนนี้ {cogNow != null ? `${cogNow.toLocaleString("th-TH", { maximumFractionDigits: 1 })}%` : "—"}
+                    ต้นทุนสินค้าตอนนี้ {cogNow != null ? `${cogNow.toLocaleString("th-TH", { maximumFractionDigits: 1 })}%` : "—"}
                   </span>{" "}
                   (เป้า {q.goalPct != null ? `${q.goalPct}%–${q.budgetPct}%` : `≤${q.budgetPct}%`})
                 </span>
@@ -1401,9 +1401,9 @@ export default function LedgerDashboardClient({
                 <div className="text-[11px] leading-relaxed text-slate-600">
                   ตั้งแต่วันนี้ต้องขายให้ได้{" "}
                   {q.goalPct != null ? (
-                    <><span className="font-semibold text-emerald-800">{fmtMoney(q.reqSalesCeil)} บาท–{fmtMoney(q.reqSalesGoal)} บาท</span>/วัน เพื่อคุม COG {q.budgetPct}%→{q.goalPct}%</>
+                    <><span className="font-semibold text-emerald-800">{fmtMoney(q.reqSalesCeil)} บาท–{fmtMoney(q.reqSalesGoal)} บาท</span>/วัน เพื่อคุมต้นทุนสินค้า {q.budgetPct}%→{q.goalPct}%</>
                   ) : (
-                    <><span className="font-semibold text-emerald-800">{fmtMoney(q.reqSalesCeil)} บาท</span>/วัน เพื่อคุม COG ≤{q.budgetPct}%</>
+                    <><span className="font-semibold text-emerald-800">{fmtMoney(q.reqSalesCeil)} บาท</span>/วัน เพื่อคุมต้นทุนสินค้า ≤{q.budgetPct}%</>
                   )}
                   <span className="text-slate-400"> · อิงอัตราซื้อวัตถุดิบจริง</span>
                 </div>

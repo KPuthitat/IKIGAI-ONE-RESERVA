@@ -736,14 +736,14 @@ export default function BranchSettingsForm({
                     </div>
                   </div>
                   <div>
-                    <label className="label !text-xs">%COG เพดาน (Y)</label>
+                    <label className="label !text-xs">%ต้นทุนสินค้าเพดาน (Y)</label>
                     <input type="number" inputMode="decimal" min={0} max={100} className="input"
                       value={matPct} placeholder="เช่น 40"
                       onChange={(e) => setMatPct(e.target.value)} />
                   </div>
                 </div>
                 <div>
-                  <label className="label !text-xs">%COG เป้าหมาย (แคบกว่า · ทางเลือก)</label>
+                  <label className="label !text-xs">%ต้นทุนสินค้าเป้าหมาย (แคบกว่า · ทางเลือก)</label>
                   <input type="number" inputMode="decimal" min={0} max={100} className="input sm:!w-1/2"
                     value={matPct2} placeholder="เช่น 35 (เว้นว่าง = ไม่ทำช่วง)"
                     onChange={(e) => setMatPct2(e.target.value)} />
@@ -754,7 +754,7 @@ export default function BranchSettingsForm({
                   <input type="number" inputMode="decimal" min={0} max={100} className="input sm:!w-1/2"
                     value={matReserve} placeholder="เช่น 5 (เว้นว่าง = ไม่มีเงินสำรอง)"
                     onChange={(e) => setMatReserve(e.target.value)} />
-                  <p className="text-[11px] text-slate-400 mt-1">โควตาเดือน = ยอดคาดการณ์ × (%COG เพดาน + เงินสำรอง%) เช่น 300,000 × (40% + 5%) = 135,000</p>
+                  <p className="text-[11px] text-slate-400 mt-1">โควตาเดือน = ยอดคาดการณ์ × (%ต้นทุนสินค้าเพดาน + เงินสำรอง%) เช่น 300,000 × (40% + 5%) = 135,000</p>
                 </div>
                 <div>
                   <label className="label !text-xs">วันที่สั่งซื้อได้ (สัปดาห์ละครั้ง)</label>

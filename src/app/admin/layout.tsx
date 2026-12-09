@@ -258,7 +258,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       items: [
         // in the order the work happens (owner 2026-12-08): memo → PR / PO → goods into stock → follow it all
         ...(memoUser ? [{ href: "/admin/memos", label: "บันทึกข้อความ · ลงนาม", badge: memoAwaiting > 0 ? memoAwaiting : undefined, step: 1 }] : []),
-        ...(canModule(user, "accounta.manage") || viewerOf(user).isCLevel ? [{ href: "/admin/accounta/purchasing", label: "ใบขอซื้อ (PR) · ใบสั่งซื้อ (PO)", step: memoUser ? 2 : undefined }] : prDecider ? [{ href: "/admin/accounta/purchasing", label: "ใบขอซื้อ (PR) ที่รอท่านอนุมัติ" }] : []),
+        ...(canModule(user, "accounta.manage") || viewerOf(user).isCLevel ? [{ href: "/admin/accounta/purchasing", label: "ใบขอซื้อ · ใบสั่งซื้อ", step: memoUser ? 2 : undefined }] : prDecider ? [{ href: "/admin/accounta/purchasing", label: "ใบขอซื้อที่รอท่านอนุมัติ" }] : []),
         ...(memoUser ? [{ href: "/staff/inventa", label: "คลังสินค้า (INVENTA)", step: 3 }] : []),
         ...(memoUser ? [{ href: "/admin/purchase-flow", label: "ติดตามการจัดซื้อ (Flow)", step: 4 }] : [])
       ]
@@ -281,7 +281,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         { href: "/admin/accounta/receivables", label: "ลูกหนี้ค้างชำระ" },
         { href: "/admin/accounta/vendors", label: "ผู้จำหน่าย / คู่ค้า" },
         { href: "/admin/accounta/vendors/register", label: "ลงทะเบียนคู่ค้า" },
-        { href: "/admin/accounta/purchasing", label: "OPEX/CAPEX · PR/PO" },
+        { href: "/admin/accounta/purchasing", label: "งบประมาณ · ใบขอซื้อ · ใบสั่งซื้อ" },
         { href: "/admin/accounta/funding", label: "เงินโอนระหว่างบัญชี (ขอเบิกเงิน)", badge: fundingAwaiting > 0 ? fundingAwaiting : undefined },
         { href: "/admin/accounta/cash-accounts", label: "ช่องทางการเงิน / บัญชี" },
         { href: "/admin/accounta/reconcile", label: "กระทบยอดบัญชีธนาคาร" },

@@ -54,17 +54,17 @@ export default function CostRuleBar({ rule, label, compact = false, href, note }
 
           {compact && (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-600">
-              <span><b className="text-blue-700">COG</b> {pct1(cog?.pct ?? null)}</span>
-              <span><b className="text-violet-700">COL</b> {pct1(col?.pct ?? null)}{(col?.amount ?? 0) <= 0 ? " ⚠ ยังไม่มีค่าแรง" : ""}</span>
-              <span><b className="text-slate-700">Prime cost</b> {pct1(sales > 0 ? Math.round((prime / sales) * 1000) / 10 : null)}</span>
+              <span><b className="text-blue-700">ต้นทุนสินค้า</b> {pct1(cog?.pct ?? null)}</span>
+              <span><b className="text-violet-700">ค่าแรง</b> {pct1(col?.pct ?? null)}{(col?.amount ?? 0) <= 0 ? " ⚠ ยังไม่มีค่าแรง" : ""}</span>
+              <span><b className="text-slate-700">ต้นทุนหลัก</b> {pct1(sales > 0 ? Math.round((prime / sales) * 1000) / 10 : null)}</span>
               <span><b className="text-amber-700">หมวดอื่น</b> {pct1(sales > 0 ? Math.round((otherTotal / sales) * 1000) / 10 : null)}</span>
               {excluded > 0 && <span className="text-slate-400">ไม่รวม CapEx/เงินกู้ ฿{fmtMoney(excluded)}</span>}
             </div>
           )}
           {!compact && <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-            <div className="rounded-lg bg-blue-50 py-1.5"><div className="text-[10px] text-slate-500">COG</div><div className="text-lg font-bold text-blue-700 tabular-nums">{pct1(cog?.pct ?? null)}</div></div>
-            <div className="rounded-lg bg-violet-50 py-1.5"><div className="text-[10px] text-slate-500">COL</div><div className="text-lg font-bold text-violet-700 tabular-nums">{pct1(col?.pct ?? null)}</div></div>
-            <div className="rounded-lg bg-slate-50 py-1.5" title="COG + COL"><div className="text-[10px] text-slate-500">Prime cost</div><div className="text-lg font-bold text-slate-700 tabular-nums">{pct1(sales > 0 ? Math.round((prime / sales) * 1000) / 10 : null)}</div></div>
+            <div className="rounded-lg bg-blue-50 py-1.5"><div className="text-[10px] text-slate-500">ต้นทุนสินค้า</div><div className="text-lg font-bold text-blue-700 tabular-nums">{pct1(cog?.pct ?? null)}</div></div>
+            <div className="rounded-lg bg-violet-50 py-1.5"><div className="text-[10px] text-slate-500">ค่าแรง</div><div className="text-lg font-bold text-violet-700 tabular-nums">{pct1(col?.pct ?? null)}</div></div>
+            <div className="rounded-lg bg-slate-50 py-1.5" title="ต้นทุนสินค้า + ค่าแรง"><div className="text-[10px] text-slate-500">ต้นทุนหลัก</div><div className="text-lg font-bold text-slate-700 tabular-nums">{pct1(sales > 0 ? Math.round((prime / sales) * 1000) / 10 : null)}</div></div>
             <div className="rounded-lg bg-amber-50 py-1.5"><div className="text-[10px] text-slate-500">หมวดอื่นรวม</div><div className="text-lg font-bold text-amber-700 tabular-nums">{pct1(sales > 0 ? Math.round((otherTotal / sales) * 1000) / 10 : null)}</div></div>
           </div>}
 
@@ -98,11 +98,11 @@ export default function CostRuleBar({ rule, label, compact = false, href, note }
           )}
           {!compact && (col?.amount ?? 0) <= 0 && (
             <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-              ⚠ ช่วงนี้ยังไม่มีค่าแรง (COL) ในระบบ — ยังไม่ได้สร้าง/บันทึกรอบเงินเดือนของวันที่ทำงานในช่วงนี้ กำไรจึงสูงกว่าความเป็นจริง
+              ⚠ ช่วงนี้ยังไม่มีค่าแรงในระบบ — ยังไม่ได้สร้าง/บันทึกรอบเงินเดือนของวันที่ทำงานในช่วงนี้ กำไรจึงสูงกว่าความเป็นจริง
             </div>
           )}
           {!compact && <p className="text-[11px] text-slate-400">
-            COL = เงินเดือน/ค่าจ้าง + ภาษีหัก ณ ที่จ่าย + ประกันสังคม นับตามวันที่ทำงานจริง (ไม่ใช่วันจ่ายเงิน) · เซอร์วิสชาร์จนับในเดือนที่เกิด · ไม่รวมรายการลงทุน (CapEx) และเงินกู้ · ตัวหาร = ยอดขายเท่านั้น (ไม่รวมเงินยืม/เงินกู้)
+            ค่าแรง = เงินเดือน/ค่าจ้าง + ภาษีหัก ณ ที่จ่าย + ประกันสังคม นับตามวันที่ทำงานจริง (ไม่ใช่วันจ่ายเงิน) · เซอร์วิสชาร์จนับในเดือนที่เกิด · ไม่รวมรายการลงทุน (CapEx) และเงินกู้ · ตัวหาร = ยอดขายเท่านั้น (ไม่รวมเงินยืม/เงินกู้)
           </p>}
         </>
       )}

@@ -6,7 +6,7 @@ import { requireUser, setActiveBranch } from "@/lib/auth";
 import StaffPurchasingClient from "./StaffPurchasingClient";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "สั่งซื้อวัตถุดิบ (PR)" };
+export const metadata: Metadata = { title: "สั่งซื้อวัตถุดิบ (ใบขอซื้อ)" };
 
 export default function StaffPurchasingPage({ searchParams }: { searchParams: { branch?: string } }) {
   let user = requireUser();
@@ -16,7 +16,7 @@ export default function StaffPurchasingPage({ searchParams }: { searchParams: { 
   if (user.activeBranchId == null) {
     return (
       <div className="space-y-4">
-        <h1 className="text-xl font-bold text-slate-800">สั่งซื้อวัตถุดิบ (PR)</h1>
+        <h1 className="text-xl font-bold text-slate-800">สั่งซื้อวัตถุดิบ (ใบขอซื้อ)</h1>
         <div className="card text-sm text-slate-500">
           กรุณาเลือกสาขาก่อน แล้วเปิดหน้านี้อีกครั้ง —{" "}
           <Link href="/staff/branch-picker?next=%2Fstaff%2Fpurchasing" className="text-brand hover:underline">เลือกสาขา</Link>
@@ -28,7 +28,7 @@ export default function StaffPurchasingPage({ searchParams }: { searchParams: { 
     <div className="space-y-4">
       <div>
         <Link href="/staff" className="text-sm text-slate-500 hover:text-brand">← หน้าแรก</Link>
-        <h1 className="text-2xl font-bold text-slate-800 mt-1">สั่งซื้อวัตถุดิบ (PR)</h1>
+        <h1 className="text-2xl font-bold text-slate-800 mt-1">สั่งซื้อวัตถุดิบ (ใบขอซื้อ)</h1>
         <p className="text-sm text-slate-500">คีย์ใบขอซื้อวัตถุดิบ ยอดที่คีย์จะหักจากโควตาประจำเดือนทันที · ถ้าไม่ใช่แอดมินของสาขา ต้องให้หัวหน้างานกดรับทราบก่อน</p>
       </div>
       <StaffPurchasingClient />

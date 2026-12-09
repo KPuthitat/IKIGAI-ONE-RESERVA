@@ -66,7 +66,7 @@ export default function RegisterClient({ initial, canApprove }: { initial: Vendo
       {form ? (
         <section className="card space-y-3">
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <h2 className="font-bold text-slate-800">{form.vendorId ? "Check list ของคู่ค้า" : "ลงทะเบียนคู่ค้าใหม่"}</h2>
+            <h2 className="font-bold text-slate-800">{form.vendorId ? "รายการตรวจสอบของคู่ค้า" : "ลงทะเบียนคู่ค้าใหม่"}</h2>
             <span className={`text-xs font-semibold ${answered === CHECKLIST_QUESTIONS ? "text-emerald-700" : "text-slate-500"}`}>ตอบแล้ว {answered} / {CHECKLIST_QUESTIONS} ข้อ</span>
           </div>
           <div className="grid sm:grid-cols-2 gap-2">
@@ -121,7 +121,7 @@ export default function RegisterClient({ initial, canApprove }: { initial: Vendo
       <div className="flex items-center gap-2 flex-wrap text-xs">
         <input className="input !w-64" value={q} placeholder="ค้นหาชื่อ / เลขผู้เสียภาษี" onChange={(e) => setQ(e.target.value)} />
         <button type="button" className={`chip ${filter === "all" ? "chip-active" : ""}`} onClick={() => setFilter("all")}>ทั้งหมด ({vendors.length})</button>
-        <button type="button" className={`chip ${filter === "todo" ? "chip-active" : ""}`} onClick={() => setFilter("todo")}>ยังไม่ได้กรอก Check list ({counts.todo})</button>
+        <button type="button" className={`chip ${filter === "todo" ? "chip-active" : ""}`} onClick={() => setFilter("todo")}>ยังไม่ได้กรอกรายการตรวจสอบ ({counts.todo})</button>
         <button type="button" className={`chip ${filter === "pending" ? "chip-active" : ""}`} onClick={() => setFilter("pending")}>รออนุมัติ ({counts.pending})</button>
       </div>
 
@@ -140,7 +140,7 @@ export default function RegisterClient({ initial, canApprove }: { initial: Vendo
             </div>
             <div className="flex items-center gap-3 shrink-0 text-xs">
               {canApprove && v.status === "pending" && <button type="button" className="text-emerald-700 font-semibold hover:underline" disabled={busy} onClick={async () => { if (await post({ approve: v.id })) setMsg({ ok: true, text: `อนุมัติ ${v.name} แล้ว` }); }}>อนุมัติ</button>}
-              <button type="button" className="text-slate-500 hover:text-brand" disabled={busy} onClick={() => edit(v)}>{v.status ? "แก้ Check list" : "กรอก Check list"}</button>
+              <button type="button" className="text-slate-500 hover:text-brand" disabled={busy} onClick={() => edit(v)}>{v.status ? "แก้รายการตรวจสอบ" : "กรอกรายการตรวจสอบ"}</button>
             </div>
           </div>
         ))}

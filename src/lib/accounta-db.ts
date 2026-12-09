@@ -1628,7 +1628,7 @@ export function costRuleBreakdown(opts: { branchId?: number | null; companyId?: 
     const pct = pctOf(amt);
     return { key, label, kind, amount: round2(amt), pct, targetMin: t?.min ?? null, targetMax: t?.max ?? null, status: status(pct, t) };
   };
-  const segs: CostRuleSeg[] = [mk("COG", "COG ต้นทุนวัตถุดิบ/สินค้า", "cog", cog, targetOf.get("GD")), mk("COL", "COL ค่าแรง", "col", col, targetOf.get("LB"))];
+  const segs: CostRuleSeg[] = [mk("COG", "ต้นทุนวัตถุดิบ/สินค้า", "cog", cog, targetOf.get("GD")), mk("COL", "ค่าแรง", "col", col, targetOf.get("LB"))];
   for (const [name, amt] of Array.from(other.entries()).sort((a, b) => b[1] - a[1])) {
     const code = codeOf.get(name === "(ไม่ระบุหมวด)" ? "" : name) ?? null;
     segs.push(mk(`cat:${name}`, name, "other", amt, targetOf.get(code ?? name)));

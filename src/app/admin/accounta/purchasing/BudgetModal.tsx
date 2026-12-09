@@ -40,7 +40,7 @@ export default function BudgetModal({ data, onClose, onSaved }: { data: Overview
           ))}
         </div>
         <div className="px-6 pb-5 flex items-center gap-3 flex-wrap">
-          <div className="text-xs text-slate-500 flex-1">OPEX รวม ฿{total("opex").toLocaleString()} · CAPEX รวม ฿{total("capex").toLocaleString()}</div>
+          <div className="text-xs text-slate-500 flex-1">ค่าใช้จ่ายดำเนินงานรวม ฿{total("opex").toLocaleString()} · รายจ่ายลงทุนรวม ฿{total("capex").toLocaleString()}</div>
           <button type="button" className="btn-secondary text-sm" onClick={onClose}>ปิด</button>
           <button type="button" className="btn-primary text-sm" onClick={() => setPin(true)}>บันทึกงบ (ใส่ PIN)</button>
         </div>

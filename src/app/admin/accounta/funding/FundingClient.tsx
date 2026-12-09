@@ -29,7 +29,7 @@ export default function FundingClient() {
           {d.funds.map((f) => (
             <div key={f.accountId} className="card space-y-1">
               <div className="font-semibold text-slate-800 break-words">{f.name}</div>
-              <div className="text-xs text-slate-500">รับโอนแล้ว ฿{baht(f.received)} · PR ที่อนุมัติแล้ว ฿{baht(f.committed)}</div>
+              <div className="text-xs text-slate-500">รับโอนแล้ว ฿{baht(f.received)} · ใบขอซื้อที่อนุมัติแล้ว ฿{baht(f.committed)}</div>
               <div className={`text-xl font-bold tabular-nums ${f.remaining < 0 ? "text-rose-700" : "text-slate-900"}`}>คงเหลือสำหรับซื้อ ฿{baht(f.remaining)}</div>
             </div>
           ))}

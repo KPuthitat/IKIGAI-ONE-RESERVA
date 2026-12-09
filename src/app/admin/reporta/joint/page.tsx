@@ -35,7 +35,7 @@ export default function JointPage({ searchParams }: { searchParams: { month?: st
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div>
           <h1 className="text-2xl font-bold text-slate-800">Sales vs cost analysis · ยอดขายเทียบต้นทุน (ANALYTICA × ACCOUNTA)</h1>
-          <p className="text-sm text-slate-500 mt-1">สาขา {branch?.name} · ยอดขายของแต่ละวันเทียบกับวัตถุดิบ (COG) และค่าแรง (COL) ของวันนั้น ดูว่าวันไหนได้กำไร วันไหนแบกต้นทุน และต้องขายวันละเท่าไรถึงคุ้มทุน</p>
+          <p className="text-sm text-slate-500 mt-1">สาขา {branch?.name} · ยอดขายของแต่ละวันเทียบกับวัตถุดิบ (ต้นทุนสินค้า) และค่าแรง (COL) ของวันนั้น ดูว่าวันไหนได้กำไร วันไหนแบกต้นทุน และต้องขายวันละเท่าไรถึงคุ้มทุน</p>
         </div>
         <div className="flex items-center gap-2">
           <Link href={`/admin/reporta/joint?month=${shift(month, -1)}`} className="px-3 py-1 rounded-full text-sm text-slate-500 hover:bg-slate-100">← เดือนก่อน</Link>
@@ -53,7 +53,7 @@ export default function JointPage({ searchParams }: { searchParams: { month?: st
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
             <div className="card py-3"><div className="text-[11px] text-slate-400">ยอดขายรวม</div><div className="text-lg font-bold text-slate-800">฿{fmtMoney(a.totals.sales)}</div><div className="text-[10px] text-slate-400">เฉลี่ย ฿{fmtMoney(a.totals.avgDaily)}/วัน</div></div>
             <div className="card py-3"><div className="text-[11px] text-slate-400">ยอดต่อบิล</div><div className="text-lg font-bold text-slate-800">{a.totals.avgTicket != null ? `฿${fmtMoney(a.totals.avgTicket)}` : "—"}</div><div className="text-[10px] text-slate-400">{a.totals.bills != null ? `${a.totals.bills.toLocaleString("en-US")} บิล` : "ยังไม่มีจำนวนบิล"}</div></div>
-            <div className="card py-3"><div className="text-[11px] text-slate-400">COG · COL</div><div className="text-lg font-bold text-slate-800">{p1(a.totals.cogPct)} · {p1(a.totals.colPct)}</div><div className="text-[10px] text-slate-400">Prime cost {p1(a.totals.primePct)}</div></div>
+            <div className="card py-3"><div className="text-[11px] text-slate-400">ต้นทุนสินค้า · ค่าแรง</div><div className="text-lg font-bold text-slate-800">{p1(a.totals.cogPct)} · {p1(a.totals.colPct)}</div><div className="text-[10px] text-slate-400">Prime cost {p1(a.totals.primePct)}</div></div>
             <div className="card py-3"><div className="text-[11px] text-slate-400">ต้องขายต่อวันถึงคุ้มทุน</div><div className="text-lg font-bold text-indigo-700">{a.breakEven.daily != null ? `฿${fmtMoney(a.breakEven.daily)}` : "—"}</div><div className="text-[10px] text-slate-400">ตอนนี้เฉลี่ย ฿{fmtMoney(a.totals.avgDaily)}</div></div>
             <div className="card py-3"><div className="text-[11px] text-slate-400">วันที่ขายต่ำกว่าคุ้มทุน</div><div className={`text-lg font-bold ${a.breakEven.daysBelow > 0 ? "text-rose-600" : "text-emerald-700"}`}>{a.breakEven.daysBelow} / {a.breakEven.daysCounted} วัน</div></div>
           </div>
@@ -71,7 +71,7 @@ export default function JointPage({ searchParams }: { searchParams: { month?: st
             <table className="w-full text-sm tabular-nums">
               <thead><tr className="text-[11px] text-slate-400 border-b border-slate-200">
                 <th className="text-left py-1.5 pr-2">วัน</th><th className="text-right py-1.5 px-2">จำนวนวัน</th><th className="text-left py-1.5 px-2 w-48">ยอดขายเฉลี่ย/วัน</th>
-                <th className="text-right py-1.5 px-2">ยอดต่อบิล</th><th className="text-right py-1.5 px-2">COG%</th><th className="text-right py-1.5 px-2">COL%</th><th className="text-right py-1.5 pl-2">เหลือหลังต้นทุนหลัก</th>
+                <th className="text-right py-1.5 px-2">ยอดต่อบิล</th><th className="text-right py-1.5 px-2">ต้นทุนสินค้า%</th><th className="text-right py-1.5 px-2">COL%</th><th className="text-right py-1.5 pl-2">เหลือหลังต้นทุนหลัก</th>
               </tr></thead>
               <tbody>
                 {a.weekdays.map((w) => (

@@ -22,7 +22,7 @@ export default function DelegationsClient({ initialPending, initialToday }: { in
       });
       const j = await res.json().catch(() => ({}));
       if (!res.ok || !j.ok) { setMsg({ ok: false, text: humanizeApiError(j, "ไม่สำเร็จ") }); return; }
-      setMsg({ ok: true, text: action === "acknowledge" ? "รับทราบแล้ว — พนักงานคีย์ PR ได้ถึงเที่ยงคืนวันนี้" : action === "decline" ? "แจ้งว่ายังไม่รับทราบแล้ว" : "ยกเลิกการรับทราบแล้ว" });
+      setMsg({ ok: true, text: action === "acknowledge" ? "รับทราบแล้ว — พนักงานคีย์ใบขอซื้อได้ถึงเที่ยงคืนวันนี้" : action === "decline" ? "แจ้งว่ายังไม่รับทราบแล้ว" : "ยกเลิกการรับทราบแล้ว" });
       router.refresh();
     } catch { setMsg({ ok: false, text: "เชื่อมต่อไม่สำเร็จ ลองใหม่อีกครั้ง" }); }
     finally { setBusy(null); }

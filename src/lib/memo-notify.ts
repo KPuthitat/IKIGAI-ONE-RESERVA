@@ -22,8 +22,8 @@ export function notifySigners(m: MemoRow): void {
 export function notifyAuthorApproved(m: MemoRow): void {
   void pushIndividually([userLine(m.authorId)], noticeFlex({
     title: "บันทึกข้อความได้รับความเห็นชอบครบแล้ว",
-    lines: [`${m.memoNo} · ${m.subject}`, `ยอดรวม ฿${fmt(m.total)}`, "กดเปิด PR ได้เลย ข้อมูลจะดึงมาจากบันทึกข้อความ"],
-    url: url(m.id), button: "เปิด PR"
+    lines: [`${m.memoNo} · ${m.subject}`, `ยอดรวม ฿${fmt(m.total)}`, "กดเปิดใบขอซื้อได้เลย ข้อมูลจะดึงมาจากบันทึกข้อความ"],
+    url: url(m.id), button: "เปิดใบขอซื้อ"
   })).catch(warn("approved"));
 }
 

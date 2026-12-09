@@ -137,7 +137,7 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
       items: [
         // in the order the work happens (owner 2026-12-08): memo → PR / PO → follow it all
         ...(purchaseMemo ? [{ href: "/admin/memos", label: "บันทึกข้อความ · ลงนาม", step: 1 }] : []),
-        ...(purchasePrPo || prDecider ? [{ href: "/admin/accounta/purchasing", label: purchasePrPo ? "ใบขอซื้อ (PR) · ใบสั่งซื้อ (PO)" : "ใบขอซื้อ (PR) ที่รอท่านอนุมัติ", step: purchaseMemo ? 2 : 1 }] : []),
+        ...(purchasePrPo || prDecider ? [{ href: "/admin/accounta/purchasing", label: purchasePrPo ? "ใบขอซื้อ · ใบสั่งซื้อ" : "ใบขอซื้อที่รอท่านอนุมัติ", step: purchaseMemo ? 2 : 1 }] : []),
         ...(purchaseMemo ? [{ href: "/admin/purchase-flow", label: "ติดตามการจัดซื้อ (Flow)", step: 1 + (purchasePrPo ? 1 : 0) + 1 }] : [])
       ]
     }] : []),

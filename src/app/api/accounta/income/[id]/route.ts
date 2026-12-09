@@ -65,7 +65,7 @@ export async function DELETE(req: Request, { params }: { params: { id: string } 
     const status = verifyAdminPin(user.id, pin);
     if (!status.ok) {
       return NextResponse.json(
-        { error: "pin_required", message: "ยอดนี้มาจาก Check list หลังเลิกงาน — ใส่ PIN เพื่อยืนยันการลบ" },
+        { error: "pin_required", message: "ยอดนี้มาจากรายการตรวจสอบหลังเลิกงาน — ใส่ PIN เพื่อยืนยันการลบ" },
         { status: 403 }
       );
     }

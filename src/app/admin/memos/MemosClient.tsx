@@ -21,12 +21,12 @@ type Form = { id?: number; branch_id: number; subject: string; body: string; cat
   kind: "purchase" | "funding"; pay_account_id: number | null; from_account_id: number | null; to_account_id: number | null; week_start: string; amount: string };
 
 const STATUS: Record<MemoStatus, { th: string; cls: string }> = {
-  draft: { th: "ร่าง", cls: "bg-slate-100 text-slate-700" }, pending: { th: "รอลงนาม", cls: "bg-amber-100 text-amber-800" }, approved: { th: "ลงนามครบ · เปิด PR ได้", cls: "bg-emerald-100 text-emerald-800" },
-  rejected: { th: "ไม่เห็นชอบ", cls: "bg-rose-100 text-rose-700" }, cancelled: { th: "ยกเลิก", cls: "bg-slate-200 text-slate-600" }, pr_opened: { th: "เปิด PR แล้ว", cls: "bg-sky-100 text-sky-800" }
+  draft: { th: "ร่าง", cls: "bg-slate-100 text-slate-700" }, pending: { th: "รอลงนาม", cls: "bg-amber-100 text-amber-800" }, approved: { th: "ลงนามครบ · เปิดใบขอซื้อได้", cls: "bg-emerald-100 text-emerald-800" },
+  rejected: { th: "ไม่เห็นชอบ", cls: "bg-rose-100 text-rose-700" }, cancelled: { th: "ยกเลิก", cls: "bg-slate-200 text-slate-600" }, pr_opened: { th: "เปิดใบขอซื้อแล้ว", cls: "bg-sky-100 text-sky-800" }
 };
 const baht = (n: number) => n.toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const when = (s: string | null) => (s ? new Date(s.replace(" ", "T") + "Z").toLocaleString("th-TH", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" }) : "—");
-const EVENT_TH: Record<string, string> = { create: "สร้างบันทึกข้อความ", update: "แก้ไข", submit: "ส่งขอลงนาม", sign: "ลงลายมือชื่อ", approved: "ลงนามครบ — อนุมัติบันทึกข้อความ", reject: "ไม่เห็นชอบ", reopen: "ดึงกลับมาแก้ไข", cancel: "ยกเลิก", open_pr: "เปิด PR" };
+const EVENT_TH: Record<string, string> = { create: "สร้างบันทึกข้อความ", update: "แก้ไข", submit: "ส่งขอลงนาม", sign: "ลงลายมือชื่อ", approved: "ลงนามครบ — อนุมัติบันทึกข้อความ", reject: "ไม่เห็นชอบ", reopen: "ดึงกลับมาแก้ไข", cancel: "ยกเลิก", open_pr: "เปิดใบขอซื้อ" };
 /** Fill a purchase form from below-safety stock items. A single supplier becomes the memo's vendor; rows stay linked to the stock item. */
 function fromLowStock(f: Form, items: LowStock[]): Form {
   const have = new Set(f.items.map((i) => i.inventa_item_id).filter(Boolean));
@@ -57,7 +57,7 @@ function printMemo(m: MemoDetail) {
     body{font-family:'LINE Seed Sans TH',system-ui,sans-serif;color:#0f172a;margin:28px;font-size:14px;line-height:1.55} h1{font-size:20px;margin:0 0 4px} .m{color:#475569;font-size:12px}
     table{width:100%;border-collapse:collapse;margin:10px 0} td,th{border:1px solid #94a3b8;padding:5px 8px;text-align:left} .r{text-align:right} .sigs{display:flex;flex-wrap:wrap;gap:24px;margin-top:28px}
     .sig{width:200px;text-align:center} .img{height:70px;display:flex;align-items:flex-end;justify-content:center;border-bottom:1px solid #334155} .img img{max-height:66px;max-width:190px} .n{margin-top:4px;font-weight:600} .d{font-size:11px;color:#475569}
-  </style></head><body><h1>บันทึกข้อความ (Memorandum) ${m.kind === "funding" ? "ขอเบิกเงิน" : "ขอซื้อ"}</h1><div class="m">${esc(m.memoNo)} · ${esc(m.branchName)} · ผู้ขอ ${esc(m.authorName)}${m.prNo ? ` · PR ${esc(m.prNo)}` : ""}</div>
+  </style></head><body><h1>บันทึกข้อความ (Memorandum) ${m.kind === "funding" ? "ขอเบิกเงิน" : "ขอซื้อ"}</h1><div class="m">${esc(m.memoNo)} · ${esc(m.branchName)} · ผู้ขอ ${esc(m.authorName)}${m.prNo ? ` · ใบขอซื้อ ${esc(m.prNo)}` : ""}</div>
     <p><b>เรื่อง</b> ${esc(m.subject)}</p>${m.body ? `<p>${esc(m.body).replace(/\n/g, "<br>")}</p>` : ""}
     ${m.kind === "funding" ? `<p class="m">โอนจาก ${esc(m.fromAccountName ?? "—")} ไปยัง ${esc(m.toAccountName ?? "—")}${m.weekStart ? ` · สัปดาห์เริ่ม ${esc(m.weekStart)}` : ""}</p><p><b>จำนวนเงินที่ขอเบิก ${baht(m.total)} บาท</b></p>` : `<p class="m">หมวด ${esc(m.category)} · ผู้จำหน่าย ${esc(m.vendorName || "—")} · วันที่ต้องการ ${esc(m.neededDate ?? "—")}${m.payAccountName ? ` · จ่ายจาก ${esc(m.payAccountName)}` : ""}</p>
     <table><thead><tr><th>#</th><th>รายการ</th><th class="r">จำนวน</th><th class="r">ราคา/หน่วย</th><th class="r">รวม</th></tr></thead><tbody>${rows}
@@ -260,9 +260,9 @@ function MemoView({ m, flow, onChanged, data, busy, act, onEdit, onNeedSignature
           <button type="button" className="btn-primary min-h-[44px] px-4" disabled={busy} onClick={() => act("submit", m.id, {}, "ส่งขอลงนามแล้ว — ผู้ลงนามได้รับแจ้งเตือน")}>ส่งขอลงนาม</button></>}
         {isAuthor && (m.status === "pending" || m.status === "rejected") && <button type="button" className="btn-secondary min-h-[44px] px-4" disabled={busy} onClick={() => act("reopen", m.id, {}, "ดึงกลับเป็นร่างแล้ว (ลายเซ็นที่ลงไว้ถูกล้าง)")}>{m.status === "rejected" ? "แก้ไขแล้วส่งใหม่" : "ดึงกลับมาแก้ไข"}</button>}
         {isAuthor && m.status === "approved" && m.kind !== "funding" && <button type="button" className="btn-primary min-h-[44px] px-5" disabled={busy} onClick={async () => {
-          const r = await act("open_pr", m.id, obr ? { over_budget_reason: obr } : {}, "เปิด PR แล้ว — ส่งให้ผู้บริหารอนุมัติ");
-          if (r && r.detail === "over_budget_reason_required") { const why = window.prompt("ยอดนี้เกินงบ (หรือยังไม่ได้ตั้งงบ) กรุณาระบุเหตุผล"); if (why?.trim()) { setObr(why.trim()); await act("open_pr", m.id, { over_budget_reason: why.trim() }, "เปิด PR แล้ว — ส่งให้ผู้บริหารอนุมัติ"); } }
-        }}>เปิด PR จากบันทึกข้อความ</button>}
+          const r = await act("open_pr", m.id, obr ? { over_budget_reason: obr } : {}, "เปิดใบขอซื้อแล้ว — ส่งให้ผู้บริหารอนุมัติ");
+          if (r && r.detail === "over_budget_reason_required") { const why = window.prompt("ยอดนี้เกินงบ (หรือยังไม่ได้ตั้งงบ) กรุณาระบุเหตุผล"); if (why?.trim()) { setObr(why.trim()); await act("open_pr", m.id, { over_budget_reason: why.trim() }, "เปิดใบขอซื้อแล้ว — ส่งให้ผู้บริหารอนุมัติ"); } }
+        }}>เปิดใบขอซื้อจากบันทึกข้อความ</button>}
         {isAuthor && ["draft", "pending", "rejected", "approved"].includes(m.status) && <button type="button" className="min-h-[44px] px-4 rounded-xl border border-rose-300 text-rose-700 text-sm" disabled={busy} onClick={() => { if (window.confirm("ยกเลิกบันทึกข้อความนี้?")) act("cancel", m.id, {}, "ยกเลิกแล้ว"); }}>ยกเลิกบันทึกข้อความ</button>}
         {m.prId && <a className="btn-secondary min-h-[44px] px-4 inline-flex items-center" href={apiUrl(`/admin/accounta/purchasing?pr=${m.prId}`)}>ดู {m.prNo}</a>}
         <button type="button" className="btn-secondary min-h-[44px] px-4" onClick={() => printMemo(m)}>พิมพ์บันทึกข้อความ (พร้อมลายเซ็น)</button>
@@ -305,7 +305,7 @@ function MemoForm({ form, data, busy, onChange, onSave, onCancel }: { form: Form
           <label className="block text-sm"><span className="label">สำหรับสัปดาห์ที่เริ่มวันที่</span><input type="date" className="input w-full min-h-[44px]" value={form.week_start} onChange={(e) => set("week_start", e.target.value)} /></label>
         </>}
         {!funding && <label className="block text-sm"><span className="label">จ่ายจากบัญชี</span><select className="input w-full min-h-[44px]" value={form.pay_account_id ?? ""} onChange={(e) => set("pay_account_id", e.target.value ? Number(e.target.value) : null)}><option value="">ยังไม่ระบุ</option>{data.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}{a.last4 ? ` · ${a.last4}` : ""}</option>)}</select></label>}
-        {!funding && <label className="block text-sm"><span className="label">หมวดค่าใช้จ่าย</span><select className="input w-full min-h-[44px]" value={form.category} onChange={(e) => set("category", e.target.value)}><option value="">เลือกหมวด</option>{data.categories.map((c) => <option key={c.name} value={c.name}>{c.name}{c.kind === "capex" ? " (CAPEX)" : ""}</option>)}</select></label>}
+        {!funding && <label className="block text-sm"><span className="label">หมวดค่าใช้จ่าย</span><select className="input w-full min-h-[44px]" value={form.category} onChange={(e) => set("category", e.target.value)}><option value="">เลือกหมวด</option>{data.categories.map((c) => <option key={c.name} value={c.name}>{c.name}{c.kind === "capex" ? " (รายจ่ายลงทุน)" : ""}</option>)}</select></label>}
         <label className="block text-sm sm:col-span-2"><span className="label">เรื่อง</span><input className="input w-full min-h-[44px]" maxLength={200} value={form.subject} onChange={(e) => set("subject", e.target.value)} placeholder="เช่น ขอซื้อเครื่องปรับอากาศ ห้องคลินิก" /></label>
         <label className="block text-sm sm:col-span-2"><span className="label">เหตุผล / รายละเอียด</span><textarea className="input w-full" rows={3} maxLength={4000} value={form.body} onChange={(e) => set("body", e.target.value)} /></label>
         {!funding && <><label className="block text-sm"><span className="label">วันที่ต้องการของ</span><input type="date" className="input w-full min-h-[44px]" value={form.needed_date} onChange={(e) => set("needed_date", e.target.value)} /></label>

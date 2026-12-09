@@ -69,7 +69,7 @@ export default function PurchasingClient({ openPrId }: { openPrId: number | null
         </select>
         <div className="flex-1" />
         {data.me.isApprover && <button type="button" className="btn-secondary text-sm" onClick={() => setBudgetOpen(true)}>ตั้ง/แก้งบประมาณ</button>}
-        {!data.me.positionOnly && <button type="button" className="btn-primary text-sm" onClick={() => setForm({ edit: null })}>+ สร้างใบขอซื้อ (PR)</button>}
+        {!data.me.positionOnly && <button type="button" className="btn-primary text-sm" onClick={() => setForm({ edit: null })}>+ สร้างใบขอซื้อ</button>}
       </div>
 
       {!data.me.positionOnly && <div className="grid gap-3 md:grid-cols-2">
@@ -78,7 +78,7 @@ export default function PurchasingClient({ openPrId }: { openPrId: number | null
           return (
             <div key={k} className="card">
               <div className="flex items-baseline justify-between">
-                <div className="font-bold text-slate-800">{KIND_LABEL[k]} <span className="text-xs font-normal text-slate-400">{k === "opex" ? "ค่าใช้จ่ายดำเนินงาน" : "รายจ่ายลงทุน/ครุภัณฑ์"}</span></div>
+                <div className="font-bold text-slate-800">{KIND_LABEL[k]} <span className="text-xs font-normal text-slate-400">{k === "opex" ? "Operating expenses" : "Capital expenditure"}</span></div>
                 {t.budget > 0
                   ? <span className={`text-sm font-bold tabular-nums ${t.remaining < 0 ? "text-rose-600" : "text-emerald-700"}`}>คงเหลือ ฿{fmtMoney(t.remaining)}</span>
                   : <span className="tag tag-mute">ยังไม่ได้ตั้งงบปีนี้</span>}
@@ -86,7 +86,7 @@ export default function PurchasingClient({ openPrId }: { openPrId: number | null
               <div className="mt-2 grid grid-cols-3 gap-2 text-center">
                 <div><div className="text-[11px] text-slate-400">งบ</div><div className="font-semibold tabular-nums">{fmtMoney(t.budget)}</div></div>
                 <div><div className="text-[11px] text-slate-400">ใช้จริง (บิล)</div><div className="font-semibold tabular-nums">{fmtMoney(t.actual)}</div></div>
-                <div><div className="text-[11px] text-slate-400">ผูกพัน (PR/PO)</div><div className="font-semibold tabular-nums text-amber-700">{fmtMoney(t.committed)}</div></div>
+                <div><div className="text-[11px] text-slate-400">ผูกพัน (ใบขอซื้อ/ใบสั่งซื้อ)</div><div className="font-semibold tabular-nums text-amber-700">{fmtMoney(t.committed)}</div></div>
               </div>
               {t.budget > 0 && <div className="mt-2"><Bar used={t.actual + t.committed} budget={t.budget} /></div>}
             </div>
@@ -119,7 +119,7 @@ export default function PurchasingClient({ openPrId }: { openPrId: number | null
 
       <div className="card">
         <div className="flex flex-wrap items-center gap-2 mb-3">
-          <div className="font-semibold text-slate-700 mr-2">ใบขอซื้อ (PR) / ใบสั่งซื้อ (PO)</div>
+          <div className="font-semibold text-slate-700 mr-2">ใบขอซื้อ / ใบสั่งซื้อ</div>
           {TABS.map((t) => (
             <button key={t.key} type="button" aria-pressed={tab === t.key} className={`chip ${tab === t.key ? "chip-active" : ""}`} onClick={() => setTab(t.key)}>
               {t.label}{t.key === "pending" && pendingCount > 0 && <span className="chip-count ml-1">{pendingCount}</span>}

@@ -34,7 +34,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("a PR opened directly shows the memo steps as skipped and waits for its author to submit", state(f, "memo") === "skipped" && state(f, "sign") === "skipped" && state(f, "pr") === "current" && /ยังเป็นร่าง/.test(f.headline) && f.waitingIds.includes(author));
   P.submitPr(direct, V);
   f = F.buildFlow({ prId: direct });
-  ok("submitted: at the approval step, waiting for the executives who may approve", state(f, "approve") === "current" && f.waitingIds.includes(e1) && f.waitingIds.includes(e2) && /รออนุมัติ PR/.test(f.headline));
+  ok("submitted: at the approval step, waiting for the executives who may approve", state(f, "approve") === "current" && f.waitingIds.includes(e1) && f.waitingIds.includes(e2) && /รออนุมัติใบขอซื้อ/.test(f.headline));
 
   // memo path
   const id = M.createMemo({ branchId: b1, subject: "ขอซื้อโต๊ะ", category, items: [{ description: "โต๊ะ", qty: 2, unit: "ตัว", unit_price: 3000 }], signerIds: [e1, e2] }, V);

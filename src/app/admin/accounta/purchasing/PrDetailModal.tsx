@@ -146,12 +146,12 @@ export default function PrDetailModal({ id, me, memoSkipDefault, onClose, onChan
                     <li key={b.expenseId} className="py-1 flex items-center gap-2"><span className="w-24 text-slate-500">{b.billDate}</span><span className="flex-1">{b.vendorName} {b.description}</span><span className="tabular-nums">{fmtMoney(b.amount)}</span>
                       {canAct && <button type="button" className="text-xs text-rose-500 hover:underline" disabled={busy} onClick={() => act({ action: "unlink_bill", expense_id: b.expenseId })}>เอาออก</button>}</li>
                   ))}
-                  <li className="py-1 flex justify-between font-semibold"><span>รวมบิล</span><span className="tabular-nums">฿{fmtMoney(bills.reduce((s, b) => s + b.amount, 0))} <span className="text-xs font-normal text-slate-400">(PO ฿{fmtMoney(poRow.total)})</span></span></li>
+                  <li className="py-1 flex justify-between font-semibold"><span>รวมบิล</span><span className="tabular-nums">฿{fmtMoney(bills.reduce((s, b) => s + b.amount, 0))} <span className="text-xs font-normal text-slate-400">(ใบสั่งซื้อ฿{fmtMoney(poRow.total)})</span></span></li>
                 </ul>
               )}
               {canAct && linkable.length > 0 && (
                 <div className="mt-2 rounded-xl border border-slate-200 p-3">
-                  <div className="text-xs text-slate-500 mb-1">บิลที่ลงบัญชีแล้วของสาขา/หมวดนี้ที่ยังไม่ผูก — เลือกที่ตรงกับ PO นี้</div>
+                  <div className="text-xs text-slate-500 mb-1">บิลที่ลงบัญชีแล้วของสาขา/หมวดนี้ที่ยังไม่ผูก — เลือกที่ตรงกับใบสั่งซื้อนี้</div>
                   <ul className="max-h-40 overflow-y-auto">
                     {linkable.map((b) => (
                       <li key={b.expenseId}><label className="flex items-center gap-2 py-0.5 cursor-pointer"><input type="checkbox" checked={picked.includes(b.expenseId)} onChange={(e) => setPicked((p) => (e.target.checked ? [...p, b.expenseId] : p.filter((x) => x !== b.expenseId)))} />
@@ -208,13 +208,13 @@ export default function PrDetailModal({ id, me, memoSkipDefault, onClose, onChan
             )}
             {st === "approved" && canAct && (
               <div className="space-y-2">
-                <div className="font-semibold text-slate-700">ออกใบสั่งซื้อ (PO)</div>
+                <div className="font-semibold text-slate-700">ออกใบสั่งซื้อ</div>
                 <div className="grid gap-2 sm:grid-cols-3">
                   <input className="input" placeholder="ชื่อผู้ขาย" value={po.vendor} onChange={(e) => setPo({ ...po, vendor: e.target.value })} />
                   <input type="date" className="input" value={po.date} onChange={(e) => setPo({ ...po, date: e.target.value })} />
                   <input className="input" placeholder="หมายเหตุ (ถ้ามี)" value={po.note} onChange={(e) => setPo({ ...po, note: e.target.value })} />
                 </div>
-                <div className="flex gap-2"><button type="button" className="btn-primary text-sm" disabled={busy || !po.vendor.trim()} onClick={() => act({ action: "issue_po", vendor_name: po.vendor, expected_date: po.date || null, note: po.note })}>ออก PO</button>
+                <div className="flex gap-2"><button type="button" className="btn-primary text-sm" disabled={busy || !po.vendor.trim()} onClick={() => act({ action: "issue_po", vendor_name: po.vendor, expected_date: po.date || null, note: po.note })}>ออกใบสั่งซื้อ</button>
                   <button type="button" className="btn-secondary text-sm" disabled={busy} onClick={() => window.confirm("ยกเลิกใบขอซื้อนี้?") && act({ action: "cancel" })}>ยกเลิก</button></div>
               </div>
             )}

@@ -62,7 +62,7 @@ function notifyRemaining(pr: PrRow) {
 }
 function notifyRequester(pr: PrRow) {
   const approved = pr.status === "approved";
-  const lines = [`${pr.prNo} · ${pr.title}`, `ยอดรวม ฿${fmt(pr.total)}`, ...(pr.decisionNote ? [`หมายเหตุ: ${pr.decisionNote}`] : []), ...(approved ? ["ออกใบสั่งซื้อ (PO) ได้เลย"] : [])];
+  const lines = [`${pr.prNo} · ${pr.title}`, `ยอดรวม ฿${fmt(pr.total)}`, ...(pr.decisionNote ? [`หมายเหตุ: ${pr.decisionNote}`] : []), ...(approved ? ["ออกใบสั่งซื้อได้เลย"] : [])];
   pushIndividually([userLine(pr.requestedBy)], noticeFlex({ title: approved ? "ใบขอซื้อได้รับอนุมัติ" : "ใบขอซื้อไม่ได้รับอนุมัติ", lines, url: `${baseUrl()}/admin/accounta/purchasing?pr=${pr.id}`, button: "เปิดดู" }))
     .catch((e) => console.error("purchasing notify requester", e));
 }

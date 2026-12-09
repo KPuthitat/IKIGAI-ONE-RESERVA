@@ -110,7 +110,7 @@ export default function VendorsClient({ initialVendors, initialGroups, initialMe
               <input type="checkbox" checked={on} title="รวมรายการนี้" onChange={(e) => setOff((o) => ({ ...o, [key]: { ...(o[key] ?? {}), [x.id]: !e.target.checked } }))} className="mt-1" />
               <span className="text-sm flex-1 min-w-0">
                 <b className="break-words">{x.name}</b>{x.id === g.suggestedKeepId && <span className="text-[10px] ml-1 text-emerald-700">แนะนำ</span>}
-                <span className="block text-[11px] text-slate-500">{x.tax_id ? `เลขภาษี ${x.tax_id}` : "ไม่มีเลขภาษี"} · บิล {x.usage.bills} · สินค้า {x.usage.items} · PR {x.usage.prs}{x.line_group_id ? " · มีกลุ่ม LINE" : ""}</span>
+                <span className="block text-[11px] text-slate-500">{x.tax_id ? `เลขภาษี ${x.tax_id}` : "ไม่มีเลขภาษี"} · บิล {x.usage.bills} · สินค้า {x.usage.items} · ใบขอซื้อ {x.usage.prs}{x.line_group_id ? " · มีกลุ่ม LINE" : ""}</span>
               </span>
               {on && <label className="text-[11px] text-slate-500 shrink-0 flex items-center gap-1"><input type="radio" name={`keep-${key}`} checked={keeper?.id === x.id} onChange={() => { setKeepSel((k) => ({ ...k, [key]: x.id })); setNameSel((n) => { const m = { ...n }; delete m[key]; return m; }); }} />เก็บอันนี้</label>}
             </div>
@@ -133,7 +133,7 @@ export default function VendorsClient({ initialVendors, initialGroups, initialMe
         {c.length >= 2 ? (
           <>
             <div>
-              <div className="text-[11px] text-slate-500 mb-0.5">รวมเป็นชื่อ (แก้ได้ — ชื่อนี้จะถูกใช้ในสินค้า PR/PO บิล และทุกจุดที่ใช้ vendor เหล่านี้)</div>
+              <div className="text-[11px] text-slate-500 mb-0.5">รวมเป็นชื่อ (แก้ได้ — ชื่อนี้จะถูกใช้ในสินค้าใบขอซื้อ/ใบสั่งซื้อบิล และทุกจุดที่ใช้ vendor เหล่านี้)</div>
               <input className="input" value={fn} maxLength={200} onChange={(e) => setNameSel((n) => ({ ...n, [key]: e.target.value }))} />
             </div>
             <button type="button" disabled={busy || !fn.trim()} onClick={() => { setPin(""); setPinFor({ kind: "merge", key }); }} className="btn-primary text-xs disabled:opacity-50">
@@ -225,7 +225,7 @@ export default function VendorsClient({ initialVendors, initialGroups, initialMe
         <div className="card space-y-3 !border-amber-300">
           <div>
             <div className="text-sm font-bold text-amber-800">รวม vendor ที่ซ้ำกัน</div>
-            <p className="text-[11px] text-slate-500">ติ๊กเฉพาะรายการที่เป็นร้านเดียวกัน → เลือก “เก็บอันนี้” → ตั้งชื่อที่จะใช้หลังรวม แล้วกด “รวม” — ระบบเปลี่ยนชื่อ/ที่อ้างถึงในสินค้า INVENTA, ใบสั่งซื้อ, PR/PO, memo, ใบเสนอราคา, บิลและบิลประจำย้อนหลังให้ทุกจุด ไม่ลบทิ้งและย้อนกลับได้ · รายการที่ไม่ติ๊กจะไม่ถูกแตะ</p>
+            <p className="text-[11px] text-slate-500">ติ๊กเฉพาะรายการที่เป็นร้านเดียวกัน → เลือก “เก็บอันนี้” → ตั้งชื่อที่จะใช้หลังรวม แล้วกด “รวม” — ระบบเปลี่ยนชื่อ/ที่อ้างถึงในสินค้า INVENTA, ใบสั่งซื้อ, ใบขอซื้อ/ใบสั่งซื้อ, memo, ใบเสนอราคา, บิลและบิลประจำย้อนหลังให้ทุกจุด ไม่ลบทิ้งและย้อนกลับได้ · รายการที่ไม่ติ๊กจะไม่ถูกแตะ</p>
           </div>
           {manualBox && mergeBox("manual", manualBox, "รายการที่คุณเลือกเอง")}
           {groups.length > 0 && <div className="text-[12px] font-semibold text-amber-800">ระบบพบชื่อคล้ายกัน {groups.length} กลุ่ม (คนละร้านก็อาจชื่อคล้ายกัน — ติ๊กออกได้)</div>}

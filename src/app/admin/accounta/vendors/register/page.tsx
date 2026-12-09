@@ -23,7 +23,7 @@ export default function VendorRegisterPage() {
       <div>
         <h1 className="text-2xl font-bold text-slate-800">ลงทะเบียนคู่ค้า</h1>
         <p className="text-sm text-slate-500 mt-1">
-          สาขา <b>{branch?.name ?? `#${branchId}`}</b> · ตอบ Check list 8 ข้อก่อนทำงานกับ vendor ฝ่ายจัดซื้อกรอก ผู้ดูแลระบบกดอนุมัติ ระหว่างรออนุมัติยังใช้ vendor ในใบขอซื้อได้ตามปกติ
+          สาขา <b>{branch?.name ?? `#${branchId}`}</b> · ตอบรายการตรวจสอบ 8 ข้อก่อนทำงานกับ vendor ฝ่ายจัดซื้อกรอก ผู้ดูแลระบบกดอนุมัติ ระหว่างรออนุมัติยังใช้ vendor ในใบขอซื้อได้ตามปกติ
         </p>
       </div>
       <RegisterClient initial={listRegistrations(branchId)} canApprove={canApprove} />
