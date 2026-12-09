@@ -6,7 +6,7 @@ import { getDb, type UserRole } from "@/lib/db";
 import { verifyAdminPin } from "@/lib/admin-pin";
 import { accountStateError, finalizeLogin } from "@/lib/login-helpers";
 import {
-  beginLogin, beginRegistration, CHALLENGE_COOKIE, CHALLENGE_SECONDS, completeLogin, completeRegistration, deletePasskey, isPasskeyEligible, listPasskeys, rpFromRequest
+  beginLogin, beginRegistration, CHALLENGE_COOKIE, type Diag, CHALLENGE_SECONDS, completeLogin, completeRegistration, deletePasskey, isPasskeyEligible, listPasskeys, rpFromRequest
 } from "@/lib/passkeys";
 
 // Passkey sign-in (owner 2026-12-08). Signed-in admins / executives add a device (PIN-confirmed); anyone can START a passkey sign-in, but only a genuine signature
@@ -45,8 +45,9 @@ export async function POST(req: Request) {
     const res = NextResponse.json({ ok: true, options }); setChallenge(res, token); return res;
   }
   if (d.action === "login_verify") {
-    const userId = await completeLogin(rp, challenge, d.response as Parameters<typeof completeLogin>[2]).catch(() => null);
-    if (userId == null) { const res = bad("passkey_failed", "ยืนยันด้วยใบหน้า/ลายนิ้วมือไม่สำเร็จ ลองอีกครั้งหรือเข้าสู่ระบบด้วยรหัสผ่าน", 401); clearChallenge(res); return res; }
+    const diag: Diag = {};
+    const userId = await completeLogin(rp, challenge, d.response as Parameters<typeof completeLogin>[2], diag).catch((e) => { diag.reason = "verify_error"; console.error("[passkey] login error:", e); return null; });
+    if (userId == null) { const res = bad("passkey_failed", `ยืนยันด้วยใบหน้า/ลายนิ้วมือไม่สำเร็จ ลองอีกครั้งหรือเข้าสู่ระบบด้วยรหัสผ่าน (รหัส: ${diag.reason ?? "unknown"})`, 401); clearChallenge(res); return res; }
     const gate = accountStateError(userId);
     if (gate) return NextResponse.json(gate, { status: 403 });
     const role = (getDb().prepare("SELECT role FROM users WHERE id = ?").get(userId) as { role: UserRole }).role;
@@ -70,8 +71,9 @@ export async function POST(req: Request) {
   }
   if (d.action === "register_verify") {
     if (!isPasskeyEligible(user.id)) return bad("not_eligible", "ตอนนี้เปิดให้เฉพาะแอดมินและผู้บริหาร", 403);
-    const ok = await completeRegistration(user.id, rp, challenge, d.response as Parameters<typeof completeRegistration>[3], d.deviceName ?? "").catch(() => false);
-    const res = ok ? NextResponse.json({ ok: true, passkeys: listPasskeys(user.id) }) : bad("verify_failed", "ลงทะเบียนไม่สำเร็จ ลองอีกครั้ง");
+    const diag: Diag = {};
+    const ok = await completeRegistration(user.id, rp, challenge, d.response as Parameters<typeof completeRegistration>[3], d.deviceName ?? "", diag).catch((e) => { diag.reason = "verify_error"; console.error("[passkey] register error:", e); return false; });
+    const res = ok ? NextResponse.json({ ok: true, passkeys: listPasskeys(user.id) }) : bad("verify_failed", `ลงทะเบียนไม่สำเร็จ ลองอีกครั้ง (รหัส: ${diag.reason ?? "unknown"})`);
     clearChallenge(res); return res;
   }
   if (d.action === "delete") {

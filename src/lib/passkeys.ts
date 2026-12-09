@@ -14,6 +14,20 @@ const RP_NAME = "NOKHOOK OS";
 const MAX_PER_USER = 6;
 
 export type Rp = { origin: string; rpID: string };
+/** The origins an answer may come from: the configured one, and the same site over https (a base URL set to http:// by mistake must not lock everyone out). */
+export const expectedOrigins = (rp: Rp): string[] => Array.from(new Set([rp.origin, `https://${rp.rpID}`]));
+/** Why a check failed, as a short code the person can read out (shown on screen and written to the server log). */
+export type Diag = { reason?: string };
+function reasonOf(e: unknown): string {
+  const m = (e instanceof Error ? e.message : String(e)).toLowerCase();
+  if (m.includes("origin")) return "origin_mismatch";
+  if (m.includes("rp id") || m.includes("rpid")) return "rpid_mismatch";
+  if (m.includes("challenge")) return "challenge_mismatch";
+  if (m.includes("user verification") || m.includes("user verified")) return "user_not_verified";
+  if (m.includes("unique") || m.includes("constraint")) return "already_registered";
+  if (m.includes("no such table")) return "db_table_missing";
+  return "verify_error";
+}
 /** The site's origin / relying-party id: the configured public URL when there is one (the app sits behind Nginx, so the request URL is not the public one). */
 export function rpFromRequest(req: Request): Rp {
   let origin = (process.env.NEXT_PUBLIC_PUBLIC_BASE_URL || "").replace(/\/$/, "");
@@ -73,15 +87,22 @@ export async function beginRegistration(userId: number, rp: Rp) {
   return { options, token: makeChallengeToken("register", userId, options.challenge) };
 }
 
-export async function completeRegistration(userId: number, rp: Rp, token: string | undefined, response: RegistrationResponseJSON, deviceName: string): Promise<boolean> {
+export async function completeRegistration(userId: number, rp: Rp, token: string | undefined, response: RegistrationResponseJSON, deviceName: string, diag: Diag = {}): Promise<boolean> {
   const ch = readChallengeToken(token, "register");
-  if (!ch || ch.userId !== userId) return false;
-  const v = await verifyRegistrationResponse({ response, expectedChallenge: ch.challenge, expectedOrigin: rp.origin, expectedRPID: rp.rpID, requireUserVerification: true });
-  if (!v.verified || !v.registrationInfo) return false;
-  const info = v.registrationInfo;
-  getDb().prepare("INSERT INTO passkeys (user_id, credential_id, public_key, counter, transports, device_name) VALUES (?,?,?,?,?,?)")
-    .run(userId, info.credentialID, Buffer.from(info.credentialPublicKey), info.counter, JSON.stringify(response.response.transports ?? []), (deviceName || "อุปกรณ์ของฉัน").trim().slice(0, 60));
-  return true;
+  if (!ch) { diag.reason = "challenge_missing"; return false; }          // the cookie did not come back, or 5 minutes passed
+  if (ch.userId !== userId) { diag.reason = "challenge_other_user"; return false; }
+  try {
+    const v = await verifyRegistrationResponse({ response, expectedChallenge: ch.challenge, expectedOrigin: expectedOrigins(rp), expectedRPID: rp.rpID, requireUserVerification: true });
+    if (!v.verified || !v.registrationInfo) { diag.reason = "not_verified"; return false; }
+    const info = v.registrationInfo;
+    getDb().prepare("INSERT INTO passkeys (user_id, credential_id, public_key, counter, transports, device_name) VALUES (?,?,?,?,?,?)")
+      .run(userId, info.credentialID, Buffer.from(info.credentialPublicKey), info.counter, JSON.stringify(response.response.transports ?? []), (deviceName || "อุปกรณ์ของฉัน").trim().slice(0, 60));
+    return true;
+  } catch (e) {
+    diag.reason = reasonOf(e);
+    console.error(`[passkey] register failed (${diag.reason}) origin=${rp.origin} rpID=${rp.rpID}:`, e instanceof Error ? e.message : e);
+    return false;
+  }
 }
 
 // ── signing in (nobody is signed in yet) ──
@@ -91,22 +112,22 @@ export async function beginLogin(rp: Rp) {
 }
 
 /** The user id when the signed answer is genuine for a passkey that is still allowed; null otherwise. The counter and last-used time are updated. */
-export async function completeLogin(rp: Rp, token: string | undefined, response: AuthenticationResponseJSON): Promise<number | null> {
+export async function completeLogin(rp: Rp, token: string | undefined, response: AuthenticationResponseJSON, diag: Diag = {}): Promise<number | null> {
   const ch = readChallengeToken(token, "login");
-  if (!ch) return null;
+  if (!ch) { diag.reason = "challenge_missing"; return null; }
   const db = getDb();
   const row = db.prepare("SELECT id, user_id, public_key, counter, transports FROM passkeys WHERE credential_id = ?").get(response.id) as
     { id: number; user_id: number; public_key: Buffer; counter: number; transports: string | null } | undefined;
-  if (!row) return null;
+  if (!row) { diag.reason = "device_not_registered"; return null; }
   let v;
   try {
     v = await verifyAuthenticationResponse({
-      response, expectedChallenge: ch.challenge, expectedOrigin: rp.origin, expectedRPID: rp.rpID, requireUserVerification: true,
+      response, expectedChallenge: ch.challenge, expectedOrigin: expectedOrigins(rp), expectedRPID: rp.rpID, requireUserVerification: true,
       authenticator: { credentialID: response.id, credentialPublicKey: new Uint8Array(row.public_key), counter: row.counter, transports: parseTransports(row.transports) }
     });
-  } catch { return null; }
-  if (!v.verified) return null;
-  if (!isPasskeyEligible(row.user_id)) return null;                    // demoted / resigned since the passkey was made
+  } catch (e) { diag.reason = reasonOf(e); console.error(`[passkey] login failed (${diag.reason}) origin=${rp.origin} rpID=${rp.rpID}:`, e instanceof Error ? e.message : e); return null; }
+  if (!v.verified) { diag.reason = "not_verified"; return null; }
+  if (!isPasskeyEligible(row.user_id)) { diag.reason = "not_eligible"; return null; }                    // demoted / resigned since the passkey was made
   db.prepare("UPDATE passkeys SET counter = ?, last_used_at = CURRENT_TIMESTAMP WHERE id = ?").run(v.authenticationInfo.newCounter, row.id);
   return row.user_id;
 }

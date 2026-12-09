@@ -100,6 +100,24 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   let blocked = ""; try { await PK.beginRegistration(exec, rp); } catch (e) { blocked = (e as Error).message; }
   ok("at most 6 devices per person", blocked === "too_many");
 
+  console.log("\nwhen the configured address is wrong (a real case: http:// instead of https://):");
+  db.prepare("DELETE FROM passkeys").run();
+  const httpRp = { origin: "http://example.test", rpID: "example.test" };
+  const d2 = makeAuthenticator();
+  const r2 = await PK.beginRegistration(exec, httpRp);
+  const dg: { reason?: string } = {};
+  ok("a device on https:// still registers when the configured base URL says http://", await PK.completeRegistration(exec, httpRp, r2.token, d2.register(r2.options.challenge, "https://example.test"), "iPhone", dg) === true && PK.listPasskeys(exec).length === 1);
+  const l2 = await PK.beginLogin(httpRp);
+  ok("and signs in", await PK.completeLogin(httpRp, l2.token, d2.login(l2.options.challenge, { origin: "https://example.test" })) === exec);
+  const dg2: { reason?: string } = {};
+  const r3 = await PK.beginRegistration(admin, httpRp);
+  ok("a failure says why: another website → origin_mismatch", await PK.completeRegistration(admin, httpRp, r3.token, makeAuthenticator().register(r3.options.challenge, "https://evil.test"), "x", dg2) === false && dg2.reason === "origin_mismatch");
+  const dg3: { reason?: string } = {};
+  ok("a failure says why: no challenge cookie → challenge_missing", await PK.completeRegistration(admin, httpRp, undefined, makeAuthenticator().register(r3.options.challenge), "x", dg3) === false && dg3.reason === "challenge_missing");
+  const dg4: { reason?: string } = {};
+  const l3 = await PK.beginLogin(httpRp);
+  ok("a failure says why: unknown device → device_not_registered", await PK.completeLogin(httpRp, l3.token, makeAuthenticator().login(l3.options.challenge), dg4) === null && dg4.reason === "device_not_registered");
+
   console.log(`\n${failed ? "FAILED" : "all passkey checks passed"}`);
   cleanup(); process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error(e); cleanup(); process.exit(1); });
