@@ -302,7 +302,7 @@ export default function CompanyOverviewPage({
             <thead><tr className="text-[11px] text-slate-400 border-b border-slate-200">
               <th className="text-left py-1.5 pr-2">สาขา</th>
               <th className="text-right py-1.5 px-2">ยอดขาย</th>
-              <th className="text-right py-1.5 px-2">ต้นทุนสินค้า %</th>
+              <th className="text-right py-1.5 px-2">ต้นทุนสินค้า (COG) %</th>
               <th className="text-right py-1.5 px-2">ค่าแรง%</th>
               <th className="text-right py-1.5 px-2">ค่าธรรมเนียม%</th>
               <th className="text-right py-1.5 px-2">อื่นๆ%</th>

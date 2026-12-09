@@ -3,13 +3,17 @@
 import { useEffect, useState } from "react";
 import { apiUrl } from "@/lib/url";
 import PurchaseFlowChart, { FlowHeadline } from "@/app/components/PurchaseFlowChart";
-import type { FlowRow } from "@/lib/purchase-flow";
+import type { FlowRow, StageSummary } from "@/lib/purchase-flow";
+import type { StageKey } from "@/lib/purchase-guide";
+import FlowOverview from "./FlowOverview";
 
 const baht = (n: number) => n.toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const DOT = { done: "bg-emerald-500", current: "nk-gradient", todo: "bg-slate-200", skipped: "bg-slate-300", failed: "bg-rose-500" } as const;
 
 export default function FlowTrackerClient() {
   const [rows, setRows] = useState<FlowRow[] | null>(null);
+  const [stages, setStages] = useState<StageSummary[]>([]);
+  const [stage, setStage] = useState<StageKey | null>(null);
   const [err, setErr] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [only, setOnly] = useState<"all" | "me">("all");
@@ -26,21 +30,23 @@ export default function FlowTrackerClient() {
   }
   useEffect(() => {
     (async () => {
-      try { const r = await fetch(apiUrl("/api/admin/purchase-flow")); const j = await r.json(); if (r.ok) setRows(j.rows); else setErr(j.message ?? "โหลดไม่สำเร็จ"); }
+      try { const r = await fetch(apiUrl("/api/admin/purchase-flow")); const j = await r.json(); if (r.ok) { setRows(j.rows); setStages(j.stages ?? []); } else setErr(j.message ?? "โหลดไม่สำเร็จ"); }
       catch { setErr("เชื่อมต่อไม่สำเร็จ"); }
     })();
   }, []);
   if (err) return <div className="card text-sm text-rose-700">{err}</div>;
   if (!rows) return <div className="card text-sm text-slate-500">กำลังโหลด…</div>;
   const mineCount = rows.filter((r) => r.waitingMe).length;
-  const list = only === "me" ? rows.filter((r) => r.waitingMe) : rows;
+  const byMe = only === "me" ? rows.filter((r) => r.waitingMe) : rows;
+  const list = stage ? byMe.filter((r) => r.flow.steps.some((x) => x.key === stage && x.state === "current")) : byMe;
   return (
     <div className="space-y-3">
+      <FlowOverview stages={stages} selected={stage} onSelect={setStage} />
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className={`chip ${only === "all" ? "chip-active" : ""}`} onClick={() => setOnly("all")}>ทั้งหมด ({rows.length})</button>
         <button type="button" className={`chip ${only === "me" ? "chip-active" : ""}`} onClick={() => setOnly("me")}>รอฉัน ({mineCount})</button>
       </div>
-      {list.length === 0 ? <div className="card text-sm text-slate-500 text-center py-8">{only === "me" ? "ไม่มีรายการที่รอท่าน" : "ไม่มีรายการค้าง"}</div> : (
+      {list.length === 0 ? <div className="card text-sm text-slate-500 text-center py-8">{stage ? "ไม่มีรายการที่ค้างในขั้นนี้" : only === "me" ? "ไม่มีรายการที่รอท่าน" : "ไม่มีรายการค้าง"}</div> : (
         <ul className="space-y-2">
           {list.map((r) => (
             <li key={r.key} className={`card !p-4 space-y-2 ${r.waitingMe ? "ring-2 ring-brand/40" : ""}`}>

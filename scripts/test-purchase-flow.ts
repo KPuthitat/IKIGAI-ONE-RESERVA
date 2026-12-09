@@ -114,6 +114,10 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("a reason shorter than 5 characters does not count", (() => { P.updatePr(noWhy, { branchId: b1, category, title: "ซื้อกระดาษ", vendorName: "ร้าน B", overBudgetReason: "งบ", memoSkipReason: "  ไม่  ", items: [{ description: "กระดาษ", qty: 1, unit: "รีม", unit_price: 120 }] }, V); try { P.submitPr(noWhy, V); return false; } catch (e) { return (e as { code?: string }).code === "memo_skip_reason_required"; } })());
   ok("the prepared text is offered, and it is accepted as the reason", P.memoSkipDefault() === P.DEFAULT_MEMO_SKIP_REASON && (() => { P.updatePr(noWhy, { branchId: b1, category, title: "ซื้อกระดาษ", vendorName: "ร้าน B", overBudgetReason: "งบ", memoSkipReason: P.memoSkipDefault(), items: [{ description: "กระดาษ", qty: 1, unit: "รีม", unit_price: 120 }] }, V); return P.submitPr(noWhy, V).status === "submitted"; })());
   ok("the flow chart shows the reason on the skipped Memo step", F.buildFlow({ prId: noWhy }).steps.find((x) => x.key === "memo")!.lines.some((l) => l.includes(P.DEFAULT_MEMO_SKIP_REASON)));
+  const sum = F.stageSummary(V, [b1]);
+  const at = (k: string) => sum.find((x) => x.key === k)!;
+  ok("the overview has the seven steps in order", sum.map((x) => x.key).join() === "memo,sign,pr,approve,po,receive,bill");
+  ok("a draft PR counts as waiting at the PR step; a submitted PR at the approval step", at("pr").pending >= 1 && typeof at("approve").pending === "number");
   const noWhy2 = P.createPr({ branchId: b1, category, title: "ซื้อปากกา", vendorName: "ร้าน C", overBudgetReason: "งบ", items: [{ description: "ปากกา", qty: 1, unit: "ด้าม", unit_price: 20 }] }, V);
   P.setMemoSkipReason(noWhy2, "สั่งซื้อของใช้ประจำตามโควตา ไม่ต้องทำบันทึกข้อความ", V);
   ok("the reason can be written on its own from the detail screen, then the PR submits", P.getPr(noWhy2)!.memoSkipReason.includes("ของใช้ประจำ") && (P.submitPr(noWhy2, V), P.getPr(noWhy2)!.status === "submitted"));

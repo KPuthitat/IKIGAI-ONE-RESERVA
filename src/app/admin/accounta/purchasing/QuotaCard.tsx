@@ -62,7 +62,7 @@ export default function QuotaCard({ q }: { q: QuotaView }) {
           ) : (
             <div>ยังไม่มียอดขายในเดือนนี้ — ใช้เป้ายอดขาย <b>{baht(q.forecast)}</b> ไปก่อน</div>
           )}
-          <div className="flex items-baseline justify-between gap-3"><span className="text-slate-600">× ต้นทุนสินค้า {q.cogPct}%</span><b className="tabular-nums">{baht(q.baseBudget)}</b></div>
+          <div className="flex items-baseline justify-between gap-3"><span className="text-slate-600">× ต้นทุนสินค้า (COG) {q.cogPct}%</span><b className="tabular-nums">{baht(q.baseBudget)}</b></div>
           {q.reservePct > 0 && <div className="flex items-baseline justify-between gap-3"><span className="text-slate-600">+ เงินสำรอง {q.reservePct}% ของยอดคาดการณ์</span><b className="tabular-nums">{baht(q.reserveAmount)}</b></div>}
           <div className="flex items-baseline justify-between gap-3 border-t border-slate-200 pt-2 font-semibold text-slate-800"><span>โควตาทั้งเดือน</span><span className="tabular-nums">{baht(q.monthBudget)} บาท</span></div>
         </div>

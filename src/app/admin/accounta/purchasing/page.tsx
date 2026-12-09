@@ -15,7 +15,7 @@ import { eventNotesByDate } from "@/lib/event-notes";
 import { salesRevenueInRange } from "@/lib/accounta-db";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "ACCOUNTA · งบประมาณ · ใบขอซื้อ · ใบสั่งซื้อ" };
+export const metadata: Metadata = { title: "ACCOUNTA · งบประมาณ · ใบขอซื้อ (PR) · ใบสั่งซื้อ (PO)" };
 
 // ระบบสำหรับผู้บริหาร: งบ OPEX/CAPEX เทียบยอดใช้จริง + ใบขอซื้อ (PR) → อนุมัติ → ใบสั่งซื้อ (PO) → รับของ → ผูกบิล (owner 2026-10-27).
 export default function PurchasingPage({ searchParams }: { searchParams: { pr?: string } }) {
@@ -52,10 +52,10 @@ export default function PurchasingPage({ searchParams }: { searchParams: { pr?: 
         {!positionOnly && <Link href="/admin/accounta" className="text-sm text-slate-500 hover:text-brand">← กลับ ACCOUNTA</Link>}
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-bold text-slate-800">Budget, purchase requests and purchase orders</h1>
-            <div className="text-base font-semibold text-slate-600">งบประมาณค่าใช้จ่ายดำเนินงาน / รายจ่ายลงทุน · ใบขอซื้อ · ใบสั่งซื้อ</div>
+            <h1 className="text-2xl font-bold text-slate-800">Budget, purchase requests (PR) and purchase orders (PO)</h1>
+            <div className="text-base font-semibold text-slate-600">งบประมาณ · ใบขอซื้อ (PR) · ใบสั่งซื้อ (PO)</div>
           </div>
-          {user.role === "super_admin" && <Link href="/admin/accounta/authority" className="btn-secondary text-sm">ตั้งอำนาจอนุมัติใบขอซื้อ</Link>}
+          {user.role === "super_admin" && <Link href="/admin/accounta/authority" className="btn-secondary text-sm">ตั้งอำนาจอนุมัติใบขอซื้อ (PR)</Link>}
         </div>
         <p className="max-w-3xl text-sm text-slate-500">ตั้งงบรายปีต่อสาขา เทียบกับยอดใช้จริงใน ACCOUNTA และยอดที่ผูกพันแล้ว · ผู้บริหารอนุมัติใบขอซื้อแล้วออกใบสั่งซื้อรับของ และผูกกับบิลที่ลงบัญชี</p>
       </div>

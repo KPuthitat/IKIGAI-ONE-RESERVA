@@ -69,7 +69,7 @@ export default function PurchasingClient({ openPrId }: { openPrId: number | null
         </select>
         <div className="flex-1" />
         {data.me.isApprover && <button type="button" className="btn-secondary text-sm" onClick={() => setBudgetOpen(true)}>ตั้ง/แก้งบประมาณ</button>}
-        {!data.me.positionOnly && <button type="button" className="btn-primary text-sm" onClick={() => setForm({ edit: null })}>+ สร้างใบขอซื้อ</button>}
+        {!data.me.positionOnly && <button type="button" className="btn-primary text-sm" onClick={() => setForm({ edit: null })}>+ สร้างใบขอซื้อ (PR)</button>}
       </div>
 
       {!data.me.positionOnly && <div className="grid gap-3 md:grid-cols-2">
@@ -119,7 +119,7 @@ export default function PurchasingClient({ openPrId }: { openPrId: number | null
 
       <div className="card">
         <div className="flex flex-wrap items-center gap-2 mb-3">
-          <div className="font-semibold text-slate-700 mr-2">ใบขอซื้อ / ใบสั่งซื้อ</div>
+          <div className="font-semibold text-slate-700 mr-2">ใบขอซื้อ (PR) / ใบสั่งซื้อ (PO)</div>
           {TABS.map((t) => (
             <button key={t.key} type="button" aria-pressed={tab === t.key} className={`chip ${tab === t.key ? "chip-active" : ""}`} onClick={() => setTab(t.key)}>
               {t.label}{t.key === "pending" && pendingCount > 0 && <span className="chip-count ml-1">{pendingCount}</span>}

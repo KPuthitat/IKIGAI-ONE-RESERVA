@@ -29,7 +29,7 @@ export const STATUS: Record<PrStatus, { label: string; cls: string }> = {
   rejected: { label: "ไม่อนุมัติ", cls: "tag-bad" }, ordered: { label: "สั่งซื้อแล้ว", cls: "tag-info" }, received: { label: "รับของแล้ว", cls: "tag-info" },
   closed: { label: "ปิดแล้ว", cls: "tag-ok" }, cancelled: { label: "ยกเลิก", cls: "tag-mute" }
 };
-export const KIND_LABEL: Record<Kind, string> = { opex: "ค่าใช้จ่ายดำเนินงาน", capex: "รายจ่ายลงทุน" };
+export const KIND_LABEL: Record<Kind, string> = { opex: "ค่าใช้จ่ายดำเนินงาน (OPEX)", capex: "รายจ่ายลงทุน (CAPEX)" };
 
 export async function api<T = Record<string, unknown>>(url: string, init?: { method: string; body: unknown }): Promise<{ ok: boolean; j: T & { message?: string; error?: string } }> {
   const r = await fetch(url, init ? { method: init.method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(init.body) } : { cache: "no-store" });

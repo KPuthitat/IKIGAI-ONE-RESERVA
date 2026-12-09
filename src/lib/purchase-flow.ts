@@ -62,7 +62,7 @@ export function buildFlow(args: { memoId?: number | null; prId?: number | null }
 
   // 3–4: PR and its approvals
   const prStarted = !!pr && pr.status !== "draft";
-  steps.push(step("pr", "Purchase request ออกใบขอซื้อ", pr ? (pr.status === "cancelled" ? "failed" : pr.status === "draft" ? "current" : "done") : memo?.status === "approved" ? "current" : "todo",
+  steps.push(step("pr", "Purchase request (PR) ออกใบขอซื้อ", pr ? (pr.status === "cancelled" ? "failed" : pr.status === "draft" ? "current" : "done") : memo?.status === "approved" ? "current" : "todo",
     pr ? [`${pr.prNo} · ${pr.requestedByName}`, memo ? "" : compareLine("pr", pr.id), pr.status === "draft" ? "ร่าง — ยังไม่ส่งอนุมัติ" : ""].filter(Boolean) : memo?.status === "approved" ? ["ดึงรายการจากบันทึกข้อความมาให้อัตโนมัติ"] : []));
   if (pr) {
     const ap = pr.status === "draft" ? null : approvalState(pr.id);
@@ -81,7 +81,7 @@ export function buildFlow(args: { memoId?: number | null; prId?: number | null }
   // 5–7: PO, goods, bills
   const po = pr ? getPo(pr.id) : null;
   const afterApproval = !!pr && ["approved", "ordered", "received", "closed"].includes(pr.status);
-  steps.push(step("po", "Purchase order ออกใบสั่งซื้อ", po ? "done" : pr?.status === "approved" ? "current" : "todo", po ? [`${po.poNo} · ${po.vendorName}`, po.expectedDate ? `กำหนดส่ง ${po.expectedDate}` : ""].filter(Boolean) : pr?.status === "approved" ? ["รอแอดมินสาขา/ผู้บริหารเปิดใบสั่งซื้อ"] : []));
+  steps.push(step("po", "Purchase order (PO) ออกใบสั่งซื้อ", po ? "done" : pr?.status === "approved" ? "current" : "todo", po ? [`${po.poNo} · ${po.vendorName}`, po.expectedDate ? `กำหนดส่ง ${po.expectedDate}` : ""].filter(Boolean) : pr?.status === "approved" ? ["รอแอดมินสาขา/ผู้บริหารเปิดใบสั่งซื้อ"] : []));
   const toStock = pr ? listItems(pr.id).some((i) => i.inventaItemId) : false;
   steps.push(step("receive", "Goods receipt รับสินค้า", pr?.status === "received" || pr?.status === "closed" ? "done" : pr?.status === "ordered" ? "current" : "todo",
     po?.receivedAt ? [`รับเมื่อ ${po.receivedAt}`, po.stockAppliedAt ? "เพิ่มเข้าสต๊อก INVENTA แล้ว" : toStock ? "" : ""].filter(Boolean) : toStock ? ["รับแล้วสต๊อก INVENTA เพิ่มเอง"] : []));
@@ -154,4 +154,33 @@ export function listInFlight(viewer: Viewer, branchIds: number[]): FlowRow[] {
     rows.push({ key: `p${p.id}`, kind: "purchase", title: p.title, number: p.poNo ? `${p.prNo} → ${p.poNo}` : p.prNo, amount: p.total, branchName: p.branchName, waitingMe: flow.waitingIds.includes(viewer.userId), flow });
   }
   return rows.sort((a, b) => Number(b.waitingMe) - Number(a.waitingMe));
+}
+
+// ── the overview: how many purchases sit at each step (owner 2026-12-09) ──
+export type StageGroup = { label: string; n: number; tone: "ok" | "bad" | "mute" };
+export type StageSummary = { key: "memo" | "sign" | "pr" | "approve" | "po" | "receive" | "bill"; pending: number; groups: StageGroup[] };
+
+/** Per step: what is waiting there right now (all time) and, for the year so far, what passed it / was turned down. */
+export function stageSummary(viewer: Viewer, branchIds: number[], now = new Date(Date.now() + 7 * 3600_000)): StageSummary[] {
+  const year = String(now.getUTCFullYear());
+  const memos = listMemos(viewer).filter((m) => m.kind === "purchase");
+  const memoThisYear = memos.filter((m) => m.createdAt.slice(0, 4) === year);
+  const prs = listPrs({ branchIds });
+  const prYear = listPrs({ branchIds, year: Number(year) });
+  const cnt = <T,>(l: T[], f: (x: T) => boolean) => l.filter(f).length;
+  const st = (...s: string[]) => (p: { status: string }) => s.includes(p.status);
+  const after = ["approved", "ordered", "received", "closed"];
+  return [
+    { key: "memo", pending: cnt(memos, st("draft")), groups: [{ label: "เปิดใบขอซื้อตรง (ข้ามบันทึกข้อความ)", n: cnt(prYear, (p) => p.memoId == null && p.status !== "draft" && p.status !== "cancelled"), tone: "mute" }] },
+    { key: "sign", pending: cnt(memos, st("pending")), groups: [
+      { label: "ลงนามครบ", n: cnt(memoThisYear, st("approved", "pr_opened")), tone: "ok" },
+      { label: "ไม่เห็นชอบ", n: cnt(memoThisYear, st("rejected")), tone: "bad" }] },
+    { key: "pr", pending: cnt(prs, st("draft")) + cnt(memos, (m) => m.status === "approved" && m.prId == null), groups: [{ label: "ส่งขออนุมัติแล้ว", n: cnt(prYear, (p) => p.status !== "draft" && p.status !== "cancelled"), tone: "ok" }] },
+    { key: "approve", pending: cnt(prs, st("submitted")), groups: [
+      { label: "อนุมัติ", n: cnt(prYear, (p) => after.includes(p.status)), tone: "ok" },
+      { label: "ปฏิเสธ", n: cnt(prYear, st("rejected")), tone: "bad" }] },
+    { key: "po", pending: cnt(prs, st("approved")), groups: [{ label: "ออกใบสั่งซื้อแล้ว", n: cnt(prYear, st("ordered", "received", "closed")), tone: "ok" }] },
+    { key: "receive", pending: cnt(prs, st("ordered")), groups: [{ label: "รับของแล้ว", n: cnt(prYear, st("received", "closed")), tone: "ok" }] },
+    { key: "bill", pending: cnt(prs, st("received")), groups: [{ label: "ปิดงานแล้ว", n: cnt(prYear, st("closed")), tone: "ok" }] }
+  ];
 }
