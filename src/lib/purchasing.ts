@@ -10,7 +10,7 @@
 import { getDb } from "./db";
 import { addStockQty } from "./inventa-stock";
 import { compareProblems } from "./quotes";
-import { approvalState, canApprove, ruleFor } from "./pr-authority";
+import { approvalState, autoCapacity, canApprove, capacitiesFor, rolesFor, ruleForPr, type Position } from "./pr-authority";
 import { CAPEX_CATEGORY_NAME } from "./accounta";
 import { ledgerDashboard, COL_CODES, createExpense } from "./accounta-db";
 import { annualBudgetOfKey, hasExplicitPct, planKeyOfCategory, planLines } from "./budget-plan";
@@ -22,7 +22,7 @@ export type PrStatus = "draft" | "submitted" | "approved" | "rejected" | "ordere
 
 export type PurchasingErrorCode =
   | "not_found" | "forbidden" | "bad_status" | "no_items" | "invalid_item" | "invalid_category" | "invalid_vendor" | "invalid_amount"
-  | "over_budget_reason_required" | "memo_skip_reason_required" | "reject_note_required" | "own_request" | "not_authorised" | "bill_invalid" | "bill_taken" | "no_bills" | "invalid_branch" | "compare_required" | "receive_diff_reason_required" | "invoice_invalid" | "invoice_duplicate" | "receive_empty";
+  | "over_budget_reason_required" | "memo_skip_reason_required" | "reject_note_required" | "own_request" | "not_authorised" | "over_limit" | "bad_capacity" | "bill_invalid" | "bill_taken" | "no_bills" | "invalid_branch" | "compare_required" | "receive_diff_reason_required" | "invoice_invalid" | "invoice_duplicate" | "receive_empty";
 export class PurchasingError extends Error { constructor(public code: PurchasingErrorCode, public detail?: string) { super(code); } }
 export const PURCHASING_ERROR_TH: Record<PurchasingErrorCode, string> = {
   not_found: "ไม่พบรายการ",
@@ -40,6 +40,8 @@ export const PURCHASING_ERROR_TH: Record<PurchasingErrorCode, string> = {
   memo_skip_reason_required: "ใบขอซื้อที่ไม่ผ่านบันทึกข้อความต้องระบุเหตุผลที่ข้ามบันทึกข้อความก่อนส่งอนุมัติ",
   over_budget_reason_required: "ยอดนี้เกินงบคงเหลือของหมวดหรือเกินโควตาวัตถุดิบประจำเดือน — ต้องใส่เหตุผลขอเกินงบก่อนส่งอนุมัติ",
   reject_note_required: "ต้องใส่เหตุผลที่ไม่อนุมัติ",
+  over_limit: "ยอดใบนี้เกินวงเงินอนุมัติของตำแหน่งท่าน — ต้องให้ตำแหน่งที่สูงกว่าอนุมัติ",
+  bad_capacity: "ท่านไม่สามารถอนุมัติในฐานะนี้ได้กับใบนี้",
   own_request: "ไม่สามารถอนุมัติใบขอซื้อของตัวเองได้",
   not_authorised: "ท่านไม่อยู่ในผู้มีอำนาจอนุมัติใบขอซื้อนี้ (ตามบัญชีที่จ่ายและยอดเงิน)",
   bill_invalid: "บิลนี้ผูกไม่ได้ (ต้องเป็นบิลที่ลงบัญชีแล้วของสาขาเดียวกัน)",
@@ -367,20 +369,36 @@ export function submitPr(id: number, viewer: Viewer): PrRow {
  * (lib/pr-authority.ts): the PR stays "submitted" until the rule is met, then becomes approved; one rejection (with a reason) rejects it.
  * Nobody approves their own PR (except a super admin).
  */
-export function decidePr(id: number, approve: boolean, note: string, viewer: Viewer): PrRow {
+export function decidePr(id: number, approve: boolean, note: string, viewer: Viewer, asPosition?: Position | null): PrRow {
   const cur = load(id);
-  const rule = ruleFor(cur.payAccountId, cur.total);
+  const { rule } = ruleForPr(cur);   // the amount tier — or the over-quota rule when the PR is beyond its quota
   // executives always may look at the decision; a branch position holder (หัวหน้าสาขา / แผนก / งาน) only when the rule names their position
-  if (!isApprover(viewer) && !canApprove(viewer.userId, cur.payAccountId, rule, cur.branchId)) throw new PurchasingError("forbidden");
+  if (!isApprover(viewer) && !canApprove(viewer.userId, cur.payAccountId, rule, cur.branchId)) throw new PurchasingError("forbidden");   // (the per-position limits are checked below as over_limit)
   if (cur.status !== "submitted") throw new PurchasingError("bad_status");
   if (cur.requestedBy === viewer.userId && viewer.role !== "super_admin") throw new PurchasingError("own_request");
-  if (!canApprove(viewer.userId, cur.payAccountId, rule, cur.branchId)) throw new PurchasingError("not_authorised");
+  const wasEligible = canApprove(viewer.userId, cur.payAccountId, rule, cur.branchId);   // before the per-position limits
+  if (!wasEligible) throw new PurchasingError("not_authorised");
   const n = (note ?? "").trim();
   if (!approve && !n) throw new PurchasingError("reject_note_required");
   const db = getDb();
+  // The signature is made IN one position (owner 2026-12-10): the signer's pick, else the one that helps the rule. A position whose limit is below the
+  // PR's total cannot sign; a person never fills two slots.
+  let capacity: Position | null = null;
+  if (approve) {
+    const caps = capacitiesFor(viewer.userId, rule, cur.branchId, cur.total);
+    if (!caps.length) {
+      const holds = rolesFor(cur.branchId)(viewer.userId);
+      throw new PurchasingError(holds.size > 0 ? "over_limit" : "not_authorised");
+    }
+    const prior = db.prepare("SELECT user_id, as_position FROM pr_approvals WHERE pr_id = ? AND decision = 'approve' AND user_id != ?").all(id, viewer.userId) as Array<{ user_id: number; as_position: Position | null }>;
+    const order: Position[] = ["top", "exec", "bh", "dh", "sup"], roles = rolesFor(cur.branchId);
+    const signed = prior.map((r) => r.as_position ?? (order.find((p) => roles(r.user_id).has(p)) ?? "sup"));
+    if (asPosition) { if (!caps.includes(asPosition)) throw new PurchasingError("bad_capacity"); capacity = asPosition; }
+    else capacity = autoCapacity(caps, rule, signed);
+  }
   db.transaction(() => {
-    db.prepare("INSERT INTO pr_approvals (pr_id, user_id, decision, note) VALUES (?,?,?,?) ON CONFLICT(pr_id, user_id) DO UPDATE SET decision = excluded.decision, note = excluded.note, decided_at = datetime('now')")
-      .run(id, viewer.userId, approve ? "approve" : "reject", n);
+    db.prepare("INSERT INTO pr_approvals (pr_id, user_id, decision, note, as_position) VALUES (?,?,?,?,?) ON CONFLICT(pr_id, user_id) DO UPDATE SET decision = excluded.decision, note = excluded.note, as_position = excluded.as_position, decided_at = datetime('now')")
+      .run(id, viewer.userId, approve ? "approve" : "reject", n, capacity);
     if (!approve) db.prepare("UPDATE purchase_requests SET status = 'rejected', decided_by = ?, decided_at = datetime('now'), decision_note = ?, updated_at = datetime('now') WHERE id = ?").run(viewer.userId, n, id);
     else if (approvalState(id).approved) db.prepare("UPDATE purchase_requests SET status = 'approved', decided_by = ?, decided_at = datetime('now'), decision_note = ?, updated_at = datetime('now') WHERE id = ?").run(viewer.userId, n, id);
   })();

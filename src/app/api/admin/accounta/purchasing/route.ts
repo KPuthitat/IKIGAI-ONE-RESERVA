@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { getDb, logPersonaAction } from "@/lib/db";
 import { verifyAdminPin } from "@/lib/admin-pin";
 import { listCategories } from "@/lib/accounta-db";
-import { approvalState } from "@/lib/pr-authority";
+import { approvalState, capacitiesFor } from "@/lib/pr-authority";
 import { buildFlow } from "@/lib/purchase-flow";
 import { fundWarning } from "@/lib/funding";
 import { listBankAccounts } from "@/lib/bank-recon";
@@ -35,7 +35,7 @@ export async function GET(req: Request) {
   if (prId) {
     const pr = getPr(prId);
     if (!pr || !ids.includes(pr.branchId) || (g.positionOnly && !awaitingOrDecidedBy(prId, g.user.id))) return NextResponse.json({ error: "not_found" }, { status: 404 });
-    return NextResponse.json({ ok: true, flow: buildFlow({ prId }), authority: approvalState(prId), fund: fundWarning({ id: prId, payAccountId: pr.payAccountId, total: pr.total }), pr, items: listItems(prId), po: getPo(prId), bills: listLinkedBills(prId), linkable: ["ordered", "received", "closed"].includes(pr.status) ? listLinkableBills(prId) : [], impact: budgetImpact(pr), paymentMethods: listPaymentMethods().map((m) => m.name) });
+    return NextResponse.json({ ok: true, flow: buildFlow({ prId }), authority: { ...approvalState(prId), myCapacities: pr.status === "submitted" ? capacitiesFor(g.user.id, approvalState(prId).rule, pr.branchId, pr.total) : [] }, fund: fundWarning({ id: prId, payAccountId: pr.payAccountId, total: pr.total }), pr, items: listItems(prId), po: getPo(prId), bills: listLinkedBills(prId), linkable: ["ordered", "received", "closed"].includes(pr.status) ? listLinkableBills(prId) : [], impact: budgetImpact(pr), paymentMethods: listPaymentMethods().map((m) => m.name) });
   }
 
   const year = Number(q.get("year")) || new Date(Date.now() + 7 * 3600_000).getUTCFullYear();
@@ -99,7 +99,7 @@ export async function POST(req: Request) {
       case "decide": {
         if (!d.id || d.approve === undefined) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
         if (d.approve) { const bad = pinOk(); if (bad) return bad; }   // approving spends money: PIN
-        const pr = decidePr(d.id, d.approve, d.note ?? "", v);
+        const pr = decidePr(d.id, d.approve, d.note ?? "", v, d.as_position ?? null);
         if (pr.status === "submitted") notifyRemaining(pr); else notifyRequester(pr);   // still waiting for the rule: tell the executives who may still approve
         logPersonaAction(g.user.id, d.approve ? "purchasing.pr.approve" : "purchasing.pr.reject", d.id);
         return NextResponse.json({ ok: true });

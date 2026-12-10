@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { fmtMoney } from "@/lib/format";
+import { POSITION_TH } from "@/lib/approval-rule";
 import { apiUrl } from "@/lib/url";
 import PinPromptModal from "@/app/components/PinPromptModal";
 import PurchaseFlowChart from "@/app/components/PurchaseFlowChart";
@@ -22,6 +23,7 @@ export default function PrDetailModal({ id, me, memoSkipDefault, onClose, onChan
   const [d, setD] = useState<Detail | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [asPos, setAsPos] = useState<string | null>(null);
   const [pin, setPin] = useState(false);
   const [rejecting, setRejecting] = useState(false); const [note, setNote] = useState("");
   const [po, setPo] = useState({ vendor: "", date: "", note: "" }); const [recvNote, setRecvNote] = useState("");
@@ -51,6 +53,8 @@ export default function PrDetailModal({ id, me, memoSkipDefault, onClose, onChan
   const canDecide = !!d.authority?.eligible.some((e) => e.id === me.userId) && pr.requestedBy !== me.userId;
   const alreadyDecided = !!d.authority?.approvals.some((a) => a.userId === me.userId);
   const st = pr.status;
+  const caps = d.authority?.myCapacities ?? [];
+  const capacity = caps.includes(asPos ?? "") ? (asPos as string) : (caps.length === 1 ? caps[0] : "");
 
   // Rendered on <body> so no sticky header / transformed ancestor can clip the top of the dialog (owner 2026-12-09).
   return createPortal(
@@ -171,10 +175,18 @@ export default function PrDetailModal({ id, me, memoSkipDefault, onClose, onChan
             {st === "submitted" && (
               <div className="space-y-2">
                 {canDecide && !rejecting && (
+                  <>
+                  {caps.length > 1 && (
+                    <div className="w-full space-y-1">
+                      <div className="text-xs text-slate-500">อนุมัติในฐานะ (ลายเซ็นหนึ่งครั้งนับเป็นหนึ่งตำแหน่ง)</div>
+                      <div className="flex flex-wrap gap-1.5">{caps.map((c) => <button key={c} type="button" aria-pressed={capacity === c} onClick={() => setAsPos(c)} className={`rounded-full border px-3 py-1 text-xs font-semibold ${capacity === c ? "border-brand bg-brand/10 text-brand" : "border-slate-300 text-slate-600"}`}>{POSITION_TH[c as keyof typeof POSITION_TH] ?? c}</button>)}</div>
+                    </div>
+                  )}
                   <div className="flex flex-wrap gap-2">
-                    <button type="button" className="btn-success text-sm" disabled={busy} onClick={() => setPin(true)}>อนุมัติ (ใส่ PIN)</button>
+                    <button type="button" className="btn-success text-sm" disabled={busy || (caps.length > 1 && !capacity)} onClick={() => setPin(true)}>อนุมัติ (ใส่ PIN)</button>
                     <button type="button" className="btn-danger text-sm" disabled={busy} onClick={() => setRejecting(true)}>ไม่อนุมัติ</button>
                   </div>
+                  </>
                 )}
                 {rejecting && (
                   <div className="space-y-2">
@@ -215,7 +227,7 @@ export default function PrDetailModal({ id, me, memoSkipDefault, onClose, onChan
       {pin && (
         <PinPromptModal title="อนุมัติใบขอซื้อ" description={<p className="text-xs text-slate-600">{pr.prNo} · {pr.title} · ฿{fmtMoney(pr.total)}{impact.over ? " · เกินงบ" : ""}</p>} submitLabel="อนุมัติ" onClose={() => setPin(false)}
           onSubmit={async (p) => {
-            const r = await api(apiUrl(URL_), { method: "POST", body: { id, action: "decide", approve: true, pin: p } });
+            const r = await api(apiUrl(URL_), { method: "POST", body: { id, action: "decide", approve: true, pin: p, ...(capacity ? { as_position: capacity } : {}) } });
             if (!r.ok) return { ok: false as const, message: r.j.message ?? "อนุมัติไม่สำเร็จ" };
             setPin(false); await load(); await onChanged(); return { ok: true as const };
           }} />

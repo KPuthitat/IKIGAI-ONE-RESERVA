@@ -93,10 +93,10 @@ export function ApprovalCard({ a, status, pr }: { a: Authority; status: Pr["stat
         <div className="text-sm font-semibold text-slate-700">การอนุมัติ</div>
         <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] text-slate-600">{pr.payAccountName ? `จ่ายจาก ${pr.payAccountName}` : "ไม่ได้ระบุบัญชี"}</span>
       </div>
-      <div className="rounded-lg bg-slate-50 px-3 py-1.5 text-xs text-slate-700"><span className="text-slate-400">เกณฑ์ </span><b>{a.ruleText}</b></div>
+      <div className="rounded-lg bg-slate-50 px-3 py-1.5 text-xs text-slate-700"><span className="text-slate-400">เกณฑ์ </span><b>{a.ruleText}</b>{a.ruleSource === "over_quota" && <span className="ml-1.5 rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700">เกินโควตา</span>}</div>
 
       <div className="flex flex-wrap items-center gap-1.5">
-        {a.approvals.map((x) => <Avatar key={`d${x.userId}`} name={x.name} role={x.top ? "ผู้บริหารสูงสุด" : undefined} state={x.decision === "approve" ? "done" : "rejected"} />)}
+        {a.approvals.map((x) => <Avatar key={`d${x.userId}`} name={x.name} role={x.asText ? x.asText.replace("ในฐานะ", "") : x.top ? "ผู้บริหารสูงสุด" : undefined} state={x.decision === "approve" ? "done" : "rejected"} />)}
         {!a.approved && status === "submitted" && shown.map((e) => <Avatar key={`w${e.id}`} name={e.name} state="waiting" />)}
         {!a.approved && status === "submitted" && more > 0 && <span className="text-xs text-slate-500">+{more}</span>}
       </div>
@@ -111,7 +111,7 @@ export function ApprovalCard({ a, status, pr }: { a: Authority; status: Pr["stat
         <details className="text-xs text-slate-600">
           <summary className="cursor-pointer select-none text-slate-500">รายละเอียดผู้อนุมัติ</summary>
           <ul className="mt-1 space-y-0.5">
-            {a.approvals.map((x) => <li key={x.userId} className={x.decision === "approve" ? "text-emerald-700" : "text-rose-700"}>{x.decision === "approve" ? "✓" : "✕"} {x.name}{x.top ? " (ผู้บริหารสูงสุด)" : ""} · {x.at}{x.note ? ` — ${x.note}` : ""}</li>)}
+            {a.approvals.map((x) => <li key={x.userId} className={x.decision === "approve" ? "text-emerald-700" : "text-rose-700"}>{x.decision === "approve" ? "✓" : "✕"} {x.name}{x.asText ? ` · ${x.asText}` : x.top ? " (ผู้บริหารสูงสุด)" : ""} · {x.at}{x.note ? ` — ${x.note}` : ""}</li>)}
             {status === "submitted" && !a.approved && a.eligible.map((e) => <li key={e.id} className="text-slate-500">… {e.name} · รออยู่</li>)}
           </ul>
         </details>

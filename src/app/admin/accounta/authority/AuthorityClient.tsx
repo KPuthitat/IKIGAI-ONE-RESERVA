@@ -11,7 +11,7 @@ type Person = { id: number; name: string; role: string; cLevel: boolean; top: bo
 type Account = { id: number; name: string; last4: string | null; purpose: string | null; ownTiers: Tier[]; approverIds: number[]; effective: Tier[] };
 type Holders = Record<"bh" | "dh" | "sup", number[]>;
 type BranchRow = { id: number; name: string; positions: Holders; explicit: Holders };
-type Snap = { quotesRequired: boolean; accounts: Account[]; globalTiers: Tier[]; defaultTiers: Tier[]; people: Person[]; executiveIds: number[]; branches: BranchRow[]; staff: Array<{ id: number; name: string }> };
+type Snap = { limits: Record<"sup" | "dh" | "bh", number | null>; overQuotaRule: Rule; quotesRequired: boolean; accounts: Account[]; globalTiers: Tier[]; defaultTiers: Tier[]; people: Person[]; executiveIds: number[]; branches: BranchRow[]; staff: Array<{ id: number; name: string }> };
 const PURPOSE_TH: Record<string, string> = { savings: "บัญชีออม", working: "เงินหมุนเวียน", payroll_tax: "Payroll + ภาษี", procurement: "จัดซื้อ", other: "อื่นๆ" };
 const baht = (n: number) => n.toLocaleString("th-TH");
 
@@ -54,6 +54,8 @@ export default function AuthorityClient() {
         </ul>
         {execs.length === 0 && <p className="text-sm text-slate-500">ยังไม่มีผู้บริหาร — ตั้งป้ายผู้บริหารที่หน้าพนักงานก่อน</p>}
       </section>
+
+      <LimitsSection limits={snap.limits} overQuotaRule={snap.overQuotaRule} onSaveLimits={(l) => act({ action: "set_limits", ...l }, "บันทึกวงเงินอนุมัติต่อตำแหน่งแล้ว")} onSaveRule={(r) => act({ action: "set_over_quota_rule", rule: r }, "บันทึกเกณฑ์เมื่อเกินโควตาแล้ว")} />
 
       <PositionsSection branches={snap.branches} staff={snap.staff} onSave={(branchId, position, ids, label) => act({ action: "set_positions", branchId, position, userIds: ids }, `บันทึก${label}แล้ว`)} />
 
@@ -199,5 +201,39 @@ function HolderPicker({ branch, pos, staff, onSave }: { branch: BranchRow; pos: 
       </select>
       <button type="button" className="btn-secondary min-h-[40px] w-full text-sm" disabled={!dirty} onClick={() => onSave(branch.id, pos, ids, `${POSITION_TH[pos]} ${branch.name}`)}>บันทึก</button>
     </div>
+  );
+}
+
+/** What each branch-level position may approve on ONE PR, and the rule a PR beyond its quota must meet. */
+function LimitsSection({ limits, overQuotaRule, onSaveLimits, onSaveRule }: { limits: Record<"sup" | "dh" | "bh", number | null>; overQuotaRule: Rule; onSaveLimits: (l: Record<"sup" | "dh" | "bh", number | null>) => Promise<boolean>; onSaveRule: (r: Rule) => Promise<boolean> }) {
+  const init = () => ({ sup: limits.sup == null ? "" : String(limits.sup), dh: limits.dh == null ? "" : String(limits.dh), bh: limits.bh == null ? "" : String(limits.bh) });
+  const [v, setV] = useState(init);
+  const [rule, setRule] = useState<Rule>(overQuotaRule);
+  useEffect(() => { setV(init()); setRule(overQuotaRule); }, [limits.sup, limits.dh, limits.bh, overQuotaRule]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const num = (s: string) => { const n = Number(s.replace(/,/g, "").trim()); return s.trim() === "" || !Number.isFinite(n) || n <= 0 ? null : n; };
+  const cur = { sup: num(v.sup), dh: num(v.dh), bh: num(v.bh) };
+  const dirty = cur.sup !== limits.sup || cur.dh !== limits.dh || cur.bh !== limits.bh;
+  return (
+    <section className="card space-y-3" aria-label="วงเงินอนุมัติต่อตำแหน่งและเกณฑ์เมื่อเกินโควตา">
+      <div>
+        <h2 className="font-bold text-slate-800">วงเงินอนุมัติต่อครั้งตามตำแหน่ง</h2>
+        <p className="text-xs text-slate-500">ตำแหน่งนั้นอนุมัติใบขอซื้อได้ไม่เกินยอดนี้ต่อใบ (เว้นว่าง = ไม่จำกัด) ผู้บริหารและผู้บริหารสูงสุดไม่จำกัดวงเงิน ตอนอนุมัติ ผู้อนุมัติเลือก “ในฐานะ” ตำแหน่งที่ถือและวงเงินพอ ลายเซ็นหนึ่งครั้งนับเป็นหนึ่งตำแหน่ง คนเดียวไม่เติมสองช่อง และผลจะบันทึกไว้ในใบ</p>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {(["sup", "dh", "bh"] as const).map((p) => (
+          <label key={p} className="block text-sm"><span className="font-medium text-slate-700">{POSITION_TH[p]} อนุมัติได้ไม่เกิน (บาท)</span>
+            <input className="input mt-1" inputMode="numeric" placeholder="ไม่จำกัด" value={v[p]} onChange={(e) => setV({ ...v, [p]: e.target.value })} />
+          </label>
+        ))}
+      </div>
+      <button type="button" className="btn-secondary min-h-[44px] px-4 text-sm" disabled={!dirty} onClick={() => onSaveLimits(cur)}>บันทึกวงเงิน</button>
+
+      <div className="border-t border-slate-100 pt-3 space-y-2">
+        <h3 className="font-semibold text-slate-800">เกณฑ์เมื่อเกินโควตา</h3>
+        <p className="text-xs text-slate-500">ใบขอซื้อที่เกินงบคงเหลือของหมวด หรือเกินโควตาวัตถุดิบประจำเดือน ต้องผ่านเกณฑ์นี้ <b>แทน</b> เกณฑ์ตามช่วงยอดเงินด้านล่าง ส่วนใบที่อยู่ในโควตาใช้เกณฑ์ตามช่วงยอดเงินตามปกติ</p>
+        <RulePicker value={rule} onChange={setRule} />
+        <button type="button" className="btn-secondary min-h-[44px] px-4 text-sm" disabled={normalizeRule(rule) === normalizeRule(overQuotaRule)} onClick={() => onSaveRule(rule)}>บันทึกเกณฑ์เมื่อเกินโควตา</button>
+      </div>
+    </section>
   );
 }

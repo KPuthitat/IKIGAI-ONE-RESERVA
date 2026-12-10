@@ -23,6 +23,8 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   const acct = (n: string) => Number(db.prepare("INSERT INTO accounta_cash_accounts (name, type, bank_name) VALUES (?, 'bank', ?)").run(n, n).lastInsertRowid);
   const scb = acct("SCB"), kbank = acct("KBANK"), sme = acct("SME D BANK");
   const cat = (db.prepare("SELECT name FROM accounta_categories WHERE active = 1 LIMIT 1").get() as { name: string } | undefined)?.name ?? (db.prepare("INSERT INTO accounta_categories (name, kind) VALUES ('วัตถุดิบ','expense')").run(), "วัตถุดิบ");
+  // a budget big enough that these PRs stay within quota (a PR beyond its quota follows the over-quota rule instead — tested in test-pr-capacity)
+  for (const y of [new Date().getFullYear(), new Date().getFullYear() + 1]) db.prepare("INSERT INTO budget_lines (year, branch_id, kind, category, amount, updated_by, updated_at) VALUES (?, ?, 'opex', ?, 1e9, ?, datetime('now'))").run(y, br, cat, owner);
   const pr = (account: number | null, total: number) => {
     const id = P.createPr({ memoSkipReason: "ทดสอบ ไม่ทำ Memo", branchId: br, category: cat, title: "ทดสอบ", payAccountId: account, overBudgetReason: "ไม่มีงบ", items: [{ description: "x", qty: 1, unit_price: total }] }, v(author));
     P.submitPr(id, v(author)); return id;

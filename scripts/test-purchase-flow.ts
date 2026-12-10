@@ -25,6 +25,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   db.prepare("INSERT INTO pr_approval_tiers (account_id, up_to, rule, sort_no) VALUES (NULL, NULL, 'one_exec', 1)").run();
   if (!db.prepare("SELECT 1 FROM accounta_categories LIMIT 1").get()) db.prepare("INSERT INTO accounta_categories (name, kind) VALUES ('วัตถุดิบ','expense')").run();
   const category = (db.prepare("SELECT name FROM accounta_categories LIMIT 1").get() as { name: string }).name;
+  for (const y of [new Date().getFullYear(), new Date().getFullYear() + 1]) db.prepare("INSERT INTO budget_lines (year, branch_id, kind, category, amount, updated_by, updated_at) VALUES (?, ?, 'opex', ?, 1e9, NULL, datetime('now'))").run(y, b1, category);
   M.saveSignature(e1, SIG); M.saveSignature(e2, SIG);
   const state = (f: ReturnType<typeof F.buildFlow>, k: string) => f.steps.find((s) => s.key === k)!.state;
 

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionUser } from "@/lib/auth";
-import { authoritySnapshot, AuthorityError, setAccountApprovers, setPositionHolders, setTiers, setTopExec } from "@/lib/pr-authority-admin";
+import { authoritySnapshot, AuthorityError, setAccountApprovers, setOverQuotaRule, setPositionHolders, setPositionLimits, setTiers, setTopExec } from "@/lib/pr-authority-admin";
 import { setQuotesRequired } from "@/lib/quotes";
 
 // Approval authority (owner only): GET → everything; POST {action: set_tiers | set_approvers | set_top}.
@@ -11,6 +11,8 @@ const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("set_approvers"), accountId: z.number().int().positive(), userIds: z.array(z.number().int().positive()).max(20) }),
   z.object({ action: z.literal("set_positions"), branchId: z.number().int().positive(), position: z.string(), userIds: z.array(z.number().int().positive()).max(30) }),
   z.object({ action: z.literal("set_top"), userId: z.number().int().positive(), value: z.boolean() }),
+  z.object({ action: z.literal("set_limits"), sup: z.number().min(0).nullable().optional(), dh: z.number().min(0).nullable().optional(), bh: z.number().min(0).nullable().optional() }),
+  z.object({ action: z.literal("set_over_quota_rule"), rule: z.string().min(1).max(100) }),
   z.object({ action: z.literal("set_quotes_required"), value: z.boolean() })
 ]);
 
@@ -31,6 +33,8 @@ export async function POST(req: Request) {
     if (d.action === "set_tiers") setTiers(d.accountId, d.tiers, u.id);
     else if (d.action === "set_approvers") setAccountApprovers(d.accountId, d.userIds, u.id);
     else if (d.action === "set_positions") setPositionHolders(d.branchId, d.position, d.userIds, u.id);
+    else if (d.action === "set_limits") setPositionLimits({ sup: d.sup, dh: d.dh, bh: d.bh }, u.id);
+    else if (d.action === "set_over_quota_rule") setOverQuotaRule(d.rule, u.id);
     else if (d.action === "set_quotes_required") setQuotesRequired(d.value, u.id);
     else setTopExec(d.userId, d.value, u.id);
     return NextResponse.json({ ok: true });
