@@ -64,9 +64,24 @@ export function BudgetImpactCard({ impact, pr }: { impact: Impact; pr: Pr }) {
 
 const initial = (name: string) => name.replace(/^(นางสาว|นาย|นาง|น\.ส\.|นพ\.|พญ\.|ดร\.)\s*/, "").trim().charAt(0) || "?";
 
-function Avatar({ name, state }: { name: string; state: "done" | "rejected" | "waiting" }) {
+/** A short label for a person: the nickname in brackets ("… (เกฟ)"), else the first name without the title. */
+export function shortName(full: string): string {
+  const nick = /\(([^)]+)\)/.exec(full)?.[1]?.trim();
+  if (nick) return nick;
+  const t = full.replace(/\s*\(.*\)\s*$/, "").replace(/^(นางสาว|นาย|นาง|น\.ส\.|คุณ|ดร\.|นพ\.|พญ\.)\s*/, "").trim();
+  return t.split(/\s+/)[0] || full;
+}
+
+/** Circle (✓ / ✕ / initial) with the person's short name underneath, so two people with the same initial are told apart. */
+function Avatar({ name, state, role }: { name: string; state: "done" | "rejected" | "waiting"; role?: string }) {
   const cls = state === "done" ? "bg-emerald-500 text-white" : state === "rejected" ? "bg-rose-500 text-white" : "border-2 border-dashed border-amber-400 bg-amber-50 text-amber-700";
-  return <span title={name} className={`inline-flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold ${cls}`}>{state === "done" ? "✓" : state === "rejected" ? "✕" : initial(name)}</span>;
+  return (
+    <span title={role ? `${name} · ${role}` : name} className="inline-flex w-14 flex-col items-center gap-0.5 text-center">
+      <span className={`inline-flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold ${cls}`}>{state === "done" ? "✓" : state === "rejected" ? "✕" : initial(name)}</span>
+      <span className="w-full truncate text-[10px] leading-tight text-slate-600">{shortName(name)}</span>
+      {role && <span className="w-full truncate text-[9px] leading-tight text-slate-400">{role}</span>}
+    </span>
+  );
 }
 
 export function ApprovalCard({ a, status, pr }: { a: Authority; status: Pr["status"]; pr: Pr }) {
@@ -81,14 +96,14 @@ export function ApprovalCard({ a, status, pr }: { a: Authority; status: Pr["stat
       <div className="rounded-lg bg-slate-50 px-3 py-1.5 text-xs text-slate-700"><span className="text-slate-400">เกณฑ์ </span><b>{a.ruleText}</b></div>
 
       <div className="flex flex-wrap items-center gap-1.5">
-        {a.approvals.map((x) => <Avatar key={`d${x.userId}`} name={`${x.name}${x.top ? " (ผู้บริหารสูงสุด)" : ""}`} state={x.decision === "approve" ? "done" : "rejected"} />)}
+        {a.approvals.map((x) => <Avatar key={`d${x.userId}`} name={x.name} role={x.top ? "ผู้บริหารสูงสุด" : undefined} state={x.decision === "approve" ? "done" : "rejected"} />)}
         {!a.approved && status === "submitted" && shown.map((e) => <Avatar key={`w${e.id}`} name={e.name} state="waiting" />)}
         {!a.approved && status === "submitted" && more > 0 && <span className="text-xs text-slate-500">+{more}</span>}
       </div>
       <div className="flex flex-wrap gap-1.5 text-[11px]">
-        <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-800">อนุมัติ {done.length}</span>
+        {(done.length > 0 || a.approved) ? <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-800">อนุมัติ {done.length}</span> : <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-600">ยังไม่มีผู้อนุมัติ</span>}
         {rej.length > 0 && <span className="rounded-full bg-rose-50 px-2 py-0.5 font-semibold text-rose-800">ไม่อนุมัติ {rej.length}</span>}
-        {status === "submitted" && !a.approved && <span className="rounded-full bg-amber-50 px-2 py-0.5 font-semibold text-amber-800">{a.remainingText}</span>}
+        {status === "submitted" && !a.approved && done.length > 0 && <span className="rounded-full bg-amber-50 px-2 py-0.5 font-semibold text-amber-800">{a.remainingText}</span>}
         {a.approved && <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-900">ครบตามเกณฑ์</span>}
       </div>
 

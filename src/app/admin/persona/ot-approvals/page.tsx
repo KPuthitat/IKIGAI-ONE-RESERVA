@@ -1,5 +1,6 @@
 import { requireAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { otBranchClause } from "@/lib/ot-scope";
 import OtApprovalsClient, { type OtRow, type OtStaff } from "./OtApprovalsClient";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +27,7 @@ export default function OtApprovalsPage() {
       `).all(user.activeBranchId)
     : []) as OtStaff[];
 
+  const scope = otBranchClause(user);
   const rows = db.prepare(`
     SELECT o.id, o.user_id, o.work_date, o.requested_until, o.requested_from,
            o.status, o.early_status,
@@ -37,12 +39,13 @@ export default function OtApprovalsPage() {
     JOIN users u ON u.id = o.user_id
     LEFT JOIN branches b ON b.id = o.branch_id
     LEFT JOIN users du ON du.id = o.decided_by
+    WHERE 1=1 ${scope?.sql ?? ""}
     ORDER BY CASE WHEN (o.status = 'pending' AND o.requested_until != '')
                     OR (o.early_status = 'pending' AND o.requested_from IS NOT NULL)
                   THEN 0 ELSE 1 END,
              o.work_date DESC, o.id DESC
     LIMIT 400
-  `).all() as OtRow[];
+  `).all(...(scope?.params ?? [])) as OtRow[];
 
   return (
     <div className="space-y-4">
