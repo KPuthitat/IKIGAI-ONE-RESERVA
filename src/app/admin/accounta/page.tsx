@@ -44,7 +44,7 @@ export default function AccountaHome() {
         : "รายชื่อคู่ค้า · เลขภาษี · หมวดเริ่มต้น"
     },
     {
-      href: "/admin/accounta/purchasing", icon: "chart", tone: "amber", eyebrow, cta,
+      href: "/staff/inventa/purchasing/requests", icon: "chart", tone: "amber", eyebrow, cta,
       title: en ? "ค่าใช้จ่ายดำเนินงาน / รายจ่ายลงทุน budget · ใบขอซื้อ / ใบสั่งซื้อ" : "งบค่าใช้จ่ายดำเนินงาน / รายจ่ายลงทุน · ใบขอซื้อ (ใบขอซื้อ/ใบสั่งซื้อ)",
       sub: en
         ? "Annual budget vs spend · purchase requests · executive approval · purchase orders"

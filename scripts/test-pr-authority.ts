@@ -129,6 +129,14 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("clearing the list goes back to the executives of the same company", (() => { db.prepare("INSERT OR IGNORE INTO user_branches (user_id, branch_id) VALUES (?,?)").run(e1, brA); const x = A.executivesFor(brA); return x.includes(e1) && !x.includes(e2); })());
   ok("eligible approvers and what a person may fill follow the same restriction", (() => { db.prepare("INSERT OR IGNORE INTO user_branches (user_id, branch_id) VALUES (?,?)").run(e1, brA); return !A.eligibleApprovers(null, "exec", brA).includes(e2) && A.eligibleApprovers(null, "exec", brA).includes(e1) && !A.rolesFor(brA)(e2).has("exec") && A.rolesFor(brA)(e1).has("exec"); })());
 
+  // ── the system owner may approve their own PR; nobody else may (the PR page must offer the button to the owner)
+  const ownAcct = acct("OWNPR");
+  AD.setTiers(ownAcct, [{ upTo: null, rule: "exec" }], owner);
+  const ownPr = (() => { const id = P.createPr({ memoSkipReason: "ทดสอบ ไม่ทำ Memo", branchId: br, category: cat, title: "ของเจ้าของ", payAccountId: ownAcct, overBudgetReason: "x", items: [{ description: "x", qty: 1, unit_price: 1000 }] }, P.viewerOf({ id: owner, role: "super_admin", adminBranchIds: [br] })); P.submitPr(id, P.viewerOf({ id: owner, role: "super_admin", adminBranchIds: [br] })); return id; })();
+  ok("the system owner is an eligible approver of their own PR and may approve it", A.approvalState(ownPr).eligible.some((e) => e.id === owner) && (P.decidePr(ownPr, true, "", P.viewerOf({ id: owner, role: "super_admin", adminBranchIds: [br] })), P.getPr(ownPr)!.status === "approved"));
+  const ownPr2 = (() => { const id = P.createPr({ memoSkipReason: "ทดสอบ ไม่ทำ Memo", branchId: br, category: cat, title: "ของผู้บริหาร", payAccountId: ownAcct, overBudgetReason: "x", items: [{ description: "x", qty: 1, unit_price: 1000 }] }, P.viewerOf({ id: e1, role: "admin", adminBranchIds: [br] })); P.submitPr(id, P.viewerOf({ id: e1, role: "admin", adminBranchIds: [br] })); return id; })();
+  ok("an ordinary executive still cannot approve their own PR", code(() => P.decidePr(ownPr2, true, "", P.viewerOf({ id: e1, role: "admin", adminBranchIds: [br] }))) === "own_request");
+
   cleanup();
   if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
   console.log("\nall PR authority checks passed");

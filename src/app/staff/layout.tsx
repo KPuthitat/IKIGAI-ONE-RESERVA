@@ -4,6 +4,7 @@ import { ADMIN_MODULES } from "@/lib/admin-modules";
 import { getDb, getSystemSettings } from "@/lib/db";
 import { isApprover, viewerOf } from "@/lib/purchasing";
 import { holdsApprovingPosition } from "@/lib/pr-authority";
+import { awaitingMySignature } from "@/lib/memos";
 import { getLang } from "@/lib/lang-server";
 import { t } from "@/lib/i18n";
 import LogoutButton from "../admin/LogoutButton";
@@ -80,8 +81,8 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
 
   const isAdminUser = isAdminCapable(user);
   // Purchasing lives next to the stock it feeds (owner 2026-11-26): memo → PR → PO are reachable from INVENTA by the people who can open them.
-  let purchaseMemo = false, purchasePrPo = false, prDecider = false;
-  try { const v = viewerOf(user); purchaseMemo = user.role !== "staff" || v.isCLevel; purchasePrPo = canModule(user, "accounta.manage") || isApprover(v); prDecider = holdsApprovingPosition(user.id); } catch { /* the entries are a convenience */ }
+  let purchaseMemo = false, purchasePrPo = false, prDecider = false, memoAwaiting = 0;
+  try { const v = viewerOf(user); purchaseMemo = user.role !== "staff" || v.isCLevel; purchasePrPo = canModule(user, "accounta.manage") || isApprover(v); prDecider = holdsApprovingPosition(user.id); if (purchaseMemo) memoAwaiting = awaitingMySignature(user.id).length; } catch { /* the entries are a convenience */ }
   // Admin mode is driven ONLY by the httpOnly PIN-unlock (owner 2026-09-22:
   // "เข้าระบบแล้วต้องเป็นสิทธิ์พนักงานเท่านั้น"). Everyone is a staff view until they
   // tap "มุมมองผู้ดูแลระบบ" and enter their PIN; the unlock is an httpOnly SESSION
@@ -131,14 +132,15 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
           : [])
       ]
     },
-    ...(purchaseMemo || prDecider ? [{
+    ...(purchaseMemo || prDecider || user.role === "super_admin" ? [{
       label: "จัดซื้อ · เบิกจ่าย",
-      pathPrefix: ["/staff/inventa", "/admin/memos", "/admin/purchase-flow", "/admin/accounta/purchasing"],
+      pathPrefix: "/staff/inventa",
       items: [
-        // in the order the work happens (owner 2026-12-08): memo → PR / PO → follow it all
-        ...(purchaseMemo ? [{ href: "/admin/memos", label: "บันทึกข้อความ · ลงนาม", step: 1 }] : []),
-        ...(purchasePrPo || prDecider ? [{ href: "/admin/accounta/purchasing", label: purchasePrPo ? "ใบขอซื้อ (PR) · ใบสั่งซื้อ (PO)" : "ใบขอซื้อ (PR) ที่รอท่านอนุมัติ", step: purchaseMemo ? 2 : 1 }] : []),
-        ...(purchaseMemo ? [{ href: "/admin/purchase-flow", label: "ติดตามการจัดซื้อ (Flow)", step: 1 + (purchasePrPo ? 1 : 0) + 1 }] : [])
+        // in the order the work happens (owner 2026-12-08): memo → PR / PO → follow it all. Everything of the purchase flow lives here (owner 2026-12-10).
+        ...(purchaseMemo ? [{ href: "/staff/inventa/purchasing/memos", label: "บันทึกข้อความ · ลงนาม", badge: memoAwaiting > 0 ? memoAwaiting : undefined, step: 1 }] : []),
+        ...(purchasePrPo || prDecider ? [{ href: "/staff/inventa/purchasing/requests", label: purchasePrPo ? "ใบขอซื้อ (PR) · ใบสั่งซื้อ (PO) · งบประมาณ" : "ใบขอซื้อ (PR) ที่รอท่านอนุมัติ", step: purchaseMemo ? 2 : 1 }] : []),
+        ...(purchaseMemo ? [{ href: "/staff/inventa/purchasing/flow", label: "ติดตามการจัดซื้อ (Flow)", step: 1 + (purchasePrPo ? 1 : 0) + 1 }] : []),
+        ...(user.role === "super_admin" ? [{ href: "/staff/inventa/purchasing/authority", label: "อำนาจอนุมัติใบขอซื้อ" }] : [])
       ]
     }] : []),
     {

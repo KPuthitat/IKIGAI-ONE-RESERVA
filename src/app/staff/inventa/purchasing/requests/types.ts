@@ -12,7 +12,7 @@ export type Item = { lineNo: number; description: string; qty: number; unit: str
 export type Bill = { expenseId: number; billDate: string; vendorName: string; description: string; amount: number };
 export type Po = { poNo: string; vendorName: string; total: number; expectedDate: string | null; note: string; issuedAt: string; receivedAt: string | null; receiveNote: string; stockAppliedAt: string | null; invoiceNo?: string | null; invoiceDate?: string | null; invoiceTotal?: number | null; receiveDiffReason?: string | null };
 export type Overview = {
-  year: number; me: { userId: number; isApprover: boolean; adminBranchIds: number[]; positionOnly?: boolean };
+  year: number; me: { userId: number; isApprover: boolean; isSuperAdmin?: boolean; adminBranchIds: number[]; positionOnly?: boolean };
   branches: Array<{ id: number; name: string }>; departments?: Record<number, string[]>; vendors: Record<number, Array<{ id: number; name: string }>>;
   categories: Array<{ name: string; kind: Kind }>; usage: Usage[]; prs: Pr[];
   accounts: Array<{ id: number; name: string; last4: string | null; purpose: string | null }>;

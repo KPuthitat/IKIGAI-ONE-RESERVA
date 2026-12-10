@@ -88,7 +88,7 @@ export default function MemosClient({ openId }: { openId: number | null }) {
   }, []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (openId) open(openId); }, [openId, open]);
-  // From INVENTA: /admin/memos?lowstock=<branchId> opens a new purchase memo with the branch's below-safety items already listed.
+  // From INVENTA: /staff/inventa/purchasing/memos?lowstock=<branchId> opens a new purchase memo with the branch's below-safety items already listed.
   useEffect(() => {
     if (!data || typeof window === "undefined") return;
     const sp = new URLSearchParams(window.location.search); const b = Number(sp.get("lowstock"));
@@ -264,7 +264,7 @@ function MemoView({ m, flow, onChanged, data, busy, act, onEdit, onNeedSignature
           if (r && r.detail === "over_budget_reason_required") { const why = window.prompt("ยอดนี้เกินงบ (หรือยังไม่ได้ตั้งงบ) กรุณาระบุเหตุผล"); if (why?.trim()) { setObr(why.trim()); await act("open_pr", m.id, { over_budget_reason: why.trim() }, "เปิดใบขอซื้อแล้ว — ส่งให้ผู้บริหารอนุมัติ"); } }
         }}>เปิดใบขอซื้อจากบันทึกข้อความ</button>}
         {isAuthor && ["draft", "pending", "rejected", "approved"].includes(m.status) && <button type="button" className="min-h-[44px] px-4 rounded-xl border border-rose-300 text-rose-700 text-sm" disabled={busy} onClick={() => { if (window.confirm("ยกเลิกบันทึกข้อความนี้?")) act("cancel", m.id, {}, "ยกเลิกแล้ว"); }}>ยกเลิกบันทึกข้อความ</button>}
-        {m.prId && <a className="btn-secondary min-h-[44px] px-4 inline-flex items-center" href={apiUrl(`/admin/accounta/purchasing?pr=${m.prId}`)}>ดู {m.prNo}</a>}
+        {m.prId && <a className="btn-secondary min-h-[44px] px-4 inline-flex items-center" href={apiUrl(`/staff/inventa/purchasing/requests?pr=${m.prId}`)}>ดู {m.prNo}</a>}
         <button type="button" className="btn-secondary min-h-[44px] px-4" onClick={() => printMemo(m)}>พิมพ์บันทึกข้อความ (พร้อมลายเซ็น)</button>
       </div>
 

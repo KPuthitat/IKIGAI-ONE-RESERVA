@@ -65,8 +65,8 @@ export default function FlowTrackerClient() {
                 <div className="pt-1 space-y-2">
                   <PurchaseFlowChart flow={r.flow} />
                   <div className="flex flex-wrap gap-2">
-                    {r.flow.memoId && <a className="btn-secondary min-h-[44px] px-4 text-sm inline-flex items-center" href={apiUrl(`/admin/memos?id=${r.flow.memoId}`)}>เปิดบันทึกข้อความ</a>}
-                    {r.flow.prId && <a className="btn-secondary min-h-[44px] px-4 text-sm inline-flex items-center" href={apiUrl(`/admin/accounta/purchasing?pr=${r.flow.prId}`)}>เปิด {r.flow.prNo}</a>}
+                    {r.flow.memoId && <a className="btn-secondary min-h-[44px] px-4 text-sm inline-flex items-center" href={apiUrl(`/staff/inventa/purchasing/memos?id=${r.flow.memoId}`)}>เปิดบันทึกข้อความ</a>}
+                    {r.flow.prId && <a className="btn-secondary min-h-[44px] px-4 text-sm inline-flex items-center" href={apiUrl(`/staff/inventa/purchasing/requests?pr=${r.flow.prId}`)}>เปิด {r.flow.prNo}</a>}
                     {r.flow.kind === "purchase" && <button type="button" className="btn-secondary min-h-[44px] px-4 text-sm" onClick={() => copyLink(r.key)}>คัดลอกลิงก์ติดตาม (Track &amp; trace)</button>}
                   </div>
                   {linkMsg?.key === r.key && (

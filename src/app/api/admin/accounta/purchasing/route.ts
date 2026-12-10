@@ -45,7 +45,7 @@ export async function GET(req: Request) {
     (vendors[v.branch_id] ??= []).push({ id: v.id, name: v.name });
   return NextResponse.json({
     ok: true, year,
-    me: { userId: g.user.id, isApprover: isApprover(g.viewer), adminBranchIds: g.viewer.adminBranchIds, positionOnly: g.positionOnly },
+    me: { userId: g.user.id, isApprover: isApprover(g.viewer), isSuperAdmin: g.user.role === "super_admin", adminBranchIds: g.viewer.adminBranchIds, positionOnly: g.positionOnly },
     branches, vendors, departments: Object.fromEntries(ids.map((i) => [i, departmentsOf(i)])),
     accounts: listBankAccounts().map((a) => ({ id: a.id, name: a.name, last4: a.accountLast4, purpose: a.purpose })),
     categories: listCategories().map((c) => ({ name: c.name, kind: c.name === CAPEX_CATEGORY_NAME ? "capex" : "opex" })),
@@ -60,13 +60,13 @@ export async function GET(req: Request) {
 function notifyRemaining(pr: PrRow) {
   const st = approvalState(pr.id);
   const to = st.eligible.map((e) => userLine(e.id));
-  pushIndividually(to, noticeFlex({ title: "ใบขอซื้อรออนุมัติต่อ", lines: [`${pr.prNo} · ${pr.title}`, `ยอดรวม ฿${fmt(pr.total)}`, `อนุมัติแล้ว ${st.approveCount} คน — ${st.remainingText}`], url: `${baseUrl()}/admin/accounta/purchasing?pr=${pr.id}`, button: "เปิดดูและอนุมัติ" }))
+  pushIndividually(to, noticeFlex({ title: "ใบขอซื้อรออนุมัติต่อ", lines: [`${pr.prNo} · ${pr.title}`, `ยอดรวม ฿${fmt(pr.total)}`, `อนุมัติแล้ว ${st.approveCount} คน — ${st.remainingText}`], url: `${baseUrl()}/staff/inventa/purchasing/requests?pr=${pr.id}`, button: "เปิดดูและอนุมัติ" }))
     .catch((e) => console.error("purchasing notify remaining", e));
 }
 function notifyRequester(pr: PrRow) {
   const approved = pr.status === "approved";
   const lines = [`${pr.prNo} · ${pr.title}`, `ยอดรวม ฿${fmt(pr.total)}`, ...(pr.decisionNote ? [`หมายเหตุ: ${pr.decisionNote}`] : []), ...(approved ? ["ออกใบสั่งซื้อได้เลย"] : [])];
-  pushIndividually([userLine(pr.requestedBy)], noticeFlex({ title: approved ? "ใบขอซื้อได้รับอนุมัติ" : "ใบขอซื้อไม่ได้รับอนุมัติ", lines, url: `${baseUrl()}/admin/accounta/purchasing?pr=${pr.id}`, button: "เปิดดู" }))
+  pushIndividually([userLine(pr.requestedBy)], noticeFlex({ title: approved ? "ใบขอซื้อได้รับอนุมัติ" : "ใบขอซื้อไม่ได้รับอนุมัติ", lines, url: `${baseUrl()}/staff/inventa/purchasing/requests?pr=${pr.id}`, button: "เปิดดู" }))
     .catch((e) => console.error("purchasing notify requester", e));
 }
 

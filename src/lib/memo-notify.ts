@@ -6,7 +6,7 @@ import type { MemoRow } from "./memos";
 
 const base = () => (process.env.NEXT_PUBLIC_PUBLIC_BASE_URL || process.env.PUBLIC_BASE_URL || "https://ikigaimedihealth.com").replace(/\/$/, "");
 const fmt = (n: number) => n.toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const url = (id: number) => `${base()}/admin/memos?id=${id}`;
+const url = (id: number) => `${base()}/staff/inventa/purchasing/memos?id=${id}`;
 const warn = (what: string) => (e: unknown) => console.error(`memo notify ${what}`, e);
 
 /** Everyone who must sign is told (each one gets their own push). */
@@ -40,6 +40,6 @@ export function notifyPrApprovers(pr: PrRow, memoNo: string): void {
   void pushIndividually(approverRecipients().map((a) => a.lineUserId), noticeFlex({
     title: "มีใบขอซื้อรออนุมัติ",
     lines: [`${pr.prNo} · ${pr.branchName}`, pr.title, `ยอดรวม ฿${fmt(pr.total)}${pr.overBudget ? " · เกินงบ" : ""}`, `จาก ${memoNo} (ลงนามครบแล้ว)`],
-    url: `${base()}/admin/accounta/purchasing?pr=${pr.id}`, button: "ดูและอนุมัติ"
+    url: `${base()}/staff/inventa/purchasing/requests?pr=${pr.id}`, button: "ดูและอนุมัติ"
   })).catch(warn("pr approvers"));
 }

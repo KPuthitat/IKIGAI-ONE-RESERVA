@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "บันทึกข้อควา
 export default function MemosPage({ searchParams }: { searchParams: { id?: string } }) {
   const user = requireUser();
   const v = viewerOf(user);
-  if (user.role === "staff" && !v.isCLevel) redirect("/admin");
+  if (user.role === "staff" && !v.isCLevel) redirect("/staff/inventa");
   return (
     <div className="space-y-4">
       <div>
