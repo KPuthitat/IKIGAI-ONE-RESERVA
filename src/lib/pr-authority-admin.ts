@@ -1,7 +1,7 @@
 // Editing the approval authority (owner only): tiers per account, the account's own approvers, who is the top executive.
 import { quotesRequired } from "./quotes";
 import { getDb, logPersonaAction } from "./db";
-import { accountApproverIds, branchPositions, executiveIds, tiersFor, type Tier } from "./pr-authority";
+import { accountApproverIds, branchPositions, executiveIds, LIMITED_POSITIONS, overQuotaRule, positionLimits, putSetting, tiersFor, type Tier } from "./pr-authority";
 import { BRANCH_POSITIONS, legacyColumnOf, normalizeRule, specOf } from "./approval-rule";
 
 export class AuthorityError extends Error { constructor(public code: "invalid" | "not_found", msg: string) { super(msg); } }
@@ -18,7 +18,7 @@ export function authoritySnapshot() {
   const branches = (db.prepare("SELECT id, name FROM branches ORDER BY display_order, name").all() as Array<{ id: number; name: string }>).map((b) => ({ ...b, positions: branchPositions(b.id), explicit: explicitPositions(b.id) }));
   const staff = (db.prepare(`SELECT id, display_name, title_prefix, nickname_th FROM users WHERE status NOT IN ('disabled','resigned','terminated') AND COALESCE(is_test_account,0) = 0 AND role IN ('staff','admin','super_admin') ORDER BY display_name`).all() as Array<{ id: number; display_name: string; title_prefix: string | null; nickname_th: string | null }>)
     .map((u) => ({ id: u.id, name: `${u.title_prefix ?? ""}${u.display_name}${u.nickname_th ? ` (${u.nickname_th})` : ""}` }));
-  return { accounts, globalTiers: ownTiers(null), defaultTiers: tiersFor(null), people, executiveIds: executiveIds(), quotesRequired: quotesRequired(), branches, staff };
+  return { limits: positionLimits(), overQuotaRule: overQuotaRule(), accounts, globalTiers: ownTiers(null), defaultTiers: tiersFor(null), people, executiveIds: executiveIds(), quotesRequired: quotesRequired(), branches, staff };
 }
 function ownTiers(accountId: number | null): Tier[] {
   const rows = getDb().prepare(`SELECT id, account_id, up_to, rule, rule_spec, sort_no FROM pr_approval_tiers WHERE ${accountId == null ? "account_id IS NULL" : "account_id = ?"} ORDER BY COALESCE(up_to, 1e18), id`).all(...(accountId == null ? [] : [accountId])) as Array<{ id: number; account_id: number | null; up_to: number | null; rule: string; rule_spec: string | null; sort_no: number }>;
@@ -85,4 +85,22 @@ export function setTopExec(targetId: number, value: boolean, userId: number): vo
   const r = getDb().prepare("UPDATE users SET is_top_exec = ? WHERE id = ?").run(value ? 1 : 0, targetId);
   if (!r.changes) throw new AuthorityError("not_found", "ไม่พบผู้ใช้");
   logPersonaAction(userId, value ? "authority.top_exec.on" : "authority.top_exec.off", targetId);
+}
+
+/** The most each branch-level position may approve on one PR (null/0 = no limit). */
+export function setPositionLimits(limits: Partial<Record<"sup" | "dh" | "bh", number | null>>, userId: number): void {
+  for (const p of LIMITED_POSITIONS) {
+    if (limits[p] === undefined) continue;
+    const v = limits[p];
+    if (v != null && !(Number.isFinite(v) && v >= 0)) throw new AuthorityError("invalid", "วงเงินต้องเป็นตัวเลขตั้งแต่ 0 ขึ้นไป");
+    putSetting(`limit_${p}`, v != null && v > 0 ? String(v) : null);
+  }
+  logPersonaAction(userId, "authority.limits", 0);
+}
+/** The rule a PR beyond its quota must meet (instead of its amount tier). */
+export function setOverQuotaRule(rule: string, userId: number): void {
+  const n = normalizeRule(specOf(rule));
+  if (!n) throw new AuthorityError("invalid", "เกณฑ์ไม่ถูกต้อง");
+  putSetting("over_quota_rule", n);
+  logPersonaAction(userId, "authority.over_quota_rule", 0);
 }

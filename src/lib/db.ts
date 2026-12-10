@@ -4152,6 +4152,10 @@ function runMigrations(db: Database.Database): void {
   // Flexible approval rules (owner 2026-12-09): the rule text ("top+exec", "exec+exec|top"…) lives in rule_spec; the old CHECK-constrained
   // `rule` column keeps the nearest legacy value so nothing has to be rebuilt.
   if (!columnExists(db, "pr_approval_tiers", "rule_spec")) db.exec("ALTER TABLE pr_approval_tiers ADD COLUMN rule_spec TEXT");
+  // Approval capacity + per-position limits + over-quota rule (owner 2026-12-10): each signature is made IN one position (as_position); หัวหน้างาน /
+  // หัวหน้าแผนก / หัวหน้าสาขา may only sign up to their limit per PR (executives: unlimited); a PR over its quota follows the over-quota rule.
+  if (!columnExists(db, "pr_approvals", "as_position")) db.exec("ALTER TABLE pr_approvals ADD COLUMN as_position TEXT");
+  db.exec("CREATE TABLE IF NOT EXISTS pr_authority_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
   {
     const mcols = (db.prepare("PRAGMA table_info(memos)").all() as Array<{ name: string }>).map((c) => c.name);
     const addM = (n: string, ddl: string) => { if (!mcols.includes(n)) db.exec(`ALTER TABLE memos ADD COLUMN ${ddl}`); };

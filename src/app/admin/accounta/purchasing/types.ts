@@ -22,7 +22,8 @@ export type Overview = {
   derivedCategories?: string[];
 };
 export type Authority = { rule: string; ruleText: string; approved: boolean; approveCount: number; remainingText: string;
-  approvals: Array<{ userId: number; name: string; decision: "approve" | "reject"; note: string; at: string; top: boolean }>; eligible: Array<{ id: number; name: string }> };
+  approvals: Array<{ userId: number; name: string; decision: "approve" | "reject"; note: string; at: string; top: boolean; asPosition?: string | null; asText?: string }>; eligible: Array<{ id: number; name: string }>;
+  ruleSource?: "tier" | "over_quota"; myCapacities?: string[] };
 export type Fund = { received: number; committed: number; remaining: number; over: boolean; shortBy: number } | null;
 export type Detail = { paymentMethods?: string[]; flow?: import("@/lib/purchase-flow").Flow; authority: Authority; fund: Fund; pr: Pr; items: Item[]; po: Po | null; bills: Bill[]; linkable: Bill[]; impact: { usage: Usage; afterRemaining: number; over: boolean; quota?: { monthBudget: number; spent: number; remaining: number; over: boolean } | null } };
 
