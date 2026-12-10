@@ -15,6 +15,7 @@ export default function FlowTrackerClient() {
   const [stages, setStages] = useState<StageSummary[]>([]);
   const [stage, setStage] = useState<StageKey | null>(null);
   const [err, setErr] = useState("");
+  const [branchName, setBranchName] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [linkMsg, setLinkMsg] = useState<{ key: string; text: string; url?: string } | null>(null);
   async function copyLink(key: string) {
@@ -29,7 +30,7 @@ export default function FlowTrackerClient() {
   }
   useEffect(() => {
     (async () => {
-      try { const r = await fetch(apiUrl("/api/admin/purchase-flow")); const j = await r.json(); if (r.ok) { setRows(j.rows); setStages(j.stages ?? []); } else setErr(j.message ?? "โหลดไม่สำเร็จ"); }
+      try { const r = await fetch(apiUrl("/api/admin/purchase-flow")); const j = await r.json(); if (r.ok) { setRows(j.rows); setStages(j.stages ?? []); setBranchName(j.branchName ?? null); } else setErr(j.message ?? "โหลดไม่สำเร็จ"); }
       catch { setErr("เชื่อมต่อไม่สำเร็จ"); }
     })();
   }, []);
@@ -38,6 +39,7 @@ export default function FlowTrackerClient() {
   const list = stage ? rows.filter((r) => r.flow.steps.some((x) => x.key === stage && x.state === "current")) : rows;
   return (
     <div className="space-y-3">
+      {branchName && <div className="text-sm text-slate-600">แสดงเฉพาะสาขา <b>{branchName}</b> <span className="text-xs text-slate-400">(เปลี่ยนสาขาที่แถบด้านบน)</span></div>}
       <FlowOverview stages={stages} selected={stage} onSelect={setStage} />
       {list.length === 0 ? <div className="card text-sm text-slate-500 text-center py-8">{stage ? "ไม่มีรายการที่ค้างในขั้นนี้" : "ไม่มีรายการค้าง"}</div> : (
         <ul className="space-y-2">
