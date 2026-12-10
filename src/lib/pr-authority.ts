@@ -114,13 +114,17 @@ export function executivesFor(branchId: number | null): number[] {
   const all = [...new Set([...executiveIds(), ...topExecIds()])];
   if (branchId == null) return all;
   const db = getDb();
-  const co = (db.prepare("SELECT company_id FROM branches WHERE id = ?").get(branchId) as { company_id: number | null } | undefined)?.company_id ?? null;
-  if (co == null) return all;
   const tops = new Set(topExecIds());
   const supers = new Set((db.prepare("SELECT id FROM users WHERE role = 'super_admin'").all() as Array<{ id: number }>).map((r) => r.id));
+  // 1) executives named for THIS branch (authority page): only them, plus the top executive and the system owner
+  const named = new Set((db.prepare("SELECT user_id FROM pr_branch_execs WHERE branch_id = ?").all(branchId) as Array<{ user_id: number }>).map((r) => r.user_id));
+  if (named.size) return all.filter((id) => tops.has(id) || supers.has(id) || named.has(id));
+  // 2) none named: the executives who belong to a branch of the same company
+  const co = (db.prepare("SELECT company_id FROM branches WHERE id = ?").get(branchId) as { company_id: number | null } | undefined)?.company_id ?? null;
+  if (co == null) return all;   // a branch with no company: everyone (as before)
   const sameCompany = new Set((db.prepare("SELECT DISTINCT ub.user_id AS id FROM user_branches ub JOIN branches b ON b.id = ub.branch_id WHERE b.company_id = ?").all(co) as Array<{ id: number }>).map((r) => r.id));
-  const kept = all.filter((id) => tops.has(id) || supers.has(id) || sameCompany.has(id));
-  return kept.some((id) => !tops.has(id) && !supers.has(id)) ? kept : all;
+  // never "all executives" any more: another branch's executives must not act here; the top executive and the owner always can, so a PR is never left without approvers
+  return all.filter((id) => tops.has(id) || supers.has(id) || sameCompany.has(id));
 }
 
 /** What each person may fill on a PR of this branch. */

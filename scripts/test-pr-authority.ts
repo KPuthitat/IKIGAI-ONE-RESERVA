@@ -118,8 +118,16 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("executives of another company are not asked: company A's PR goes to its own executive, the top executive and the system owner", exA.includes(e1) && !exA.includes(e2) && exA.includes(top) && exA.includes(owner));
   ok("a branch without a company, or no branch at all, keeps every executive", A.executivesFor(null).includes(e2) && A.executivesFor(br).includes(e2));
   db.prepare("DELETE FROM user_branches WHERE user_id = ? AND branch_id = ?").run(e1, brA);
-  ok("a company with no executive of its own falls back to all executives (a PR is never left without approvers)", A.executivesFor(brA).includes(e2));
-  ok("eligible approvers and what a person may fill follow the same restriction", (() => { db.prepare("INSERT INTO user_branches (user_id, branch_id) VALUES (?,?)").run(e1, brA); return !A.eligibleApprovers(null, "exec", brA).includes(e2) && A.eligibleApprovers(null, "exec", brA).includes(e1) && !A.rolesFor(brA)(e2).has("exec") && A.rolesFor(brA)(e1).has("exec"); })());
+  ok("a company with no executive of its own does NOT borrow another company's executives — only the top executive and the system owner act (a PR is never left without approvers)", (() => { const x = A.executivesFor(brA); return !x.includes(e1) && !x.includes(e2) && x.includes(top) && x.includes(owner); })());
+  // executives named per branch (owner 2026-12-10): "ผู้อนุมัติแต่ละสาขาไม่เหมือนกัน"
+  AD.setBranchExecs(brA, [e2], owner);
+  ok("executives named for a branch are the only ordinary executives that act on it (plus top and owner)", (() => { const x = A.executivesFor(brA); return x.includes(e2) && !x.includes(e1) && x.includes(top) && x.includes(owner); })());
+  ok("naming executives for one branch does not change another branch (company B keeps its own executive)", (() => { const x = A.executivesFor(brB); return x.includes(e2) && !x.includes(e1); })());
+  ok("only executives can be named; an unknown branch is refused", (() => { try { AD.setBranchExecs(brA, [plain], owner); return false; } catch { return true; } })() && (() => { try { AD.setBranchExecs(99999, [e1], owner); return false; } catch { return true; } })());
+  ok("approvers asked for that branch follow the named list", A.eligibleApprovers(null, "exec", brA).includes(e2) && !A.eligibleApprovers(null, "exec", brA).includes(e1));
+  AD.setBranchExecs(brA, [], owner);
+  ok("clearing the list goes back to the executives of the same company", (() => { db.prepare("INSERT OR IGNORE INTO user_branches (user_id, branch_id) VALUES (?,?)").run(e1, brA); const x = A.executivesFor(brA); return x.includes(e1) && !x.includes(e2); })());
+  ok("eligible approvers and what a person may fill follow the same restriction", (() => { db.prepare("INSERT OR IGNORE INTO user_branches (user_id, branch_id) VALUES (?,?)").run(e1, brA); return !A.eligibleApprovers(null, "exec", brA).includes(e2) && A.eligibleApprovers(null, "exec", brA).includes(e1) && !A.rolesFor(brA)(e2).has("exec") && A.rolesFor(brA)(e1).has("exec"); })());
 
   cleanup();
   if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
