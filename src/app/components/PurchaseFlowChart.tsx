@@ -38,7 +38,7 @@ export default function PurchaseFlowChart({ flow, compact = false }: { flow: Flo
     <div className="space-y-3" aria-label="ขั้นตอนการจัดซื้อ">
       <FlowHeadline flow={flow} />
       {/* the whole road on one line, slides left / right on a phone; the step the purchase is at is brought into view (owner 2026-12-09) */}
-      <div ref={road} className="-mx-1 overflow-x-auto px-1 pb-1 snap-x" role="group" aria-label="ลำดับขั้นตอน (เลื่อนซ้ายขวาได้)">
+      <div ref={road} className="-mx-2 overflow-x-auto px-2 pt-2 pb-1 snap-x" role="group" aria-label="ลำดับขั้นตอน (เลื่อนซ้ายขวาได้)">
         <ol className="flex min-w-max items-start">
           {flow.steps.map((s, i) => {
             const t = TONE[s.state];
