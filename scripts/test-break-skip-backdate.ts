@@ -8,6 +8,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
 (async () => {
   const { getDb } = await import("../src/lib/db");
   const K = await import("../src/lib/break-skip");
+  const PC = await import("../src/lib/payroll-compute");
   const db = getDb();
   let failed = 0;
   const ok = (n: string, c: boolean) => { if (c) console.log(`  ✓ ${n}`); else { failed++; console.error(`  ✗ FAIL: ${n}`); } };
@@ -47,6 +48,26 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
 
   at("2027-03-10T10:00:00+07:00");
   ok("two days back is not allowed", (file("2027-03-08", "เหตุผลยาวพอ") as { error?: string }).error === "not_today");
+  // ── only part of the break worked (owner 2026-12-10): the range must sit inside the break window (14:00–16:00)
+  at("2027-03-10T10:00:00+07:00");
+  db.prepare("DELETE FROM break_skip_requests").run();
+  const range = (from: string | null, until: string | null) => K.createBreakSkipRequest(db, { userId: u, workDate: D2, branchId: branch, reason: null, from, until });
+  ok("a range inside the break is accepted and stored", "id" in range("14:00", "15:00") && (() => { const r = db.prepare("SELECT from_time f, until_time t FROM break_skip_requests WHERE user_id=? AND work_date=?").get(u, D2) as { f: string; t: string }; return r.f === "14:00" && r.t === "15:00"; })());
+  ok("a range that starts before the break, ends after it, or is backwards is refused", (range("13:00", "15:00") as { error?: string }).error === "bad_range" && (range("15:00", "17:00") as { error?: string }).error === "bad_range" && (range("15:00", "14:30") as { error?: string }).error === "bad_range");
+  ok("only one end of the range is refused", (range("14:00", null) as { error?: string }).error === "bad_range" && (range(null, "15:00") as { error?: string }).error === "bad_range");
+  ok("no range = the whole break (columns stay empty)", "id" in range(null, null) && (() => { const r = db.prepare("SELECT from_time f, until_time t FROM break_skip_requests WHERE user_id=? AND work_date=?").get(u, D2) as { f: string | null; t: string | null }; return r.f === null && r.t === null; })());
+  ok("re-filing a day replaces the range", (range("14:30", "15:30"), (db.prepare("SELECT from_time f FROM break_skip_requests WHERE user_id=? AND work_date=?").get(u, D2) as { f: string }).f === "14:30"));
+
+  // ── payroll reads it: only approved rows, with the part worked (the SQL the pay engine runs)
+  db.prepare("DELETE FROM break_skip_requests").run();
+  db.prepare("INSERT INTO break_skip_requests (user_id, branch_id, work_date, status, from_time, until_time) VALUES (?,?,?,?,?,?)").run(u, branch, D1, "approved", "14:00", "15:00");
+  db.prepare("INSERT INTO break_skip_requests (user_id, branch_id, work_date, status) VALUES (?,?,?,?)").run(u, branch, D2, "approved");
+  db.prepare("INSERT INTO break_skip_requests (user_id, branch_id, work_date, status, from_time, until_time) VALUES (?,?,?,?,?,?)").run(u, branch, "2027-03-11", "pending", "14:00", "15:00");
+  const rowsAll = PC.approvedBreakSkipRows(db, "2027-03-01", "2027-03-31"), rowsOne = PC.approvedBreakSkipRows(db, "2027-03-01", "2027-03-31", u);
+  ok("payroll gets approved requests only (a pending one is not read)", rowsAll.length === 2 && rowsOne.length === 2 && !rowsAll.some((r) => r.work_date === "2027-03-11"));
+  ok("…with the part of the break worked as minutes (60) or none = the whole break", PC.breakSkipPartMinutes(rowsAll.find((r) => r.work_date === D1)!.from_time, rowsAll.find((r) => r.work_date === D1)!.until_time) === 60 && PC.breakSkipPartMinutes(rowsAll.find((r) => r.work_date === D2)!.from_time, rowsAll.find((r) => r.work_date === D2)!.until_time) === null);
+  ok("a bad or backwards range counts as the whole break (null)", PC.breakSkipPartMinutes("15:00", "14:00") === null && PC.breakSkipPartMinutes("x", "14:00") === null && PC.breakSkipPartMinutes(null, null) === null);
+
   Date.now = realNow;
   cleanup();
   if (failed) { console.error(`${failed} failed`); process.exit(1); }

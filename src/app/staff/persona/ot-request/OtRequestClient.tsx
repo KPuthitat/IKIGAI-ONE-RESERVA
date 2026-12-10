@@ -33,6 +33,8 @@ export default function OtRequestClient({ days, mine, today, hasActiveBranch }: 
   const [date, setDate] = useState(today);
   const [from, setFrom] = useState("");
   const [until, setUntil] = useState("");
+  const [bFrom, setBFrom] = useState("");
+  const [bUntil, setBUntil] = useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -41,7 +43,8 @@ export default function OtRequestClient({ days, mine, today, hasActiveBranch }: 
   const nowMin = (() => { const b = new Date(Date.now() + 7 * 3600_000); return b.getUTCHours() * 60 + b.getUTCMinutes(); })();
   const timing = otTiming({ kind, workDate: date, todayBkk: today, nowMinutes: nowMin, from: from || null, until: until || null, shiftStart: info?.shiftStart ?? null, breakStart: info?.breakStart ?? null });
   const backdated = timing === "backdated";
-  const timeOk = kind === "break" || (kind === "before" ? !!from : !!until);
+  const rangeBad = kind === "break" && (!!bFrom !== !!bUntil || (!!bFrom && !!bUntil && (bUntil <= bFrom || (!!info?.breakStart && bFrom < info.breakStart) || (!!info?.breakEnd && bUntil > info.breakEnd))));
+  const timeOk = kind === "break" ? !rangeBad : (kind === "before" ? !!from : !!until);
   const reasonOk = !backdated || reason.trim().length >= 5;
   const canSubmit = hasActiveBranch && timeOk && reasonOk && !busy;
 
@@ -50,7 +53,7 @@ export default function OtRequestClient({ days, mine, today, hasActiveBranch }: 
     try {
       const res = await fetch(apiUrl("/api/persona/ot-requests/file"), {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ kind, work_date: date, from: from || null, until: until || null, reason: reason.trim() || null })
+        body: JSON.stringify({ kind, work_date: date, from: (kind === "break" ? bFrom : from) || null, until: (kind === "break" ? bUntil : until) || null, reason: reason.trim() || null })
       });
       const j = await res.json().catch(() => ({}));
       if (res.ok) {
@@ -99,8 +102,19 @@ export default function OtRequestClient({ days, mine, today, hasActiveBranch }: 
           )}
           {kind === "break" && (
             <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
-              {info?.breakStart ? <>เวลาพักของวันนั้น <b className="tabular-nums">{info.breakStart}–{info.breakEnd}</b> — เมื่ออนุมัติ เวลาพักจะไม่ถูกหัก</> : "วันนั้นไม่มีเวลาพักในตารางเวร"}
+              {info?.breakStart ? <>เวลาพักของวันนั้น <b className="tabular-nums">{info.breakStart}–{info.breakEnd}</b> — เมื่ออนุมัติ เวลาพักช่วงที่ทำงานจะไม่ถูกหัก</> : "วันนั้นไม่มีเวลาพักในตารางเวร"}
             </p>
+          )}
+          {kind === "break" && !!info?.breakStart && (
+            <div>
+              <label className="label">ทำงานช่วงไหนของเวลาพัก <span className="text-[11px] font-normal text-slate-400">(เว้นว่าง = ทั้งช่วงพัก)</span></label>
+              <div className="flex items-center gap-2">
+                <input type="time" step={900} className="input" value={bFrom} min={info.breakStart ?? undefined} max={info.breakEnd ?? undefined} onChange={(e) => setBFrom(e.target.value)} disabled={busy} aria-label="ทำตั้งแต่" />
+                <span className="text-slate-500">ถึง</span>
+                <input type="time" step={900} className="input" value={bUntil} min={info.breakStart ?? undefined} max={info.breakEnd ?? undefined} onChange={(e) => setBUntil(e.target.value)} disabled={busy} aria-label="ถึงเวลา" />
+              </div>
+              <p className={`text-[11px] mt-0.5 ${rangeBad ? "text-rose-600" : "text-slate-400"}`}>{rangeBad ? "ต้องกรอกทั้งสองช่อง เริ่มก่อนสิ้นสุด และอยู่ในเวลาพัก" : "เช่น พัก 14:00–16:00 แต่ทำ 14:00–15:00 ให้กรอก 14:00 ถึง 15:00 — เวลาพักที่เหลือยังถูกหักตามปกติ"}</p>
+            </div>
           )}
 
           <div className={`rounded-lg px-3 py-2 text-sm ${backdated ? "bg-amber-50 text-amber-900" : "bg-emerald-50 text-emerald-900"}`}>

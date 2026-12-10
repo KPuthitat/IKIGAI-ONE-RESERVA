@@ -859,6 +859,20 @@ export function mergeDayOverrides(
 
 // ── Break deduction ─────────────────────────────────────────────────
 
+export type BreakSkipDbRow = { user_id: number; work_date: string; from_time: string | null; until_time: string | null };
+/** Approved break-skip requests in a period (all staff, or one user) with the part of the break worked, if only part. */
+export function approvedBreakSkipRows(db: Database.Database, from: string, to: string, userId?: number): BreakSkipDbRow[] {
+  return db.prepare(`SELECT user_id, work_date, from_time, until_time FROM break_skip_requests WHERE status = 'approved' AND work_date >= ? AND work_date <= ? ${userId != null ? "AND user_id = ?" : ""}`)
+    .all(...(userId != null ? [from, to, userId] : [from, to])) as BreakSkipDbRow[];
+}
+
+/** Minutes of the break worked by an approved partial break-skip (from/until 'HH:MM'); null = the whole break (no range given). */
+export function breakSkipPartMinutes(from: string | null | undefined, until: string | null | undefined): number | null {
+  const m = (x: string | null | undefined) => { const r = x ? /^(\d{2}):(\d{2})/.exec(x) : null; return r ? Number(r[1]) * 60 + Number(r[2]) : null; };
+  const a = m(from), b = m(until);
+  return a == null || b == null || b <= a ? null : b - a;
+}
+
 export function deductBreak(
   shiftMinutes: number, settings: PayrollSettings
 ): { workedMinutes: number; deducted: number } {
@@ -1167,8 +1181,11 @@ export function computeLineForEmployee(args: {
   // alike; an admin per-day break_min override still wins. Requires attendance
   // tracking (never a salaried exec).
   breakSkipDates?: Set<string>;
+  // Minutes of the break actually worked on a break-skip date (owner 2026-12-10). A date with no entry = the whole break (older requests); with an entry only
+  // that many minutes (at most the deducted break) are given back as worked time and the rest of the break is still deducted.
+  breakSkipMinutes?: Map<string, number>;
 }): ComputedLine {
-  const { employee: eIn, shifts: shiftsIn, unpaired, leaveDays, unpaidLeaveDays = 0, cycle, periodStart, periodEnd, settings, holidaySet, doubleSet = new Set<string>(), scheduledByDate, restWorkDates, approvedOtByDate, approvedEarlyByDate, fieldOverridesByDate, leaveDates, dfAmount = 0, dfBranchPeriod = false, meetingFee: meetingFeeIn = 0, breakSkipDates } = args;
+  const { employee: eIn, shifts: shiftsIn, unpaired, leaveDays, unpaidLeaveDays = 0, cycle, periodStart, periodEnd, settings, holidaySet, doubleSet = new Set<string>(), scheduledByDate, restWorkDates, approvedOtByDate, approvedEarlyByDate, fieldOverridesByDate, leaveDates, dfAmount = 0, dfBranchPeriod = false, meetingFee: meetingFeeIn = 0, breakSkipDates, breakSkipMinutes } = args;
   // FT→PT switch (owner 2026-08-31): from pt_started_at's calendar month the
   // employee is treated as PART-TIME (hourly), before it as FULL-TIME (salary) —
   // period-relative so backfilled months still compute correctly. The stored
@@ -1322,9 +1339,10 @@ export function computeLineForEmployee(args: {
     // much we returned so only that slice (above 8h) is credited as OT below.
     let breakSkipReturned = 0;
     if (breakSkip && ov?.break_min == null && deducted > 0) {
-      breakSkipReturned = deducted;
-      workedMinutes += deducted;
-      deducted = 0;
+      const part = breakSkipMinutes?.get(shiftDate);
+      breakSkipReturned = part != null ? Math.min(deducted, Math.max(0, part)) : deducted;
+      workedMinutes += breakSkipReturned;
+      deducted -= breakSkipReturned;
     }
 
     shiftMin += grossMin;
@@ -2250,13 +2268,13 @@ export function computePayrollPeriod(db: Database.Database, periodId: number): {
   // Approved break-skip dates (owner 2026-09-13) → user → Set(date). On these the
   // engine skips the break deduction and pays the freed over-8h as OT.
   const breakSkipByUser = new Map<number, Set<string>>();
-  for (const r of db.prepare(`
-    SELECT user_id, work_date FROM break_skip_requests
-    WHERE status = 'approved' AND work_date >= ? AND work_date <= ?
-  `).all(period.period_start, period.period_end) as Array<{ user_id: number; work_date: string }>) {
+  const breakSkipMinByUser = new Map<number, Map<string, number>>();
+  for (const r of approvedBreakSkipRows(db, period.period_start, period.period_end)) {
     let s = breakSkipByUser.get(r.user_id);
     if (!s) { s = new Set(); breakSkipByUser.set(r.user_id, s); }
     s.add(r.work_date);
+    const mins = breakSkipPartMinutes(r.from_time, r.until_time);
+    if (mins != null) { let m = breakSkipMinByUser.get(r.user_id); if (!m) { m = new Map(); breakSkipMinByUser.set(r.user_id, m); } m.set(r.work_date, mins); }
   }
 
   // Reviewed lines are FROZEN (owner 2026-09-02: "ติ๊กตรวจแล้ว เวลาออกจากหน้านี้
@@ -2430,7 +2448,8 @@ export function computePayrollPeriod(db: Database.Database, periodId: number): {
         dfAmount: dfByUser.get(emp.user_id) ?? 0,
         dfBranchPeriod,
         meetingFee: meetingFeeByUser.get(emp.user_id) ?? 0,
-        breakSkipDates: breakSkipByUser.get(emp.user_id)
+        breakSkipDates: breakSkipByUser.get(emp.user_id),
+        breakSkipMinutes: breakSkipMinByUser.get(emp.user_id)
       });
       // Flag the helper line but store the person's REAL employment_type (the PT
       // cast was only to borrow the hourly math), so every write path agrees and
@@ -2744,11 +2763,10 @@ export function recomputeLine(
 
   // Approved break-skip dates for this user (owner 2026-09-13) — skip the break,
   // pay the freed over-8h as OT.
-  const breakSkipDates = new Set(
-    (db.prepare(
-      "SELECT work_date FROM break_skip_requests WHERE user_id = ? AND status = 'approved' AND work_date >= ? AND work_date <= ?"
-    ).all(userId, period.period_start, period.period_end) as Array<{ work_date: string }>).map((r) => r.work_date)
-  );
+  const breakSkipRows = approvedBreakSkipRows(db, period.period_start, period.period_end, userId);
+  const breakSkipDates = new Set(breakSkipRows.map((r) => r.work_date));
+  const breakSkipMinutes = new Map<string, number>();
+  for (const r of breakSkipRows) { const m = breakSkipPartMinutes(r.from_time, r.until_time); if (m != null) breakSkipMinutes.set(r.work_date, m); }
 
   // Home-branch check for FT salary (owner 2026-07-14) — same rule as the full
   // compute: pay salary only when this period's branch is the employee's
@@ -2874,7 +2892,7 @@ export function recomputeLine(
     leaveDays: existing.leave_days,
     cycle: period.cycle, periodStart: period.period_start, periodEnd: period.period_end, payDate: period.pay_date,
     settings, holidaySet, doubleSet, scheduledByDate, restWorkDates: loadRestDayWorkDates(db, period.period_start, period.period_end, userId).get(userId), approvedOtByDate, approvedEarlyByDate, fieldOverridesByDate, leaveDates,
-    dfAmount: dfPayRL, dfBranchPeriod: rlDfBranch, breakSkipDates
+    dfAmount: dfPayRL, dfBranchPeriod: rlDfBranch, breakSkipDates, breakSkipMinutes
   });
   // No worked time and no existing line → don't create a phantom 0-baht hourly-helper
   // line (matches computePayrollPeriod's skip).
