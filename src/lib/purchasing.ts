@@ -10,7 +10,7 @@
 import { getDb } from "./db";
 import { addStockQty } from "./inventa-stock";
 import { compareProblems } from "./quotes";
-import { approvalState, autoCapacity, canApprove, capacitiesFor, rolesFor, ruleForPr, type Position } from "./pr-authority";
+import { approvalState, autoCapacity, canApprove, capacitiesFor, departmentsOf, rolesFor, ruleForPr, type Position } from "./pr-authority";
 import { CAPEX_CATEGORY_NAME } from "./accounta";
 import { ledgerDashboard, COL_CODES, createExpense } from "./accounta-db";
 import { annualBudgetOfKey, hasExplicitPct, planKeyOfCategory, planLines } from "./budget-plan";
@@ -22,7 +22,7 @@ export type PrStatus = "draft" | "submitted" | "approved" | "rejected" | "ordere
 
 export type PurchasingErrorCode =
   | "not_found" | "forbidden" | "bad_status" | "no_items" | "invalid_item" | "invalid_category" | "invalid_vendor" | "invalid_amount"
-  | "over_budget_reason_required" | "memo_skip_reason_required" | "reject_note_required" | "own_request" | "not_authorised" | "over_limit" | "bad_capacity" | "bill_invalid" | "bill_taken" | "no_bills" | "invalid_branch" | "compare_required" | "receive_diff_reason_required" | "invoice_invalid" | "invoice_duplicate" | "receive_empty";
+  | "over_budget_reason_required" | "memo_skip_reason_required" | "reject_note_required" | "own_request" | "not_authorised" | "over_limit" | "bad_capacity" | "invalid_department" | "bill_invalid" | "bill_taken" | "no_bills" | "invalid_branch" | "compare_required" | "receive_diff_reason_required" | "invoice_invalid" | "invoice_duplicate" | "receive_empty";
 export class PurchasingError extends Error { constructor(public code: PurchasingErrorCode, public detail?: string) { super(code); } }
 export const PURCHASING_ERROR_TH: Record<PurchasingErrorCode, string> = {
   not_found: "ไม่พบรายการ",
@@ -40,6 +40,7 @@ export const PURCHASING_ERROR_TH: Record<PurchasingErrorCode, string> = {
   memo_skip_reason_required: "ใบขอซื้อที่ไม่ผ่านบันทึกข้อความต้องระบุเหตุผลที่ข้ามบันทึกข้อความก่อนส่งอนุมัติ",
   over_budget_reason_required: "ยอดนี้เกินงบคงเหลือของหมวดหรือเกินโควตาวัตถุดิบประจำเดือน — ต้องใส่เหตุผลขอเกินงบก่อนส่งอนุมัติ",
   reject_note_required: "ต้องใส่เหตุผลที่ไม่อนุมัติ",
+  invalid_department: "เลือกแผนกที่มีในผังองค์กรของสาขานี้",
   over_limit: "ยอดใบนี้เกินวงเงินอนุมัติของตำแหน่งท่าน — ต้องให้ตำแหน่งที่สูงกว่าอนุมัติ",
   bad_capacity: "ท่านไม่สามารถอนุมัติในฐานะนี้ได้กับใบนี้",
   own_request: "ไม่สามารถอนุมัติใบขอซื้อของตัวเองได้",
@@ -161,6 +162,8 @@ export type PrInput = {
   vendorId?: number | null; vendorName?: string; vatRate?: number; overBudgetReason?: string; payAccountId?: number | null; items: PrItemInput[];
   /** Why no Memo (owner 2026-12-08). Needed to submit a PR that is not opened from a memo. */
   memoSkipReason?: string;
+  /** The department on the branch's org chart this PR is for (empty = not specified). */
+  department?: string;
 };
 export type PrRow = {
   id: number; prNo: string; branchId: number; branchName: string; kind: Kind; category: string; title: string; reason: string; neededDate: string | null;
@@ -168,7 +171,7 @@ export type PrRow = {
   overBudget: boolean; overBudgetReason: string; requestedBy: number; requestedByName: string; submittedAt: string | null;
   decidedBy: number | null; decidedByName: string | null; decidedAt: string | null; decisionNote: string; createdAt: string; poNo: string | null;
   payAccountId: number | null; payAccountName: string | null; memoId: number | null;
-  delegatedFor: number | null; delegatedForName: string | null; memoSkipReason: string;
+  delegatedFor: number | null; delegatedForName: string | null; memoSkipReason: string; department: string;
 };
 type PrDb = {
   id: number; pr_no: string; branch_id: number; branch_name: string; kind: Kind; category: string; title: string; reason: string; needed_date: string | null;
@@ -176,7 +179,7 @@ type PrDb = {
   over_budget: number; over_budget_reason: string; requested_by: number; requested_by_name: string; submitted_at: string | null;
   decided_by: number | null; decided_by_name: string | null; decided_at: string | null; decision_note: string; created_at: string; po_no: string | null;
   pay_account_id: number | null; pay_account_name: string | null; memo_id: number | null;
-  delegated_for: number | null; delegated_for_name: string | null; memo_skip_reason: string | null;
+  delegated_for: number | null; delegated_for_name: string | null; memo_skip_reason: string | null; department: string | null;
 };
 const PR_SELECT = `SELECT p.*, b.name AS branch_name, ru.display_name AS requested_by_name, du.display_name AS decided_by_name, po.po_no AS po_no, ca.name AS pay_account_name, dfu.display_name AS delegated_for_name
   FROM purchase_requests p JOIN branches b ON b.id = p.branch_id JOIN users ru ON ru.id = p.requested_by
@@ -188,7 +191,7 @@ const toRow = (r: PrDb): PrRow => ({
   overBudget: r.over_budget === 1, overBudgetReason: r.over_budget_reason, requestedBy: r.requested_by, requestedByName: r.requested_by_name, submittedAt: r.submitted_at,
   decidedBy: r.decided_by, decidedByName: r.decided_by_name, decidedAt: r.decided_at, decisionNote: r.decision_note, createdAt: r.created_at, poNo: r.po_no,
   payAccountId: r.pay_account_id, payAccountName: r.pay_account_name, memoId: r.memo_id,
-  delegatedFor: r.delegated_for, delegatedForName: r.delegated_for_name, memoSkipReason: r.memo_skip_reason ?? ""
+  delegatedFor: r.delegated_for, delegatedForName: r.delegated_for_name, memoSkipReason: r.memo_skip_reason ?? "", department: r.department ?? ""
 });
 
 export function getPr(id: number): PrRow | null {
@@ -265,16 +268,27 @@ function accountOrNull(id: number | null | undefined): number | null {
   return id;
 }
 
+/** A PR's department must be one on its branch's org chart (or empty). */
+function departmentOf(branchId: number, d: string | undefined, requesterId: number | null = null): string {
+  const v = (d ?? "").trim();
+  if (!v) {   // not chosen: the requester's own department on the org chart (when there is one)
+    const own = requesterId == null ? undefined : getDb().prepare("SELECT TRIM(department) AS d FROM org_chart_nodes WHERE branch_id = ? AND user_id = ? AND department IS NOT NULL AND TRIM(department) != '' ORDER BY id LIMIT 1").get(branchId, requesterId) as { d: string } | undefined;
+    return own?.d ?? "";
+  }
+  if (!departmentsOf(branchId).includes(v)) throw new PurchasingError("invalid_department");
+  return v;
+}
+
 export function createPr(input: PrInput, viewer: Viewer): number {
   const c = prepare(input, viewer);
   const db = getDb();
   // Keyed through a delegation (not by the person's own admin right): remember whose acknowledgement it was.
   const delegatedFor = canActOnBranch(viewer, input.branchId) ? null : (activeDelegation(viewer.userId, input.branchId)?.supervisorUserId ?? null);
   return db.transaction(() => {
-    const id = Number(db.prepare(`INSERT INTO purchase_requests (pr_no, branch_id, kind, category, title, reason, needed_date, vendor_id, vendor_name, vat_rate, subtotal, vat_amount, total, over_budget_reason, requested_by, pay_account_id, delegated_for, memo_skip_reason)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    const id = Number(db.prepare(`INSERT INTO purchase_requests (pr_no, branch_id, kind, category, title, reason, needed_date, vendor_id, vendor_name, vat_rate, subtotal, vat_amount, total, over_budget_reason, requested_by, pay_account_id, delegated_for, memo_skip_reason, department)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(nextNo("PR", "purchase_requests", "pr_no"), input.branchId, kindOfCategory(input.category), input.category, c.title, (input.reason ?? "").trim(), input.neededDate || null,
-        c.vendorId, c.vendorName, c.vatRate, c.subtotal, c.vatAmount, c.total, (input.overBudgetReason ?? "").trim(), viewer.userId, accountOrNull(input.payAccountId), delegatedFor, (input.memoSkipReason ?? "").trim().slice(0, 500)).lastInsertRowid);
+        c.vendorId, c.vendorName, c.vatRate, c.subtotal, c.vatAmount, c.total, (input.overBudgetReason ?? "").trim(), viewer.userId, accountOrNull(input.payAccountId), delegatedFor, (input.memoSkipReason ?? "").trim().slice(0, 500), departmentOf(input.branchId, input.department, viewer.userId)).lastInsertRowid);
     writeItems(id, c.items);
     return id;
   })();
@@ -303,9 +317,9 @@ export function updatePr(id: number, input: PrInput, viewer: Viewer): void {
   const db = getDb();
   db.transaction(() => {
     db.prepare(`UPDATE purchase_requests SET kind = ?, category = ?, title = ?, reason = ?, needed_date = ?, vendor_id = ?, vendor_name = ?, vat_rate = ?, subtotal = ?, vat_amount = ?, total = ?,
-                over_budget_reason = ?, pay_account_id = ?, memo_skip_reason = ?, updated_at = datetime('now') WHERE id = ?`)
+                over_budget_reason = ?, pay_account_id = ?, memo_skip_reason = ?, department = ?, updated_at = datetime('now') WHERE id = ?`)
       .run(kindOfCategory(input.category), input.category, c.title, (input.reason ?? "").trim(), input.neededDate || null, c.vendorId, c.vendorName, c.vatRate, c.subtotal, c.vatAmount, c.total,
-        (input.overBudgetReason ?? "").trim(), accountOrNull(input.payAccountId), (input.memoSkipReason ?? "").trim().slice(0, 500), id);
+        (input.overBudgetReason ?? "").trim(), accountOrNull(input.payAccountId), (input.memoSkipReason ?? "").trim().slice(0, 500), departmentOf(cur.branchId, input.department), id);
     writeItems(id, c.items);
   })();
 }
@@ -371,12 +385,13 @@ export function submitPr(id: number, viewer: Viewer): PrRow {
  */
 export function decidePr(id: number, approve: boolean, note: string, viewer: Viewer, asPosition?: Position | null): PrRow {
   const cur = load(id);
-  const { rule } = ruleForPr(cur);   // the amount tier — or the over-quota rule when the PR is beyond its quota
+  const { rule } = ruleForPr(cur);   // beyond its quota → the over-quota rule; within the money already requested → the fund rule; else the amount tier
+  const dept = cur.department || null;
   // executives always may look at the decision; a branch position holder (หัวหน้าสาขา / แผนก / งาน) only when the rule names their position
-  if (!isApprover(viewer) && !canApprove(viewer.userId, cur.payAccountId, rule, cur.branchId)) throw new PurchasingError("forbidden");   // (the per-position limits are checked below as over_limit)
+  if (!isApprover(viewer) && !canApprove(viewer.userId, cur.payAccountId, rule, cur.branchId, null, dept)) throw new PurchasingError("forbidden");   // (the per-position limits are checked below as over_limit)
   if (cur.status !== "submitted") throw new PurchasingError("bad_status");
   if (cur.requestedBy === viewer.userId && viewer.role !== "super_admin") throw new PurchasingError("own_request");
-  const wasEligible = canApprove(viewer.userId, cur.payAccountId, rule, cur.branchId);   // before the per-position limits
+  const wasEligible = canApprove(viewer.userId, cur.payAccountId, rule, cur.branchId, null, dept);   // before the per-position limits
   if (!wasEligible) throw new PurchasingError("not_authorised");
   const n = (note ?? "").trim();
   if (!approve && !n) throw new PurchasingError("reject_note_required");
@@ -385,13 +400,13 @@ export function decidePr(id: number, approve: boolean, note: string, viewer: Vie
   // PR's total cannot sign; a person never fills two slots.
   let capacity: Position | null = null;
   if (approve) {
-    const caps = capacitiesFor(viewer.userId, rule, cur.branchId, cur.total);
+    const caps = capacitiesFor(viewer.userId, rule, cur.branchId, cur.total, dept);
     if (!caps.length) {
-      const holds = rolesFor(cur.branchId)(viewer.userId);
+      const holds = rolesFor(cur.branchId, dept)(viewer.userId);
       throw new PurchasingError(holds.size > 0 ? "over_limit" : "not_authorised");
     }
     const prior = db.prepare("SELECT user_id, as_position FROM pr_approvals WHERE pr_id = ? AND decision = 'approve' AND user_id != ?").all(id, viewer.userId) as Array<{ user_id: number; as_position: Position | null }>;
-    const order: Position[] = ["top", "exec", "bh", "dh", "sup"], roles = rolesFor(cur.branchId);
+    const order: Position[] = ["top", "exec", "bh", "dh", "sup"], roles = rolesFor(cur.branchId, dept);
     const signed = prior.map((r) => r.as_position ?? (order.find((p) => roles(r.user_id).has(p)) ?? "sup"));
     if (asPosition) { if (!caps.includes(asPosition)) throw new PurchasingError("bad_capacity"); capacity = asPosition; }
     else capacity = autoCapacity(caps, rule, signed);

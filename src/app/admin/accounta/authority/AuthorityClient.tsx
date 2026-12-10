@@ -10,8 +10,9 @@ type Tier = { id: number | null; accountId: number | null; upTo: number | null; 
 type Person = { id: number; name: string; role: string; cLevel: boolean; top: boolean };
 type Account = { id: number; name: string; last4: string | null; purpose: string | null; ownTiers: Tier[]; approverIds: number[]; effective: Tier[] };
 type Holders = Record<"bh" | "dh" | "sup", number[]>;
-type BranchRow = { id: number; name: string; positions: Holders; explicit: Holders };
-type Snap = { limits: Record<"sup" | "dh" | "bh", number | null>; overQuotaRule: Rule; quotesRequired: boolean; accounts: Account[]; globalTiers: Tier[]; defaultTiers: Tier[]; people: Person[]; executiveIds: number[]; branches: BranchRow[]; staff: Array<{ id: number; name: string }> };
+type DeptRow = { name: string; dh: number[]; sup: number[]; suggested: number | null };
+type BranchRow = { id: number; name: string; positions: Holders; explicit: Holders; departments: DeptRow[] };
+type Snap = { limits: Record<"sup" | "dh" | "bh", number | null>; overQuotaRule: Rule; fundRule: Rule; quotesRequired: boolean; accounts: Account[]; globalTiers: Tier[]; defaultTiers: Tier[]; people: Person[]; executiveIds: number[]; branches: BranchRow[]; staff: Array<{ id: number; name: string }> };
 const PURPOSE_TH: Record<string, string> = { savings: "บัญชีออม", working: "เงินหมุนเวียน", payroll_tax: "Payroll + ภาษี", procurement: "จัดซื้อ", other: "อื่นๆ" };
 const baht = (n: number) => n.toLocaleString("th-TH");
 
@@ -55,9 +56,9 @@ export default function AuthorityClient() {
         {execs.length === 0 && <p className="text-sm text-slate-500">ยังไม่มีผู้บริหาร — ตั้งป้ายผู้บริหารที่หน้าพนักงานก่อน</p>}
       </section>
 
-      <LimitsSection limits={snap.limits} overQuotaRule={snap.overQuotaRule} onSaveLimits={(l) => act({ action: "set_limits", ...l }, "บันทึกวงเงินอนุมัติต่อตำแหน่งแล้ว")} onSaveRule={(r) => act({ action: "set_over_quota_rule", rule: r }, "บันทึกเกณฑ์เมื่อเกินโควตาแล้ว")} />
+      <LimitsSection limits={snap.limits} overQuotaRule={snap.overQuotaRule} fundRule={snap.fundRule} onSaveFund={(r) => act({ action: "set_fund_rule", rule: r }, "บันทึกเกณฑ์ในวงเงินที่เบิกไว้แล้ว")} onSaveLimits={(l) => act({ action: "set_limits", ...l }, "บันทึกวงเงินอนุมัติต่อตำแหน่งแล้ว")} onSaveRule={(r) => act({ action: "set_over_quota_rule", rule: r }, "บันทึกเกณฑ์เมื่อเกินโควตาแล้ว")} />
 
-      <PositionsSection branches={snap.branches} staff={snap.staff} onSave={(branchId, position, ids, label) => act({ action: "set_positions", branchId, position, userIds: ids }, `บันทึก${label}แล้ว`)} />
+      <PositionsSection branches={snap.branches} staff={snap.staff} onSave={(branchId, position, ids, label) => act({ action: "set_positions", branchId, position, userIds: ids }, `บันทึก${label}แล้ว`)} onSaveDept={(branchId, department, position, ids, label) => act({ action: "set_dept_positions", branchId, department, position, userIds: ids }, `บันทึก${label}แล้ว`)} />
 
       <TierSection title="ค่าเริ่มต้นทั้งบริษัท" hint="ใช้กับใบขอซื้อที่ไม่ระบุบัญชี หรือบัญชีที่ไม่ได้ตั้งขั้นเอง" tiers={snap.globalTiers} fallback={snap.defaultTiers} onSave={(t) => act({ action: "set_tiers", accountId: null, tiers: t }, "บันทึกค่าเริ่มต้นแล้ว")} />
 
@@ -162,7 +163,7 @@ function RulePicker({ value, onChange }: { value: Rule; onChange: (r: Rule) => v
 }
 
 /** หัวหน้าสาขา / หัวหน้าแผนก / หัวหน้างาน — handed out per branch. (Supervisors set in PERSONA count as หัวหน้างาน automatically.) */
-function PositionsSection({ branches, staff, onSave }: { branches: BranchRow[]; staff: Array<{ id: number; name: string }>; onSave: (branchId: number, position: string, ids: number[], label: string) => Promise<boolean> }) {
+function PositionsSection({ branches, staff, onSave, onSaveDept }: { branches: BranchRow[]; staff: Array<{ id: number; name: string }>; onSave: (branchId: number, position: string, ids: number[], label: string) => Promise<boolean>; onSaveDept: (branchId: number, department: string, position: string, ids: number[], label: string) => Promise<boolean> }) {
   return (
     <section className="card space-y-3" aria-label="ตำแหน่งผู้อนุมัติรายสาขา">
       <div>
@@ -175,6 +176,14 @@ function PositionsSection({ branches, staff, onSave }: { branches: BranchRow[]; 
           <div className="grid gap-3 md:grid-cols-3">
             {BRANCH_POSITIONS.map((pos) => <HolderPicker key={pos} branch={b} pos={pos} staff={staff} onSave={onSave} />)}
           </div>
+          {b.departments.length > 0 && (
+            <div className="space-y-2 border-t border-slate-100 pt-2">
+              <div className="text-sm font-medium text-slate-700">แยกตามแผนก <span className="text-xs font-normal text-slate-500">(แผนกจากผังองค์กรของสาขา · หัวหน้าที่ตั้งไว้ด้านบนนับทุกแผนก)</span></div>
+              <div className="grid gap-3 md:grid-cols-2">
+                {b.departments.map((d) => <DeptCard key={d.name} branch={b} dept={d} staff={staff} onSave={onSaveDept} />)}
+              </div>
+            </div>
+          )}
         </div>
       ))}
     </section>
@@ -205,11 +214,12 @@ function HolderPicker({ branch, pos, staff, onSave }: { branch: BranchRow; pos: 
 }
 
 /** What each branch-level position may approve on ONE PR, and the rule a PR beyond its quota must meet. */
-function LimitsSection({ limits, overQuotaRule, onSaveLimits, onSaveRule }: { limits: Record<"sup" | "dh" | "bh", number | null>; overQuotaRule: Rule; onSaveLimits: (l: Record<"sup" | "dh" | "bh", number | null>) => Promise<boolean>; onSaveRule: (r: Rule) => Promise<boolean> }) {
+function LimitsSection({ limits, overQuotaRule, fundRule, onSaveFund, onSaveLimits, onSaveRule }: { limits: Record<"sup" | "dh" | "bh", number | null>; overQuotaRule: Rule; fundRule: Rule; onSaveFund: (r: Rule) => Promise<boolean>; onSaveLimits: (l: Record<"sup" | "dh" | "bh", number | null>) => Promise<boolean>; onSaveRule: (r: Rule) => Promise<boolean> }) {
   const init = () => ({ sup: limits.sup == null ? "" : String(limits.sup), dh: limits.dh == null ? "" : String(limits.dh), bh: limits.bh == null ? "" : String(limits.bh) });
   const [v, setV] = useState(init);
   const [rule, setRule] = useState<Rule>(overQuotaRule);
-  useEffect(() => { setV(init()); setRule(overQuotaRule); }, [limits.sup, limits.dh, limits.bh, overQuotaRule]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const [fund, setFund] = useState<Rule>(fundRule);
+  useEffect(() => { setV(init()); setRule(overQuotaRule); setFund(fundRule); }, [limits.sup, limits.dh, limits.bh, overQuotaRule, fundRule]);   // eslint-disable-line react-hooks/exhaustive-deps
   const num = (s: string) => { const n = Number(s.replace(/,/g, "").trim()); return s.trim() === "" || !Number.isFinite(n) || n <= 0 ? null : n; };
   const cur = { sup: num(v.sup), dh: num(v.dh), bh: num(v.bh) };
   const dirty = cur.sup !== limits.sup || cur.dh !== limits.dh || cur.bh !== limits.bh;
@@ -234,6 +244,47 @@ function LimitsSection({ limits, overQuotaRule, onSaveLimits, onSaveRule }: { li
         <RulePicker value={rule} onChange={setRule} />
         <button type="button" className="btn-secondary min-h-[44px] px-4 text-sm" disabled={normalizeRule(rule) === normalizeRule(overQuotaRule)} onClick={() => onSaveRule(rule)}>บันทึกเกณฑ์เมื่อเกินโควตา</button>
       </div>
+
+      <div className="border-t border-slate-100 pt-3 space-y-2">
+        <h3 className="font-semibold text-slate-800">เกณฑ์อนุมัติจ่ายในวงเงินที่เบิกไว้</h3>
+        <p className="text-xs text-slate-500">ใบขอซื้อที่จ่ายจากบัญชีที่ได้รับเงินโอนเติมรายสัปดาห์ และยอดไม่เกินเงินที่เหลืออยู่ในบัญชีนั้น (และไม่เกินโควตา) ใช้เกณฑ์นี้แทนเกณฑ์ตามช่วงยอดเงิน เช่น ให้หัวหน้าสาขาหรือหัวหน้าแผนกอนุมัติจ่ายเองได้ ยังอยู่ภายใต้วงเงินต่อตำแหน่งด้านบน ใบที่เกินเงินที่เบิกไว้กลับไปใช้เกณฑ์ตามช่วงยอดเงิน</p>
+        <RulePicker value={fund} onChange={setFund} />
+        <button type="button" className="btn-secondary min-h-[44px] px-4 text-sm" disabled={normalizeRule(fund) === normalizeRule(fundRule)} onClick={() => onSaveFund(fund)}>บันทึกเกณฑ์ในวงเงินที่เบิกไว้</button>
+      </div>
     </section>
+  );
+}
+
+/** One department of a branch (from the org chart): its หัวหน้าแผนก and หัวหน้างาน. */
+function DeptCard({ branch, dept, staff, onSave }: { branch: BranchRow; dept: DeptRow; staff: Array<{ id: number; name: string }>; onSave: (branchId: number, department: string, position: string, ids: number[], label: string) => Promise<boolean> }) {
+  const [dh, setDh] = useState<number[]>(dept.dh);
+  const [sup, setSup] = useState<number[]>(dept.sup);
+  useEffect(() => { setDh(dept.dh); setSup(dept.sup); }, [dept.dh.join(), dept.sup.join()]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const nameOf = (id: number) => staff.find((p) => p.id === id)?.name ?? `#${id}`;
+  const Pick = ({ label, ids, set, orig, pos }: { label: string; ids: number[]; set: (x: number[]) => void; orig: number[]; pos: "dh" | "sup" }) => (
+    <div className="space-y-1 min-w-0">
+      <div className="text-xs font-medium text-slate-600">{label}</div>
+      <ul className="space-y-1">
+        {ids.map((id) => <li key={id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2 py-1 text-sm"><span className="break-words min-w-0">{nameOf(id)}</span><button type="button" aria-label="เอาออก" className="text-rose-500 px-1" onClick={() => set(ids.filter((x) => x !== id))}>×</button></li>)}
+        {ids.length === 0 && <li className="text-xs text-slate-400">ยังไม่ได้กำหนด</li>}
+      </ul>
+      <select className="input min-h-[40px] w-full text-sm" value="" onChange={(e) => { const v = Number(e.target.value); if (v && !ids.includes(v)) set([...ids, v]); }} aria-label={`เพิ่ม${label}`}>
+        <option value="">+ เพิ่ม{label}…</option>
+        {staff.filter((p) => !ids.includes(p.id)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+      </select>
+      <button type="button" className="btn-secondary min-h-[40px] w-full text-sm" disabled={ids.join() === orig.join()} onClick={() => onSave(branch.id, dept.name, pos, ids, `${label} แผนก${dept.name} ${branch.name}`)}>บันทึก</button>
+    </div>
+  );
+  return (
+    <div className="rounded-xl bg-slate-50/60 p-3 space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="font-semibold text-slate-800">แผนก{dept.name}</div>
+        {dept.suggested != null && !dh.includes(dept.suggested) && <button type="button" className="rounded-full border border-slate-300 px-2.5 py-0.5 text-[11px] text-slate-600" onClick={() => setDh([...dh, dept.suggested as number])}>ตั้งตามผัง: {nameOf(dept.suggested)}</button>}
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Pick label="หัวหน้าแผนก" ids={dh} set={setDh} orig={dept.dh} pos="dh" />
+        <Pick label="หัวหน้างาน" ids={sup} set={setSup} orig={dept.sup} pos="sup" />
+      </div>
+    </div>
   );
 }
