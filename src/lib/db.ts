@@ -4159,6 +4159,8 @@ function runMigrations(db: Database.Database): void {
   // หัวหน้าแผนก / หัวหน้าสาขา may only sign up to their limit per PR (executives: unlimited); a PR over its quota follows the over-quota rule.
   if (!columnExists(db, "pr_approvals", "as_position")) db.exec("ALTER TABLE pr_approvals ADD COLUMN as_position TEXT");
   db.exec("CREATE TABLE IF NOT EXISTS pr_authority_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+  // The kind of business of a branch, for the starting budget plan (owner 2026-12-10).
+  db.exec("CREATE TABLE IF NOT EXISTS budget_plan_profile (branch_id INTEGER PRIMARY KEY REFERENCES branches(id) ON DELETE CASCADE, business_type TEXT NOT NULL)");
   // Departments (owner 2026-12-10): the department list comes from the branch's org chart; หัวหน้าแผนก / หัวหน้างาน can be handed out PER department,
   // and a PR names its department so only that department's heads fill its slots (branch-wide holders in pr_approver_positions still count for every department).
   db.exec(`CREATE TABLE IF NOT EXISTS pr_dept_positions (
