@@ -42,9 +42,18 @@ export default function FlowTrackerClient() {
   return (
     <div className="space-y-3">
       <FlowOverview stages={stages} selected={stage} onSelect={setStage} />
-      <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className={`chip ${only === "all" ? "chip-active" : ""}`} onClick={() => setOnly("all")}>ทั้งหมด ({rows.length})</button>
-        <button type="button" className={`chip ${only === "me" ? "chip-active" : ""}`} onClick={() => setOnly("me")}>รอฉัน ({mineCount})</button>
+      {/* Segmented switch (owner 2026-12-10): two equal halves with the counts as badges */}
+      <div role="tablist" aria-label="กรองรายการ" className="grid grid-cols-2 gap-1 rounded-2xl bg-slate-100 p-1">
+        {([["all", "ทั้งหมด", rows.length], ["me", "รอฉัน", mineCount]] as const).map(([k, label, n]) => {
+          const on = only === k;
+          return (
+            <button key={k} type="button" role="tab" aria-selected={on} onClick={() => setOnly(k)}
+              className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl text-sm font-semibold transition ${on ? "bg-white text-brand shadow-sm" : "text-slate-500 hover:text-slate-700"}`}>
+              {label}
+              <span className={`rounded-full px-2 py-0.5 text-xs tabular-nums ${on ? "bg-brand text-white" : k === "me" && n > 0 ? "bg-amber-100 text-amber-800" : "bg-white/70 text-slate-500"}`}>{n}</span>
+            </button>
+          );
+        })}
       </div>
       {list.length === 0 ? <div className="card text-sm text-slate-500 text-center py-8">{stage ? "ไม่มีรายการที่ค้างในขั้นนี้" : only === "me" ? "ไม่มีรายการที่รอท่าน" : "ไม่มีรายการค้าง"}</div> : (
         <ul className="space-y-2">
@@ -61,6 +70,10 @@ export default function FlowTrackerClient() {
                 <div className="mt-2 flex items-center gap-1" aria-hidden>{r.flow.steps.map((s) => <span key={s.key} className={`h-1.5 flex-1 rounded-full ${DOT[s.state]}`} />)}</div>
               </button>
               <FlowHeadline flow={r.flow} />
+              <button type="button" onClick={() => setOpen(open === r.key ? null : r.key)} aria-expanded={open === r.key}
+                className="flex w-full min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold text-slate-600 hover:bg-slate-100">
+                {open === r.key ? "ซ่อนขั้นตอน" : "ดูขั้นตอนทั้งหมด"}<span aria-hidden className={`transition-transform ${open === r.key ? "rotate-180" : ""}`}>⌄</span>
+              </button>
               {open === r.key && (
                 <div className="pt-1 space-y-2">
                   <PurchaseFlowChart flow={r.flow} />
