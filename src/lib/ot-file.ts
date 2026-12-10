@@ -12,6 +12,7 @@ import type Database from "better-sqlite3";
 import { effectiveShiftStartForUserDate, scheduledShiftEndForUserDate } from "@/lib/roster";
 import { isWorkDateInPaidPeriod } from "@/lib/paid-period-lock";
 import { estimateOt, otBudget } from "@/lib/ot-budget";
+import { classifyOtQuota, type OtQuotaKind } from "@/lib/ot-quota";
 import {
   BACKDATE_WINDOW_HOURS, createBreakSkipRequest, prevDay, windowReferenceMs
 } from "@/lib/break-skip";
@@ -41,7 +42,7 @@ export const OT_FILE_MESSAGES: Record<OtFileError, string> = {
 };
 
 export type OtFileResult =
-  | { ok: true; timing: OtTiming; estCost: number | null; overBudget: boolean }
+  | { ok: true; timing: OtTiming; estCost: number | null; overBudget: boolean; overQuota: OtQuotaKind | null }
   | { ok: false; error: OtFileError };
 
 function bkkNow(): { date: string; minutes: number } {
@@ -76,7 +77,7 @@ export function fileOtRequest(
       return { ok: false, error: map[r.error] ?? "bad_time" };
     }
     const row = db.prepare("SELECT is_backdated b FROM break_skip_requests WHERE id = ?").get(r.id) as { b: number };
-    return { ok: true, timing: row.b ? "backdated" : "advance", estCost: null, overBudget: false };
+    return { ok: true, timing: row.b ? "backdated" : "advance", estCost: null, overBudget: false, overQuota: null };
   }
 
   const from = a.kind === "before" ? (a.from ?? null) : null;
@@ -132,7 +133,7 @@ export function fileOtRequest(
   }
 
   // Cost vs the OT budget — flagged for the approver, never blocks the staffer.
-  let estCost: number | null = null, over = false;
+  let estCost: number | null = null, over = false, quotaKind: OtQuotaKind | null = null;
   try {
     const est = estimateOt(a.userId, branchId, a.workDate, from, until);
     const bud = otBudget(branchId, a.workDate.slice(0, 7), now.date);
@@ -140,6 +141,9 @@ export function fileOtRequest(
     over = bud.headroom != null && est.cost > bud.headroom;
     db.prepare("UPDATE ot_requests SET est_cost = ?, over_budget = ?, over_budget_reason = NULL WHERE user_id = ? AND work_date = ?")
       .run(est.cost, over ? 1 : 0, a.userId, a.workDate);
+    // over the day's quota / the month's OT envelope → an executive must approve (the request is still accepted)
+    quotaKind = classifyOtQuota(branchId, a.workDate, est.cost, now.date, a.userId).kind;
+    db.prepare("UPDATE ot_requests SET over_quota = ?, over_quota_kind = ? WHERE user_id = ? AND work_date = ?").run(quotaKind ? 1 : 0, quotaKind, a.userId, a.workDate);
   } catch (e) { console.warn("[ot-file] budget stamp failed:", e); }
-  return { ok: true, timing, estCost, overBudget: over };
+  return { ok: true, timing, estCost, overBudget: over, overQuota: quotaKind };
 }

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getSessionUser } from "@/lib/auth";
 import { getDb, logPersonaAction } from "@/lib/db";
 import { otBranchAllowed } from "@/lib/ot-scope";
+import { canApproveOverQuota, otDayQuota } from "@/lib/ot-quota";
 import { verifyAdminPin } from "@/lib/admin-pin";
 import { recomputeLine } from "@/lib/payroll-compute";
 import { estimateOt, otBudget } from "@/lib/ot-budget";
@@ -87,6 +88,17 @@ export async function POST(req: Request) {
     }
   } catch (e) { console.warn("[ot.admin_add] budget check failed:", e); }
 
+  // Beyond the day's quota or the month's OT envelope → adding it is an approval, so only an executive may (owner 2026-12-10).
+  let quotaKind: "day" | "month" | null = null;
+  try {
+    const todayIso = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+    const dq = otDayQuota(branchId, work_date, todayIso, user_id);
+    quotaKind = overBudget ? "month" : (dq.quota != null && dq.used + (estCost ?? 0) > dq.quota + 0.004 ? "day" : null);
+  } catch (e) { console.warn("[ot.admin_add] quota check failed:", e); }
+  if (quotaKind && !canApproveOverQuota(user.id, branchId)) {
+    return NextResponse.json({ error: "exec_required", message: "เกินโควตา OT — ต้องให้ผู้บริหารเป็นผู้เพิ่ม/อนุมัติ" }, { status: 403 });
+  }
+
   const now = new Date().toISOString();
   // Merge with any existing row so granting only one side (early OR late)
   // doesn't wipe the other. requested_until is NOT NULL → default to ''.
@@ -125,6 +137,7 @@ export async function POST(req: Request) {
       over_budget_reason = excluded.over_budget_reason
   `).run(user_id, branchId, work_date, finalUntil, finalFrom, finalStatus, finalEarlyStatus, user.id, now, now, estCost, overBudget, overReason);
 
+  if (quotaKind) db.prepare("UPDATE ot_requests SET over_quota = 1, over_quota_kind = ? WHERE user_id = ? AND work_date = ?").run(quotaKind, user_id, work_date);
   logPersonaAction(user.id, "ot.admin_add", user_id);
 
   // Auto-recompute any DRAFT period covering the day so the OT shows up

@@ -4,6 +4,7 @@ import { getSessionUser } from "@/lib/auth";
 import { getDb, logPersonaAction } from "@/lib/db";
 import { verifyAdminPin } from "@/lib/admin-pin";
 import { otBranchAllowed } from "@/lib/ot-scope";
+import { canApproveOverQuota } from "@/lib/ot-quota";
 
 // PATCH /api/admin/persona/ot-requests/[id]
 // Supervisor/admin approves or rejects an OT request. A day's row carries two
@@ -43,12 +44,16 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 
   const db = getDb();
   const row = db.prepare(
-    "SELECT id, branch_id, requested_until, requested_from FROM ot_requests WHERE id = ?"
-  ).get(id) as { id: number; branch_id: number | null; requested_until: string; requested_from: string | null } | undefined;
+    "SELECT id, branch_id, requested_until, requested_from, over_quota FROM ot_requests WHERE id = ?"
+  ).get(id) as { id: number; branch_id: number | null; requested_until: string; requested_from: string | null; over_quota: number } | undefined;
   if (!row) return NextResponse.json({ error: "not_found" }, { status: 404 });
   // An admin/executive of ANOTHER branch must not decide this branch's OT.
   if (!otBranchAllowed(user, row.branch_id)) return NextResponse.json({ error: "branch_forbidden" }, { status: 403 });
 
+  // Beyond the day's quota / the month's OT envelope only an executive may approve; anyone allowed may still reject.
+  if (d.action === "approve" && row.over_quota === 1 && !canApproveOverQuota(user.id, row.branch_id)) {
+    return NextResponse.json({ error: "exec_required", message: "คำขอนี้เกินโควตา OT — ต้องให้ผู้บริหารอนุมัติ" }, { status: 403 });
+  }
   const newStatus = d.action === "approve" ? "approved" : "rejected";
   const nowIso = new Date().toISOString();
 

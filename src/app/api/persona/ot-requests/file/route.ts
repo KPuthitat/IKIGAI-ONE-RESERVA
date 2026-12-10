@@ -26,5 +26,5 @@ export async function POST(req: Request) {
   });
   if (!res.ok) return NextResponse.json({ error: res.error, message: OT_FILE_MESSAGES[res.error] }, { status: 409 });
   logPersonaAction(user.id, `ot.file_${d.kind}_${res.timing}`, 0);
-  return NextResponse.json({ ok: true, timing: res.timing, estCost: res.estCost, overBudget: res.overBudget });
+  return NextResponse.json({ ok: true, timing: res.timing, estCost: res.estCost, overBudget: res.overBudget, overQuota: res.overQuota });
 }
