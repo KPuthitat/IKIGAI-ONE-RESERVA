@@ -4173,6 +4173,12 @@ function runMigrations(db: Database.Database): void {
     position   TEXT NOT NULL CHECK (position IN ('dh','sup')),
     PRIMARY KEY (branch_id, department, user_id, position)
   )`);
+  // Executives per branch (owner 2026-12-10: "ผู้อนุมัติแต่ละสาขาไม่เหมือนกัน"): when a branch has rows here, ONLY these executives (plus the top executive and the system owner) act on its PRs.
+  db.exec(`CREATE TABLE IF NOT EXISTS pr_branch_execs (
+    branch_id INTEGER NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
+    user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    PRIMARY KEY (branch_id, user_id)
+  )`);
   if (!columnExists(db, "purchase_requests", "department")) db.exec("ALTER TABLE purchase_requests ADD COLUMN department TEXT NOT NULL DEFAULT ''");
   {
     const mcols = (db.prepare("PRAGMA table_info(memos)").all() as Array<{ name: string }>).map((c) => c.name);

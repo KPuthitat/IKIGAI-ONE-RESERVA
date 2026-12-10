@@ -15,7 +15,7 @@ export function authoritySnapshot() {
       WHERE status NOT IN ('disabled','resigned','terminated') AND COALESCE(is_test_account,0) = 0 AND (role IN ('admin','super_admin') OR COALESCE(is_c_level,0) = 1 OR COALESCE(is_top_exec,0) = 1) ORDER BY top DESC, c DESC, display_name`).all() as
     Array<{ id: number; display_name: string; title_prefix: string | null; role: string; c: number; top: number }>)
     .map((u) => ({ id: u.id, name: `${u.title_prefix ?? ""}${u.display_name}`, role: u.role, cLevel: u.c === 1, top: u.top === 1 }));
-  const branches = (db.prepare("SELECT id, name FROM branches ORDER BY display_order, name").all() as Array<{ id: number; name: string }>).map((b) => ({ ...b, positions: branchPositions(b.id), explicit: explicitPositions(b.id), departments: deptRows(b.id) }));
+  const branches = (db.prepare("SELECT id, name FROM branches ORDER BY display_order, name").all() as Array<{ id: number; name: string }>).map((b) => ({ ...b, positions: branchPositions(b.id), explicit: explicitPositions(b.id), departments: deptRows(b.id), execs: (getDb().prepare("SELECT user_id FROM pr_branch_execs WHERE branch_id = ?").all(b.id) as Array<{ user_id: number }>).map((r) => r.user_id) }));
   const staff = (db.prepare(`SELECT id, display_name, title_prefix, nickname_th FROM users WHERE status NOT IN ('disabled','resigned','terminated') AND COALESCE(is_test_account,0) = 0 AND role IN ('staff','admin','super_admin') ORDER BY display_name`).all() as Array<{ id: number; display_name: string; title_prefix: string | null; nickname_th: string | null }>)
     .map((u) => ({ id: u.id, name: `${u.title_prefix ?? ""}${u.display_name}${u.nickname_th ? ` (${u.nickname_th})` : ""}` }));
   return { limits: positionLimits(), overQuotaRule: overQuotaRule(), fundRule: fundRule(), accounts, globalTiers: ownTiers(null), defaultTiers: tiersFor(null), people, executiveIds: executiveIds(), quotesRequired: quotesRequired(), branches, staff };
@@ -140,4 +140,19 @@ export function setFundRule(rule: string, userId: number): void {
   if (!n) throw new AuthorityError("invalid", "เกณฑ์ไม่ถูกต้อง");
   putSetting("fund_rule", n);
   logPersonaAction(userId, "authority.fund_rule", 0);
+}
+
+/** The executives named for one branch: only they (plus the top executive and the system owner) act on its PRs; an empty list goes back to "executives of the same company". */
+export function setBranchExecs(branchId: number, userIds: number[], userId: number): void {
+  const db = getDb();
+  if (!db.prepare("SELECT 1 FROM branches WHERE id = ?").get(branchId)) throw new AuthorityError("not_found", "ไม่พบสาขา");
+  const ids = [...new Set(userIds)], ok = new Set(executiveIds());
+  if (ids.length > 30) throw new AuthorityError("invalid", "ตั้งได้ไม่เกิน 30 คน");
+  if (ids.some((id) => !ok.has(id))) throw new AuthorityError("invalid", "ผู้อนุมัติของสาขาต้องเป็นผู้บริหาร");
+  db.transaction(() => {
+    db.prepare("DELETE FROM pr_branch_execs WHERE branch_id = ?").run(branchId);
+    const ins = db.prepare("INSERT INTO pr_branch_execs (branch_id, user_id) VALUES (?,?)");
+    ids.forEach((id) => ins.run(branchId, id));
+  })();
+  logPersonaAction(userId, "authority.branch_execs", branchId);
 }

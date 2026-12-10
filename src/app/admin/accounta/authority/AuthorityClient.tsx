@@ -11,7 +11,7 @@ type Person = { id: number; name: string; role: string; cLevel: boolean; top: bo
 type Account = { id: number; name: string; last4: string | null; purpose: string | null; ownTiers: Tier[]; approverIds: number[]; effective: Tier[] };
 type Holders = Record<"bh" | "dh" | "sup", number[]>;
 type DeptRow = { name: string; dh: number[]; sup: number[]; suggested: number | null };
-type BranchRow = { id: number; name: string; positions: Holders; explicit: Holders; departments: DeptRow[] };
+type BranchRow = { id: number; name: string; positions: Holders; explicit: Holders; departments: DeptRow[]; execs: number[] };
 type Snap = { limits: Record<"sup" | "dh" | "bh", number | null>; overQuotaRule: Rule; fundRule: Rule; quotesRequired: boolean; accounts: Account[]; globalTiers: Tier[]; defaultTiers: Tier[]; people: Person[]; executiveIds: number[]; branches: BranchRow[]; staff: Array<{ id: number; name: string }> };
 const PURPOSE_TH: Record<string, string> = { savings: "บัญชีออม", working: "เงินหมุนเวียน", payroll_tax: "Payroll + ภาษี", procurement: "จัดซื้อ", other: "อื่นๆ" };
 const baht = (n: number) => n.toLocaleString("th-TH");
@@ -58,7 +58,7 @@ export default function AuthorityClient() {
 
       <LimitsSection limits={snap.limits} overQuotaRule={snap.overQuotaRule} fundRule={snap.fundRule} onSaveFund={(r) => act({ action: "set_fund_rule", rule: r }, "บันทึกเกณฑ์ในวงเงินที่เบิกไว้แล้ว")} onSaveLimits={(l) => act({ action: "set_limits", ...l }, "บันทึกวงเงินอนุมัติต่อตำแหน่งแล้ว")} onSaveRule={(r) => act({ action: "set_over_quota_rule", rule: r }, "บันทึกเกณฑ์เมื่อเกินโควตาแล้ว")} />
 
-      <PositionsSection branches={snap.branches} staff={snap.staff} onSave={(branchId, position, ids, label) => act({ action: "set_positions", branchId, position, userIds: ids }, `บันทึก${label}แล้ว`)} onSaveDept={(branchId, department, position, ids, label) => act({ action: "set_dept_positions", branchId, department, position, userIds: ids }, `บันทึก${label}แล้ว`)} />
+      <PositionsSection branches={snap.branches} staff={snap.staff} onSave={(branchId, position, ids, label) => act({ action: "set_positions", branchId, position, userIds: ids }, `บันทึก${label}แล้ว`)} onSaveExecs={(branchId, ids, label) => act({ action: "set_branch_execs", branchId, userIds: ids }, `บันทึก${label}แล้ว`)} execPeople={execs.map((p) => ({ id: p.id, name: p.name }))} onSaveDept={(branchId, department, position, ids, label) => act({ action: "set_dept_positions", branchId, department, position, userIds: ids }, `บันทึก${label}แล้ว`)} />
 
       <TierSection title="ค่าเริ่มต้นทั้งบริษัท" hint="ใช้กับใบขอซื้อที่ไม่ระบุบัญชี หรือบัญชีที่ไม่ได้ตั้งขั้นเอง" tiers={snap.globalTiers} fallback={snap.defaultTiers} onSave={(t) => act({ action: "set_tiers", accountId: null, tiers: t }, "บันทึกค่าเริ่มต้นแล้ว")} />
 
@@ -163,7 +163,7 @@ function RulePicker({ value, onChange }: { value: Rule; onChange: (r: Rule) => v
 }
 
 /** หัวหน้าสาขา / หัวหน้าแผนก / หัวหน้างาน — handed out per branch. (Supervisors set in PERSONA count as หัวหน้างาน automatically.) */
-function PositionsSection({ branches, staff, onSave, onSaveDept }: { branches: BranchRow[]; staff: Array<{ id: number; name: string }>; onSave: (branchId: number, position: string, ids: number[], label: string) => Promise<boolean>; onSaveDept: (branchId: number, department: string, position: string, ids: number[], label: string) => Promise<boolean> }) {
+function PositionsSection({ branches, staff, onSave, onSaveDept, onSaveExecs, execPeople }: { branches: BranchRow[]; staff: Array<{ id: number; name: string }>; onSaveExecs: (branchId: number, ids: number[], label: string) => Promise<boolean>; execPeople: Array<{ id: number; name: string }>; onSave: (branchId: number, position: string, ids: number[], label: string) => Promise<boolean>; onSaveDept: (branchId: number, department: string, position: string, ids: number[], label: string) => Promise<boolean> }) {
   return (
     <section className="card space-y-3" aria-label="ตำแหน่งผู้อนุมัติรายสาขา">
       <div>
@@ -173,6 +173,7 @@ function PositionsSection({ branches, staff, onSave, onSaveDept }: { branches: B
       {branches.map((b) => (
         <div key={b.id} className="rounded-xl border border-slate-200 p-3 space-y-2">
           <div className="font-semibold text-slate-800">{b.name}</div>
+          <BranchExecs branch={b} people={execPeople} onSave={onSaveExecs} />
           <div className="grid gap-3 md:grid-cols-3">
             {BRANCH_POSITIONS.map((pos) => <HolderPicker key={pos} branch={b} pos={pos} staff={staff} onSave={onSave} />)}
           </div>
@@ -284,6 +285,30 @@ function DeptCard({ branch, dept, staff, onSave }: { branch: BranchRow; dept: De
       <div className="grid gap-3 sm:grid-cols-2">
         <Pick label="หัวหน้าแผนก" ids={dh} set={setDh} orig={dept.dh} pos="dh" />
         <Pick label="หัวหน้างาน" ids={sup} set={setSup} orig={dept.sup} pos="sup" />
+      </div>
+    </div>
+  );
+}
+
+/** The executives who act on this branch's PRs (owner 2026-12-10: each branch has its own). Empty = the executives of the same company; the top executive and the owner always can. */
+function BranchExecs({ branch, people, onSave }: { branch: BranchRow; people: Array<{ id: number; name: string }>; onSave: (branchId: number, ids: number[], label: string) => Promise<boolean> }) {
+  const [ids, setIds] = useState<number[]>(branch.execs);
+  useEffect(() => setIds(branch.execs), [branch.execs.join()]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const nameOf = (id: number) => people.find((p) => p.id === id)?.name ?? `#${id}`;
+  const dirty = ids.join() !== branch.execs.join();
+  return (
+    <div className="rounded-xl bg-violet-50/60 p-3 space-y-1.5">
+      <div className="text-sm font-medium text-slate-700">ผู้บริหารที่อนุมัติของสาขานี้ <span className="text-xs font-normal text-slate-500">(เฉพาะคนเหล่านี้ + ผู้บริหารสูงสุด + เจ้าของระบบ · ว่าง = ผู้บริหารของบริษัทเดียวกับสาขา)</span></div>
+      <ul className="flex flex-wrap gap-1.5">
+        {ids.map((id) => <li key={id} className="flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-sm shadow-sm"><span>{nameOf(id)}</span><button type="button" aria-label="เอาออก" className="text-rose-500" onClick={() => setIds(ids.filter((x) => x !== id))}>×</button></li>)}
+        {ids.length === 0 && <li className="text-xs text-slate-400">ยังไม่ได้กำหนด</li>}
+      </ul>
+      <div className="flex flex-wrap items-center gap-2">
+        <select className="input min-h-[40px] !w-auto text-sm" value="" onChange={(e) => { const v = Number(e.target.value); if (v && !ids.includes(v)) setIds([...ids, v]); }} aria-label={`เพิ่มผู้บริหารของ${branch.name}`}>
+          <option value="">+ เพิ่มผู้บริหาร…</option>
+          {people.filter((p) => !ids.includes(p.id)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+        <button type="button" className="btn-secondary min-h-[40px] px-4 text-sm" disabled={!dirty} onClick={() => onSave(branch.id, ids, `ผู้บริหารของ ${branch.name}`)}>บันทึก</button>
       </div>
     </div>
   );
