@@ -1,6 +1,7 @@
 import { requireAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { otBranchClause } from "@/lib/ot-scope";
+import { canApproveOverQuota } from "@/lib/ot-quota";
 import OtApprovalsClient, { type OtRow, type OtStaff } from "./OtApprovalsClient";
 
 export const dynamic = "force-dynamic";
@@ -31,7 +32,7 @@ export default function OtApprovalsPage() {
   const rows = db.prepare(`
     SELECT o.id, o.user_id, o.work_date, o.requested_until, o.requested_from,
            o.status, o.early_status,
-           o.created_at, o.decided_at, o.est_cost, o.over_budget, o.over_budget_reason, o.is_backdated, o.backdate_reason,
+           o.created_at, o.decided_at, o.est_cost, o.over_budget, o.over_budget_reason, o.is_backdated, o.backdate_reason, o.over_quota, o.over_quota_kind,
            u.display_name, u.title_prefix,
            b.name AS branch_name,
            du.display_name AS decided_by_name
@@ -55,7 +56,7 @@ export default function OtApprovalsPage() {
           คำขอ OT จากพนักงาน — อนุมัติแล้วระบบจะนำไปคิดในคอลัมน์ &quot;ทำงานล่วงเวลา&quot; ตอนคำนวณเงินเดือน
         </p>
       </div>
-      <OtApprovalsClient rows={rows} staff={staff} />
+      <OtApprovalsClient rows={rows} staff={staff} isExec={canApproveOverQuota(user.id, user.activeBranchId ?? null) || user.role === "super_admin"} />
     </div>
   );
 }

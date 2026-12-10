@@ -830,6 +830,9 @@ function runMigrations(db: Database.Database): void {
     // One OT form (owner 2026-12-09): a request filed after the work started/for a past day is flagged backdated and carries its reason.
     if (!cols.some((c) => c.name === "is_backdated")) db.exec("ALTER TABLE ot_requests ADD COLUMN is_backdated INTEGER NOT NULL DEFAULT 0");
     if (!cols.some((c) => c.name === "backdate_reason")) db.exec("ALTER TABLE ot_requests ADD COLUMN backdate_reason TEXT");
+    // Daily OT quota (owner 2026-12-10): a request beyond the day's quota (or the month's OT envelope) needs an EXECUTIVE to approve; over_quota_kind = day | month.
+    if (!cols.some((c) => c.name === "over_quota")) db.exec("ALTER TABLE ot_requests ADD COLUMN over_quota INTEGER NOT NULL DEFAULT 0");
+    if (!cols.some((c) => c.name === "over_quota_kind")) db.exec("ALTER TABLE ot_requests ADD COLUMN over_quota_kind TEXT");
   }
 
   // break_skip_requests (owner 2026-09-13) — a staffer who does NOT want to take

@@ -54,7 +54,7 @@ export default function OtRequestClient({ days, mine, today, hasActiveBranch }: 
       });
       const j = await res.json().catch(() => ({}));
       if (res.ok) {
-        setMsg({ ok: true, text: `ส่งคำขอ${j.timing === "backdated" ? "ย้อนหลัง" : "ล่วงหน้า"}แล้ว รอหัวหน้าอนุมัติ${j.overBudget ? " (ประมาณการเกินงบ OT — หัวหน้าจะเห็นเครื่องหมายเตือน)" : ""}` });
+        setMsg({ ok: true, text: `ส่งคำขอ${j.timing === "backdated" ? "ย้อนหลัง" : "ล่วงหน้า"}แล้ว รอหัวหน้าอนุมัติ${j.overQuota ? " (เกินโควตา OT — ต้องให้ผู้บริหารอนุมัติ)" : j.overBudget ? " (ประมาณการเกินงบ OT — หัวหน้าจะเห็นเครื่องหมายเตือน)" : ""}` });
         setReason(""); router.refresh();
       } else setMsg({ ok: false, text: j.message ?? "ส่งคำขอไม่สำเร็จ ลองใหม่อีกครั้ง" });
     } catch { setMsg({ ok: false, text: "เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง" }); }

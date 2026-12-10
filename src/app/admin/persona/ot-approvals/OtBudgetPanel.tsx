@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { apiUrl } from "@/lib/url";
 import type { OtBudget } from "@/lib/ot-budget";
+import type { OtDayQuota } from "@/lib/ot-quota";
 
 // OT against the labour budget (owner 2026-12-09): this month's labour budget (COL% × sales base), what the roster already costs, what OT has been
 // asked, what is left and how many more people may ask. Estimates — the assumptions are listed under the card.
@@ -12,10 +13,11 @@ const MONTHS = ["มกราคม", "กุมภาพันธ์", "มี�
 
 export default function OtBudgetPanel({ refreshKey = 0 }: { refreshKey?: number }) {
   const [b, setB] = useState<OtBudget | null>(null);
+  const [dq, setDq] = useState<OtDayQuota | null>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
     (async () => {
-      try { const r = await fetch(apiUrl("/api/admin/persona/ot-budget"), { cache: "no-store" }); const j = await r.json(); if (r.ok && j.ok) { setB(j.budget as OtBudget); setErr(null); } else setErr(j.message ?? j.error ?? "โหลดงบ OT ไม่สำเร็จ"); }
+      try { const r = await fetch(apiUrl("/api/admin/persona/ot-budget"), { cache: "no-store" }); const j = await r.json(); if (r.ok && j.ok) { setB(j.budget as OtBudget); setDq((j.dayQuota as OtDayQuota | null) ?? null); setErr(null); } else setErr(j.message ?? j.error ?? "โหลดงบ OT ไม่สำเร็จ"); }
       catch { setErr("เชื่อมต่อไม่สำเร็จ"); }
     })();
   }, [refreshKey]);
@@ -48,6 +50,11 @@ export default function OtBudgetPanel({ refreshKey = 0 }: { refreshKey?: number 
           <div className="h-2.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={used} aria-valuemin={0} aria-valuemax={100} aria-label="สัดส่วนงบค่าแรงที่ใช้และกันไว้">
             <div className={`h-full rounded-full ${over ? "bg-rose-500" : used >= 85 ? "bg-amber-500" : "bg-emerald-500"}`} style={{ width: `${Math.min(100, used)}%` }} />
           </div>
+          {dq?.quota != null && (
+            <div className={`rounded-xl px-3 py-2 text-sm ${(dq.left ?? 0) < 0 ? "bg-fuchsia-50 text-fuchsia-800" : "bg-slate-50 text-slate-700"}`}>
+              <b>โควตา OT ของวันนี้ {baht(dq.quota)} บาท</b> <span className="opacity-80">· ขอไปแล้ว {baht(dq.used)} · เหลือ {baht(dq.left ?? 0)} บาท — เกินโควตาของวันหรืองบ OT ทั้งเดือน ต้องให้ผู้บริหารอนุมัติ</span>
+            </div>
+          )}
           {b.today.people != null && (
             <div className={`rounded-xl px-3 py-2 text-sm ${over || b.today.people === 0 ? "bg-rose-50 text-rose-800" : "bg-emerald-50 text-emerald-900"}`}>
               <b>วันนี้ขอ OT ได้อีกประมาณ {b.today.people} คน</b> <span className="opacity-80">(ส่วนของวันนี้ {baht(b.today.share ?? 0)} บาท แบ่งตามยอดขายพยากรณ์ของวันที่เหลือ ÷ ค่า OT เฉลี่ยต่อคำขอ {baht(b.ot.avgCost)} บาท · วันนี้ขอไปแล้ว {b.today.asked} คำขอ)</span>

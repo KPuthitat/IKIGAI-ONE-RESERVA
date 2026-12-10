@@ -31,6 +31,8 @@ export type OtRow = {
   over_budget_reason?: string | null;
   is_backdated?: number;
   backdate_reason?: string | null;
+  over_quota?: number;
+  over_quota_kind?: "day" | "month" | null;
 };
 
 export type OtStaff = {
@@ -54,7 +56,7 @@ const lateActionable = (r: OtRow) => hasLate(r) && r.status === "pending";
 const earlyActionable = (r: OtRow) => hasEarly(r) && r.early_status === "pending";
 const isActionable = (r: OtRow) => lateActionable(r) || earlyActionable(r);
 
-export default function OtApprovalsClient({ rows, staff }: { rows: OtRow[]; staff: OtStaff[] }) {
+export default function OtApprovalsClient({ rows, staff, isExec = false }: { rows: OtRow[]; staff: OtStaff[]; isExec?: boolean }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [budgetKey, setBudgetKey] = useState(0);
@@ -71,7 +73,7 @@ export default function OtApprovalsClient({ rows, staff }: { rows: OtRow[]; staf
       <div className="card space-y-3">
         <h2 className="font-bold text-slate-800 text-sm">รออนุมัติ ({pending.length})</h2>
         {pending.length === 0 && <p className="text-sm text-slate-400">ไม่มีคำขอที่รออนุมัติ</p>}
-        {pending.map((r) => <PendingRow key={r.id} row={r} onChanged={refresh} />)}
+        {pending.map((r) => <PendingRow key={r.id} row={r} isExec={isExec} onChanged={refresh} />)}
       </div>
 
       {/* ประวัติ — decided OT grouped by month → day (owner 2026-06-17). */}
@@ -280,13 +282,14 @@ function AddOtForm({ staff, onAdded }: { staff: OtStaff[]; onAdded: () => void }
   );
 }
 
-function PendingRow({ row, onChanged }: { row: OtRow; onChanged: () => void }) {
+function PendingRow({ row, isExec, onChanged }: { row: OtRow; isExec: boolean; onChanged: () => void }) {
   return (
     <div className="border-t border-slate-100 pt-3 space-y-2 first:border-t-0">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="font-bold text-slate-800 text-sm">{nameWithPrefix(row.title_prefix, row.display_name)}</span>
         <span className="text-xs text-slate-500">{row.branch_name ?? "—"} · วันที่ {row.work_date}</span>
         {!!row.is_backdated && <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">ย้อนหลัง</span>}
+        {!!row.over_quota && <span className="rounded-full border border-fuchsia-300 bg-fuchsia-50 px-2 py-0.5 text-[11px] font-semibold text-fuchsia-700">{row.over_quota_kind === "month" ? "เกินงบ OT ทั้งเดือน" : "เกินโควตา OT ของวัน"} · ผู้บริหารอนุมัติ</span>}
         {!!row.over_budget && <span className="rounded-full border border-rose-300 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700" title={row.over_budget_reason ?? undefined}>เกินงบ OT</span>}
         {row.est_cost != null && row.est_cost > 0 && <span className="text-[11px] text-slate-500">ประมาณ {Math.round(row.est_cost).toLocaleString("th-TH")} บาท</span>}
         {/* If one segment is already decided, show it for context. */}
@@ -300,10 +303,10 @@ function PendingRow({ row, onChanged }: { row: OtRow; onChanged: () => void }) {
       {!!row.is_backdated && row.backdate_reason && <p className="rounded-lg bg-amber-50 px-3 py-1.5 text-xs text-amber-800">ขอย้อนหลัง — เหตุผล: {row.backdate_reason}</p>}
       {!!row.over_budget && row.over_budget_reason && <p className="rounded-lg bg-rose-50 px-3 py-1.5 text-xs text-rose-800">ขอเกินงบ OT — เหตุผล: {row.over_budget_reason}</p>}
       {earlyActionable(row) && (
-        <SegmentEditor row={row} segment="early" onChanged={onChanged} />
+        <SegmentEditor row={row} segment="early" needExec={!!row.over_quota && !isExec} onChanged={onChanged} />
       )}
       {lateActionable(row) && (
-        <SegmentEditor row={row} segment="late" onChanged={onChanged} />
+        <SegmentEditor row={row} segment="late" needExec={!!row.over_quota && !isExec} onChanged={onChanged} />
       )}
     </div>
   );
@@ -312,8 +315,8 @@ function PendingRow({ row, onChanged }: { row: OtRow; onChanged: () => void }) {
 // One approve/reject control for a single OT segment (early-start or late-end).
 // Editing the time is a pay change → PIN. Only this segment's status is touched.
 function SegmentEditor({
-  row, segment, onChanged
-}: { row: OtRow; segment: "late" | "early"; onChanged: () => void }) {
+  row, segment, needExec = false, onChanged
+}: { row: OtRow; segment: "late" | "early"; needExec?: boolean; onChanged: () => void }) {
   const initial = segment === "late" ? row.requested_until : (row.requested_from ?? "");
   const [time, setTime] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -336,7 +339,8 @@ function SegmentEditor({
       });
       const j = await res.json().catch(() => ({}));
       if (res.ok && j?.ok) { onChanged(); return { ok: true }; }
-      const msg = j?.error === "wrong_pin" ? "PIN ไม่ถูกต้อง"
+      const msg = j?.error === "exec_required" ? (j.message ?? "ต้องให้ผู้บริหารอนุมัติ")
+        : j?.error === "wrong_pin" ? "PIN ไม่ถูกต้อง"
         : j?.error === "no_pin" ? "ยังไม่ได้ตั้ง PIN"
         : j?.error ?? "ไม่สำเร็จ";
       setErr(msg);
@@ -366,10 +370,12 @@ function SegmentEditor({
             className="text-xs px-3 py-1.5 rounded-md border border-rose-300 text-rose-600 hover:bg-rose-50 disabled:opacity-50">
             ไม่อนุมัติ
           </button>
-          <button type="button" disabled={busy} onClick={onApprove}
-            className="text-xs px-4 py-1.5 rounded-full bg-emerald-500 text-white font-bold hover:bg-emerald-600 disabled:opacity-50">
-            อนุมัติ
-          </button>
+          {needExec
+            ? <span className="rounded-full bg-fuchsia-50 px-3 py-1.5 text-xs font-semibold text-fuchsia-700">เกินโควตา — รอผู้บริหารอนุมัติ</span>
+            : <button type="button" disabled={busy} onClick={onApprove}
+                className="text-xs px-4 py-1.5 rounded-full bg-emerald-500 text-white font-bold hover:bg-emerald-600 disabled:opacity-50">
+                อนุมัติ
+              </button>}
         </div>
       </div>
       {err && <p className="text-xs text-rose-600">{err}</p>}
