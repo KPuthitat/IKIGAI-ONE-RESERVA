@@ -7,7 +7,7 @@ import type { BudgetBox, BudgetBoxes } from "@/lib/budget-boxes";
 const MONTHS = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
 const baht = (n: number) => Math.round(n).toLocaleString("th-TH");
 const SRC_TH = { actual: "ยอดขายจริง", forecast: "พยากรณ์จากยอดสะสม ÷ วันขาย × วันขายทั้งเดือน", target: "เป้ายอดขาย", none: "ยังไม่มีฐาน" } as const;
-type Resp = { ym: string; today: string; branchName: string; mayClose: boolean; mayReopen: boolean; data: BudgetBoxes };
+export type Resp = { ym: string; today: string; branchName: string; mayClose: boolean; mayReopen: boolean; data: BudgetBoxes };
 const shift = (ym: string, n: number) => { const [y, m] = ym.split("-").map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`; };
 const monthEnd = (ym: string) => { const [y, m] = ym.split("-").map(Number); return `${ym}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0")}`; };
 
@@ -78,6 +78,11 @@ export default function BudgetBoxesClient() {
   }
 
   if (!r || !ym) return <div className="card text-sm text-slate-500">{msg?.text ?? "กำลังโหลด…"}</div>;
+  return <BudgetBoxesView r={r} ym={ym} msg={msg} busy={busy} onShift={(n) => void load(shift(ym, n))} onClose={() => void closeIt(false)} onReopen={() => void reopenIt()} />;
+}
+
+/** The page body for one month's data — pure props, so it can also be previewed with sample data. */
+export function BudgetBoxesView({ r, ym, msg, busy, onShift, onClose, onReopen }: { r: Resp; ym: string; msg: { ok: boolean; text: string } | null; busy: boolean; onShift: (n: number) => void; onClose: () => void; onReopen: () => void }) {
   const d = r.data, p = d.profit;
   const [y, m] = ym.split("-").map(Number);
   const canClose = r.mayClose && d.state === "live" && r.today >= monthEnd(ym);
@@ -86,16 +91,16 @@ export default function BudgetBoxesClient() {
     <div className="space-y-4">
       <div className="card flex flex-wrap items-center gap-3">
         <div className="flex items-center gap-1 rounded-xl bg-slate-50 p-1">
-          <button type="button" aria-label="เดือนก่อนหน้า" className="chip" onClick={() => void load(shift(ym, -1))}>◀</button>
+          <button type="button" aria-label="เดือนก่อนหน้า" className="chip" onClick={() => onShift(-1)}>◀</button>
           <div className="w-44 text-center font-bold text-slate-800">{MONTHS[m - 1]} {y + 543}</div>
-          <button type="button" aria-label="เดือนถัดไป" className="chip" onClick={() => void load(shift(ym, 1))}>▶</button>
+          <button type="button" aria-label="เดือนถัดไป" className="chip" onClick={() => onShift(1)}>▶</button>
         </div>
         <div className="text-sm text-slate-600">สาขา <b>{r.branchName}</b> <span className="text-xs text-slate-400">(เปลี่ยนสาขาที่แถบด้านบน)</span></div>
         <span className={`rounded-full px-3 py-1 text-xs font-semibold ${d.state === "closed" ? "bg-slate-800 text-white" : "bg-amber-100 text-amber-800"}`}>{d.state === "closed" ? "ปิดเดือนแล้ว" : "ตัวเลขคาดการณ์ (ยังไม่ปิดเดือน)"}</span>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {msg && <span role="status" className={`text-sm ${msg.ok ? "text-emerald-700" : "text-rose-600"}`}>{msg.text}</span>}
-          {canClose && <button type="button" className="btn-primary min-h-[44px] px-4 text-sm" disabled={busy} onClick={() => void closeIt(false)}>ปิดเดือนนี้</button>}
-          {d.state === "closed" && r.mayReopen && <button type="button" className="btn-secondary min-h-[44px] px-4 text-sm" disabled={busy} onClick={() => void reopenIt()}>เปิดเดือนอีกครั้ง</button>}
+          {canClose && <button type="button" className="btn-primary min-h-[44px] px-4 text-sm" disabled={busy} onClick={onClose}>ปิดเดือนนี้</button>}
+          {d.state === "closed" && r.mayReopen && <button type="button" className="btn-secondary min-h-[44px] px-4 text-sm" disabled={busy} onClick={onReopen}>เปิดเดือนอีกครั้ง</button>}
         </div>
       </div>
 
@@ -108,7 +113,7 @@ export default function BudgetBoxesClient() {
       <section className={`rounded-2xl border-2 p-4 sm:p-5 ${good ? "border-emerald-300 bg-emerald-50/60" : "border-rose-300 bg-rose-50/60"}`} aria-label="กล่องกำไร">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <div className="text-sm font-semibold text-slate-600">กล่องกำไร · {d.state === "closed" ? "กำไรของเดือน" : "กำไรคาดการณ์"}</div>
+            <div className="text-sm font-semibold text-slate-600">กล่องกำไร · {d.state === "closed" ? "กำไรของเดือน" : p.mode === "final" ? "กำไรของเดือน (ยังไม่ปิดเดือน)" : "กำไรคาดการณ์ (สมมติใช้งบที่เหลือตามแผน)"}</div>
             <div className={`text-4xl font-bold tabular-nums ${good ? "text-emerald-700" : "text-rose-700"}`}>฿{baht(p.projected)}</div>
             <div className="text-sm text-slate-600">{p.projectedPct != null ? `${p.projectedPct}% ของยอดขาย` : "—"} · เป้า {p.targetPct}% = ฿{baht(p.target)} · {good ? "สูงกว่าเป้า" : "ต่ำกว่าเป้า"} ฿{baht(Math.abs(p.vsTarget))}</div>
           </div>
@@ -116,7 +121,9 @@ export default function BudgetBoxesClient() {
         </div>
         <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-4">
           <div className="rounded-xl bg-white/80 p-2.5"><dt className="text-[11px] text-slate-500">เป้ากำไร ({p.targetPct}%)</dt><dd className="font-bold tabular-nums text-slate-800">฿{baht(p.target)}</dd></div>
-          <div className="rounded-xl bg-white/80 p-2.5"><dt className="text-[11px] text-slate-500">+ ประหยัดได้ (งบที่ไม่ได้ใช้)</dt><dd className="font-bold tabular-nums text-emerald-700">฿{baht(p.saved)}</dd></div>
+          {p.mode === "final"
+            ? <div className="rounded-xl bg-white/80 p-2.5"><dt className="text-[11px] text-slate-500">+ ประหยัดได้ (งบที่ไม่ได้ใช้)</dt><dd className="font-bold tabular-nums text-emerald-700">฿{baht(p.saved)}</dd></div>
+            : <div className="rounded-xl bg-white/80 p-2.5"><dt className="text-[11px] text-slate-500">งบที่ยังไม่ได้ใช้ ณ วันนี้</dt><dd className="font-bold tabular-nums text-slate-700">฿{baht(p.unspentSoFar)}</dd><div className="text-[10px] leading-tight text-slate-400">เข้ากล่องกำไรก็ต่อเมื่อสิ้นเดือนแล้วยังไม่ได้ใช้</div></div>}
           <div className="rounded-xl bg-white/80 p-2.5"><dt className="text-[11px] text-slate-500">− ใช้เกินงบ</dt><dd className="font-bold tabular-nums text-rose-700">฿{baht(p.overspent)}</dd></div>
           <div className="rounded-xl bg-white/80 p-2.5"><dt className="text-[11px] text-slate-500">+ % ที่ยังไม่ได้จัดสรร</dt><dd className="font-bold tabular-nums text-slate-800">฿{baht(p.unallocated)}</dd></div>
         </dl>

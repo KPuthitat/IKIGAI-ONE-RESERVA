@@ -48,6 +48,11 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("…which equals real profit: sales − real spend (310,000 − 186,000 = 124,000)", near(pr.projected, 310000 - (80000 + 75000 + 31000)));
   ok("vs target: how far above/below the profit target the month is heading", near(pr.vsTarget, pr.projected - pr.target));
 
+  // a month still running: the budget that is left is NOT yet saved (the spend so far is only a part of the month)
+  const midMonth = X.liveBoxes(br, "2027-03", "2027-03-10");
+  ok("a month still running is a projection: only what is already over reduces the profit, nothing is counted as saved yet", midMonth.profit.mode === "projection" && midMonth.profit.saved === 0 && near(midMonth.profit.projected, midMonth.profit.target - midMonth.profit.overspent));
+  ok("…and the unspent budget so far is shown separately (it becomes profit only if it is still unspent at the end)", midMonth.profit.unspentSoFar > 19200 && pr.mode === "final");
+
   // warnings make a too-good picture obvious
   const noPay = X.liveBoxes(br, "2027-02", today);
   ok("no payroll in the month → a warning that the labour line is empty", noPay.warnings.some((w) => w.includes("ค่าแรง")) && !live.warnings.some((w) => w.includes("ค่าแรง")));

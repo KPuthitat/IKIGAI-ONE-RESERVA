@@ -15,7 +15,13 @@ export type BudgetBox = {
   tone: "ok" | "warn" | "over";                                              // ok < 80% · warn 80–100% · over > 100% of the budget (used + held)
   usedPct: number;
 };
-export type ProfitBox = { targetPct: number; target: number; saved: number; overspent: number; unallocated: number; projected: number; projectedPct: number | null; vsTarget: number };
+export type ProfitBox = {
+  targetPct: number; target: number; saved: number; overspent: number; unallocated: number; projected: number; projectedPct: number | null; vsTarget: number;
+  /** "final" = the month is over (what was saved really was saved); "projection" = still running — the budget that is left is ASSUMED to be spent as planned. */
+  mode: "final" | "projection";
+  /** Budget not used so far on lines that are not over — it only becomes profit if nobody spends it before the month ends. */
+  unspentSoFar: number;
+};
 export type BudgetBoxes = {
   branchId: number; ym: string; asOf: string; basis: SalesBasis; totalPct: number;
   boxes: BudgetBox[]; profit: ProfitBox;
@@ -50,6 +56,7 @@ export function liveBoxes(branchId: number, ym: string, todayIso: string): Budge
     if (!own && !((actual[l.key] ?? 0) > 0) && !((held[l.key] ?? 0) > 0)) continue;
     totalPct += pct;
     const budget = round2((pct / 100) * basis.basis), used = round2(actual[l.key] ?? 0), h = round2(held[l.key] ?? 0);
+    if (pct === 0 && used === 0 && h === 0) continue;   // a line the plan gives 0% and nobody spent on is not worth a box
     const spent = used + h;
     boxes.push({ key: l.key, label: l.label, kind: l.kind, pct, budget, used, held: h, left: round2(budget - spent), tone: budget <= 0 ? (spent > 0 ? "over" : "ok") : spent > budget ? "over" : spent >= budget * 0.8 ? "warn" : "ok", usedPct: budget > 0 ? Math.round((spent / budget) * 100) : (spent > 0 ? 100 : 0) });
     const d = round2(budget - used);                        // saved / overspent are measured on what was really used (held PRs are not spent yet)
@@ -59,7 +66,10 @@ export function liveBoxes(branchId: number, ym: string, todayIso: string): Budge
   totalPct += profitPct;
   const target = round2((profitPct / 100) * basis.basis);
   const unalloc = totalPct < 100 ? round2(((100 - totalPct) / 100) * basis.basis) : 0;
-  const projected = round2(target + saved - overspent + unalloc);
+  const finished = todayIso >= monthEnd(ym) || ym < todayIso.slice(0, 7);
+  // A month still running has used only part of its budget, so what is left is NOT yet saved: assume it will be spent as planned; only what is already over counts.
+  const savedCounted = finished ? round2(saved) : 0;
+  const projected = round2(target + savedCounted - overspent + unalloc);
   const warnings: string[] = [];
   const col = boxes.find((b) => b.key === "COL");
   if (col && col.used <= 0 && col.budget > 0) warnings.push("ค่าแรง (COL) ยังไม่มีในระบบ — ยังไม่ได้ลงบัญชีรอบเงินเดือนของเดือนนี้ งบค่าแรงจึงดูเหลือเต็ม และกำไรคาดการณ์สูงกว่าความเป็นจริง");
@@ -67,7 +77,7 @@ export function liveBoxes(branchId: number, ym: string, todayIso: string): Budge
   if (totalPct > 100.005) warnings.push(`รวม % ของแผนเกิน 100% (${round2(totalPct)}%) — ปรับที่หน้าแผนงบประมาณ`);
   return {
     branchId, ym, asOf: todayIso, basis, totalPct: round2(totalPct), boxes,
-    profit: { targetPct: profitPct, target, saved: round2(saved), overspent: round2(overspent), unallocated: unalloc, projected, projectedPct: basis.basis > 0 ? round2((projected / basis.basis) * 100) : null, vsTarget: round2(projected - target) },
+    profit: { targetPct: profitPct, target, saved: savedCounted, overspent: round2(overspent), unallocated: unalloc, projected, projectedPct: basis.basis > 0 ? round2((projected / basis.basis) * 100) : null, vsTarget: round2(projected - target), mode: finished ? "final" : "projection", unspentSoFar: round2(saved) },
     state: "live", closedAt: null, closedByName: null, warnings
   };
 }
