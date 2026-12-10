@@ -4163,6 +4163,15 @@ function runMigrations(db: Database.Database): void {
   if (!columnExists(db, "pr_approvals", "as_position")) db.exec("ALTER TABLE pr_approvals ADD COLUMN as_position TEXT");
   db.exec("CREATE TABLE IF NOT EXISTS pr_authority_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
   // The kind of business of a branch, for the starting budget plan (owner 2026-12-10).
+  // Month close (owner 2026-12-10): at month end the budget boxes are locked as a snapshot (what was budgeted / used / left per category and the profit box).
+  db.exec(`CREATE TABLE IF NOT EXISTS budget_month_close (
+    branch_id INTEGER NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
+    ym        TEXT NOT NULL,
+    closed_by INTEGER REFERENCES users(id),
+    closed_at TEXT NOT NULL DEFAULT (datetime('now')),
+    snapshot  TEXT NOT NULL,
+    PRIMARY KEY (branch_id, ym)
+  )`);
   db.exec("CREATE TABLE IF NOT EXISTS budget_plan_profile (branch_id INTEGER PRIMARY KEY REFERENCES branches(id) ON DELETE CASCADE, business_type TEXT NOT NULL)");
   // Departments (owner 2026-12-10): the department list comes from the branch's org chart; หัวหน้าแผนก / หัวหน้างาน can be handed out PER department,
   // and a PR names its department so only that department's heads fill its slots (branch-wide holders in pr_approver_positions still count for every department).
