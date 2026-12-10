@@ -55,8 +55,9 @@ export default function FlowTrackerClient() {
               </button>
               <FlowHeadline flow={r.flow} />
               <button type="button" onClick={() => setOpen(open === r.key ? null : r.key)} aria-expanded={open === r.key}
-                className="flex w-full min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold text-slate-600 hover:bg-slate-100">
-                {open === r.key ? "ซ่อนขั้นตอน" : "ดูขั้นตอนทั้งหมด"}<span aria-hidden className={`transition-transform ${open === r.key ? "rotate-180" : ""}`}>⌄</span>
+                className="flex w-full min-h-[44px] items-center justify-center gap-1.5 rounded-xl border-t border-slate-100 pt-1 text-sm font-medium text-brand hover:text-brand/80">
+                {open === r.key ? "ซ่อนขั้นตอน" : "ดูขั้นตอนทั้งหมด"}
+                <svg aria-hidden viewBox="0 0 20 20" className={`h-4 w-4 transition-transform duration-200 ${open === r.key ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 8l5 5 5-5" /></svg>
               </button>
               {open === r.key && (
                 <div className="pt-1 space-y-2">
