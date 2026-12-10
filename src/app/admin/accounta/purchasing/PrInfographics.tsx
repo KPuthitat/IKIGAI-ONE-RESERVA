@@ -93,7 +93,7 @@ export function ApprovalCard({ a, status, pr }: { a: Authority; status: Pr["stat
         <div className="text-sm font-semibold text-slate-700">การอนุมัติ</div>
         <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] text-slate-600">{pr.payAccountName ? `จ่ายจาก ${pr.payAccountName}` : "ไม่ได้ระบุบัญชี"}</span>
       </div>
-      <div className="rounded-lg bg-slate-50 px-3 py-1.5 text-xs text-slate-700"><span className="text-slate-400">เกณฑ์ </span><b>{a.ruleText}</b>{a.ruleSource === "over_quota" && <span className="ml-1.5 rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700">เกินโควตา</span>}</div>
+      <div className="rounded-lg bg-slate-50 px-3 py-1.5 text-xs text-slate-700"><span className="text-slate-400">เกณฑ์ </span><b>{a.ruleText}</b>{a.ruleSource === "over_quota" && <span className="ml-1.5 rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700">เกินโควตา</span>}{a.ruleSource === "fund" && <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">ในวงเงินที่เบิกไว้</span>}{a.department ? <span className="ml-1.5 rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">แผนก{a.department}</span> : null}</div>
 
       <div className="flex flex-wrap items-center gap-1.5">
         {a.approvals.map((x) => <Avatar key={`d${x.userId}`} name={x.name} role={x.asText ? x.asText.replace("ในฐานะ", "") : x.top ? "ผู้บริหารสูงสุด" : undefined} state={x.decision === "approve" ? "done" : "rejected"} />)}

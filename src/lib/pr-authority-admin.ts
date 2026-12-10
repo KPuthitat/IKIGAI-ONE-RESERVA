@@ -1,7 +1,7 @@
 // Editing the approval authority (owner only): tiers per account, the account's own approvers, who is the top executive.
 import { quotesRequired } from "./quotes";
 import { getDb, logPersonaAction } from "./db";
-import { accountApproverIds, branchPositions, executiveIds, LIMITED_POSITIONS, overQuotaRule, positionLimits, putSetting, tiersFor, type Tier } from "./pr-authority";
+import { accountApproverIds, branchPositions, departmentsOf, executiveIds, fundRule, LIMITED_POSITIONS, overQuotaRule, positionLimits, putSetting, tiersFor, type Tier } from "./pr-authority";
 import { BRANCH_POSITIONS, legacyColumnOf, normalizeRule, specOf } from "./approval-rule";
 
 export class AuthorityError extends Error { constructor(public code: "invalid" | "not_found", msg: string) { super(msg); } }
@@ -15,10 +15,10 @@ export function authoritySnapshot() {
       WHERE status NOT IN ('disabled','resigned','terminated') AND COALESCE(is_test_account,0) = 0 AND (role IN ('admin','super_admin') OR COALESCE(is_c_level,0) = 1 OR COALESCE(is_top_exec,0) = 1) ORDER BY top DESC, c DESC, display_name`).all() as
     Array<{ id: number; display_name: string; title_prefix: string | null; role: string; c: number; top: number }>)
     .map((u) => ({ id: u.id, name: `${u.title_prefix ?? ""}${u.display_name}`, role: u.role, cLevel: u.c === 1, top: u.top === 1 }));
-  const branches = (db.prepare("SELECT id, name FROM branches ORDER BY display_order, name").all() as Array<{ id: number; name: string }>).map((b) => ({ ...b, positions: branchPositions(b.id), explicit: explicitPositions(b.id) }));
+  const branches = (db.prepare("SELECT id, name FROM branches ORDER BY display_order, name").all() as Array<{ id: number; name: string }>).map((b) => ({ ...b, positions: branchPositions(b.id), explicit: explicitPositions(b.id), departments: deptRows(b.id) }));
   const staff = (db.prepare(`SELECT id, display_name, title_prefix, nickname_th FROM users WHERE status NOT IN ('disabled','resigned','terminated') AND COALESCE(is_test_account,0) = 0 AND role IN ('staff','admin','super_admin') ORDER BY display_name`).all() as Array<{ id: number; display_name: string; title_prefix: string | null; nickname_th: string | null }>)
     .map((u) => ({ id: u.id, name: `${u.title_prefix ?? ""}${u.display_name}${u.nickname_th ? ` (${u.nickname_th})` : ""}` }));
-  return { limits: positionLimits(), overQuotaRule: overQuotaRule(), accounts, globalTiers: ownTiers(null), defaultTiers: tiersFor(null), people, executiveIds: executiveIds(), quotesRequired: quotesRequired(), branches, staff };
+  return { limits: positionLimits(), overQuotaRule: overQuotaRule(), fundRule: fundRule(), accounts, globalTiers: ownTiers(null), defaultTiers: tiersFor(null), people, executiveIds: executiveIds(), quotesRequired: quotesRequired(), branches, staff };
 }
 function ownTiers(accountId: number | null): Tier[] {
   const rows = getDb().prepare(`SELECT id, account_id, up_to, rule, rule_spec, sort_no FROM pr_approval_tiers WHERE ${accountId == null ? "account_id IS NULL" : "account_id = ?"} ORDER BY COALESCE(up_to, 1e18), id`).all(...(accountId == null ? [] : [accountId])) as Array<{ id: number; account_id: number | null; up_to: number | null; rule: string; rule_spec: string | null; sort_no: number }>;
@@ -103,4 +103,41 @@ export function setOverQuotaRule(rule: string, userId: number): void {
   if (!n) throw new AuthorityError("invalid", "เกณฑ์ไม่ถูกต้อง");
   putSetting("over_quota_rule", n);
   logPersonaAction(userId, "authority.over_quota_rule", 0);
+}
+
+/** The departments on a branch's org chart with the people holding หัวหน้าแผนก / หัวหน้างาน in each, and who the chart suggests as head (the first person placed in it). */
+function deptRows(branchId: number): Array<{ name: string; dh: number[]; sup: number[]; suggested: number | null }> {
+  const db = getDb();
+  const held = db.prepare("SELECT department, position, user_id FROM pr_dept_positions WHERE branch_id = ?").all(branchId) as Array<{ department: string; position: "dh" | "sup"; user_id: number }>;
+  return departmentsOf(branchId).map((name) => {
+    const top = db.prepare(`SELECT n.user_id FROM org_chart_nodes n
+        WHERE n.branch_id = ? AND TRIM(n.department) = ? AND NOT EXISTS (SELECT 1 FROM org_chart_edges e JOIN org_chart_nodes pn ON pn.id = e.parent_node_id WHERE e.node_id = n.id AND TRIM(pn.department) = TRIM(n.department))
+        ORDER BY n.sort_order, n.id LIMIT 1`).get(branchId, name) as { user_id: number } | undefined;
+    return { name, dh: held.filter((h) => h.department === name && h.position === "dh").map((h) => h.user_id), sup: held.filter((h) => h.department === name && h.position === "sup").map((h) => h.user_id), suggested: top?.user_id ?? null };
+  });
+}
+
+/** Hand out หัวหน้าแผนก / หัวหน้างาน of ONE department (it must be on the branch's org chart): replaces that position's list for the department. */
+export function setDeptPositionHolders(branchId: number, department: string, position: string, userIds: number[], userId: number): void {
+  const db = getDb();
+  if (position !== "dh" && position !== "sup") throw new AuthorityError("invalid", "ตำแหน่งไม่ถูกต้อง");
+  if (!db.prepare("SELECT 1 FROM branches WHERE id = ?").get(branchId)) throw new AuthorityError("not_found", "ไม่พบสาขา");
+  if (!departmentsOf(branchId).includes(department)) throw new AuthorityError("invalid", "ไม่พบแผนกนี้ในผังองค์กรของสาขา");
+  const ids = [...new Set(userIds)];
+  if (ids.length > 30) throw new AuthorityError("invalid", "ตั้งได้ไม่เกิน 30 คนต่อตำแหน่ง");
+  for (const id of ids) if (!db.prepare("SELECT 1 FROM users WHERE id = ? AND status NOT IN ('disabled','resigned','terminated') AND COALESCE(is_test_account,0) = 0").get(id)) throw new AuthorityError("invalid", "ผู้ใช้ไม่ถูกต้อง");
+  db.transaction(() => {
+    db.prepare("DELETE FROM pr_dept_positions WHERE branch_id = ? AND department = ? AND position = ?").run(branchId, department, position);
+    const ins = db.prepare("INSERT INTO pr_dept_positions (branch_id, department, user_id, position) VALUES (?,?,?,?)");
+    ids.forEach((id) => ins.run(branchId, department, id, position));
+  })();
+  logPersonaAction(userId, "authority.dept_positions", branchId);
+}
+
+/** The rule for a PR paid out of money already requested for the week (within what was transferred to its account). */
+export function setFundRule(rule: string, userId: number): void {
+  const n = normalizeRule(specOf(rule));
+  if (!n) throw new AuthorityError("invalid", "เกณฑ์ไม่ถูกต้อง");
+  putSetting("fund_rule", n);
+  logPersonaAction(userId, "authority.fund_rule", 0);
 }

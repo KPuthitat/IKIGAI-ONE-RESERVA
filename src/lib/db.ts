@@ -4156,6 +4156,16 @@ function runMigrations(db: Database.Database): void {
   // หัวหน้าแผนก / หัวหน้าสาขา may only sign up to their limit per PR (executives: unlimited); a PR over its quota follows the over-quota rule.
   if (!columnExists(db, "pr_approvals", "as_position")) db.exec("ALTER TABLE pr_approvals ADD COLUMN as_position TEXT");
   db.exec("CREATE TABLE IF NOT EXISTS pr_authority_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+  // Departments (owner 2026-12-10): the department list comes from the branch's org chart; หัวหน้าแผนก / หัวหน้างาน can be handed out PER department,
+  // and a PR names its department so only that department's heads fill its slots (branch-wide holders in pr_approver_positions still count for every department).
+  db.exec(`CREATE TABLE IF NOT EXISTS pr_dept_positions (
+    branch_id  INTEGER NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
+    department TEXT NOT NULL,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    position   TEXT NOT NULL CHECK (position IN ('dh','sup')),
+    PRIMARY KEY (branch_id, department, user_id, position)
+  )`);
+  if (!columnExists(db, "purchase_requests", "department")) db.exec("ALTER TABLE purchase_requests ADD COLUMN department TEXT NOT NULL DEFAULT ''");
   {
     const mcols = (db.prepare("PRAGMA table_info(memos)").all() as Array<{ name: string }>).map((c) => c.name);
     const addM = (n: string, ddl: string) => { if (!mcols.includes(n)) db.exec(`ALTER TABLE memos ADD COLUMN ${ddl}`); };

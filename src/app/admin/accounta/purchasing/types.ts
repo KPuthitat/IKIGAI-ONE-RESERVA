@@ -6,14 +6,14 @@ export type Pr = {
   status: PrStatus; vendorId: number | null; vendorName: string; vatRate: number; subtotal: number; vatAmount: number; total: number;
   overBudget: boolean; overBudgetReason: string; requestedBy: number; requestedByName: string; submittedAt: string | null;
   decidedBy: number | null; decidedByName: string | null; decidedAt: string | null; decisionNote: string; createdAt: string; poNo: string | null;
-  payAccountId: number | null; payAccountName: string | null; memoId: number | null; delegatedFor?: number | null; delegatedForName?: string | null; memoSkipReason?: string;
+  payAccountId: number | null; payAccountName: string | null; memoId: number | null; delegatedFor?: number | null; delegatedForName?: string | null; memoSkipReason?: string; department?: string;
 };
 export type Item = { lineNo: number; description: string; qty: number; unit: string; unitPrice: number; amount: number; inventaItemId?: number | null; receivedQty?: number | null; invoiceUnitPrice?: number | null };
 export type Bill = { expenseId: number; billDate: string; vendorName: string; description: string; amount: number };
 export type Po = { poNo: string; vendorName: string; total: number; expectedDate: string | null; note: string; issuedAt: string; receivedAt: string | null; receiveNote: string; stockAppliedAt: string | null; invoiceNo?: string | null; invoiceDate?: string | null; invoiceTotal?: number | null; receiveDiffReason?: string | null };
 export type Overview = {
   year: number; me: { userId: number; isApprover: boolean; adminBranchIds: number[]; positionOnly?: boolean };
-  branches: Array<{ id: number; name: string }>; vendors: Record<number, Array<{ id: number; name: string }>>;
+  branches: Array<{ id: number; name: string }>; departments?: Record<number, string[]>; vendors: Record<number, Array<{ id: number; name: string }>>;
   categories: Array<{ name: string; kind: Kind }>; usage: Usage[]; prs: Pr[];
   accounts: Array<{ id: number; name: string; last4: string | null; purpose: string | null }>;
   /** The prepared text for "why no Memo" (owner 2026-12-08). */
@@ -23,7 +23,7 @@ export type Overview = {
 };
 export type Authority = { rule: string; ruleText: string; approved: boolean; approveCount: number; remainingText: string;
   approvals: Array<{ userId: number; name: string; decision: "approve" | "reject"; note: string; at: string; top: boolean; asPosition?: string | null; asText?: string }>; eligible: Array<{ id: number; name: string }>;
-  ruleSource?: "tier" | "over_quota"; myCapacities?: string[] };
+  ruleSource?: "tier" | "over_quota" | "fund"; department?: string; myCapacities?: string[] };
 export type Fund = { received: number; committed: number; remaining: number; over: boolean; shortBy: number } | null;
 export type Detail = { paymentMethods?: string[]; flow?: import("@/lib/purchase-flow").Flow; authority: Authority; fund: Fund; pr: Pr; items: Item[]; po: Po | null; bills: Bill[]; linkable: Bill[]; impact: { usage: Usage; afterRemaining: number; over: boolean; quota?: { monthBudget: number; spent: number; remaining: number; over: boolean } | null } };
 
