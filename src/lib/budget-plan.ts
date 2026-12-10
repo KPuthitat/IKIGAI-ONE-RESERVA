@@ -9,6 +9,7 @@ import { getDb } from "./db";
 import { BE_EXCLUDED_CODES, COL_CODES, listCategories, salesRevenueInRange, spendInRange } from "./accounta-db";
 import { computeRunRateForecast, closedWeekdaysOf, listClosedDates } from "./purchase-quota";
 import { effectiveMonthlyTarget } from "./sales-target";
+import { presetOf, slotOfLine, PRESET_PROFIT_PCT, BUSINESS_TYPES, type BusinessType } from "./budget-presets";
 
 export const PROFIT_KEY = "__profit";
 export const PROFIT_DEFAULT_PCT = 20;
@@ -59,15 +60,74 @@ export function pctFor(plan: PlanPcts, lines: PlanLine[], ym: string, key: strin
   return f != null ? { pct: f, source: "rule" } : { pct: null, source: "none" };
 }
 
-/** Set (pct) or clear (null) one percent. scope = 'YYYY' (whole-year default) or 'YYYY-MM' (that month only). */
+/**
+ * What the owner has put down for a month: month overrides and year defaults (profit counts as 20% until set). Lines with no number of their own are NOT counted — the
+ * rule-target fallbacks are only ceilings to show, so the first number typed is never refused because of them. This is what the 100% ceiling is checked against.
+ */
+export function explicitTotalPct(branchId: number, ym: string): number {
+  const lines = planLines(), plan = getPlanPcts(branchId, Number(ym.slice(0, 4)));
+  let t = 0;
+  for (const k of [PROFIT_KEY, ...lines.map((l) => l.key)]) t += plan.months[ym]?.[k] ?? plan.defaults[k] ?? (k === PROFIT_KEY ? PROFIT_DEFAULT_PCT : 0);
+  return round2(t);
+}
+/** Sum of every percent in force for a month (cost lines + profit target), rule-target fallbacks included — what the table shows. */
+export function monthTotalPct(branchId: number, ym: string): number {
+  const lines = planLines(), plan = getPlanPcts(branchId, Number(ym.slice(0, 4)));
+  let t = 0;
+  for (const k of [PROFIT_KEY, ...lines.map((l) => l.key)]) t += pctFor(plan, lines, ym, k).pct ?? 0;
+  return round2(t);
+}
+const monthsOfScope = (scope: string): string[] => (scope.length === 4 ? Array.from({ length: 12 }, (_, i) => ymOf(Number(scope), i + 1)) : [scope]);
+export class PlanOver100 extends Error { constructor(public ym: string, public total: number) { super("over_100"); } }
+
+/**
+ * Set (pct) or clear (null) one percent. scope = 'YYYY' (whole-year default) or 'YYYY-MM' (that month only).
+ * The plan may never go OVER 100% (owner 2026-12-10): a change that takes a month's own numbers above 100% — and raises the total — is refused. Lowering is always
+ * allowed, so a plan that is already over can be fixed step by step.
+ */
 export function setPlanPct(branchId: number, scope: string, key: string, pct: number | null): void {
   if (!/^\d{4}(-(0[1-9]|1[0-2]))?$/.test(scope)) throw new Error("bad_scope");
   if (key !== PROFIT_KEY && !planLines().some((l) => l.key === key)) throw new Error("bad_key");
+  if (pct != null && (!Number.isFinite(pct) || pct < 0 || pct > 100)) throw new Error("bad_pct");
   const db = getDb();
-  if (pct == null) { db.prepare("DELETE FROM budget_plan_pct WHERE branch_id = ? AND scope = ? AND key = ?").run(branchId, scope, key); return; }
-  if (!Number.isFinite(pct) || pct < 0 || pct > 100) throw new Error("bad_pct");
-  db.prepare("INSERT INTO budget_plan_pct (branch_id, scope, key, pct, updated_at) VALUES (?,?,?,?, datetime('now')) ON CONFLICT(branch_id, scope, key) DO UPDATE SET pct = excluded.pct, updated_at = excluded.updated_at").run(branchId, scope, key, round2(pct));
+  const months = monthsOfScope(scope);
+  db.transaction(() => {
+    const before = months.map((ym) => explicitTotalPct(branchId, ym));
+    if (pct == null) db.prepare("DELETE FROM budget_plan_pct WHERE branch_id = ? AND scope = ? AND key = ?").run(branchId, scope, key);
+    else db.prepare("INSERT INTO budget_plan_pct (branch_id, scope, key, pct, updated_at) VALUES (?,?,?,?, datetime('now')) ON CONFLICT(branch_id, scope, key) DO UPDATE SET pct = excluded.pct, updated_at = excluded.updated_at").run(branchId, scope, key, round2(pct));
+    months.forEach((ym, i) => { const after = explicitTotalPct(branchId, ym); if (after > 100.005 && after > before[i] + 0.004) throw new PlanOver100(ym, after); });
+  })();
 }
+
+// ── business type + starting set ───────────────────────────────────────────────────────────────────────────────────────────────────────
+export function getBusinessType(branchId: number): BusinessType | null {
+  const r = getDb().prepare("SELECT business_type FROM budget_plan_profile WHERE branch_id = ?").get(branchId) as { business_type: string } | undefined;
+  return (presetOf(r?.business_type)?.type ?? null) as BusinessType | null;
+}
+export function setBusinessType(branchId: number, type: string | null): void {
+  const db = getDb();
+  if (type == null) { db.prepare("DELETE FROM budget_plan_profile WHERE branch_id = ?").run(branchId); return; }
+  if (!presetOf(type)) throw new Error("bad_type");
+  db.prepare("INSERT INTO budget_plan_profile (branch_id, business_type) VALUES (?,?) ON CONFLICT(branch_id) DO UPDATE SET business_type = excluded.business_type").run(branchId, type);
+}
+/**
+ * Put the starting set of a kind of business into a year's DEFAULT percents (profit target 20% + the cost lines; a line the set does not name gets 0%). Month overrides
+ * are left alone and reported, so nothing the owner typed by hand is thrown away. Remembers the branch's business type.
+ */
+export function applyPreset(branchId: number, year: number, type: string): { total: number; overriddenMonths: string[] } {
+  const p = presetOf(type);
+  if (!p) throw new Error("bad_type");
+  const db = getDb(), lines = planLines();
+  db.transaction(() => {
+    const put = (key: string, pct: number) => db.prepare("INSERT INTO budget_plan_pct (branch_id, scope, key, pct, updated_at) VALUES (?,?,?,?, datetime('now')) ON CONFLICT(branch_id, scope, key) DO UPDATE SET pct = excluded.pct, updated_at = excluded.updated_at").run(branchId, String(year), key, pct);
+    put(PROFIT_KEY, PRESET_PROFIT_PCT);
+    for (const l of lines) { const slot = slotOfLine(l); put(l.key, slot ? p.pcts[slot] : 0); }
+    setBusinessType(branchId, type);
+  })();
+  const overridden = Object.keys(getPlanPcts(branchId, year).months);
+  return { total: monthTotalPct(branchId, ymOf(year, 1)), overriddenMonths: overridden };
+}
+export const businessTypeOptions = () => BUSINESS_TYPES.map((b) => ({ type: b.type, label: b.label, hint: b.hint }));
 
 export type SalesBasis = { ym: string; basis: number; source: "actual" | "forecast" | "target" | "none"; target: number; actualToDate: number };
 /** The sales a month's percentages are applied to (see the header). `today` = YYYY-MM-DD Bangkok. */

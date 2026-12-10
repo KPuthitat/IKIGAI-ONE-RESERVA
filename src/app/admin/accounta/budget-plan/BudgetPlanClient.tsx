@@ -7,7 +7,7 @@ import type { PlanTable } from "@/lib/budget-plan";
 const MONTHS = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
 const PROFIT = "__profit";
 const baht = (n: number) => n.toLocaleString("th-TH", { maximumFractionDigits: 0 });
-type Data = { branchName: string; today: string; table: PlanTable; targets: { default: number | null; months: Record<string, number> } };
+type Data = { branchName: string; today: string; table: PlanTable; targets: { default: number | null; months: Record<string, number> }; businessType: string | null; businessTypes: Array<{ type: string; label: string; hint: string }> };
 const SRC_TH = { actual: "ยอดขายจริง", forecast: "พยากรณ์จากยอดสะสม", target: "เป้ายอดขาย", none: "ยังไม่มีฐาน" } as const;
 
 async function post(body: unknown): Promise<{ ok: boolean; message?: string }> {
@@ -38,6 +38,7 @@ export default function BudgetPlanClient() {
   const [year, setYear] = useState(new Date().getFullYear());
   const [d, setD] = useState<Data | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pickType, setPickType] = useState<string | null>(null);
   const load = useCallback(async (y: number) => {
     try { const r = await fetch(apiUrl(`/api/admin/accounta/budget-plan?year=${y}`), { cache: "no-store" }); const j = await r.json(); if (r.ok && j.ok) setD(j as Data); else setMsg({ ok: false, text: j.message ?? j.error ?? "โหลดไม่สำเร็จ" }); }
     catch { setMsg({ ok: false, text: "เชื่อมต่อไม่สำเร็จ" }); }
@@ -85,6 +86,22 @@ export default function BudgetPlanClient() {
               <NumCell label={`เป้ายอดขายเดือน${m}`} wide value={targets.months[ym(i)] ?? null} placeholder={targets.default != null ? baht(targets.default) : "—"} onSave={(v) => save({ action: "set_sales", scope: ym(i), target: v })} /></label>
           ))}
         </div>
+      </section>
+
+      <section className="card space-y-3" aria-label="ประเภทธุรกิจและชุดตั้งต้น">
+        <div>
+          <h2 className="font-bold text-slate-800">ประเภทธุรกิจและชุดตั้งต้น</h2>
+          <p className="text-xs text-slate-500">เลือกประเภทธุรกิจของสาขา แล้วกด “ใช้ชุดตั้งต้น” ระบบใส่ % ทั้งปีให้ (ต้นทุนรวม 80% + เป้ากำไร 20% = 100%) เป็นจุดเริ่มต้นหยาบๆ ปรับรายหมวดหรือรายเดือนต่อได้ เดือนที่เคยกรอกเองไว้จะไม่ถูกแตะ รวมของทุกเดือนต้องไม่เกิน 100%</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <select className="input !w-auto min-h-[44px]" value={pickType ?? d.businessType ?? ""} onChange={(e) => setPickType(e.target.value || null)} aria-label="ประเภทธุรกิจ">
+            <option value="">— เลือกประเภทธุรกิจ —</option>
+            {d.businessTypes.map((b) => <option key={b.type} value={b.type}>{b.label}</option>)}
+          </select>
+          <button type="button" className="btn-secondary min-h-[44px] px-4 text-sm" disabled={!(pickType ?? d.businessType)}
+            onClick={async () => { const t = (pickType ?? d.businessType) as string; if (!window.confirm(`ใส่ชุดตั้งต้น "${d.businessTypes.find((b) => b.type === t)?.label}" ลงปี ${year + 543}? ค่า % ทั้งปีที่ตั้งไว้จะถูกแทนที่`)) return; await save({ action: "apply_preset", year, type: t }, "ใส่ชุดตั้งต้นแล้ว"); setPickType(null); }}>ใช้ชุดตั้งต้นปี {year + 543}</button>
+        </div>
+        {(pickType ?? d.businessType) && <p className="text-[11px] text-slate-500">{d.businessTypes.find((b) => b.type === (pickType ?? d.businessType))?.hint}</p>}
       </section>
 
       <section className="card space-y-3" aria-label="เกลี่ยงบเป็นเปอร์เซ็นต์">
