@@ -1,6 +1,6 @@
 export type Kind = "opex" | "capex";
 export type PrStatus = "draft" | "submitted" | "approved" | "rejected" | "ordered" | "received" | "closed" | "cancelled";
-export type Usage = { branchId: number; category: string; kind: Kind; budget: number; actual: number; committed: number; remaining: number; derived?: boolean };
+export type Usage = { branchId: number; category: string; kind: Kind; budget: number; actual: number; committed: number; remaining: number; derived?: boolean; scope?: "year" | "month"; ym?: string; calc?: { forecast: number; forecastSource: string; pct: number; mtd: number } };
 export type Pr = {
   id: number; prNo: string; branchId: number; branchName: string; kind: Kind; category: string; title: string; reason: string; neededDate: string | null;
   status: PrStatus; vendorId: number | null; vendorName: string; vatRate: number; subtotal: number; vatAmount: number; total: number;

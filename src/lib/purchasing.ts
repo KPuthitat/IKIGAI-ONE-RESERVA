@@ -13,7 +13,7 @@ import { compareProblems } from "./quotes";
 import { approvalState, autoCapacity, canApprove, capacitiesFor, departmentsOf, rolesFor, ruleForPr, type Position } from "./pr-authority";
 import { CAPEX_CATEGORY_NAME } from "./accounta";
 import { ledgerDashboard, COL_CODES, createExpense } from "./accounta-db";
-import { annualBudgetOfKey, hasExplicitPct, planKeyOfCategory, planLines } from "./budget-plan";
+import { actualByKey, annualBudgetOfKey, getPlanPcts, hasExplicitPct, pctFor, planKeyOfCategory, planLines, salesBasis } from "./budget-plan";
 import { delegatedBranchIds, activeDelegation } from "./pr-delegation";
 import { materialQuotaFor } from "./material-budget";
 
@@ -76,7 +76,9 @@ export const canKeyPr = (v: Viewer, branchId: number) => canActOnBranch(v, branc
 
 // ── budget ───────────────────────────────────────────────────────────────
 
-export type BudgetUsage = { branchId: number; category: string; kind: Kind; budget: number; actual: number; committed: number; remaining: number; /** true = the budget is computed from the plan percent × sales (see lib/budget-plan.ts), not typed */ derived?: boolean };
+export type BudgetUsage = { branchId: number; category: string; kind: Kind; budget: number; actual: number; committed: number; remaining: number; /** true = the budget is computed from the plan percent × sales (see lib/budget-plan.ts), not typed */ derived?: boolean;
+  /** "month" = the budget is this month's (COG / COL: forecast sales × goal % − month to date); default is the whole year. */ scope?: "year" | "month"; ym?: string;
+  /** How a month's budget was worked out (shown on the PR). */ calc?: { forecast: number; forecastSource: string; pct: number; mtd: number } };
 
 function categoryExists(category: string): boolean {
   return !!getDb().prepare("SELECT 1 FROM accounta_categories WHERE name = ? AND active = 1").get(category);
@@ -147,6 +149,30 @@ export const DEFAULT_MEMO_SKIP_REASON = "สั่งซื้อวัตถุ
 export function memoSkipDefault(): string {
   const v = (getDb().prepare("SELECT value FROM purchasing_settings WHERE key = 'memo_skip_default'").get() as { value: string } | undefined)?.value?.trim();
   return v || DEFAULT_MEMO_SKIP_REASON;
+}
+
+/**
+ * The MONTH's budget left for a PR in the two lines the owner steers by day (owner 2026-12-10):
+ *   COG / COL budget = forecast sales of the month × the goal % − the month's spend so far (MTD)
+ *   forecast sales   = MTD income ÷ MTD selling days × the month's selling days (a past month: the real sales; a future month: the target)
+ * Open PRs (approved, not billed yet) of that month are held against it as well. Returns null for any other category, or when no goal % / no sales base exists.
+ */
+export function monthlyUsageOf(branchId: number, category: string, ym: string): BudgetUsage | null {
+  const db = getDb();
+  const cat = db.prepare("SELECT code, name FROM accounta_categories WHERE name = ?").get(category) as { code: string | null; name: string } | undefined;
+  const key = cat ? planKeyOfCategory(cat) : null;
+  if (key !== "COG" && key !== "COL") return null;
+  const year = Number(ym.slice(0, 4));
+  const pct = pctFor(getPlanPcts(branchId, year), planLines(), ym, key).pct;
+  const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+  const basis = salesBasis(branchId, ym, today);
+  if (pct == null || !(basis.basis > 0)) return null;
+  const budget = round2((pct / 100) * basis.basis);
+  const mtd = round2(actualByKey(branchId, ym, today)[key] ?? 0);   // month to date: through today, not the whole month
+  // PRs of the month in the same plan line (COL = the three payroll categories)
+  const names = (db.prepare("SELECT code, name FROM accounta_categories WHERE active = 1").all() as Array<{ code: string | null; name: string }>).filter((c) => planKeyOfCategory(c) === key).map((c) => c.name);
+  const committed = names.length ? round2((db.prepare(`SELECT COALESCE(SUM(total), 0) AS a FROM purchase_requests WHERE branch_id = ? AND category IN (${names.map(() => "?").join(",")}) AND status IN (${COMMITTED.map(() => "?").join(",")}) AND substr(COALESCE(needed_date, created_at), 1, 7) = ?`).get(branchId, ...names, ...COMMITTED, ym) as { a: number }).a) : 0;
+  return { branchId, category, kind: "opex", budget, actual: mtd, committed, remaining: round2(budget - mtd - committed), derived: true, scope: "month", ym, calc: { forecast: basis.basis, forecastSource: basis.source, pct, mtd } };
 }
 
 export function usageOf(year: number, branchId: number, category: string): BudgetUsage {
@@ -353,7 +379,9 @@ export function quotaImpact(pr: PrRow): QuotaImpact | null {
  *  monthly material quota also counts as over budget: the reason is required and the approvers see the flag (never a hard block). */
 export function budgetImpact(pr: PrRow): { usage: BudgetUsage; afterRemaining: number; over: boolean; quota: QuotaImpact | null } {
   const year = Number((pr.neededDate ?? pr.createdAt).slice(0, 4));
-  const usage = usageOf(year, pr.branchId, pr.category);
+  const ym = (pr.neededDate ?? pr.createdAt).slice(0, 7);
+  // COG and COL are steered by the month (forecast × goal % − MTD); every other category keeps its yearly budget
+  const usage = monthlyUsageOf(pr.branchId, pr.category, ym) ?? usageOf(year, pr.branchId, pr.category);
   const alreadyCounted = COMMITTED.includes(pr.status) || pr.status === "closed";   // closed: its bills are the actual spend
   const afterRemaining = round2(alreadyCounted ? usage.remaining : usage.remaining - pr.total);
   const quota = quotaImpact(pr);

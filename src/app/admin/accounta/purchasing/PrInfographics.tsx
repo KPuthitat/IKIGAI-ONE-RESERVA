@@ -7,6 +7,7 @@ import { KIND_LABEL, type Authority, type Detail, type Pr } from "./types";
 // a stacked meter per budget with the remaining amount as the headline, and the approvers as a row of avatars.
 
 type Impact = Detail["impact"];
+const SRC_TH: Record<string, string> = { forecast: "ยอดสะสม ÷ วันขาย × วันขายทั้งเดือน", actual: "ยอดขายจริงของเดือน", target: "เป้ายอดขาย", none: "ยังไม่มีฐาน" };
 const bahtShort = (n: number) => `฿${fmtMoney(n)}`;
 
 /** One stacked bar: what is already spent, what other PRs hold, what THIS PR takes — against the limit (the bar grows past it when over). */
@@ -55,9 +56,14 @@ export function BudgetImpactCard({ impact, pr }: { impact: Impact; pr: Pr }) {
     <div>
       <div className="mb-1.5 text-xs font-semibold text-slate-500">ผลต่องบ · {pr.category}</div>
       <div className={`grid gap-2 ${q ? "sm:grid-cols-2" : ""}`}>
-        <Meter title={`งบ${KIND_LABEL[pr.kind]} ของหมวดนี้ทั้งปี`} limit={u.budget} actual={u.actual} others={others} thisPr={u.budget > 0 ? thisPr : 0} remaining={impact.afterRemaining} over={impact.over} note="เกินงบหมวด ต้องมีเหตุผล" />
+        <Meter title={u.scope === "month" ? `งบของหมวดนี้ · เดือน ${u.ym}` : `งบ${KIND_LABEL[pr.kind]} ของหมวดนี้ทั้งปี`} limit={u.budget} actual={u.actual} others={others} thisPr={u.budget > 0 ? thisPr : 0} remaining={impact.afterRemaining} over={impact.over} note="เกินงบหมวด ต้องมีเหตุผล" />
         {q && <Meter title="โควตาวัตถุดิบเดือนนี้" limit={q.monthBudget} actual={Math.max(0, q.spent - pr.total)} others={0} thisPr={Math.min(pr.total, q.spent)} remaining={q.remaining} over={q.over} note="เกินโควตา ต้องใส่เหตุผลและแจ้งผู้อนุมัติ" />}
       </div>
+      {u.scope === "month" && u.calc && (
+        <div className="mt-1.5 rounded-lg bg-slate-50 px-3 py-1.5 text-[11px] leading-relaxed text-slate-600">
+          งบเดือนนี้ = ยอดคาดการณ์ <b>{bahtShort(u.calc.forecast)}</b> ({SRC_TH[u.calc.forecastSource] ?? u.calc.forecastSource}) × เป้า <b>{u.calc.pct}%</b> = <b>{bahtShort(u.budget)}</b> · หักใช้จริงสะสมเดือนนี้ <b>{bahtShort(u.calc.mtd)}</b>{u.committed > 0 ? <> และใบที่ผูกพัน <b>{bahtShort(u.committed)}</b></> : null} → คงเหลือ <b>{bahtShort(u.remaining)}</b>
+        </div>
+      )}
     </div>
   );
 }
