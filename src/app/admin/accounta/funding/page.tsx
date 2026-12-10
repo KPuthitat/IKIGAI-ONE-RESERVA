@@ -14,7 +14,7 @@ export default function FundingPage() {
   return (
     <div className="space-y-4">
       <div>
-        <Link href="/admin/memos" className="text-sm text-slate-500 hover:text-brand">← บันทึกข้อความขอซื้อ · ลงนาม</Link>
+        <Link href="/staff/inventa/purchasing/memos" className="text-sm text-slate-500 hover:text-brand">← บันทึกข้อความขอซื้อ · ลงนาม</Link>
         <h1 className="text-2xl font-bold text-slate-800 mt-1">เงินโอนระหว่างบัญชี</h1>
         <p className="text-sm text-slate-500">คำขอเบิกเงินรายสัปดาห์ — บันทึกข้อความขอเบิกเงินที่ลงนามครบแล้วจะมารอที่นี่ — โอนที่ธนาคารแล้วกลับมาบันทึกวันที่และยอดจริง (ใส่ PIN) หรือรอให้ระบบจับคู่เองจากการกระทบยอด statement</p>
       </div>

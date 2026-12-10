@@ -38,7 +38,7 @@ export async function notifyHodGroup(branchId: number, n: HodNotice): Promise<{ 
 }
 
 const baseUrl = () => (process.env.NEXT_PUBLIC_PUBLIC_BASE_URL || "").replace(/\/$/, "");
-const link = (prId: number): string => `${baseUrl()}/admin/accounta/purchasing?pr=${prId}`;
+const link = (prId: number): string => `${baseUrl()}/staff/inventa/purchasing/requests?pr=${prId}`;
 
 /** Tell the executives who may approve this PR (one by one, by LINE). Shared by the admin and the staff (delegated) routes. */
 export function notifyApprovers(pr: PrRow): void {

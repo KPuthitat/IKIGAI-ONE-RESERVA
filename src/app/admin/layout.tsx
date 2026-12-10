@@ -27,10 +27,7 @@ import ImpersonationBanner from "../components/ImpersonationBanner";
 import MaintenanceBanner from "../components/MaintenanceBanner";
 import { currentImpersonationContext } from "@/lib/impersonation";
 import { nameWithPrefix } from "@/lib/name";
-import { awaitingMySignature } from "@/lib/memos";
 import { countAwaiting as countFundingAwaiting } from "@/lib/funding";
-import { viewerOf } from "@/lib/purchasing";
-import { holdsApprovingPosition } from "@/lib/pr-authority";
 
 export const dynamic = "force-dynamic";
 
@@ -128,12 +125,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   // matching the current path is shown. The "Modules" section is always
   // visible so admin can switch back to the picker.
   const isSuperAdmin = user.role === "super_admin";
-  // Memos waiting for this person's signature — badge on the "เบิกจ่าย" entry (owner 2026-11-26). Admins and executives only.
-  let memoAwaiting = 0;
-  const memoUser = user.role !== "staff" || viewerOf(user).isCLevel;
-  let prDecider = false;
-  try { prDecider = holdsApprovingPosition(user.id); } catch { /* a convenience */ }
-  if (memoUser) { try { memoAwaiting = awaitingMySignature(user.id).length; } catch { /* the badge is a convenience */ } }
   let fundingAwaiting = 0;
   if (canModule(user, "accounta.manage")) { try { fundingAwaiting = countFundingAwaiting(); } catch { /* the badge is a convenience */ } }
 
@@ -251,18 +242,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         { href: "/admin/reporta/settings", label: "ตั้งค่ากลุ่ม LINE" }
       ]
     }] : []),
-    // เบิกจ่าย — Memo → ลงลายมือชื่อ → PR → PO. Open to admins and executives (a signer may have no ACCOUNTA access).
-    ...(memoUser || prDecider ? [{
-      label: "เบิกจ่าย",
-      pathPrefix: ["/admin/memos", "/admin/purchase-flow", "/admin/accounta/purchasing", "/admin/accounta/funding"],
-      items: [
-        // in the order the work happens (owner 2026-12-08): memo → PR / PO → goods into stock → follow it all
-        ...(memoUser ? [{ href: "/admin/memos", label: "บันทึกข้อความ · ลงนาม", badge: memoAwaiting > 0 ? memoAwaiting : undefined, step: 1 }] : []),
-        ...(canModule(user, "accounta.manage") || viewerOf(user).isCLevel ? [{ href: "/admin/accounta/purchasing", label: "ใบขอซื้อ (PR) · ใบสั่งซื้อ (PO)", step: memoUser ? 2 : undefined }] : prDecider ? [{ href: "/admin/accounta/purchasing", label: "ใบขอซื้อ (PR) ที่รอท่านอนุมัติ" }] : []),
-        ...(memoUser ? [{ href: "/staff/inventa", label: "คลังสินค้า (INVENTA)", step: 3 }] : []),
-        ...(memoUser ? [{ href: "/admin/purchase-flow", label: "ติดตามการจัดซื้อ (Flow)", step: 4 }] : [])
-      ]
-    }] : []),
+    // เบิกจ่าย (บันทึกข้อความ → PR → PO → ติดตาม) moved under INVENTA (owner 2026-12-10): see the INVENTA sections in staff/layout.tsx.
     // ACCOUNTA — contextual section (owner 2026-06-25). Shown when inside
     // /admin/accounta. The เอกสารรอลงบัญชี inbox + สิทธิ์ matrix live here.
     ...(canModule(user, "accounta.manage") ? [{
@@ -282,7 +262,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         { href: "/admin/accounta/receivables", label: "ลูกหนี้ค้างชำระ" },
         { href: "/admin/accounta/vendors", label: "ผู้จำหน่าย / คู่ค้า" },
         { href: "/admin/accounta/vendors/register", label: "ลงทะเบียนคู่ค้า" },
-        { href: "/admin/accounta/purchasing", label: "งบประมาณ · ใบขอซื้อ (PR) · ใบสั่งซื้อ (PO)" },
         { href: "/admin/accounta/funding", label: "เงินโอนระหว่างบัญชี (ขอเบิกเงิน)", badge: fundingAwaiting > 0 ? fundingAwaiting : undefined },
         { href: "/admin/accounta/cash-accounts", label: "ช่องทางการเงิน / บัญชี" },
         { href: "/admin/accounta/reconcile", label: "กระทบยอดบัญชีธนาคาร" },

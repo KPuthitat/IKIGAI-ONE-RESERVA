@@ -47,7 +47,7 @@ export default function FundingClient() {
               </div>
               <div className="flex flex-wrap gap-2">
                 <button type="button" className="btn-primary min-h-[44px] px-4 text-sm" onClick={() => setRec(t)}>บันทึกว่าโอนแล้ว</button>
-                <a className="btn-secondary min-h-[44px] px-4 text-sm inline-flex items-center" href={apiUrl(`/admin/memos?id=${t.memoId}`)}>ดูบันทึกข้อความ</a>
+                <a className="btn-secondary min-h-[44px] px-4 text-sm inline-flex items-center" href={apiUrl(`/staff/inventa/purchasing/memos?id=${t.memoId}`)}>ดูบันทึกข้อความ</a>
                 <button type="button" className="min-h-[44px] px-4 rounded-xl border border-rose-300 text-rose-700 text-sm" onClick={async () => { if (!window.confirm("ยกเลิกรายการโอนนี้?")) return; const r = await call("POST", { action: "cancel", id: t.id }); setMsg({ ok: r.ok, text: r.ok ? "ยกเลิกแล้ว" : (r.j.message as string) ?? "ไม่สำเร็จ" }); await load(); }}>ยกเลิก</button>
               </div>
             </li>))}</ul>

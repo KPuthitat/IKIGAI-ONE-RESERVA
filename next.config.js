@@ -15,6 +15,16 @@ const nextConfig = {
   // `npm run build` still runs the full type-check + route-export validation.
   typescript: { ignoreBuildErrors: process.env.LIGHT_BUILD === '1' },
   eslint: { ignoreDuringBuilds: process.env.LIGHT_BUILD === '1' },
+  // The purchase flow moved under INVENTA (owner 2026-12-10): old links (LINE cards, e-mails, bookmarks, shared pages) keep working. Query strings are kept.
+  async redirects() {
+    return [
+      { source: '/admin/memos', destination: '/staff/inventa/purchasing/memos', permanent: false },
+      { source: '/admin/purchase-flow', destination: '/staff/inventa/purchasing/flow', permanent: false },
+      { source: '/admin/accounta/purchasing', destination: '/staff/inventa/purchasing/requests', permanent: false },
+      { source: '/admin/accounta/purchasing/:path*', destination: '/staff/inventa/purchasing/requests/:path*', permanent: false },
+      { source: '/admin/accounta/authority', destination: '/staff/inventa/purchasing/authority', permanent: false }
+    ];
+  },
   // basePath ไม่ใช้แล้ว — host ที่ root /
   experimental: {
     // pdfkit is server-only (INVENTA PO PDF). Marking it external keeps

@@ -20,7 +20,7 @@ export const metadata: Metadata = { title: "ACCOUNTA · งบประมาณ
 // ระบบสำหรับผู้บริหาร: งบ OPEX/CAPEX เทียบยอดใช้จริง + ใบขอซื้อ (PR) → อนุมัติ → ใบสั่งซื้อ (PO) → รับของ → ผูกบิล (owner 2026-10-27).
 export default function PurchasingPage({ searchParams }: { searchParams: { pr?: string } }) {
   const user = requireUser();
-  if (!canModule(user, "accounta.manage") && !isApprover(viewerOf(user)) && !holdsApprovingPosition(user.id)) redirect("/admin");
+  if (!canModule(user, "accounta.manage") && !isApprover(viewerOf(user)) && !holdsApprovingPosition(user.id)) redirect("/staff/inventa");
   // Staff waiting for this person to acknowledge that they key PRs in their place (owner 2026-12-05).
   const positionOnly = !canModule(user, "accounta.manage") && !isApprover(viewerOf(user));
   let pendingAck = 0;
@@ -55,12 +55,12 @@ export default function PurchasingPage({ searchParams }: { searchParams: { pr?: 
             <h1 className="text-2xl font-bold text-slate-800">Budget, purchase requests (PR) and purchase orders (PO)</h1>
             <div className="text-base font-semibold text-slate-600">งบประมาณ · ใบขอซื้อ (PR) · ใบสั่งซื้อ (PO)</div>
           </div>
-          {user.role === "super_admin" && <Link href="/admin/accounta/authority" className="btn-secondary text-sm">ตั้งอำนาจอนุมัติใบขอซื้อ (PR)</Link>}
+          {user.role === "super_admin" && <Link href="/staff/inventa/purchasing/authority" className="btn-secondary text-sm">ตั้งอำนาจอนุมัติใบขอซื้อ (PR)</Link>}
         </div>
         <p className="max-w-3xl text-sm text-slate-500">ตั้งงบรายปีต่อสาขา เทียบกับยอดใช้จริงใน ACCOUNTA และยอดที่ผูกพันแล้ว · ผู้บริหารอนุมัติใบขอซื้อแล้วออกใบสั่งซื้อรับของ และผูกกับบิลที่ลงบัญชี</p>
       </div>
       {pendingAck > 0 && (
-        <Link href="/admin/accounta/purchasing/delegations" className="block rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+        <Link href="/staff/inventa/purchasing/requests/delegations" className="block rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900">
           มี {pendingAck} คำขอให้รับทราบการคีย์ใบขอซื้อแทนหัวหน้างาน — กดเพื่อดูและรับทราบด้วย PIN
         </Link>
       )}

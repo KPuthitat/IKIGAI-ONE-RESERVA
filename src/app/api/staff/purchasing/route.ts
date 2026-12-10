@@ -103,7 +103,7 @@ export async function POST(req: Request) {
           noticeFlex({
             title: "ขอให้รับทราบ: พนักงานจะคีย์ใบขอซื้อแทน",
             lines: [`${r.delegation.delegateName} · ${r.delegation.branchName}`, "ขอคีย์ใบขอซื้อวัตถุดิบแทนหัวหน้างานวันนี้", ...(r.delegation.note ? [`หมายเหตุ: ${r.delegation.note}`] : []), "กดรับทราบด้วย PIN ก่อน จึงจะคีย์ได้ (มีผลถึงเที่ยงคืนวันนี้)"],
-            url: `${baseUrl()}/admin/accounta/purchasing/delegations`, button: "เปิดดูและรับทราบ"
+            url: `${baseUrl()}/staff/inventa/purchasing/requests/delegations`, button: "เปิดดูและรับทราบ"
           })).catch((e) => console.error("delegation notify", e));
         logPersonaAction(user.id, "purchasing.delegation.request", r.delegation.id);
         return NextResponse.json({ ok: true, delegation: r.delegation, asked: r.candidates.map((c) => c.name) });
