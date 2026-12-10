@@ -9,6 +9,16 @@ import { getMemoDetail, listMemos } from "./memos";
 import { listPrs, type Viewer } from "./purchasing";
 
 export const TRACK_DAYS = 60;
+export const DEFAULT_PUBLIC_BASE = "https://ikigaimedihealth.com";
+/**
+ * The public address a shared link must start with. Never the request's own origin: behind Nginx the app sees http://localhost:3010, which opens nowhere for the person who
+ * receives the link (owner 2026-12-10). Same env names and default as the LINE notifications.
+ */
+export function publicBase(env: Record<string, string | undefined> = process.env): string {
+  const v = (env.PUBLIC_BASE_URL || env.NEXT_PUBLIC_PUBLIC_BASE_URL || "").trim().replace(/\/+$/, "");
+  return /^https?:\/\//.test(v) && !/^https?:\/\/(localhost|127\.|0\.0\.0\.0)/i.test(v) ? v : DEFAULT_PUBLIC_BASE;
+}
+export const trackUrl = (token: string, env?: Record<string, string | undefined>): string => `${publicBase(env)}/track/${encodeURIComponent(token)}`;
 export type TrackKind = "m" | "p";
 const PURPOSE = "pf-track";
 

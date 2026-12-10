@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getSessionUser } from "@/lib/auth";
 import { viewerOf } from "@/lib/purchasing";
 import { memoBranches } from "@/lib/memos-api";
-import { mayShare, makeTrackToken, trackView, TRACK_DAYS } from "@/lib/purchase-track-link";
+import { mayShare, makeTrackToken, trackUrl, trackView, TRACK_DAYS } from "@/lib/purchase-track-link";
 
 // POST { key: "m12" | "p7" } → the public track-and-trace link for that memo / PR (owner 2026-12-08). Only someone who can already see it on the tracker may make one.
 export const dynamic = "force-dynamic";
@@ -18,6 +18,5 @@ export async function POST(req: Request) {
   const kind = parsed.data.key[0] as "m" | "p", id = Number(parsed.data.key.slice(1));
   if (!mayShare(viewer, kind, id, memoBranches(viewer).map((b) => b.id))) return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
   if (!trackView(kind, id)) return NextResponse.json({ ok: false, error: "not_shareable", message: "ใบขอเบิกเงินสร้างลิงก์สาธารณะไม่ได้" }, { status: 400 });
-  const origin = new URL(req.url).origin;
-  return NextResponse.json({ ok: true, url: `${origin}/track/${encodeURIComponent(makeTrackToken(kind, id))}`, days: TRACK_DAYS });
+  return NextResponse.json({ ok: true, url: trackUrl(makeTrackToken(kind, id)), days: TRACK_DAYS });
 }
