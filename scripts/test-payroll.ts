@@ -226,6 +226,23 @@ console.log("\nขอทำงานช่วงพัก (break-skip):");
   eq("กะยาว ไม่ขอ → OT 0 (ชม.9 เป็น regular)", longNo.ot_minutes, 0);
   const longSkip = computeLineForEmployee({ ...longBase, employee: { ...ftMonthly(30000), track_attendance: 1 }, breakSkipDates: skip });
   eq("กะยาว break-skip → OT 120 เฉพาะพัก (ไม่ใช่ 180)", longSkip.ot_minutes, 120);
+
+  // ขอทำงานบางส่วนของช่วงพัก (owner 2026-12-10): พัก 12:00–14:00 (หัก 120) แต่ทำ 13:00–14:00 = 60 นาที → คืนเวลาพักแค่ 60
+  const emp = { ...ftMonthly(30000), track_attendance: 1 };
+  const part60 = computeLineForEmployee({ ...base, employee: emp, breakSkipDates: skip, breakSkipMinutes: new Map([[D, 60]]) });
+  eq("ทำครึ่งหนึ่งของพัก (60 จาก 120) → หักพักเหลือ 60", part60.break_deducted_minutes, 60);
+  eq("ทำครึ่งหนึ่งของพัก → OT 60 นาที (ไม่ใช่ 120)", part60.ot_minutes, 60);
+  eq("ทำครึ่งหนึ่งของพัก → regular ยัง 480", part60.regular_minutes, 480);
+  const part30 = computeLineForEmployee({ ...base, employee: ptHourly(50), breakSkipDates: skip, breakSkipMinutes: new Map([[D, 30]]) });
+  okv("PT ทำ 30 นาทีของพัก → หักพัก 90, OT 30", `${part30.break_deducted_minutes}/${part30.ot_minutes}`, "90/30");
+  const partBig = computeLineForEmployee({ ...base, employee: emp, breakSkipDates: skip, breakSkipMinutes: new Map([[D, 500]]) });
+  okv("ช่วงที่ขอเกินเวลาพักที่หัก → คืนไม่เกินที่หัก (หัก 0, OT 120)", `${partBig.break_deducted_minutes}/${partBig.ot_minutes}`, "0/120");
+  const partOther = computeLineForEmployee({ ...base, employee: emp, breakSkipDates: skip, breakSkipMinutes: new Map([["2026-06-02", 60]]) });
+  okv("ช่วงของวันอื่นไม่กระทบวันนี้ → คืนทั้งพัก (หัก 0, OT 120)", `${partOther.break_deducted_minutes}/${partOther.ot_minutes}`, "0/120");
+  const partOverride = computeLineForEmployee({ ...base, employee: emp, breakSkipDates: skip, breakSkipMinutes: new Map([[D, 60]]), fieldOverridesByDate: new Map([[D, { break_min: 90 }]]) });
+  eq("break_min override ของแอดมินยังชนะ (หัก 90)", partOverride.break_deducted_minutes, 90);
+  const partExec = computeLineForEmployee({ ...base, employee: { ...ftMonthly(30000), track_attendance: 0 }, breakSkipDates: skip, breakSkipMinutes: new Map([[D, 60]]) });
+  eq("ผู้บริหารไม่กระทบ (OT 0)", partExec.ot_minutes, 0);
 }
 
 // 8b. เข้างานก่อนเวลาตามมอบหมาย — ต้องได้รับอนุมัติก่อนถึงจะนับเป็น OT

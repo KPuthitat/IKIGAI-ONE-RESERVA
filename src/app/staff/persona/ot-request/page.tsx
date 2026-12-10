@@ -39,15 +39,15 @@ export default function StaffOtRequestPage() {
        FROM ot_requests WHERE user_id = ? AND work_date >= ? ORDER BY work_date DESC LIMIT 40`
   ).all(user.id, since) as Array<{ work_date: string; requested_from: string | null; requested_until: string; status: string; early_status: string | null; is_backdated: number; backdate_reason: string | null; est_cost: number | null }>;
   const bs = db.prepare(
-    `SELECT work_date, break_label, status, is_backdated, reason FROM break_skip_requests WHERE user_id = ? AND work_date >= ? ORDER BY work_date DESC LIMIT 40`
-  ).all(user.id, since) as Array<{ work_date: string; break_label: string | null; status: string; is_backdated: number; reason: string | null }>;
+    `SELECT work_date, break_label, status, is_backdated, reason, from_time, until_time FROM break_skip_requests WHERE user_id = ? AND work_date >= ? ORDER BY work_date DESC LIMIT 40`
+  ).all(user.id, since) as Array<{ work_date: string; break_label: string | null; status: string; is_backdated: number; reason: string | null; from_time: string | null; until_time: string | null }>;
 
   const mine: MyRow[] = [];
   for (const r of ot) {
     if (r.requested_from) mine.push({ key: `e${r.work_date}`, date: r.work_date, kind: "before", detail: `เข้า ${r.requested_from}`, status: r.early_status ?? "pending", backdated: !!r.is_backdated, reason: r.backdate_reason, cost: r.est_cost });
     if (r.requested_until) mine.push({ key: `l${r.work_date}`, date: r.work_date, kind: "after", detail: `ออก ${r.requested_until}`, status: r.status, backdated: !!r.is_backdated, reason: r.backdate_reason, cost: r.est_cost });
   }
-  for (const r of bs) mine.push({ key: `b${r.work_date}`, date: r.work_date, kind: "break", detail: `ไม่พัก ${r.break_label ?? ""}`, status: r.status, backdated: !!r.is_backdated, reason: r.reason, cost: null });
+  for (const r of bs) mine.push({ key: `b${r.work_date}`, date: r.work_date, kind: "break", detail: r.from_time && r.until_time ? `ทำช่วงพัก ${r.from_time}–${r.until_time} (พัก ${r.break_label ?? ""})` : `ไม่พัก ${r.break_label ?? ""}`, status: r.status, backdated: !!r.is_backdated, reason: r.reason, cost: null });
   mine.sort((a, b) => (a.date < b.date ? 1 : -1));
 
   return (

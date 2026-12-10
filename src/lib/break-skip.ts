@@ -27,6 +27,9 @@ export type BreakSkipRow = {
   created_at: string;
   /** 1 = filed after the break started / for a past day (needs a reason). */
   is_backdated: number;
+  /** The part of the break actually worked ('HH:MM'); both NULL = the whole break. */
+  from_time: string | null;
+  until_time: string | null;
 };
 
 /** Today's date + wall-clock minutes in Asia/Bangkok. */
@@ -46,7 +49,7 @@ export function hhmmToMin(hhmm: string | null | undefined): number | null {
 
 export type CreateBreakSkipError =
   | "already_approved" | "no_active_branch" | "not_today" | "no_break" | "too_late"
-  | "reason_required" | "not_worked";
+  | "reason_required" | "not_worked" | "bad_range";
 
 /** A past request is accepted for this long after the clock-out (owner 2026-12-09). */
 export const BACKDATE_WINDOW_HOURS = 24;
@@ -87,7 +90,7 @@ export function windowReferenceMs(db: Database.Database, userId: number, branchI
  */
 export function createBreakSkipRequest(
   db: Database.Database,
-  args: { userId: number; workDate: string; branchId: number | null; reason: string | null }
+  args: { userId: number; workDate: string; branchId: number | null; reason: string | null; from?: string | null; until?: string | null }
 ): { id: number } | { error: CreateBreakSkipError } {
   if (args.branchId == null) return { error: "no_active_branch" };
   const now = bkkNow();
@@ -111,6 +114,12 @@ export function createBreakSkipRequest(
     }
     if ((args.reason?.trim().length ?? 0) < 5) return { error: "reason_required" };
   }
+  // Only part of the break worked (owner 2026-12-10)? Then the range must sit inside the break window; no range = the whole break.
+  const rf = args.from?.trim() || null, ru = args.until?.trim() || null;
+  if (rf || ru) {
+    const a = hhmmToMin(rf), b = hhmmToMin(ru), ws = hhmmToMin(win.start), we = hhmmToMin(win.end);
+    if (a == null || b == null || ws == null || we == null || b <= a || a < ws || b > we) return { error: "bad_range" };
+  }
   const label = `${win.start}–${win.end}`;
 
   const existing = db.prepare(
@@ -122,16 +131,16 @@ export function createBreakSkipRequest(
   if (existing) {
     db.prepare(`
       UPDATE break_skip_requests
-      SET branch_id = ?, break_label = ?, reason = ?, is_backdated = ?, status = 'pending',
+      SET branch_id = ?, break_label = ?, reason = ?, is_backdated = ?, from_time = ?, until_time = ?, status = 'pending',
           decided_by = NULL, decided_at = NULL, decision_note = NULL, created_at = ?
       WHERE id = ?
-    `).run(args.branchId, label, reason, backdated ? 1 : 0, new Date().toISOString(), existing.id);
+    `).run(args.branchId, label, reason, backdated ? 1 : 0, rf, ru, new Date().toISOString(), existing.id);
     return { id: existing.id };
   }
   const r = db.prepare(`
-    INSERT INTO break_skip_requests (user_id, branch_id, work_date, break_label, reason, is_backdated, status, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)
-  `).run(args.userId, args.branchId, args.workDate, label, reason, backdated ? 1 : 0, new Date().toISOString());
+    INSERT INTO break_skip_requests (user_id, branch_id, work_date, break_label, reason, is_backdated, from_time, until_time, status, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+  `).run(args.userId, args.branchId, args.workDate, label, reason, backdated ? 1 : 0, rf, ru, new Date().toISOString());
   return { id: Number(r.lastInsertRowid) };
 }
 

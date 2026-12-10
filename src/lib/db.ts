@@ -869,6 +869,9 @@ function runMigrations(db: Database.Database): void {
     if (!bsCols.some((c) => c.name === "is_backdated")) {
       db.exec("ALTER TABLE break_skip_requests ADD COLUMN is_backdated INTEGER NOT NULL DEFAULT 0");
     }
+    // Part of the break actually worked (owner 2026-12-10): NULL/NULL = the whole break (every older request); otherwise only these minutes of the break are given back as worked time.
+    if (!bsCols.some((c) => c.name === "from_time")) db.exec("ALTER TABLE break_skip_requests ADD COLUMN from_time TEXT");
+    if (!bsCols.some((c) => c.name === "until_time")) db.exec("ALTER TABLE break_skip_requests ADD COLUMN until_time TEXT");
   }
 
   // early_leave_requests (owner 2026-07-30) — a staffer who redeemed the free

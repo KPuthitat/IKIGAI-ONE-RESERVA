@@ -23,7 +23,7 @@ export type { OtKind, OtTiming };
 
 export type OtFileError =
   | "no_active_branch" | "too_old" | "too_far" | "period_paid" | "bad_time" | "no_ot" | "no_shift"
-  | "reason_required" | "not_worked" | "window_passed" | "already_approved" | "no_break" | "break_date";
+  | "reason_required" | "not_worked" | "bad_break_range" | "window_passed" | "already_approved" | "no_break" | "break_date";
 
 export const OT_FILE_MESSAGES: Record<OtFileError, string> = {
   no_active_branch: "ยังไม่ได้เลือกสาขา — กรุณาลงเวลาเข้างานก่อน",
@@ -35,6 +35,7 @@ export const OT_FILE_MESSAGES: Record<OtFileError, string> = {
   no_shift: "วันนั้นไม่มีกะในตาราง",
   reason_required: "ขอย้อนหลังต้องใส่เหตุผล (อย่างน้อย 5 ตัวอักษร)",
   not_worked: "ไม่พบการลงเวลาเข้างานของวันนั้น",
+  bad_break_range: "ช่วงที่ทำงานต้องอยู่ภายในเวลาพัก (เริ่มก่อนสิ้นสุด)",
   window_passed: "เกิน 24 ชม. หลังกดออกงานแล้ว — ขอย้อนหลังไม่ได้ ให้แจ้งหัวหน้า",
   already_approved: "วันนั้นได้รับอนุมัติแล้ว",
   no_break: "วันนั้นไม่มีเวลาพักในตารางเวร",
@@ -68,11 +69,11 @@ export function fileOtRequest(
 
   if (a.kind === "break") {
     if (a.workDate > now.date) return { ok: false, error: "break_date" };
-    const r = createBreakSkipRequest(db, { userId: a.userId, workDate: a.workDate, branchId, reason });
+    const r = createBreakSkipRequest(db, { userId: a.userId, workDate: a.workDate, branchId, reason, from: a.from ?? null, until: a.until ?? null });
     if ("error" in r) {
       const map: Record<string, OtFileError> = {
         already_approved: "already_approved", no_break: "no_break", too_late: "window_passed",
-        reason_required: "reason_required", not_worked: "not_worked", not_today: "break_date", no_active_branch: "no_active_branch"
+        reason_required: "reason_required", not_worked: "not_worked", not_today: "break_date", no_active_branch: "no_active_branch", bad_range: "bad_break_range"
       };
       return { ok: false, error: map[r.error] ?? "bad_time" };
     }
