@@ -149,9 +149,10 @@ export type PlanMonth = { ym: string; basis: SalesBasis; cells: Record<string, P
 export type PlanTable = { year: number; lines: PlanLine[]; pcts: PlanPcts; months: PlanMonth[] };
 
 /** Actual spend of one month by plan line (the same attribution as the 100% rule bar). */
-function actualByKey(branchId: number, ym: string): Record<string, number> {
+export function actualByKey(branchId: number, ym: string, throughIso?: string): Record<string, number> {
   const [y, m] = ym.split("-").map(Number);
-  const last = `${ym}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0")}`;
+  const monthEnd = `${ym}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0")}`;
+  const last = throughIso && throughIso >= `${ym}-01` && throughIso < monthEnd ? throughIso : monthEnd;   // month to date when a day is given
   const codeOf = new Map(listCategories().map((c) => [c.name, c]));
   const out: Record<string, number> = {};
   for (const r of spendInRange({ branchId, start: `${ym}-01`, end: last })) {
