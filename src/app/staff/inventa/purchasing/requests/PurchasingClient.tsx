@@ -89,23 +89,26 @@ export default function PurchasingClient({ openPrId }: { openPrId: number | null
           ))}
         </div>
         {prs.length === 0 ? <div className="text-sm text-slate-400 py-6 text-center">ไม่มีรายการ</div> : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead><tr className="text-left text-xs text-slate-500 border-b"><th className="py-1.5 pr-3">เลขที่</th><th className="pr-3">เรื่อง</th><th className="pr-3">สาขา</th><th className="pr-3">ประเภท/หมวด</th><th className="pr-3 text-right">ยอดรวม</th><th className="pr-3">ผู้ขอ</th><th>สถานะ</th></tr></thead>
+          <div>
+            <p className="mb-1 text-[11px] text-slate-400 md:hidden">เลื่อนซ้าย–ขวาเพื่อดูคอลัมน์อื่น →</p>
+            <div className="overflow-x-auto -mx-1 px-1 pb-1">
+            <table className="w-full min-w-[900px] text-sm">
+              <thead><tr className="text-left text-xs text-slate-500 border-b"><th className="py-2 pr-5 whitespace-nowrap">เลขที่</th><th className="pr-5 min-w-[16rem]">เรื่อง</th><th className="pr-5 whitespace-nowrap">สาขา</th><th className="pr-5 min-w-[12rem]">ประเภท/หมวด</th><th className="pr-5 text-right whitespace-nowrap">ยอดรวม</th><th className="pr-5 whitespace-nowrap">ผู้ขอ</th><th className="whitespace-nowrap">สถานะ</th></tr></thead>
               <tbody>
                 {prs.map((p) => (
                   <tr key={p.id} onClick={() => setDetailId(p.id)} className="border-b border-slate-100 last:border-0 hover:bg-slate-50 cursor-pointer">
-                    <td className="py-2 pr-3 whitespace-nowrap font-medium text-brand">{p.prNo}{p.poNo && <span className="block text-[11px] text-slate-400">{p.poNo}</span>}</td>
-                    <td className="pr-3">{p.title}{p.overBudget && <span className="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-bold">เกินงบ</span>}</td>
-                    <td className="pr-3 whitespace-nowrap">{p.branchName}</td>
-                    <td className="pr-3 text-xs"><span className={`tag ${p.kind === "capex" ? "tag-info" : "tag-mute"} mr-1`}>{KIND_LABEL[p.kind]}</span>{p.category}</td>
-                    <td className="pr-3 text-right tabular-nums">{fmtMoney(p.total)}</td>
-                    <td className="pr-3 whitespace-nowrap">{p.requestedByName}</td>
-                    <td><span className={`tag ${STATUS[p.status].cls}`}>{STATUS[p.status].label}</span></td>
+                    <td className="py-3 pr-5 whitespace-nowrap font-medium text-brand">{p.prNo}{p.poNo && <span className="block text-[11px] text-slate-400">{p.poNo}</span>}</td>
+                    <td className="pr-5 min-w-[16rem]">{p.title}{p.overBudget && <span className="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-bold">เกินงบ</span>}</td>
+                    <td className="pr-5 whitespace-nowrap">{p.branchName}</td>
+                    <td className="pr-5 text-xs min-w-[12rem]"><span className={`tag whitespace-nowrap ${p.kind === "capex" ? "tag-info" : "tag-mute"} mr-1`}>{KIND_LABEL[p.kind]}</span><span className="block mt-1 text-slate-600">{p.category}</span></td>
+                    <td className="pr-5 text-right tabular-nums whitespace-nowrap">{fmtMoney(p.total)}</td>
+                    <td className="pr-5 whitespace-nowrap">{p.requestedByName}</td>
+                    <td className="whitespace-nowrap"><span className={`tag whitespace-nowrap ${STATUS[p.status].cls}`}>{STATUS[p.status].label}</span></td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
         )}
       </div>
