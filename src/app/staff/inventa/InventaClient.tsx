@@ -218,34 +218,34 @@ export default function InventaClient({
             RESERVA scanner button on mobile). */}
         <button type="button"
           onClick={() => setScanCam(true)}
-          className="w-full text-sm px-4 py-2.5 rounded-lg border border-brand text-brand font-bold hover:bg-rose-50">
+          className="w-full min-h-[44px] text-sm px-4 py-2.5 rounded-lg border border-brand text-brand font-bold hover:bg-rose-50">
           {t("inv.btn.scanQr")}
         </button>
 
-        {/* Primary actions — 2-up grid on mobile, inline from sm up.
+        {/* Primary actions — stacked top to bottom on mobile (owner 2026-12-10), inline from sm up.
             Import stays visible here (it's step 1 of the workflow). */}
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
+        <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-2">
           <button type="button"
             onClick={() => setAdding({})}
-            className="text-sm px-4 py-2 rounded-full bg-brand text-white font-bold hover:opacity-90">
+            className="min-h-[44px] flex items-center justify-center text-sm px-4 py-2 rounded-full bg-brand text-white font-bold hover:opacity-90">
             {t("inv.btn.addItem")}
           </button>
           <Link href="/staff/inventa/count"
-            className="text-sm px-4 py-2 rounded-lg border border-emerald-300 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 font-bold text-center">
+            className="min-h-[44px] flex items-center justify-center text-sm px-4 py-2 rounded-lg border border-emerald-300 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 font-bold text-center">
             {t("inv.nav.count")}
           </Link>
           <Link href="/staff/inventa/orders"
-            className="text-sm px-4 py-2 rounded-lg border border-amber-300 text-amber-700 bg-amber-50 hover:bg-amber-100 font-bold text-center">
+            className="min-h-[44px] flex items-center justify-center text-sm px-4 py-2 rounded-lg border border-amber-300 text-amber-700 bg-amber-50 hover:bg-amber-100 font-bold text-center">
             {t("inv.nav.orders")}
           </Link>
           <button type="button"
             onClick={() => setShowImport(true)}
-            className="text-sm px-4 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50">
+            className="min-h-[44px] flex items-center justify-center text-sm px-4 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50">
             {t("inv.btn.importCsv")}
           </button>
           <button type="button"
             onClick={() => setShowSuppliers(true)}
-            className="text-sm px-4 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50">
+            className="min-h-[44px] flex items-center justify-center text-sm px-4 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50">
             {t("inv.btn.suppliers")} ({suppliers.length})
           </button>
         </div>
@@ -257,14 +257,14 @@ export default function InventaClient({
             <span className="transition-transform group-open:rotate-90">›</span>
             {t("inv.tools.more")}
           </summary>
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 mt-2">
+          <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-2 mt-2">
             <Link href="/staff/inventa/labels"
-              className="text-sm px-4 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 text-center">
+              className="min-h-[44px] flex items-center justify-center text-sm px-4 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 text-center">
               {t("inv.nav.qr")}
             </Link>
             {isSuperAdmin && (
               <Link href="/staff/inventa/settings"
-                className="text-sm px-4 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 text-center">
+                className="min-h-[44px] flex items-center justify-center text-sm px-4 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 text-center">
                 {t("inv.nav.settings")}
               </Link>
             )}
