@@ -369,3 +369,6 @@ h1, h2, h3, h4, summary, th, label, button, .btn, .btn-primary, .btn-secondary, 
 .nowrap-th { white-space: nowrap; }
 /* names and labels are set in bold / semibold / medium: balance them so a two-line name is not "long line + one word" */
 [class~="font-bold"], [class~="font-semibold"], [class~="font-medium"], [class~="font-extrabold"] { text-wrap: balance; }
+/* `text-wrap: balance` also resets text-wrap-mode to "wrap", which silently cancels white-space: nowrap on any bold / medium text
+   (owner 2026-12-10: "PR-2026-0001" broke into three lines although the cell was nowrap). Put nowrap back, later in the cascade at equal specificity. */
+[class~="whitespace-nowrap"], [class~="nowrap-th"], .nowrap-th { text-wrap: nowrap; }

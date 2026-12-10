@@ -90,15 +90,18 @@ export default function PrDetailModal({ id, me, memoSkipDefault, onClose, onChan
             {pr.overBudgetReason && <div className="sm:col-span-2 text-rose-700">เหตุผลขอเกินงบ: {pr.overBudgetReason}</div>}
           </div>
 
-          <table className="w-full">
-            <thead><tr className="text-left text-xs text-slate-500 border-b"><th className="py-1">#</th><th>รายการ</th><th className="text-right">จำนวน</th><th className="text-right">ราคา/หน่วย</th><th className="text-right">รวม</th></tr></thead>
-            <tbody>{items.map((i) => <tr key={i.lineNo} className="border-b border-slate-100 last:border-0"><td className="py-1 text-slate-400">{i.lineNo}</td><td>{i.description}{i.inventaItemId ? <span className="ml-1.5 rounded bg-emerald-100 text-emerald-800 text-[10px] px-1.5 py-0.5 align-middle">คลัง</span> : null}</td><td className="text-right tabular-nums">{i.qty}{i.unit ? ` ${i.unit}` : ""}</td><td className="text-right tabular-nums">{fmtMoney(i.unitPrice)}</td><td className="text-right tabular-nums">{fmtMoney(i.amount)}</td></tr>)}</tbody>
+          <p className="-mb-2 text-[11px] text-slate-400 sm:hidden">เลื่อนซ้าย–ขวาเพื่อดูจำนวนและราคา →</p>
+          <div className="overflow-x-auto -mx-1 px-1 pb-1">
+          <table className="w-full min-w-[640px]">
+            <thead><tr className="text-left text-xs text-slate-500 border-b"><th className="py-2 pr-3">#</th><th className="pr-4 min-w-[16rem]">รายการ</th><th className="px-3 text-right whitespace-nowrap">จำนวน</th><th className="px-3 text-right whitespace-nowrap">ราคา/หน่วย</th><th className="pl-3 text-right whitespace-nowrap">รวม</th></tr></thead>
+            <tbody>{items.map((i) => <tr key={i.lineNo} className="border-b border-slate-100 last:border-0 align-top"><td className="py-2.5 pr-3 text-slate-400">{i.lineNo}</td><td className="pr-4 py-2.5 min-w-[16rem]">{i.description}{i.inventaItemId ? <span className="ml-1.5 rounded bg-emerald-100 text-emerald-800 text-[10px] px-1.5 py-0.5 align-middle">คลัง</span> : null}</td><td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">{i.qty}{i.unit ? ` ${i.unit}` : ""}</td><td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">{fmtMoney(i.unitPrice)}</td><td className="pl-3 py-2.5 text-right tabular-nums whitespace-nowrap">{fmtMoney(i.amount)}</td></tr>)}</tbody>
             <tfoot className="text-right text-slate-600">
               <tr><td colSpan={4} className="pt-2">ก่อน VAT</td><td className="pt-2 tabular-nums">{fmtMoney(pr.subtotal)}</td></tr>
               {pr.vatRate > 0 && <tr><td colSpan={4}>VAT {pr.vatRate}%</td><td className="tabular-nums">{fmtMoney(pr.vatAmount)}</td></tr>}
               <tr className="font-bold text-slate-800"><td colSpan={4}>รวมทั้งสิ้น</td><td className="tabular-nums">฿{fmtMoney(pr.total)}</td></tr>
             </tfoot>
           </table>
+          </div>
 
           <BudgetImpactCard impact={impact} pr={pr} />
 

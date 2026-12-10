@@ -254,6 +254,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         { href: "/admin/accounta/daybook", label: "บัญชีรายรับรายจ่าย" },
         { href: "/admin/accounta/rule-months", label: "กฎ 100% รายเดือน (1–12)" },
         { href: "/admin/accounta/budget-plan", label: "แผนงบประมาณตามกฎ 100%" },
+        { href: "/admin/accounta/budget-boxes", label: "กล่องงบประมาณ (คงเหลือ · กล่องกำไร)" },
         ...(canModule(user, "reporta.manage") ? [{ href: "/admin/reporta/reconcile", label: "ตรวจยอดขายสองระบบ" }, { href: "/admin/reporta/joint", label: "ยอดขายเทียบต้นทุน" }] : []),
         { href: "/admin/accounta/inbox", label: "เอกสารรอลงบัญชี" },
         { href: "/admin/accounta/expenses", label: "รายจ่าย" },
