@@ -25,6 +25,7 @@ export default function ReceiveModal({ pr, items, paymentMethods, onClose, onDon
   const [dueDate, setDueDate] = useState("");
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
+  const [noBill, setNoBill] = useState(false);   // no bill yet: book now, tagged "รอเอกสาร", tick it off in ACCOUNTA when it arrives
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -42,14 +43,14 @@ export default function ReceiveModal({ pr, items, paymentMethods, onClose, onDon
   }, [items, qty, price, pr.vatRate, pr.total]);
 
   const reasonOk = !calc.differs || reason.trim().length >= 5;
-  const invoiceOk = /^\d{4}-\d{2}-\d{2}$/.test(invoiceDate) && invoiceDate <= today() && (!hasTax || invoiceNo.trim() !== "");
+  const invoiceOk = /^\d{4}-\d{2}-\d{2}$/.test(invoiceDate) && invoiceDate <= today() && (noBill || !hasTax || invoiceNo.trim() !== "");
   const canSave = !busy && !calc.bad && calc.total > 0 && reasonOk && invoiceOk && (pay === "unpaid" || method !== "") && (dueMode !== "date" || pay === "paid" || dueDate !== "");
 
   async function save() {
     setBusy(true); setErr(null);
     const r = await api(apiUrl(URL_), { method: "POST", body: { action: "receive_check", id: pr.id, receive: {
       note, lines: calc.rows.map((x) => ({ line_no: x.i.lineNo, qty: x.q, unit_price: x.p })), invoice_no: invoiceNo, invoice_date: invoiceDate, has_tax_invoice: hasTax,
-      payment_status: pay, payment_method: pay === "paid" ? method : null, paid_date: pay === "paid" ? invoiceDate : null, due_mode: pay === "unpaid" ? dueMode : null, due_date: pay === "unpaid" && dueMode === "date" ? dueDate : null, diff_reason: reason } } });
+      payment_status: pay, payment_method: pay === "paid" ? method : null, paid_date: pay === "paid" ? invoiceDate : null, due_mode: pay === "unpaid" ? dueMode : null, due_date: pay === "unpaid" && dueMode === "date" ? dueDate : null, diff_reason: reason, bill_pending: noBill } } });
     setBusy(false);
     if (!r.ok) { setErr(r.j.message ?? "บันทึกไม่สำเร็จ"); return; }
     await onDone(); onClose();
@@ -95,10 +96,14 @@ export default function ReceiveModal({ pr, items, paymentMethods, onClose, onDon
               </label>
             )}
 
+            <label className={`flex min-h-[44px] items-start gap-2 rounded-xl border p-3 text-sm ${noBill ? "border-amber-400 bg-amber-50" : "border-slate-200"}`}>
+              <input type="checkbox" className="mt-0.5 h-5 w-5" checked={noBill} onChange={(e) => setNoBill(e.target.checked)} />
+              <span><b>ยังไม่ได้รับบิล</b> — ลงยอดใน ACCOUNTA ไปก่อน ติดป้าย “รอเอกสาร” แล้วค่อยติ๊กว่าได้บิลแล้วทีหลัง (ในใบขอซื้อนี้หรือใน ACCOUNTA)<span className="block text-xs text-slate-500">วันที่ลงรายจ่ายใช้วันที่ด้านล่าง ไม่ต้องกรอกเลขที่บิล</span></span>
+            </label>
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block text-xs font-medium text-slate-600">วันที่ตามใบกำกับภาษี (วันที่ลงรายจ่าย)<input type="date" className="input mt-1 w-full" max={today()} value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} /></label>
-              <label className="block text-xs font-medium text-slate-600">เลขที่ใบกำกับภาษี / บิล{hasTax ? " *" : ""}<input className="input mt-1 w-full" maxLength={60} value={invoiceNo} onChange={(e) => setInvoiceNo(e.target.value)} /></label>
-              <label className="flex min-h-[44px] items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" className="h-5 w-5" checked={hasTax} onChange={(e) => setHasTax(e.target.checked)} />เป็นใบกำกับภาษี (ใช้ภาษีซื้อได้)</label>
+              <label className="block text-xs font-medium text-slate-600">{noBill ? "วันที่รับของ/บริการ (วันที่ลงรายจ่าย)" : "วันที่ตามใบกำกับภาษี (วันที่ลงรายจ่าย)"}<input type="date" className="input mt-1 w-full" max={today()} value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} /></label>
+              {!noBill && <label className="block text-xs font-medium text-slate-600">เลขที่ใบกำกับภาษี / บิล{hasTax ? " *" : ""}<input className="input mt-1 w-full" maxLength={60} value={invoiceNo} onChange={(e) => setInvoiceNo(e.target.value)} /></label>}
+              {!noBill && <label className="flex min-h-[44px] items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" className="h-5 w-5" checked={hasTax} onChange={(e) => setHasTax(e.target.checked)} />เป็นใบกำกับภาษี (ใช้ภาษีซื้อได้)</label>}
             </div>
 
             <div className="space-y-2 rounded-xl border border-slate-200 p-3">

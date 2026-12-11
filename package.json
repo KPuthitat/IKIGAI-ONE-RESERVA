@@ -36,6 +36,7 @@
     "test:budget-presets": "node --import tsx scripts/test-budget-presets.ts",
     "test:pr-capacity": "node --import tsx scripts/test-pr-capacity.ts",
     "test:pr-dept": "node --import tsx scripts/test-pr-dept.ts",
+    "test:pr-lump": "node --import tsx scripts/test-pr-lump.ts",
     "test:receive-invoice": "node --import tsx scripts/test-receive-invoice.ts",
     "test:food-cert": "node --import tsx scripts/test-food-cert.ts",
     "test:budget-plan": "node --import tsx scripts/test-budget-plan.ts",

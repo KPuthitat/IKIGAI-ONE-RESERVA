@@ -22,13 +22,14 @@ export type PrStatus = "draft" | "submitted" | "approved" | "rejected" | "ordere
 
 export type PurchasingErrorCode =
   | "not_found" | "forbidden" | "bad_status" | "no_items" | "invalid_item" | "invalid_category" | "invalid_vendor" | "invalid_amount"
-  | "over_budget_reason_required" | "memo_skip_reason_required" | "reject_note_required" | "own_request" | "not_authorised" | "over_limit" | "bad_capacity" | "invalid_department" | "bill_invalid" | "bill_taken" | "no_bills" | "invalid_branch" | "compare_required" | "receive_diff_reason_required" | "invoice_invalid" | "invoice_duplicate" | "receive_empty";
+  | "over_budget_reason_required" | "memo_skip_reason_required" | "reject_note_required" | "own_request" | "not_authorised" | "over_limit" | "bad_capacity" | "invalid_department" | "bill_invalid" | "bill_taken" | "no_bills" | "invalid_branch" | "compare_required" | "receive_diff_reason_required" | "invoice_invalid" | "invoice_duplicate" | "receive_empty" | "lump_invalid";
 export class PurchasingError extends Error { constructor(public code: PurchasingErrorCode, public detail?: string) { super(code); } }
 export const PURCHASING_ERROR_TH: Record<PurchasingErrorCode, string> = {
   not_found: "ไม่พบรายการ",
   receive_diff_reason_required: "จำนวนที่รับหรือยอดตามใบกำกับไม่ตรงกับใบขอซื้อ ต้องเขียนเหตุผลก่อนบันทึก",
   invoice_invalid: "ข้อมูลใบกำกับภาษีไม่ถูกต้อง (ต้องมีเลขที่เอกสารถ้าเป็นใบกำกับภาษี วันที่ต้องเป็นวันจริงและไม่เกินวันนี้)",
   invoice_duplicate: "มีบิลเลขที่นี้ของผู้ขายรายนี้ในบัญชีแล้ว (กันบันทึกซ้ำ)",
+  lump_invalid: "ใบขอซื้อแบบใส่ยอดรวมต้องเลือก/ระบุผู้ขาย ใส่ยอดเงินมากกว่า 0 และพิมพ์รายละเอียดอย่างน้อย 5 ตัวอักษร",
   receive_empty: "ยอดรวมที่รับเป็นศูนย์ — ถ้าไม่ได้รับของให้ยกเลิกใบขอซื้อแทน",
   forbidden: "ไม่มีสิทธิ์ทำรายการนี้",
   bad_status: "สถานะปัจจุบันทำรายการนี้ไม่ได้",
@@ -190,6 +191,8 @@ export type PrInput = {
   memoSkipReason?: string;
   /** The department on the branch's org chart this PR is for (empty = not specified). */
   department?: string;
+  /** Lump-sum mode (owner 2026-12-11): no itemised lines — one amount (before VAT) and a typed description. Needs a vendor. */
+  lumpSum?: { amount: number; note: string } | null;
 };
 export type PrRow = {
   id: number; prNo: string; branchId: number; branchName: string; kind: Kind; category: string; title: string; reason: string; neededDate: string | null;
@@ -197,7 +200,7 @@ export type PrRow = {
   overBudget: boolean; overBudgetReason: string; requestedBy: number; requestedByName: string; submittedAt: string | null;
   decidedBy: number | null; decidedByName: string | null; decidedAt: string | null; decisionNote: string; createdAt: string; poNo: string | null;
   payAccountId: number | null; payAccountName: string | null; memoId: number | null;
-  delegatedFor: number | null; delegatedForName: string | null; memoSkipReason: string; department: string;
+  delegatedFor: number | null; delegatedForName: string | null; memoSkipReason: string; department: string; lumpSum: boolean; lumpNote: string;
 };
 type PrDb = {
   id: number; pr_no: string; branch_id: number; branch_name: string; kind: Kind; category: string; title: string; reason: string; needed_date: string | null;
@@ -205,7 +208,7 @@ type PrDb = {
   over_budget: number; over_budget_reason: string; requested_by: number; requested_by_name: string; submitted_at: string | null;
   decided_by: number | null; decided_by_name: string | null; decided_at: string | null; decision_note: string; created_at: string; po_no: string | null;
   pay_account_id: number | null; pay_account_name: string | null; memo_id: number | null;
-  delegated_for: number | null; delegated_for_name: string | null; memo_skip_reason: string | null; department: string | null;
+  delegated_for: number | null; delegated_for_name: string | null; memo_skip_reason: string | null; department: string | null; lump_sum: number | null; lump_note: string | null;
 };
 const PR_SELECT = `SELECT p.*, b.name AS branch_name, ru.display_name AS requested_by_name, du.display_name AS decided_by_name, po.po_no AS po_no, ca.name AS pay_account_name, dfu.display_name AS delegated_for_name
   FROM purchase_requests p JOIN branches b ON b.id = p.branch_id JOIN users ru ON ru.id = p.requested_by
@@ -217,7 +220,7 @@ const toRow = (r: PrDb): PrRow => ({
   overBudget: r.over_budget === 1, overBudgetReason: r.over_budget_reason, requestedBy: r.requested_by, requestedByName: r.requested_by_name, submittedAt: r.submitted_at,
   decidedBy: r.decided_by, decidedByName: r.decided_by_name, decidedAt: r.decided_at, decisionNote: r.decision_note, createdAt: r.created_at, poNo: r.po_no,
   payAccountId: r.pay_account_id, payAccountName: r.pay_account_name, memoId: r.memo_id,
-  delegatedFor: r.delegated_for, delegatedForName: r.delegated_for_name, memoSkipReason: r.memo_skip_reason ?? "", department: r.department ?? ""
+  delegatedFor: r.delegated_for, delegatedForName: r.delegated_for_name, memoSkipReason: r.memo_skip_reason ?? "", department: r.department ?? "", lumpSum: r.lump_sum === 1, lumpNote: r.lump_note ?? ""
 });
 
 export function getPr(id: number): PrRow | null {
@@ -266,7 +269,13 @@ function prepare(input: PrInput, viewer: Viewer) {
   if (!categoryExists(input.category)) throw new PurchasingError("invalid_category");
   const title = (input.title ?? "").trim();
   if (!title || title.length > 200) throw new PurchasingError("invalid_item");
-  const items = cleanItems(input.items);
+  const lump = input.lumpSum ?? null;
+  // Lump-sum mode: one synthetic line carries the amount; the typed description is kept in lump_note.
+  const lumpNote = (lump?.note ?? "").trim().slice(0, 1000);
+  if (lump && (!(Number(lump.amount) > 0) || !Number.isFinite(Number(lump.amount)) || Number(lump.amount) > 100_000_000 || lumpNote.length < 5)) throw new PurchasingError("lump_invalid");
+  const items = lump
+    ? cleanItems([{ description: title.slice(0, 200), qty: 1, unit: "ยอดรวม", unit_price: Number(lump.amount) }])
+    : cleanItems(input.items);
   const vatRate = input.vatRate === 7 ? 7 : 0;
   const subtotal = round2(items.reduce((s, i) => s + i.amount, 0));
   const vatAmount = round2(subtotal * vatRate / 100);
@@ -277,7 +286,8 @@ function prepare(input: PrInput, viewer: Viewer) {
     if (!v) throw new PurchasingError("invalid_vendor");
     vendorName = v.name;
   }
-  return { items, vatRate, subtotal, vatAmount, total: round2(subtotal + vatAmount), title, vendorId, vendorName };
+  if (lump && !vendorId && !vendorName) throw new PurchasingError("lump_invalid");
+  return { items, vatRate, subtotal, vatAmount, total: round2(subtotal + vatAmount), title, vendorId, vendorName, lumpSum: lump ? 1 : 0, lumpNote: lump ? lumpNote : "" };
 }
 
 function writeItems(prId: number, items: ReturnType<typeof cleanItems>): void {
@@ -311,10 +321,10 @@ export function createPr(input: PrInput, viewer: Viewer): number {
   // Keyed through a delegation (not by the person's own admin right): remember whose acknowledgement it was.
   const delegatedFor = canActOnBranch(viewer, input.branchId) ? null : (activeDelegation(viewer.userId, input.branchId)?.supervisorUserId ?? null);
   return db.transaction(() => {
-    const id = Number(db.prepare(`INSERT INTO purchase_requests (pr_no, branch_id, kind, category, title, reason, needed_date, vendor_id, vendor_name, vat_rate, subtotal, vat_amount, total, over_budget_reason, requested_by, pay_account_id, delegated_for, memo_skip_reason, department)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    const id = Number(db.prepare(`INSERT INTO purchase_requests (pr_no, branch_id, kind, category, title, reason, needed_date, vendor_id, vendor_name, vat_rate, subtotal, vat_amount, total, over_budget_reason, requested_by, pay_account_id, delegated_for, memo_skip_reason, department, lump_sum, lump_note)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(nextNo("PR", "purchase_requests", "pr_no"), input.branchId, kindOfCategory(input.category), input.category, c.title, (input.reason ?? "").trim(), input.neededDate || null,
-        c.vendorId, c.vendorName, c.vatRate, c.subtotal, c.vatAmount, c.total, (input.overBudgetReason ?? "").trim(), viewer.userId, accountOrNull(input.payAccountId), delegatedFor, (input.memoSkipReason ?? "").trim().slice(0, 500), departmentOf(input.branchId, input.department, viewer.userId)).lastInsertRowid);
+        c.vendorId, c.vendorName, c.vatRate, c.subtotal, c.vatAmount, c.total, (input.overBudgetReason ?? "").trim(), viewer.userId, accountOrNull(input.payAccountId), delegatedFor, (input.memoSkipReason ?? "").trim().slice(0, 500), departmentOf(input.branchId, input.department, viewer.userId), c.lumpSum, c.lumpNote).lastInsertRowid);
     writeItems(id, c.items);
     return id;
   })();
@@ -343,9 +353,9 @@ export function updatePr(id: number, input: PrInput, viewer: Viewer): void {
   const db = getDb();
   db.transaction(() => {
     db.prepare(`UPDATE purchase_requests SET kind = ?, category = ?, title = ?, reason = ?, needed_date = ?, vendor_id = ?, vendor_name = ?, vat_rate = ?, subtotal = ?, vat_amount = ?, total = ?,
-                over_budget_reason = ?, pay_account_id = ?, memo_skip_reason = ?, department = ?, updated_at = datetime('now') WHERE id = ?`)
+                over_budget_reason = ?, pay_account_id = ?, memo_skip_reason = ?, department = ?, lump_sum = ?, lump_note = ?, updated_at = datetime('now') WHERE id = ?`)
       .run(kindOfCategory(input.category), input.category, c.title, (input.reason ?? "").trim(), input.neededDate || null, c.vendorId, c.vendorName, c.vatRate, c.subtotal, c.vatAmount, c.total,
-        (input.overBudgetReason ?? "").trim(), accountOrNull(input.payAccountId), (input.memoSkipReason ?? "").trim().slice(0, 500), departmentOf(cur.branchId, input.department), id);
+        (input.overBudgetReason ?? "").trim(), accountOrNull(input.payAccountId), (input.memoSkipReason ?? "").trim().slice(0, 500), departmentOf(cur.branchId, input.department), c.lumpSum, c.lumpNote, id);
     writeItems(id, c.items);
   })();
 }
@@ -517,12 +527,21 @@ export function receivePo(prId: number, note: string, viewer: Viewer): { stockLi
   return { stockLines };
 }
 
+/** The PR's vendor comes from INVENTA suppliers, but an ACCOUNTA bill points at ACCOUNTA vendors (a different table) — match by name, else leave it unset
+ *  (the vendor name is still written on the bill). Using the supplier id directly breaks the foreign key. */
+function accountaVendorId(name: string): number | null {
+  if (!name) return null;
+  return (getDb().prepare("SELECT id FROM accounta_vendors WHERE active = 1 AND name = ? COLLATE NOCASE ORDER BY id LIMIT 1").get(name) as { id: number } | undefined)?.id ?? null;
+}
+
 export type ReceiveInvoiceInput = {
   note?: string;
   lines: Array<{ lineNo: number; qty: number; unitPrice: number }>;   // what really arrived and the unit price on the invoice
   invoiceNo?: string; invoiceDate: string; hasTaxInvoice: boolean;
   paymentStatus: "paid" | "unpaid"; paymentMethod?: string | null; paidDate?: string | null; dueMode?: "on_receipt" | "cycle" | "date" | null; dueDate?: string | null;
   diffReason?: string;
+  /** No bill yet (owner 2026-12-11): book the expense now, tagged "รอเอกสาร" in ACCOUNTA, and tick it off when the bill arrives. */
+  billPending?: boolean;
 };
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const realDay = (iso: string) => ISO_DAY.test(iso) && new Date(`${iso}T00:00:00Z`).toISOString().slice(0, 10) === iso;
@@ -542,7 +561,7 @@ export function receiveWithInvoice(prId: number, input: ReceiveInvoiceInput, vie
   const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
   if (!realDay(input.invoiceDate) || input.invoiceDate > today) throw new PurchasingError("invoice_invalid");
   const invoiceNo = (input.invoiceNo ?? "").trim().slice(0, 60);
-  if (input.hasTaxInvoice && !invoiceNo) throw new PurchasingError("invoice_invalid");
+  if (input.billPending ? false : (input.hasTaxInvoice && !invoiceNo)) throw new PurchasingError("invoice_invalid");
   if (input.paymentStatus === "paid" && (input.paidDate && (!realDay(input.paidDate) || input.paidDate > today))) throw new PurchasingError("invoice_invalid");
 
   // every PR line is checked; a line not sent keeps the ordered quantity and price
@@ -562,7 +581,7 @@ export function receiveWithInvoice(prId: number, input: ReceiveInvoiceInput, vie
   const reason = (input.diffReason ?? "").trim().slice(0, 500);
   if (differs && reason.length < 5) throw new PurchasingError("receive_diff_reason_required");
   const vendor = (po.vendorName || cur.vendorName || "").trim();
-  if (input.hasTaxInvoice && invoiceNo && db.prepare("SELECT 1 FROM accounta_expenses WHERE invoice_no = ? COLLATE NOCASE AND COALESCE(vendor_name,'') = ? COLLATE NOCASE").get(invoiceNo, vendor)) throw new PurchasingError("invoice_duplicate");
+  if (!input.billPending && input.hasTaxInvoice && invoiceNo && db.prepare("SELECT 1 FROM accounta_expenses WHERE invoice_no = ? COLLATE NOCASE AND COALESCE(vendor_name,'') = ? COLLATE NOCASE").get(invoiceNo, vendor)) throw new PurchasingError("invoice_duplicate");
 
   const branch = db.prepare("SELECT company_id FROM branches WHERE id = ?").get(cur.branchId) as { company_id: number | null } | undefined;
   let expenseId = 0, stockLines = 0;
@@ -573,13 +592,13 @@ export function receiveWithInvoice(prId: number, input: ReceiveInvoiceInput, vie
     db.prepare("UPDATE purchase_requests SET status = 'received', updated_at = datetime('now') WHERE id = ?").run(prId);
     stockLines = applyPoStock(prId);
     expenseId = createExpense(viewer.userId, {
-      branch_id: cur.branchId, company_id: branch?.company_id ?? null, bill_date: input.invoiceDate, vendor_id: cur.vendorId, vendor_name: vendor || null,
-      doc_type: input.hasTaxInvoice ? "tax_invoice" : "cash_bill", category: cur.category, description: `${cur.prNo} ${cur.title}`.slice(0, 200),
-      amount_total: total, has_tax_invoice: input.hasTaxInvoice, vat_amount: vat, base_amount: subtotal,
+      branch_id: cur.branchId, company_id: branch?.company_id ?? null, bill_date: input.invoiceDate, vendor_id: accountaVendorId(vendor), vendor_name: vendor || null,
+      doc_type: input.hasTaxInvoice && !input.billPending ? "tax_invoice" : "cash_bill", category: cur.category, description: `${cur.prNo} ${cur.title}`.slice(0, 200),
+      amount_total: total, has_tax_invoice: input.hasTaxInvoice && !input.billPending, vat_amount: input.billPending ? 0 : vat, base_amount: input.billPending ? total : subtotal, awaiting_doc: !!input.billPending,
       payment_status: input.paymentStatus, payment_method: input.paymentStatus === "paid" ? (input.paymentMethod ?? null) : null,
       paid_date: input.paymentStatus === "paid" ? (input.paidDate || input.invoiceDate) : null,
       due_date: input.paymentStatus === "unpaid" && input.dueMode === "date" ? (input.dueDate || null) : null, due_mode: input.paymentStatus === "unpaid" ? (input.dueMode ?? "on_receipt") : null,
-      invoice_no: invoiceNo || null, note: `รับของจาก ${po.poNo}${differs ? ` · ไม่ตรงใบขอซื้อ: ${reason}` : ""}`.slice(0, 500)
+      invoice_no: invoiceNo || null, note: `รับของจาก ${po.poNo}${input.billPending ? " · ยังไม่ได้รับบิล (รอเอกสาร)" : ""}${differs ? ` · ไม่ตรงใบขอซื้อ: ${reason}` : ""}`.slice(0, 500)
     });
     db.prepare("INSERT INTO purchase_order_bills (po_id, expense_id, linked_by) VALUES (?, ?, ?)").run(po.id, expenseId, viewer.userId);
   })();
@@ -587,12 +606,12 @@ export function receiveWithInvoice(prId: number, input: ReceiveInvoiceInput, vie
   return { expenseId, total, difference, stockLines };
 }
 
-export type LinkedBill = { expenseId: number; billDate: string; vendorName: string; description: string; amount: number };
+export type LinkedBill = { expenseId: number; billDate: string; vendorName: string; description: string; amount: number; awaitingDoc?: boolean };
 export function listLinkedBills(prId: number): LinkedBill[] {
-  return (getDb().prepare(`SELECT e.id, e.bill_date, COALESCE(e.vendor_name, '') AS vendor_name, COALESCE(e.description, '') AS description, e.amount_total
+  return (getDb().prepare(`SELECT e.id, e.bill_date, COALESCE(e.vendor_name, '') AS vendor_name, COALESCE(e.description, '') AS description, e.amount_total, COALESCE(e.awaiting_doc, 0) AS awaiting_doc
       FROM purchase_order_bills pb JOIN purchase_orders po ON po.id = pb.po_id JOIN accounta_expenses e ON e.id = pb.expense_id WHERE po.pr_id = ? ORDER BY e.bill_date, e.id`).all(prId) as
-    Array<{ id: number; bill_date: string; vendor_name: string; description: string; amount_total: number }>)
-    .map((r) => ({ expenseId: r.id, billDate: r.bill_date, vendorName: r.vendor_name, description: r.description, amount: r.amount_total }));
+    Array<{ id: number; bill_date: string; vendor_name: string; description: string; amount_total: number; awaiting_doc: number }>)
+    .map((r) => ({ expenseId: r.id, billDate: r.bill_date, vendorName: r.vendor_name, description: r.description, amount: r.amount_total, awaitingDoc: r.awaiting_doc === 1 }));
 }
 
 /** Confirmed, unlinked bills of the same branch and category that could belong to this PR's PO. */
@@ -630,6 +649,15 @@ export function linkBills(prId: number, expenseIds: number[], viewer: Viewer): v
     }
   })();
   refreshClosed(prId);
+}
+
+/** The bill arrived (owner 2026-12-11): take the "รอเอกสาร" tag off an expense booked before its bill — only one linked to this PR. */
+export function markBillReceived(prId: number, expenseId: number, viewer: Viewer): void {
+  const pr = load(prId);
+  if (!canActOnBranch(viewer, pr.branchId)) throw new PurchasingError("forbidden");
+  const linked = getDb().prepare("SELECT 1 FROM purchase_order_bills pb JOIN purchase_orders po ON po.id = pb.po_id WHERE po.pr_id = ? AND pb.expense_id = ?").get(prId, expenseId);
+  if (!linked) throw new PurchasingError("bill_invalid");
+  getDb().prepare("UPDATE accounta_expenses SET awaiting_doc = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(expenseId);
 }
 
 export function unlinkBill(prId: number, expenseId: number, viewer: Viewer): void {
