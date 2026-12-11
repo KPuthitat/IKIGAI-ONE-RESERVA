@@ -455,8 +455,25 @@ export function decidePr(id: number, approve: boolean, note: string, viewer: Vie
     if (!approve) db.prepare("UPDATE purchase_requests SET status = 'rejected', decided_by = ?, decided_at = datetime('now'), decision_note = ?, updated_at = datetime('now') WHERE id = ?").run(viewer.userId, n, id);
     else if (approvalState(id).approved) db.prepare("UPDATE purchase_requests SET status = 'approved', decided_by = ?, decided_at = datetime('now'), decision_note = ?, updated_at = datetime('now') WHERE id = ?").run(viewer.userId, n, id);
   })();
+  const done = load(id);
+  if (done.status === "approved") autoIssuePo(done, viewer.userId);   // material PRs go straight to "ordered" (owner 2026-12-11)
   return load(id);
 }
+
+/** An approved material (GD) PR that names its vendor is ordered at once — the requester then only has to receive the goods (owner 2026-12-11). Other categories keep the manual PO. */
+function autoIssuePo(pr: PrRow, byUserId: number): void {
+  if (pr.category !== materialCategoryName() || !pr.vendorName.trim() || pr.status !== "approved") return;
+  const db = getDb();
+  if (db.prepare("SELECT 1 FROM purchase_orders WHERE pr_id = ?").get(pr.id)) return;
+  db.transaction(() => {
+    db.prepare("INSERT INTO purchase_orders (po_no, pr_id, vendor_id, vendor_name, total, expected_date, note, issued_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(nextNo("PO", "purchase_orders", "po_no"), pr.id, pr.vendorId, pr.vendorName, pr.total, pr.neededDate, "ออกใบสั่งซื้ออัตโนมัติหลังอนุมัติ", byUserId);
+    db.prepare("UPDATE purchase_requests SET status = 'ordered', updated_at = datetime('now') WHERE id = ?").run(pr.id);
+  })();
+}
+
+/** The person who keyed a material PR may receive its goods themselves (owner 2026-12-11: "พอได้ของ แม้ไม่ได้บิล น้องตัดเข้าบัญชีได้เลย"). */
+export const requesterMayReceive = (v: Viewer, pr: PrRow): boolean => pr.requestedBy === v.userId && pr.category === materialCategoryName();
 
 /** A rejected PR goes back to draft so it can be corrected and sent again. */
 export function reopenPr(id: number, viewer: Viewer): void {
@@ -553,7 +570,7 @@ const realDay = (iso: string) => ISO_DAY.test(iso) && new Date(`${iso}T00:00:00Z
  */
 export function receiveWithInvoice(prId: number, input: ReceiveInvoiceInput, viewer: Viewer): { expenseId: number; total: number; difference: number; stockLines: number } {
   const cur = load(prId);
-  if (!canActOnBranch(viewer, cur.branchId)) throw new PurchasingError("forbidden");
+  if (!canActOnBranch(viewer, cur.branchId) && !requesterMayReceive(viewer, cur)) throw new PurchasingError("forbidden");
   if (cur.status !== "ordered") throw new PurchasingError("bad_status");
   const db = getDb();
   const po = getPo(prId); if (!po) throw new PurchasingError("bad_status");
@@ -658,6 +675,44 @@ export function markBillReceived(prId: number, expenseId: number, viewer: Viewer
   const linked = getDb().prepare("SELECT 1 FROM purchase_order_bills pb JOIN purchase_orders po ON po.id = pb.po_id WHERE po.pr_id = ? AND pb.expense_id = ?").get(prId, expenseId);
   if (!linked) throw new PurchasingError("bill_invalid");
   getDb().prepare("UPDATE accounta_expenses SET awaiting_doc = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(expenseId);
+}
+
+export type BillMatch = { placeholderId: number; bill: LinkedBill; exact: boolean };
+const norm = (t: string | null | undefined) => (t ?? "").trim().toLowerCase();
+/**
+ * The real bills that probably belong to an expense booked "รอเอกสาร" for this PR (owner 2026-12-11): same branch and vendor, not linked to any PO and not itself
+ * waiting for a document, amount equal (or within 2%) and dated from a week before the receipt to 60 days after. Best match first.
+ */
+export function suggestBillMatches(prId: number): BillMatch[] {
+  const db = getDb();
+  const out: BillMatch[] = [];
+  const holders = db.prepare(`SELECT e.id, e.branch_id, e.bill_date, e.vendor_name, e.amount_total FROM purchase_order_bills pb JOIN purchase_orders po ON po.id = pb.po_id JOIN accounta_expenses e ON e.id = pb.expense_id
+                               WHERE po.pr_id = ? AND COALESCE(e.awaiting_doc, 0) = 1`).all(prId) as Array<{ id: number; branch_id: number; bill_date: string; vendor_name: string | null; amount_total: number }>;
+  for (const h of holders) {
+    const cands = db.prepare(`SELECT e.id, e.bill_date, COALESCE(e.vendor_name, '') AS vendor_name, COALESCE(e.description, '') AS description, e.amount_total FROM accounta_expenses e
+        WHERE e.branch_id = ? AND e.review_status = 'confirmed' AND COALESCE(e.awaiting_doc, 0) = 0 AND e.id != ? AND TRIM(COALESCE(e.vendor_name,'')) != '' AND lower(TRIM(e.vendor_name)) = ?
+          AND NOT EXISTS (SELECT 1 FROM purchase_order_bills pb WHERE pb.expense_id = e.id)
+          AND e.bill_date BETWEEN date(?, '-7 days') AND date(?, '+60 days') AND ABS(e.amount_total - ?) <= MAX(1.0, ? * 0.02)
+        ORDER BY ABS(e.amount_total - ?), e.bill_date LIMIT 5`).all(h.branch_id, h.id, norm(h.vendor_name), h.bill_date, h.bill_date, h.amount_total, h.amount_total, h.amount_total) as
+      Array<{ id: number; bill_date: string; vendor_name: string; description: string; amount_total: number }>;
+    for (const c of cands) out.push({ placeholderId: h.id, exact: Math.abs(c.amount_total - h.amount_total) < 0.005, bill: { expenseId: c.id, billDate: c.bill_date, vendorName: c.vendor_name, description: c.description, amount: c.amount_total } });
+  }
+  return out;
+}
+
+/** Pair the real bill with the "รอเอกสาร" entry: the real bill is linked to the PO and takes the place of the entry (which is removed, so the spend is not counted twice). */
+export function pairBill(prId: number, placeholderId: number, realId: number, viewer: Viewer): void {
+  const pr = load(prId);
+  if (!canActOnBranch(viewer, pr.branchId)) throw new PurchasingError("forbidden");
+  const po = getPo(prId); if (!po) throw new PurchasingError("bad_status");
+  if (!suggestBillMatches(prId).some((m) => m.placeholderId === placeholderId && m.bill.expenseId === realId)) throw new PurchasingError("bill_invalid");
+  const db = getDb();
+  db.transaction(() => {
+    db.prepare("DELETE FROM purchase_order_bills WHERE po_id = ? AND expense_id = ?").run(po.id, placeholderId);
+    db.prepare("INSERT INTO purchase_order_bills (po_id, expense_id, linked_by) VALUES (?, ?, ?)").run(po.id, realId, viewer.userId);
+    db.prepare("DELETE FROM accounta_expenses WHERE id = ? AND COALESCE(awaiting_doc, 0) = 1").run(placeholderId);
+  })();
+  refreshClosed(prId);
 }
 
 export function unlinkBill(prId: number, expenseId: number, viewer: Viewer): void {

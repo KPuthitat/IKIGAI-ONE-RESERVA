@@ -13,7 +13,7 @@ import { effectiveShiftStartForUserDate, scheduledShiftEndForUserDate } from "@/
 import { isWorkDateInPaidPeriod } from "@/lib/paid-period-lock";
 import { payCycleCheck, payCycleClosedMessage } from "@/lib/pay-cycle-lock";
 import { estimateOt, otBudget } from "@/lib/ot-budget";
-import { classifyOtQuota, type OtQuotaKind } from "@/lib/ot-quota";
+import { classifyOtQuota, otMonthCut, OT_BUDGET_CUT_MESSAGE, type OtQuotaKind } from "@/lib/ot-quota";
 import {
   createBreakSkipRequest
 } from "@/lib/break-skip";
@@ -23,7 +23,7 @@ export { otTiming };
 export type { OtKind, OtTiming };
 
 export type OtFileError =
-  | "no_active_branch" | "too_far" | "period_paid" | "pay_cycle_closed" | "bad_time" | "no_ot" | "no_shift"
+  | "no_active_branch" | "too_far" | "period_paid" | "pay_cycle_closed" | "ot_budget_cut" | "bad_time" | "no_ot" | "no_shift"
   | "reason_required" | "not_worked" | "bad_break_range" | "already_approved" | "no_break" | "break_date";
 
 export const OT_FILE_MESSAGES: Record<OtFileError, string> = {
@@ -31,6 +31,7 @@ export const OT_FILE_MESSAGES: Record<OtFileError, string> = {
   too_far: "ขอล่วงหน้าได้ไม่เกิน 30 วัน",
   period_paid: "วันนั้นอยู่ในรอบเงินเดือนที่จ่ายแล้ว ขอไม่ได้",
   pay_cycle_closed: "เกินรอบจ่ายแล้ว — บริษัทไม่จ่าย OT ย้อนหลัง จึงขอไม่ได้",
+  ot_budget_cut: OT_BUDGET_CUT_MESSAGE,
   bad_time: "กรอกเวลาให้ครบและถูกต้อง",
   no_ot: "เวลาที่ขอยังไม่เกินเวลาตามตาราง — ไม่มี OT ให้คิด",
   no_shift: "วันนั้นไม่มีกะในตาราง",
@@ -104,6 +105,12 @@ export function fileOtRequest(
     if (!worked) return { ok: false, error: "not_worked" };
     if ((reason?.length ?? 0) < 5) return { ok: false, error: "reason_required" };
   }
+
+  // Labour budget gone for the month → the request is cut before it is even filed (an executive may still open it as a special case).
+  try {
+    const est0 = estimateOt(a.userId, branchId, a.workDate, from, until);
+    if (otMonthCut({ userId: a.userId, branchId, workDate: a.workDate, estCost: est0.cost, todayIso: now.date })) return { ok: false, error: "ot_budget_cut", message: OT_BUDGET_CUT_MESSAGE };
+  } catch (e) { console.warn("[ot-file] budget cut check failed:", e); }
 
   const nowIso = new Date().toISOString();
   const back = timing === "backdated" ? 1 : 0;

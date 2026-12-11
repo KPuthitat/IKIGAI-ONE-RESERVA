@@ -54,3 +54,18 @@ export function classifyOtQuota(branchId: number, workDate: string, cost: number
 export function canApproveOverQuota(userId: number, branchId: number | null): boolean {
   return executivesFor(branchId).includes(userId);
 }
+
+export const OT_BUDGET_CUT_MESSAGE = "งบค่าแรงของเดือนนี้เต็มแล้ว — ระบบตัดโควตา OT จึงขอเพิ่มไม่ได้ (ผู้บริหารเปิดให้เป็นกรณีพิเศษได้)";
+
+/**
+ * "ถ้างบจ้างเกิน โอทีจะโดนตัด" (owner 2026-12-11): a request that would take the month past its OT envelope (labour budget − base labour − OT already asked) is refused
+ * for staff — unless an executive of the branch files it (special case). The person's own earlier request for the same day is not counted against it (it is being replaced).
+ */
+export function otMonthCut(a: { userId: number; branchId: number; workDate: string; estCost: number; todayIso: string }): boolean {
+  if (!(a.estCost > 0)) return false;
+  if (canApproveOverQuota(a.userId, a.branchId)) return false;
+  const bud = otBudget(a.branchId, a.workDate.slice(0, 7), a.todayIso);
+  if (bud.headroom == null) return false;   // no labour budget set: nothing to cut against
+  const own = getDb().prepare(`SELECT COALESCE(est_cost, 0) AS c FROM ot_requests WHERE user_id = ? AND work_date = ? AND (status IN ('approved','pending') OR early_status IN ('approved','pending'))`).get(a.userId, a.workDate) as { c: number } | undefined;
+  return a.estCost > bud.headroom + (own?.c ?? 0) + 0.004;
+}

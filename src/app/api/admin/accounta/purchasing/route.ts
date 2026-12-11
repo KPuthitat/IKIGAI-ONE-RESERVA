@@ -12,7 +12,7 @@ import { CAPEX_CATEGORY_NAME } from "@/lib/accounta";
 import { noticeFlex, pushIndividually } from "@/lib/special-duty-notify";
 import {
   approverRecipients, budgetImpact, cancelPr, createPr, decidePr, memoSkipDefault, receiveWithInvoice, setMemoSkipReason, getPo, getPr, isApprover, issuePo, linkBills, listItems, listLinkableBills, listLinkedBills, listPrs, markBillReceived,
-  receivePo, reopenPr, setBudget, submitPr, unlinkBill, updatePr, usageTable, userLine, type PrInput, type PrRow
+  receivePo, reopenPr, pairBill, suggestBillMatches, setBudget, submitPr, unlinkBill, updatePr, usageTable, userLine, type PrInput, type PrRow
 } from "@/lib/purchasing";
 import { awaitingOrDecidedBy, Body, purchasingError, purchasingGate, visibleBranches } from "@/lib/purchasing-api";
 import { notifyApprovers, notifyHodPrSubmitted, notifyHodPoIssued } from "@/lib/purchase-notify";
@@ -35,7 +35,7 @@ export async function GET(req: Request) {
   if (prId) {
     const pr = getPr(prId);
     if (!pr || !ids.includes(pr.branchId) || (g.positionOnly && !awaitingOrDecidedBy(prId, g.user.id))) return NextResponse.json({ error: "not_found" }, { status: 404 });
-    return NextResponse.json({ ok: true, flow: buildFlow({ prId }), authority: { ...approvalState(prId), myCapacities: pr.status === "submitted" ? capacitiesFor(g.user.id, approvalState(prId).rule, pr.branchId, pr.total, pr.department || null) : [] }, fund: fundWarning({ id: prId, payAccountId: pr.payAccountId, total: pr.total }), pr, items: listItems(prId), po: getPo(prId), bills: listLinkedBills(prId), linkable: ["ordered", "received", "closed"].includes(pr.status) ? listLinkableBills(prId) : [], impact: budgetImpact(pr), paymentMethods: listPaymentMethods().map((m) => m.name) });
+    return NextResponse.json({ ok: true, flow: buildFlow({ prId }), authority: { ...approvalState(prId), myCapacities: pr.status === "submitted" ? capacitiesFor(g.user.id, approvalState(prId).rule, pr.branchId, pr.total, pr.department || null) : [] }, fund: fundWarning({ id: prId, payAccountId: pr.payAccountId, total: pr.total }), pr, items: listItems(prId), po: getPo(prId), bills: listLinkedBills(prId), matches: suggestBillMatches(prId), linkable: ["ordered", "received", "closed"].includes(pr.status) ? listLinkableBills(prId) : [], impact: budgetImpact(pr), paymentMethods: listPaymentMethods().map((m) => m.name) });
   }
 
   const year = Number(q.get("year")) || new Date(Date.now() + 7 * 3600_000).getUTCFullYear();
@@ -64,8 +64,8 @@ function notifyRemaining(pr: PrRow) {
     .catch((e) => console.error("purchasing notify remaining", e));
 }
 function notifyRequester(pr: PrRow) {
-  const approved = pr.status === "approved";
-  const lines = [`${pr.prNo} · ${pr.title}`, `ยอดรวม ฿${fmt(pr.total)}`, ...(pr.decisionNote ? [`หมายเหตุ: ${pr.decisionNote}`] : []), ...(approved ? ["ออกใบสั่งซื้อได้เลย"] : [])];
+  const approved = pr.status === "approved" || pr.status === "ordered";
+  const lines = [`${pr.prNo} · ${pr.title}`, `ยอดรวม ฿${fmt(pr.total)}`, ...(pr.decisionNote ? [`หมายเหตุ: ${pr.decisionNote}`] : []), ...(pr.status === "ordered" ? ["ออกใบสั่งซื้อให้แล้ว — ได้ของแล้วกดรับของ/ตัดเข้าบัญชีได้เลย (แม้ยังไม่ได้บิล)"] : approved ? ["ออกใบสั่งซื้อได้เลย"] : [])];
   pushIndividually([userLine(pr.requestedBy)], noticeFlex({ title: approved ? "ใบขอซื้อได้รับอนุมัติ" : "ใบขอซื้อไม่ได้รับอนุมัติ", lines, url: `${baseUrl()}/staff/inventa/purchasing/requests?pr=${pr.id}`, button: "เปิดดู" }))
     .catch((e) => console.error("purchasing notify requester", e));
 }
@@ -131,6 +131,7 @@ export async function POST(req: Request) {
       }
       case "link_bills": if (!d.id || !d.expense_ids?.length) return NextResponse.json({ error: "invalid_body" }, { status: 400 }); linkBills(d.id, d.expense_ids, v); logPersonaAction(g.user.id, "purchasing.po.link", d.id); return NextResponse.json({ ok: true });
       case "bill_received": if (!d.id || !d.expense_id) return NextResponse.json({ error: "invalid_body" }, { status: 400 }); markBillReceived(d.id, d.expense_id, v); logPersonaAction(g.user.id, "purchasing.po.bill_received", d.id); return NextResponse.json({ ok: true });
+      case "pair_bill": if (!d.id || !d.expense_id || !d.real_expense_id) return NextResponse.json({ error: "invalid_body" }, { status: 400 }); pairBill(d.id, d.expense_id, d.real_expense_id, v); logPersonaAction(g.user.id, "purchasing.po.pair_bill", d.id); return NextResponse.json({ ok: true });
       case "unlink_bill": if (!d.id || !d.expense_id) return NextResponse.json({ error: "invalid_body" }, { status: 400 }); unlinkBill(d.id, d.expense_id, v); return NextResponse.json({ ok: true });
       case "set_budget": {
         if (!d.year || !d.budget) return NextResponse.json({ error: "invalid_body" }, { status: 400 });

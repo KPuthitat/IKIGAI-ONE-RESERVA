@@ -19,6 +19,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   const mgr = Number(db.prepare("INSERT INTO users (username,password_hash,display_name,role,status) VALUES ('mgr','x','mgr','admin','active')").run().lastInsertRowid);
   const v = P.viewerOf({ id: mgr, role: "admin", adminBranchIds: [nama] });
   const cat = (db.prepare("SELECT name FROM accounta_categories WHERE active = 1 AND code = 'GD'").get() as { name: string }).name;
+  const gd = cat;
   const sup = Number(db.prepare("INSERT INTO inventa_suppliers (branch_id, name, active) VALUES (?, 'ร้านลุงสม', 1)").run(nama).lastInsertRowid);
   const base = { branchId: nama, category: cat, title: "ผักและเนื้อสัตว์ประจำสัปดาห์", memoSkipReason: "ทดสอบ", overBudgetReason: "ไม่มีงบ", items: [] as Array<{ description: string; qty: number; unit?: string; unit_price: number }> };
 
@@ -54,6 +55,41 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   const c = P.createPr({ ...base, vendorId: sup, items: [{ description: "ผักบุ้ง", qty: 1, unit: "กก.", unit_price: 100 }] }, v);
   db.prepare("UPDATE purchase_requests SET status = 'approved' WHERE id = ?").run(c); P.issuePo(c, {}, v);
   ok("without billPending a tax invoice still needs its number", code(() => P.receiveWithInvoice(c, { invoiceDate: "2026-12-02", hasTaxInvoice: true, paymentStatus: "unpaid", lines: [] }, v)) === "invoice_invalid");
+
+  // ── approved material PR → PO at once; the requester receives it; later the real bill is paired (owner 2026-12-11)
+  const staff = Number(db.prepare("INSERT INTO users (username,password_hash,display_name,role,status) VALUES ('nong','x','nong','staff','active')").run().lastInsertRowid);
+  const other = Number(db.prepare("INSERT INTO users (username,password_hash,display_name,role,status) VALUES ('other','x','other','staff','active')").run().lastInsertRowid);
+  const vStaff = P.viewerOf({ id: staff, role: "staff", adminBranchIds: [] }), vOther = P.viewerOf({ id: other, role: "staff", adminBranchIds: [] });
+  const exec = Number(db.prepare("INSERT INTO users (username,password_hash,display_name,role,status,is_c_level) VALUES ('exec','x','exec','admin','active',1)").run().lastInsertRowid);
+  db.prepare("INSERT INTO pr_delegations (branch_id, delegate_user_id, supervisor_user_id, status, valid_date, requested_at) VALUES (?,?,?,?,?,datetime('now'))").run(nama, staff, mgr, "acknowledged", new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10));
+  const mkPr = (cat: string, amt: number) => { const id = Number(db.prepare("INSERT INTO purchase_requests (pr_no, branch_id, kind, category, title, status, total, subtotal, vendor_id, vendor_name, requested_by) VALUES (?,?,?,?,?,?,?,?,?,?,?)").run(`PR-T-${Math.random()}`, nama, "opex", cat, "หมูพารวย", "submitted", amt, amt, sup, "ร้านลุงสม", staff).lastInsertRowid); db.prepare("INSERT INTO purchase_request_items (pr_id, line_no, description, qty, unit, unit_price, amount) VALUES (?,1,'หมู',1,'ยอดรวม',?,?)").run(id, amt, amt); return id; };
+  const gdPr = mkPr(gd, 4000);
+  db.prepare("UPDATE purchase_requests SET status = 'approved' WHERE id = ?").run(gdPr);
+  // the approval path auto-issues the PO: exercise it through decidePr's helper by approving a fresh submitted PR with the owner's rights
+  const gd2 = mkPr(gd, 4000);
+  const owner = Number(db.prepare("INSERT INTO users (username,password_hash,display_name,role,status) VALUES ('boss','x','boss','super_admin','active')").run().lastInsertRowid);
+  const vOwner = P.viewerOf({ id: owner, role: "super_admin", adminBranchIds: [nama] });
+  P.decidePr(gd2, true, "", vOwner);
+  ok("an approved material PR with a vendor is ordered at once (PO issued automatically)", P.getPr(gd2)!.status === "ordered" && !!P.getPo(gd2) && P.getPo(gd2)!.vendorName === "ร้านลุงสม");
+  const other2 = (db.prepare("SELECT name FROM accounta_categories WHERE code = 'MK'").get() as { name: string }).name;
+  const mkId = mkPr(other2, 5000); P.decidePr(mkId, true, "", vOwner);
+  ok("other categories keep the manual PO (approved, not ordered)", P.getPr(mkId)!.status === "approved" && !P.getPo(mkId));
+  ok("someone else cannot receive the requester's PR", code(() => P.receiveWithInvoice(gd2, { invoiceDate: "2026-12-02", hasTaxInvoice: false, paymentStatus: "unpaid", lines: [], billPending: true }, vOther)) === "forbidden");
+  const rr = P.receiveWithInvoice(gd2, { invoiceDate: "2026-12-02", hasTaxInvoice: false, paymentStatus: "unpaid", dueMode: "on_receipt", lines: [], billPending: true }, vStaff);
+  ok("the requester receives it themselves: booked in ACCOUNTA now as 'รอเอกสาร' for 4,000", (db.prepare("SELECT amount_total t, awaiting_doc a, branch_id b FROM accounta_expenses WHERE id = ?").get(rr.expenseId) as { t: number; a: number; b: number }).t === 4000 && P.getPr(gd2)!.status === "closed");
+  ok("a non-material PR cannot be received by its requester", P.requesterMayReceive(vStaff, P.getPr(mkId)!) === false);
+
+  // the real bill arrives later: suggested, then paired (the booked entry is replaced, nothing counted twice)
+  const real = Number(db.prepare("INSERT INTO accounta_expenses (branch_id, bill_date, vendor_name, category, amount_total, review_status, invoice_no) VALUES (?,?,?,?,?, 'confirmed', 'INV-9')").run(nama, "2026-12-05", "ร้านลุงสม ", gd, 4000, ).lastInsertRowid);
+  const far = Number(db.prepare("INSERT INTO accounta_expenses (branch_id, bill_date, vendor_name, category, amount_total, review_status) VALUES (?,?,?,?,?, 'confirmed')").run(nama, "2026-12-05", "ร้านอื่น", gd, 4000).lastInsertRowid);
+  const near = Number(db.prepare("INSERT INTO accounta_expenses (branch_id, bill_date, vendor_name, category, amount_total, review_status) VALUES (?,?,?,?,?, 'confirmed')").run(nama, "2026-12-06", "ร้านลุงสม", gd, 4050).lastInsertRowid);
+  const m = P.suggestBillMatches(gd2);
+  ok("matches: same vendor (case/space-insensitive), amount equal or within 2%, close in date — a different vendor is not suggested; the exact one comes first", m.length === 2 && m[0].bill.expenseId === real && m[0].exact && m[1].bill.expenseId === near && !m[1].exact && !m.some((x) => x.bill.expenseId === far));
+  ok("only a branch admin may pair", code(() => P.pairBill(gd2, rr.expenseId, real, vStaff)) === "forbidden");
+  ok("a bill that was not suggested cannot be paired", code(() => P.pairBill(gd2, rr.expenseId, far, vOwner)) === "bill_invalid");
+  P.pairBill(gd2, rr.expenseId, real, vOwner);
+  ok("pairing links the real bill, removes the booked 'รอเอกสาร' entry (spend counted once) and keeps the purchase closed", P.listLinkedBills(gd2).map((b) => b.expenseId).join() === String(real) && !db.prepare("SELECT 1 FROM accounta_expenses WHERE id = ?").get(rr.expenseId) && P.getPr(gd2)!.status === "closed");
+  ok("no suggestion is left once paired", P.suggestBillMatches(gd2).length === 0);
 
   cleanup();
   if (failed) { console.error(`\n${failed} failed`); process.exit(1); }

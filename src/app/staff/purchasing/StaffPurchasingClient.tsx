@@ -7,7 +7,7 @@ import { humanizeApiError } from "@/lib/error-messages";
 
 type Delegation = { id: number; status: string; supervisorName: string | null; note: string; requestedAt: string; validDate: string | null };
 type Quota = { remaining: number; spent: number; suggestedToday: number; isPurchaseDay: boolean; weekdayLabel: string; windowFrom: string | null; windowTo: string | null } | null;
-type PrRow = { id: number; prNo: string; title: string; status: string; total: number; overBudget: boolean; delegatedForName: string | null };
+type PrRow = { id: number; prNo: string; title: string; status: string; total: number; overBudget: boolean; delegatedForName: string | null; canReceive?: boolean; lumpSum?: boolean };
 type State = {
   branch: { id: number; name: string };
   access: { isAdmin: boolean; canKey: boolean; today: string };
@@ -41,6 +41,9 @@ export default function StaffPurchasingClient() {
   const [needOver, setNeedOver] = useState(false);   // the server asked for an over-budget reason
   const [lines, setLines] = useState<Line[]>([emptyLine()]);
   const [editId, setEditId] = useState<number | null>(null);
+  // amount + text by default (owner 2026-12-11): the requester sets how much is asked today; itemised lines are an add-on
+  const [lump, setLump] = useState(true); const [lumpAmount, setLumpAmount] = useState(""); const [lumpNote, setLumpNote] = useState("");
+  const [recv, setRecv] = useState<{ id: number; date: string; note: string } | null>(null);
   // pick-from-list ordering: the chosen vendor's items (link from the LINE purchasing group carries ?vendor=)
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [picks, setPicks] = useState<Record<number, string>>({});
@@ -95,8 +98,8 @@ export default function StaffPurchasingClient() {
     finally { setBusy(false); }
   }
 
-  const total = lines.reduce((t, l) => t + (Number(l.qty) || 0) * (Number(l.price) || 0), 0) * (1 + vat / 100);
-  const reset = () => { setNeedOver(false); setTitle(""); setVendorId(0); setVendorName(""); setNeeded(""); setVat(0); setReason(""); setSkip(null); setOver(""); setLines([emptyLine()]); setEditId(null); };
+  const total = (lump ? Number(lumpAmount.replace(/,/g, "")) || 0 : lines.reduce((t, l) => t + (Number(l.qty) || 0) * (Number(l.price) || 0), 0)) * (1 + vat / 100);
+  const reset = () => { setNeedOver(false); setTitle(""); setVendorId(0); setVendorName(""); setNeeded(""); setVat(0); setReason(""); setSkip(null); setOver(""); setLines([emptyLine()]); setEditId(null); setLump(true); setLumpAmount(""); setLumpNote(""); };
 
   function prBody() {
     return {
@@ -105,7 +108,8 @@ export default function StaffPurchasingClient() {
         ...(editId ? { id: editId } : {}), branch_id: s!.branch.id, category: s!.category ?? "", title: title.trim(), reason: reason.trim(),
         needed_date: needed || null, vendor_id: vendorId || null, vendor_name: vendorId ? undefined : vendorName.trim(), vat_rate: vat,
         over_budget_reason: over.trim(), memo_skip_reason: (skip ?? s?.memoSkipDefault ?? "").trim(),
-        items: lines.filter((l) => l.description.trim()).map((l) => ({ description: l.description.trim(), qty: Number(l.qty) || 0, unit: l.unit.trim(), unit_price: Number(l.price) || 0, inventa_item_id: l.itemId ?? null }))
+        ...(lump ? { lump_amount: Number(lumpAmount.replace(/,/g, "")) || 0, lump_note: lumpNote.trim() } : {}),
+        items: lump ? [] : lines.filter((l) => l.description.trim()).map((l) => ({ description: l.description.trim(), qty: Number(l.qty) || 0, unit: l.unit.trim(), unit_price: Number(l.price) || 0, inventa_item_id: l.itemId ?? null }))
       }
     };
   }
@@ -194,7 +198,14 @@ export default function StaffPurchasingClient() {
               <option value={0}>ไม่มี VAT</option><option value={7}>VAT 7%</option>
             </select>
           </div>
-          {catalog.length > 0 && (
+          <div className="flex justify-end"><button type="button" className="text-xs text-brand underline" onClick={() => setLump((v) => !v)}>{lump ? "+ แยกเป็นรายการ" : "ใช้ยอดรวมแทน"}</button></div>
+          {lump && (
+            <div className="space-y-2 rounded-lg border border-sky-200 bg-sky-50/60 p-3">
+              <input className="input text-right" inputMode="decimal" placeholder="ยอดที่ขอซื้อวันนี้ (บาท ก่อน VAT)" value={lumpAmount} onChange={(e) => setLumpAmount(e.target.value.replace(/[^\d.,]/g, ""))} />
+              <textarea className="input" rows={3} maxLength={1000} placeholder="รายละเอียดที่ต้องการซื้อ (บันทึกข้อความ)" value={lumpNote} onChange={(e) => setLumpNote(e.target.value)} />
+            </div>
+          )}
+          {!lump && catalog.length > 0 && (
             <div className="rounded-lg border border-emerald-200 bg-emerald-50/40 p-2 space-y-1.5">
               <div className="text-sm font-semibold text-emerald-800">เลือกสินค้าของร้านนี้ ({catalog.length} รายการ) — ใส่จำนวนที่ต้องการ</div>
               <div className="max-h-72 overflow-y-auto divide-y divide-emerald-100">
@@ -209,7 +220,7 @@ export default function StaffPurchasingClient() {
               <p className="text-[11px] text-slate-400">ราคาที่เติมให้เป็นราคาล่าสุดของร้าน แก้ได้ในรายการด้านล่าง · ไม่มีสินค้าที่ต้องการ พิมพ์เพิ่มเองได้</p>
             </div>
           )}
-          <div className="space-y-2">
+          {!lump && <div className="space-y-2">
             {lines.map((l, i) => (
               <div key={i} className="grid grid-cols-12 gap-1.5">
                 <input className="input col-span-12 sm:col-span-5" placeholder="รายการ" maxLength={200} value={l.description} onChange={(e) => setLines((a) => a.map((x, j) => j === i ? { ...x, description: e.target.value } : x))} />
@@ -227,7 +238,7 @@ export default function StaffPurchasingClient() {
               return empty >= 0 ? a.map((l, k) => (k === empty ? line : l)) : [...a, line];
             })} />
             <button type="button" className="text-sm text-brand underline" onClick={() => setLines((a) => [...a, emptyLine()])}>+ เพิ่มรายการ</button>
-          </div>
+          </div>}
           <textarea className="input" rows={2} placeholder="เหตุผล / หมายเหตุ (ถ้ามี)" maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)} />
           <label className="block text-xs text-slate-600">เหตุผลที่ไม่ทำบันทึกข้อความ (ข้ามบันทึกข้อความ) — ใช้ข้อความตั้งต้นได้ หรือแก้ตามจริง
             <textarea className="input mt-1" rows={2} maxLength={500} value={skip ?? s?.memoSkipDefault ?? ""} onChange={(e) => setSkip(e.target.value)} />
@@ -244,6 +255,19 @@ export default function StaffPurchasingClient() {
         </div>
       )}
 
+      {recv && (
+        <div className="card space-y-2 border-emerald-300">
+          <h2 className="font-semibold text-slate-800">รับของ — ตัดเข้าบัญชี</h2>
+          <p className="text-xs text-slate-500">กดเมื่อได้ของแล้ว แม้ซัพพลายเออร์ยังไม่ส่งบิล ยอดจะเข้า ACCOUNTA ทันทีพร้อมป้าย “รอเอกสาร” แอดมินจับคู่บิลจริงให้ภายหลัง</p>
+          <label className="block text-xs text-slate-600">วันที่ได้รับของ<input type="date" className="input mt-1" max={access.today} value={recv.date} onChange={(e) => setRecv({ ...recv, date: e.target.value })} /></label>
+          <input className="input" maxLength={500} placeholder="หมายเหตุ (ถ้ามี) เช่น ของขาด 1 ถุง" value={recv.note} onChange={(e) => setRecv({ ...recv, note: e.target.value })} />
+          <div className="flex gap-2 justify-end">
+            <button className="btn btn-secondary text-sm" onClick={() => setRecv(null)}>ยกเลิก</button>
+            <button className="btn btn-primary text-sm" disabled={busy || !recv.date} onClick={async () => { const r = await post({ action: "receive", id: recv.id, receive_date: recv.date, note: recv.note }, "ตัดเข้าบัญชีแล้ว — ป้าย “รอเอกสาร” จนกว่าจะได้บิลจริง"); if (r.ok) setRecv(null); }}>ยืนยันรับของ</button>
+          </div>
+        </div>
+      )}
+
       {access.canKey && (
         <div className="card space-y-2">
           <h2 className="font-semibold text-slate-800">ใบขอซื้อที่ฉันคีย์เดือนนี้ ({s.prs.length})</h2>
@@ -254,6 +278,7 @@ export default function StaffPurchasingClient() {
                 <div><b>{p.prNo}</b> · {p.title}</div>
                 <div className="text-[11px] text-slate-500">฿{baht(p.total)} · {STATUS_TH[p.status] ?? p.status}{p.overBudget ? " · เกินโควตา/งบ" : ""}{p.delegatedForName ? ` · คีย์แทน ${p.delegatedForName}` : ""}</div>
               </div>
+              {p.canReceive && <button className="btn btn-primary text-xs" disabled={busy} onClick={() => setRecv({ id: p.id, date: s.access.today, note: "" })}>รับของ · ตัดเข้าบัญชี</button>}
               {p.status === "draft" && (
                 <button className="btn btn-secondary text-xs" disabled={busy} onClick={async () => { const r = await post({ action: "submit", id: p.id }, "ส่งอนุมัติแล้ว"); if (!r.ok) return; }}>ส่งอนุมัติ</button>
               )}

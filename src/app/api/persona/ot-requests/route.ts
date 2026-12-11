@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getSessionUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { estimateOt, otBudget } from "@/lib/ot-budget";
+import { otMonthCut, OT_BUDGET_CUT_MESSAGE } from "@/lib/ot-quota";
 import { isWorkDateInPaidPeriod, PAID_PERIOD_LOCKED_MESSAGE } from "@/lib/paid-period-lock";
 
 // POST /api/persona/ot-requests — a staff member records that they had
@@ -38,6 +39,14 @@ export async function POST(req: Request) {
   if (isWorkDateInPaidPeriod(db, user.id, work_date)) {
     return NextResponse.json({ error: "period_paid", message: PAID_PERIOD_LOCKED_MESSAGE }, { status: 409 });
   }
+
+  // Labour budget gone for the month → cut (owner 2026-12-11); an executive may still file it as a special case.
+  try {
+    if (branchId != null) {
+      const est0 = estimateOt(user.id, branchId, work_date, null, requested_until);
+      if (otMonthCut({ userId: user.id, branchId, workDate: work_date, estCost: est0.cost, todayIso: new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10) })) return NextResponse.json({ error: "ot_budget_cut", message: OT_BUDGET_CUT_MESSAGE }, { status: 409 });
+    }
+  } catch (e) { console.warn("[ot-request] budget cut check failed:", e); }
 
   db.prepare(`
     INSERT INTO ot_requests (user_id, branch_id, work_date, requested_until, status, created_at)

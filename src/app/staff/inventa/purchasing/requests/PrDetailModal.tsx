@@ -144,6 +144,17 @@ export default function PrDetailModal({ id, me, memoSkipDefault, onClose, onChan
                   <li className="py-1 flex justify-between font-semibold"><span>รวมบิล</span><span className="tabular-nums">฿{fmtMoney(bills.reduce((s, b) => s + b.amount, 0))} <span className="text-xs font-normal text-slate-400">(ใบสั่งซื้อ฿{fmtMoney(poRow.total)})</span></span></li>
                 </ul>
               )}
+              {canAct && (d?.matches?.length ?? 0) > 0 && (
+                <div className="mt-2 rounded-xl border border-violet-200 bg-violet-50/60 p-3">
+                  <div className="text-xs font-semibold text-violet-900 mb-1">บิลจริงที่น่าจะตรงกับรายการ “รอเอกสาร” (ผู้ขายเดียวกัน ยอดใกล้เคียง) — กดจับคู่เพื่อใช้บิลจริงแทน ไม่นับยอดซ้ำ</div>
+                  <ul className="divide-y divide-violet-100">
+                    {d!.matches!.map((m) => (
+                      <li key={`${m.placeholderId}-${m.bill.expenseId}`} className="py-1 flex items-center gap-2"><span className="w-24 text-slate-500">{m.bill.billDate}</span><span className="flex-1 truncate">{m.bill.vendorName} {m.bill.description}{m.exact && <span className="ml-1 text-[10px] bg-emerald-100 text-emerald-800 rounded-full px-1.5 py-px">ยอดตรง</span>}</span><span className="tabular-nums">{fmtMoney(m.bill.amount)}</span>
+                        <button type="button" className="text-xs text-violet-700 hover:underline" disabled={busy} onClick={() => window.confirm("จับคู่บิลนี้แทนรายการ “รอเอกสาร”? รายการที่ลงไว้ล่วงหน้าจะถูกลบ และใช้ยอดตามบิลจริง") && act({ action: "pair_bill", expense_id: m.placeholderId, real_expense_id: m.bill.expenseId })}>จับคู่</button></li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {canAct && linkable.length > 0 && (
                 <div className="mt-2 rounded-xl border border-slate-200 p-3">
                   <div className="text-xs text-slate-500 mb-1">บิลที่ลงบัญชีแล้วของสาขา/หมวดนี้ที่ยังไม่ผูก — เลือกที่ตรงกับใบสั่งซื้อนี้</div>
