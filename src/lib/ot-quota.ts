@@ -69,3 +69,26 @@ export function otMonthCut(a: { userId: number; branchId: number; workDate: stri
   const own = getDb().prepare(`SELECT COALESCE(est_cost, 0) AS c FROM ot_requests WHERE user_id = ? AND work_date = ? AND (status IN ('approved','pending') OR early_status IN ('approved','pending'))`).get(a.userId, a.workDate) as { c: number } | undefined;
   return a.estCost > bud.headroom + (own?.c ?? 0) + 0.004;
 }
+
+export type OtRelease = {
+  date: string;
+  /** "open" = slots left · "full" = the day's quota is used up (a request needs an executive) · "cut" = the month's labour budget is gone (staff cannot ask) · "none" = no labour budget set, nothing is rationed */
+  state: "open" | "full" | "cut" | "none";
+  /** how many people the system releases for the day (the day's quota ÷ an average request), people already holding a request, and the places left */
+  slots: number | null; taken: number; left: number | null;
+  quota: number | null; avgCost: number | null; monthHeadroom: number | null;
+};
+
+/** "ปล่อยเป็นระบบ" (owner 2026-12-11): how many people the system lets work OT on a day, from the day's quota and the average cost of a request. `userId`'s own request is left out. */
+export function otReleaseForDay(branchId: number, workDate: string, todayIso: string, userId: number | null = null): OtRelease {
+  const day = otDayQuota(branchId, workDate, todayIso, userId);
+  const bud = otBudget(branchId, workDate.slice(0, 7), todayIso);
+  const taken = (getDb().prepare(`SELECT COUNT(*) AS n FROM ot_requests WHERE branch_id = ? AND work_date = ? AND user_id != ? AND (status IN ('approved','pending') OR early_status IN ('approved','pending'))`).get(branchId, workDate, userId ?? 0) as { n: number }).n;
+  const avg = bud.ot.avgCost > 0 ? bud.ot.avgCost : null;
+  if (day.quota == null) return { date: workDate, state: "none", slots: null, taken, left: null, quota: null, avgCost: avg, monthHeadroom: bud.headroom };
+  const slots = avg ? Math.max(taken, Math.floor(day.quota / avg)) : null;   // never fewer places than people already holding one
+  const left = slots == null ? null : Math.max(0, slots - taken);
+  const cut = bud.headroom != null && bud.headroom <= 0;
+  const state: OtRelease["state"] = cut ? "cut" : (day.left != null && day.left <= 0) || (left != null && left <= 0) ? "full" : "open";
+  return { date: workDate, state, slots, taken, left, quota: day.quota, avgCost: avg, monthHeadroom: bud.headroom };
+}

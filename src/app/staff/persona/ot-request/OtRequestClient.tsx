@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiUrl } from "@/lib/url";
 import ActionBar from "@/app/components/ActionBar";
@@ -47,6 +47,20 @@ export default function OtRequestClient({ days, mine, today, hasActiveBranch }: 
   const rangeBad = kind === "break" && (!!bFrom !== !!bUntil || (!!bFrom && !!bUntil && (bUntil <= bFrom || (!!info?.breakStart && bFrom < info.breakStart) || (!!info?.breakEnd && bUntil > info.breakEnd))));
   const timeOk = kind === "break" ? !rangeBad : (kind === "before" ? !!from : !!until);
   const reasonOk = !backdated || reason.trim().length >= 5;
+  // The system rations OT (owner 2026-12-11): how many people it releases for the picked day, and how many places are left.
+  const [rel, setRel] = useState<{ state: "open" | "full" | "cut" | "none"; slots: number | null; taken: number; left: number | null } | null>(null);
+  useEffect(() => {
+    let alive = true; setRel(null);
+    if (!hasActiveBranch) return;
+    void (async () => {
+      try {
+        const r = await fetch(apiUrl(`/api/persona/ot-requests/release?date=${date}`), { cache: "no-store" });
+        const j = r.ok ? await r.json() : null;
+        if (alive) setRel(j?.release ?? null);
+      } catch { /* a courtesy panel — the form works without it */ }
+    })();
+    return () => { alive = false; };
+  }, [date, hasActiveBranch, msg?.ok]);
   const closed = info?.closedMessage ?? null;   // past the pay cycle: the company does not pay retroactively (owner 2026-12-11)
   const canSubmit = hasActiveBranch && timeOk && reasonOk && !busy && !closed;
 
@@ -88,6 +102,20 @@ export default function OtRequestClient({ days, mine, today, hasActiveBranch }: 
             </select>
           </div>
 
+          {rel && rel.state !== "none" && !closed && (
+            <div className={`rounded-xl border px-3 py-2 text-sm ${rel.state === "open" ? "border-emerald-200 bg-emerald-50 text-emerald-900" : rel.state === "full" ? "border-amber-300 bg-amber-50 text-amber-900" : "border-rose-300 bg-rose-50 text-rose-800"}`}>
+              <div className="font-semibold">
+                {rel.state === "open" ? `ระบบปล่อย OT วันนี้${rel.slots != null ? ` ${rel.slots} คน` : ""} · ว่างอีก ${rel.left ?? "—"} ที่`
+                  : rel.state === "full" ? "โควตา OT ของวันนี้เต็มแล้ว"
+                  : "งบค่าแรงของเดือนนี้เต็ม — ระบบตัด OT"}
+              </div>
+              <div className="text-xs opacity-90">
+                {rel.state === "open" ? `มีคนขอแล้ว ${rel.taken} คน · ขอก่อนได้ก่อน (ต้องให้หัวหน้าอนุมัติ)`
+                  : rel.state === "full" ? "ยังขอได้ แต่ต้องให้ผู้บริหารอนุมัติเป็นกรณีพิเศษ"
+                  : "ขอ OT เพิ่มไม่ได้ ผู้บริหารเปิดให้เป็นกรณีพิเศษได้"}
+              </div>
+            </div>
+          )}
           {closed && (
             <div role="alert" className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700">{closed}</div>
           )}

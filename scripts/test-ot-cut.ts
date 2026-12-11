@@ -49,6 +49,19 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("an executive can still open it as a special case (it then needs executive approval)", r2.ok && r2.overQuota != null);
   ok("a request that fits is not cut while an earlier own request for the same day is being replaced", (() => { db.prepare("DELETE FROM ot_requests").run(); const a = F.fileOtRequest(db, { userId: pt, branchId: branch, kind: "after", workDate: D(7), until: "18:00" }); const b = F.fileOtRequest(db, { userId: pt, branchId: branch, kind: "after", workDate: D(7), until: "18:00" }); return a.ok && b.ok; })());
 
+  // ── the system releases OT by places (owner 2026-12-11)
+  db.prepare("DELETE FROM ot_requests").run();
+  B.setPlanPct(branch, "2027", "COL", 40);   // plenty of room: ~26,000 baht of OT envelope
+  const open = Q.otReleaseForDay(branch, D(10), today, pt);
+  ok("with room the day is open: some people are released and all places are free", open.state === "open" && (open.slots ?? 0) > 0 && open.taken === 0 && open.left === open.slots);
+  F.fileOtRequest(db, { userId: exec, branchId: branch, kind: "after", workDate: D(10), until: "18:00" });
+  const one = Q.otReleaseForDay(branch, D(10), today, pt);
+  ok("a request already filed takes one place for the next person (first come, first served)", one.taken === 1 && one.left === (one.slots as number) - 1);
+  ok("a person's own request is not counted against them", Q.otReleaseForDay(branch, D(10), today, exec).taken === 0);
+  B.setPlanPct(branch, "2027", "COL", 28.0);   // below the base labour → the month is over
+  ok("when the month's labour budget is gone the state is 'cut'", Q.otReleaseForDay(branch, D(10), today, pt).state === "cut");
+  B.setPlanPct(branch, "2027", "COL", 28.2);   // a little room again: the day is out of places but the month is not over
+  ok("when only the day is used up (a little room, no whole place) the state is 'full'", Q.otReleaseForDay(branch, D(10), today, pt).state === "full");
   Date.now = realNow;
   cleanup();
   if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
