@@ -28,6 +28,7 @@
     "test:ot-scope": "node --import tsx scripts/test-ot-scope.ts",
     "test:ot-quota": "node --import tsx scripts/test-ot-quota.ts",
     "test:budget-boxes": "node --import tsx scripts/test-budget-boxes.ts",
+    "test:learning": "node --import tsx scripts/test-learning.ts",
     "test:purchasing-moved": "node --import tsx scripts/test-purchasing-moved.ts",
     "test:pr-month-budget": "node --import tsx scripts/test-pr-month-budget.ts",
     "test:track-link": "node --import tsx scripts/test-track-link-url.ts",

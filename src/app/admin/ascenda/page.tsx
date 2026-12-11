@@ -100,6 +100,10 @@ export default function AdminAscendaPage({
               className="text-xs text-brand hover:underline">
               กรอกยอดขาย →
             </Link>
+            <Link href="/admin/ascenda/learning"
+              className="text-xs text-brand hover:underline">
+              การเรียนรู้ · เครดิตอบรม →
+            </Link>
             <Link href="/admin/ascenda/kpis"
               className="text-xs text-brand hover:underline">
               จัดการเกณฑ์ →
