@@ -3777,6 +3777,44 @@ function runMigrations(db: Database.Database): void {
     );
     CREATE INDEX IF NOT EXISTS idx_policy_notice_images_notice ON policy_notice_images(notice_id, sort_no);
   `);
+  // ASCENDA learning (owner 2026-12-11): the owner sends an article link, each recipient opens it, waits the
+  // minimum reading time, answers a few questions and confirms — that counts as in-house training credit.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS learning_items (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      title       TEXT NOT NULL,
+      url         TEXT NOT NULL,
+      note        TEXT NOT NULL DEFAULT '',
+      minutes     INTEGER NOT NULL DEFAULT 5,        -- reading time = the credit; minimum wait is 60% of it
+      due_date    TEXT,                              -- 'YYYY-MM-DD', informational
+      status      TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','archived')),
+      created_by  INTEGER REFERENCES users(id),
+      created_at  TEXT NOT NULL,
+      sent_at     TEXT
+    );
+    CREATE TABLE IF NOT EXISTS learning_questions (
+      id       INTEGER PRIMARY KEY AUTOINCREMENT,
+      item_id  INTEGER NOT NULL REFERENCES learning_items(id) ON DELETE CASCADE,
+      sort_no  INTEGER NOT NULL,
+      question TEXT NOT NULL,
+      choices  TEXT NOT NULL,                        -- JSON array of strings
+      correct  INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_learning_questions_item ON learning_questions(item_id, sort_no);
+    CREATE TABLE IF NOT EXISTS learning_assignments (
+      id             INTEGER PRIMARY KEY AUTOINCREMENT,
+      item_id        INTEGER NOT NULL REFERENCES learning_items(id) ON DELETE CASCADE,
+      user_id        INTEGER NOT NULL REFERENCES users(id),
+      added_at       TEXT NOT NULL,
+      notified_at    TEXT,
+      last_reminded_at TEXT,
+      opened_at      TEXT,
+      completed_at   TEXT,
+      attempts       INTEGER NOT NULL DEFAULT 0,
+      UNIQUE (item_id, user_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_learning_assign_user ON learning_assignments(user_id, completed_at);
+  `);
   // Duplicate-photo checks on special-duty evidence (owner 2026-10-29): a fingerprint of the stored file, a perceptual
   // hash computed on the phone while the picture is downsized, and the file's own last-modified time.
   const sdeCols = new Set((db.prepare("PRAGMA table_info(special_duty_evidence)").all() as Array<{ name: string }>).map((c) => c.name));
