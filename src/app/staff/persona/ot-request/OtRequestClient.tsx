@@ -23,7 +23,8 @@ const KIND: Record<OtKind, { label: string; hint: string }> = {
 const WEEK = ["อา.", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส."];
 const dateLabel = (d: string, today: string) => {
   const w = WEEK[new Date(`${d}T00:00:00Z`).getUTCDay()];
-  const rel = d === today ? "วันนี้" : d < today ? "เมื่อวาน" : "";
+  const yest = new Date(new Date(`${today}T00:00:00Z`).getTime() - 86400_000).toISOString().slice(0, 10);
+  const rel = d === today ? "วันนี้" : d === yest ? "เมื่อวาน" : "";
   return `${w} ${d.slice(8)}/${d.slice(5, 7)}${rel ? ` · ${rel}` : ""}`;
 };
 
@@ -119,7 +120,7 @@ export default function OtRequestClient({ days, mine, today, hasActiveBranch }: 
 
           <div className={`rounded-lg px-3 py-2 text-sm ${backdated ? "bg-amber-50 text-amber-900" : "bg-emerald-50 text-emerald-900"}`}>
             {backdated
-              ? <><b>ขอย้อนหลัง</b> — งานเกิดขึ้นแล้ว ต้องใส่เหตุผล และต้องอยู่ภายใน 24 ชม. หลังกดออกงาน</>
+              ? <><b>ขอย้อนหลัง</b> — งานเกิดขึ้นแล้ว ต้องใส่เหตุผล และต้องมีการกดเข้างานวันนั้น (ย้อนหลังได้ไม่จำกัดเวลา ตราบที่รอบเงินเดือนของวันนั้นยังไม่จ่าย)</>
               : <><b>ขอล่วงหน้า</b> — ยังไม่ถึงเวลา ไม่ต้องใส่เหตุผล</>}
           </div>
           <div>

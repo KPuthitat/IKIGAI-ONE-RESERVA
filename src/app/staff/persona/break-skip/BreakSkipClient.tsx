@@ -55,10 +55,9 @@ export default function BreakSkipClient({
       } else {
         const text = j.error === "already_approved" ? "วันนี้ได้รับอนุมัติแล้ว"
           : j.error === "no_break" ? "วันนี้ไม่มีเวลาพักให้ยกเลิก"
-          : j.error === "too_late" ? "เกิน 24 ชม. หลังกดออกงานแล้ว — ขอย้อนหลังไม่ได้ ให้แจ้งหัวหน้า"
           : j.error === "reason_required" ? "ขอย้อนหลังต้องใส่เหตุผล (อย่างน้อย 5 ตัวอักษร)"
           : j.error === "not_worked" ? "ไม่พบการลงเวลาทำงานของวันนั้น"
-          : j.error === "not_today" ? "ขอได้เฉพาะวันนี้หรือเมื่อวาน"
+          : j.error === "not_today" ? "ขอล่วงหน้าไม่ได้ — ขอได้เฉพาะวันนี้หรือย้อนหลัง"
           : j.error === "no_active_branch" ? "ยังไม่ได้เลือกสาขา"
           : "ส่งคำขอไม่สำเร็จ ลองใหม่อีกครั้ง";
         setMsg({ ok: false, text });
@@ -88,7 +87,7 @@ export default function BreakSkipClient({
           <>
             <p className="text-sm text-slate-600">
               เวลาพัก: <b className="tabular-nums">{selBreak.start}–{selBreak.end}</b>
-              {backdated && <span className="block text-amber-700 mt-1">ขอย้อนหลัง — ต้องอยู่ภายใน 24 ชม. หลังกดออกงาน และต้องใส่เหตุผล</span>}
+              {backdated && <span className="block text-amber-700 mt-1">ขอย้อนหลัง — ต้องใส่เหตุผล และต้องมีการกดเข้างานวันนั้น</span>}
               {approvedSel && <span className="block text-emerald-600 mt-1">ได้รับอนุมัติแล้ว</span>}
             </p>
             <div>

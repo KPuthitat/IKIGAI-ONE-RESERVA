@@ -53,8 +53,10 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   at("2027-03-10T10:00:00+07:00");
   ok("yesterday with a reason, within 24h of the clock-out (20:00) → accepted", file("after", D0, { until: "21:00", reason: "ลืมกดขอ ทำจริง" }).ok);
   at("2027-03-10T20:30:00+07:00");
-  ok("yesterday more than 24h after the clock-out → window_passed", err(file("before", D0, { from: "07:00", reason: "ลืมกดขอ ทำจริง" })) === "window_passed");
-  ok("two days back → too_old", err(file("after", "2027-03-08", { until: "21:00", reason: "เหตุผลยาวพอ" })) === "too_old");
+  ok("yesterday more than 24h after the clock-out is still accepted (no time limit, owner 2026-12-11)", file("before", D0, { from: "07:00", reason: "ลืมกดขอ ทำจริง" }).ok);
+  ok("two days back with no clock-in that day → not_worked", err(file("after", "2027-03-08", { until: "21:00", reason: "เหตุผลยาวพอ" })) === "not_worked");
+  punch("2027-03-08T08:00:00+07:00", "in"); punch("2027-03-08T18:00:00+07:00", "out");
+  ok("two days back WITH a clock-in and a reason → accepted, however old", file("after", "2027-03-08", { until: "21:00", reason: "เหตุผลยาวพอ" }).ok);
   ok("more than 30 days ahead → too_far", err(file("after", "2027-05-01", { until: "21:00" })) === "too_far");
 
   at("2027-03-10T15:00:00+07:00");
