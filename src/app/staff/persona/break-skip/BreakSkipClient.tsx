@@ -58,6 +58,7 @@ export default function BreakSkipClient({
           : j.error === "reason_required" ? "ขอย้อนหลังต้องใส่เหตุผล (อย่างน้อย 5 ตัวอักษร)"
           : j.error === "not_worked" ? "ไม่พบการลงเวลาทำงานของวันนั้น"
           : j.error === "not_today" ? "ขอล่วงหน้าไม่ได้ — ขอได้เฉพาะวันนี้หรือย้อนหลัง"
+          : j.error === "pay_cycle_closed" ? "เกินรอบจ่ายแล้ว — บริษัทไม่จ่ายย้อนหลัง จึงขอไม่ได้"
           : j.error === "no_active_branch" ? "ยังไม่ได้เลือกสาขา"
           : "ส่งคำขอไม่สำเร็จ ลองใหม่อีกครั้ง";
         setMsg({ ok: false, text });

@@ -7,7 +7,7 @@ import ActionBar from "@/app/components/ActionBar";
 import Mascot from "@/app/components/Mascot";
 import { otTiming, type OtKind } from "@/lib/ot-timing";
 
-export type DayInfo = { date: string; shiftStart: string | null; shiftEnd: string | null; breakStart: string | null; breakEnd: string | null };
+export type DayInfo = { date: string; shiftStart: string | null; shiftEnd: string | null; breakStart: string | null; breakEnd: string | null; closedMessage?: string | null };
 export type MyRow = { key: string; date: string; kind: OtKind; detail: string; status: string; backdated: boolean; reason: string | null; cost: number | null };
 
 const STATUS: Record<string, { label: string; cls: string }> = {
@@ -47,7 +47,8 @@ export default function OtRequestClient({ days, mine, today, hasActiveBranch }: 
   const rangeBad = kind === "break" && (!!bFrom !== !!bUntil || (!!bFrom && !!bUntil && (bUntil <= bFrom || (!!info?.breakStart && bFrom < info.breakStart) || (!!info?.breakEnd && bUntil > info.breakEnd))));
   const timeOk = kind === "break" ? !rangeBad : (kind === "before" ? !!from : !!until);
   const reasonOk = !backdated || reason.trim().length >= 5;
-  const canSubmit = hasActiveBranch && timeOk && reasonOk && !busy;
+  const closed = info?.closedMessage ?? null;   // past the pay cycle: the company does not pay retroactively (owner 2026-12-11)
+  const canSubmit = hasActiveBranch && timeOk && reasonOk && !busy && !closed;
 
   async function submit() {
     setBusy(true); setMsg(null);
@@ -83,10 +84,13 @@ export default function OtRequestClient({ days, mine, today, hasActiveBranch }: 
           <div>
             <label className="label">วันที่ทำงาน</label>
             <select className="input" value={date} onChange={(e) => setDate(e.target.value)} disabled={busy}>
-              {days.map((d) => <option key={d.date} value={d.date}>{dateLabel(d.date, today)}{d.shiftStart && d.shiftEnd ? ` · กะ ${d.shiftStart}–${d.shiftEnd}` : ""}</option>)}
+              {days.map((d) => <option key={d.date} value={d.date}>{dateLabel(d.date, today)}{d.closedMessage ? " · เกินรอบจ่าย" : ""}{d.shiftStart && d.shiftEnd ? ` · กะ ${d.shiftStart}–${d.shiftEnd}` : ""}</option>)}
             </select>
           </div>
 
+          {closed && (
+            <div role="alert" className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700">{closed}</div>
+          )}
           {kind === "before" && (
             <div>
               <label className="label">เข้างานตั้งแต่เวลา</label>
@@ -120,7 +124,7 @@ export default function OtRequestClient({ days, mine, today, hasActiveBranch }: 
 
           <div className={`rounded-lg px-3 py-2 text-sm ${backdated ? "bg-amber-50 text-amber-900" : "bg-emerald-50 text-emerald-900"}`}>
             {backdated
-              ? <><b>ขอย้อนหลัง</b> — งานเกิดขึ้นแล้ว ต้องใส่เหตุผล และต้องมีการกดเข้างานวันนั้น (ย้อนหลังได้ไม่จำกัดเวลา ตราบที่รอบเงินเดือนของวันนั้นยังไม่จ่าย)</>
+              ? <><b>ขอย้อนหลัง</b> — งานเกิดขึ้นแล้ว ต้องใส่เหตุผล และต้องมีการกดเข้างานวันนั้น (ต้องไม่เกินรอบจ่ายของวันนั้น)</>
               : <><b>ขอล่วงหน้า</b> — ยังไม่ถึงเวลา ไม่ต้องใส่เหตุผล</>}
           </div>
           <div>

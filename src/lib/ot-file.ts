@@ -11,6 +11,7 @@
 import type Database from "better-sqlite3";
 import { effectiveShiftStartForUserDate, scheduledShiftEndForUserDate } from "@/lib/roster";
 import { isWorkDateInPaidPeriod } from "@/lib/paid-period-lock";
+import { payCycleCheck, payCycleClosedMessage } from "@/lib/pay-cycle-lock";
 import { estimateOt, otBudget } from "@/lib/ot-budget";
 import { classifyOtQuota, type OtQuotaKind } from "@/lib/ot-quota";
 import {
@@ -22,13 +23,14 @@ export { otTiming };
 export type { OtKind, OtTiming };
 
 export type OtFileError =
-  | "no_active_branch" | "too_far" | "period_paid" | "bad_time" | "no_ot" | "no_shift"
+  | "no_active_branch" | "too_far" | "period_paid" | "pay_cycle_closed" | "bad_time" | "no_ot" | "no_shift"
   | "reason_required" | "not_worked" | "bad_break_range" | "already_approved" | "no_break" | "break_date";
 
 export const OT_FILE_MESSAGES: Record<OtFileError, string> = {
   no_active_branch: "ยังไม่ได้เลือกสาขา — กรุณาลงเวลาเข้างานก่อน",
   too_far: "ขอล่วงหน้าได้ไม่เกิน 30 วัน",
   period_paid: "วันนั้นอยู่ในรอบเงินเดือนที่จ่ายแล้ว ขอไม่ได้",
+  pay_cycle_closed: "เกินรอบจ่ายแล้ว — บริษัทไม่จ่าย OT ย้อนหลัง จึงขอไม่ได้",
   bad_time: "กรอกเวลาให้ครบและถูกต้อง",
   no_ot: "เวลาที่ขอยังไม่เกินเวลาตามตาราง — ไม่มี OT ให้คิด",
   no_shift: "วันนั้นไม่มีกะในตาราง",
@@ -42,7 +44,7 @@ export const OT_FILE_MESSAGES: Record<OtFileError, string> = {
 
 export type OtFileResult =
   | { ok: true; timing: OtTiming; estCost: number | null; overBudget: boolean; overQuota: OtQuotaKind | null }
-  | { ok: false; error: OtFileError };
+  | { ok: false; error: OtFileError; message?: string };
 
 function bkkNow(): { date: string; minutes: number } {
   const b = new Date(Date.now() + 7 * 3600_000);
@@ -61,6 +63,8 @@ export function fileOtRequest(
   const horizon = new Date(new Date(`${now.date}T00:00:00Z`).getTime() + 30 * 86400_000).toISOString().slice(0, 10);
   if (a.workDate > horizon) return { ok: false, error: "too_far" };
   if (isWorkDateInPaidPeriod(db, a.userId, a.workDate)) return { ok: false, error: "period_paid" };
+  const cyc = payCycleCheck(db, { userId: a.userId, branchId, workDate: a.workDate, today: now.date });
+  if (cyc.closed) return { ok: false, error: "pay_cycle_closed", message: payCycleClosedMessage(cyc) };
 
   const reason = a.reason?.trim() || null;
 
@@ -70,7 +74,7 @@ export function fileOtRequest(
     if ("error" in r) {
       const map: Record<string, OtFileError> = {
         already_approved: "already_approved", no_break: "no_break",
-        reason_required: "reason_required", not_worked: "not_worked", not_today: "break_date", no_active_branch: "no_active_branch", bad_range: "bad_break_range"
+        reason_required: "reason_required", not_worked: "not_worked", not_today: "break_date", pay_cycle_closed: "pay_cycle_closed", no_active_branch: "no_active_branch", bad_range: "bad_break_range"
       };
       return { ok: false, error: map[r.error] ?? "bad_time" };
     }
