@@ -15,6 +15,7 @@ import { owlAiCostBaht } from "./owl-ai-models";
 import { smeIncomeTax, type SmeIncomeTax } from "./income-tax";
 import { computeBranchSvcPayout, svcBatchPayDates } from "./service-charge";
 import { allocateLaborCostByBranch } from "./payroll-branch-cost";
+import { pendingCosts } from "./cost-pending";
 
 export type VendorRow = {
   id: number;
@@ -1626,13 +1627,13 @@ export type CostRuleSeg = {
   key: string; label: string; kind: "cog" | "col" | "other"; amount: number; pct: number | null;
   targetMin: number | null; targetMax: number | null; status: "over" | "under" | "ok" | "na";
 };
-export type CostRule = { sales: number; segs: CostRuleSeg[]; /** CapEx + loan repayments in the period — left out of the operating cost above, but still money out. */ excluded: number; costTotal: number; costPct: number | null; profit: number; profitPct: number | null; loss: boolean };
+export type CostRule = { /** COG / COL that are not in the books yet — see lib/cost-pending.ts (only filled where asked for) */ pending?: import("./cost-pending").PendingCosts; sales: number; segs: CostRuleSeg[]; /** CapEx + loan repayments in the period — left out of the operating cost above, but still money out. */ excluded: number; costTotal: number; costPct: number | null; profit: number; profitPct: number | null; loss: boolean };
 export const COL_CODES = new Set(["LB", "WHT", "SSO"]);
 
 /** Operating cost mix of a period against its SALES. COG = code GD; COL = payroll codes (LB + WHT + SSO — net pay, withholding and social security are
  *  slices of one gross); every other category stands alone. CapEx rows and CapEx / loan categories are not operating cost. Labour is attributed by days
  *  worked (spendInRange), the denominator is sales only — the same numbers as the category table, the break-even and ANALYTICA. */
-export function costRuleBreakdown(opts: { branchId?: number | null; companyId?: number | null; start: string; end: string; sales: number }): CostRule {
+export function costRuleBreakdown(opts: { branchId?: number | null; companyId?: number | null; start: string; end: string; sales: number; withPending?: boolean }): CostRule {
   const cats = listCategories();
   const codeOf = new Map(cats.map((c) => [c.name, c.code]));
   const targetOf = new Map(cats.map((c) => [c.code ?? c.name, { min: c.target_pct_min ?? null, max: c.target_pct_max ?? null }]));
@@ -1664,7 +1665,8 @@ export function costRuleBreakdown(opts: { branchId?: number | null; companyId?: 
   }
   const costTotal = round2(segs.reduce((s, x) => s + x.amount, 0));
   const profit = round2(sales - costTotal);
-  return { sales: round2(sales), segs, excluded: round2(excluded), costTotal, costPct: pctOf(costTotal), profit, profitPct: pctOf(profit), loss: sales > 0 ? costTotal > sales : costTotal > 0 };
+  const pending = opts.withPending ? pendingCosts({ branchId: opts.branchId, companyId: opts.companyId, start: opts.start, end: opts.end, today: bkkToday() }) : undefined;
+  return { pending, sales: round2(sales), segs, excluded: round2(excluded), costTotal, costPct: pctOf(costTotal), profit, profitPct: pctOf(profit), loss: sales > 0 ? costTotal > sales : costTotal > 0 };
 }
 
 export type LedgerDashboard = {
@@ -1940,7 +1942,7 @@ export function ledgerDashboard(branchId: number, period: LedgerPeriod, anchor: 
     inputVat, outputVat, vatPayable, vatRegistered,
     daysWithRevenue, avgPerDay, avgWeekday, avgWeekend,
     salesPerBillMonth, salesPerBillYear,
-    forecast, categories, uncategorized, costRule: costRuleBreakdown({ branchId, start, end, sales: salesRevenue }), periodShifts: spendShifts({ branchId, start, end }), dailyRows, incomeByChannel,
+    forecast, categories, uncategorized, costRule: costRuleBreakdown({ branchId, start, end, sales: salesRevenue, withPending: true }), periodShifts: spendShifts({ branchId, start, end }), dailyRows, incomeByChannel,
     incomeRows, byVendor, byPaymentMethod,
     cashReceived, outstandingTotal, outstandingByEntity
   };

@@ -113,6 +113,13 @@ share the same `system_settings.maintenance_message`.
 8. Owner reports back; if anything broke, debug from pm2 logs
 ```
 
+## What-is-new popup (owner 2026-12-11)
+
+Every PR that changes something a person can SEE or DO must add an entry to the END of `RELEASE_NOTES` in `src/lib/release-notes.ts`
+(`id` = `YYYY-MM-DD-NN`, rising; short Thai bullets written for staff, not developers; `audience: "admin"` for owner/admin-only features).
+After login each person sees the notes newer than the one they last acknowledged and presses รับทราบ (only that id is kept — no history).
+Pure bug fixes nobody would notice need no entry. `npm run test:release-notes` guards the ordering.
+
 ## When work is deploy-ready — hand it over WITHOUT being asked
 
 Owner standard 2026-07-13 ("อย่าให้ต้องบอกทุกครั้ง"): every time a change is

@@ -21,17 +21,25 @@ export default function CostRuleBar({ rule, label, compact = false, href, note, 
   const useForecast = canForecast && mode === "forecast";
   // Same amounts, another 100%: percentages, targets' status, profit and the bar are recomputed against the chosen base.
   const sales = useForecast ? forecastSales! : rule.sales;
-  const costTotal = rule.costTotal, excluded = rule.excluded;
+  const excluded = rule.excluded;
+  // "Complete" cost (owner 2026-12-11): add the COG / COL that is not in the books yet (bills waiting for review, PRs not billed, payroll not posted,
+  // days with no payroll round). The pieces stay itemised below so every baht can be traced; switch back to see only what is booked.
+  const pend = !compact ? rule.pending : undefined;
+  const hasPending = !!pend && (pend.cogTotal > 0 || pend.colTotal > 0);
+  const [cost, setCost] = useState<"booked" | "complete">("complete");
+  const complete = hasPending && cost === "complete";
   const pctOf = (amt: number) => (sales > 0 ? Math.round((amt / sales) * 1000) / 10 : null);
-  const segs: CostRuleSeg[] = useForecast ? rule.segs.map((x) => {
-    const pct = pctOf(x.amount);
+  const segs: CostRuleSeg[] = rule.segs.map((x) => {
+    const amount = Math.round((x.amount + (complete ? (x.kind === "cog" ? pend!.cogTotal : x.kind === "col" ? pend!.colTotal : 0) : 0)) * 100) / 100;
+    const pct = pctOf(amount);
     const status: CostRuleSeg["status"] = pct == null || (x.targetMin == null && x.targetMax == null) ? "na" : x.targetMax != null && pct > x.targetMax ? "over" : x.targetMin != null && pct < x.targetMin ? "under" : "ok";
-    return { ...x, pct, status };
-  }) : rule.segs;
-  const profit = useForecast ? Math.round((sales - costTotal) * 100) / 100 : rule.profit;
-  const loss = useForecast ? costTotal > sales : rule.loss;
-  const costPct = useForecast ? pctOf(costTotal) : rule.costPct;
-  const profitPct = useForecast ? pctOf(profit) : rule.profitPct;
+    return { ...x, amount, pct, status };
+  });
+  const costTotal = Math.round(segs.reduce((t, x) => t + x.amount, 0) * 100) / 100;
+  const profit = Math.round((sales - costTotal) * 100) / 100;
+  const loss = sales > 0 ? costTotal > sales : costTotal > 0;
+  const costPct = pctOf(costTotal);
+  const profitPct = pctOf(profit);
   const cog = segs.find((s) => s.kind === "cog"), col = segs.find((s) => s.kind === "col");
   const others = segs.filter((s) => s.kind === "other");
   const otherTotal = others.reduce((s, x) => s + x.amount, 0);
@@ -47,6 +55,12 @@ export default function CostRuleBar({ rule, label, compact = false, href, note, 
             ? (href ? <a href={href} className="text-sm font-bold text-slate-800 hover:text-brand">{label}</a> : <div className="text-sm font-bold text-slate-800">{label}</div>)
             : <div className="text-sm font-bold text-slate-800">กฎ 100% · ยอดขายไปอยู่ที่ไหนบ้าง</div>}
           <div className="text-[11px] text-slate-500">{compact ? `ยอดขาย ฿${fmtMoney(sales)}${note ? ` · ${note}` : ""}` : `${label} · ${useForecast ? "ยอดขายคาดการณ์" : "ยอดขาย"} ฿${fmtMoney(sales)} = 100% = ต้นทุนทุกหมวด + กำไร`}</div>
+          {hasPending && (
+            <div className="mt-1.5 mr-2 inline-flex rounded-lg border border-slate-200 p-0.5 text-[11px]" role="group" aria-label="เลือกต้นทุนที่นับ">
+              <button type="button" aria-pressed={!complete} onClick={() => setCost("booked")} className={`rounded-md px-2.5 py-1 font-semibold ${!complete ? "bg-brand text-white" : "text-slate-600"}`}>ต้นทุนที่ลงบัญชีแล้ว</button>
+              <button type="button" aria-pressed={complete} onClick={() => setCost("complete")} className={`rounded-md px-2.5 py-1 font-semibold ${complete ? "bg-brand text-white" : "text-slate-600"}`}>รวมที่ยังไม่ลงบัญชี (ครบ)</button>
+            </div>
+          )}
           {canForecast && (
             <div className="mt-1.5 inline-flex rounded-lg border border-slate-200 p-0.5 text-[11px]" role="group" aria-label="เลือกยอดขายที่ใช้เป็น 100%">
               <button type="button" aria-pressed={!useForecast} onClick={() => setMode("actual")} className={`rounded-md px-2.5 py-1 font-semibold ${!useForecast ? "bg-brand text-white" : "text-slate-600"}`}>เทียบยอดขายปัจจุบัน ฿{fmtMoney(rule.sales)}</button>
@@ -116,7 +130,22 @@ export default function CostRuleBar({ rule, label, compact = false, href, note, 
               <span className="font-mono tabular-nums text-slate-600 w-24 text-right">฿{fmtMoney(loss ? costTotal : sales)}</span>
             </div>
           </div>}
-          {!compact && !useForecast && excluded > 0 && (
+          {complete && pend && (
+            <div className="rounded-lg border border-violet-200 bg-violet-50/70 px-3 py-2 text-xs text-violet-950 space-y-1.5">
+              <div className="font-semibold">ต้นทุนที่นับเพิ่มให้ครบ (ยังไม่ลงบัญชี · ประมาณการ)</div>
+              {[...(pend.cog.length ? [{ g: "ต้นทุนสินค้า (COG)", items: pend.cog }] : []), ...(pend.col.length ? [{ g: "ค่าแรง (COL)", items: pend.col }] : [])].map((grp) => (
+                <div key={grp.g}>
+                  <div className="font-semibold text-violet-800">{grp.g}</div>
+                  {grp.items.map((it) => (
+                    <div key={it.label} className="flex items-start justify-between gap-3 pl-3"><span>+ {it.label}{it.hint && <span className="block text-[11px] text-violet-700/80">{it.hint}</span>}</span><span className="font-mono tabular-nums whitespace-nowrap">฿{fmtMoney(it.amount)}</span></div>
+                  ))}
+                </div>
+              ))}
+              {pend.noRatePeople.length > 0 && <div className="text-amber-800">⚠ ยังประมาณค่าแรงไม่ได้ เพราะไม่มีอัตราค่าจ้าง/เงินเดือนของ: {pend.noRatePeople.join(", ")}</div>}
+              <div className="text-[11px] text-violet-700/80">ตัวเลขจริงจะเปลี่ยนเมื่อบิลถูกยืนยัน ใบขอซื้อผูกบิล และรอบเงินเดือนถูกกด “ลงบัญชี” — ระหว่างนี้รายการเหล่านั้นจะไม่ถูกนับซ้ำ</div>
+            </div>
+          )}
+          {!compact && !useForecast && !complete && excluded > 0 && (
             <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
               ไม่รวมรายการลงทุน (CapEx) / ผ่อนเงินกู้ ฿{fmtMoney(excluded)} ที่จ่ายออกในช่วงนี้ — เมื่อรวมแล้วเงินออกทั้งหมด ฿{fmtMoney(costTotal + excluded)} คงเหลือ ฿{fmtMoney(sales - costTotal - excluded)} (ตรงกับการ์ด “กำไร / ขาดทุน” ด้านล่าง)
             </div>

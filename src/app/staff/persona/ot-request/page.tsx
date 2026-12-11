@@ -1,11 +1,12 @@
 // /staff/persona/ot-request — ฟอร์มเดียวขอ OT (owner 2026-12-09): ก่อนเข้างาน / หลังเลิกงาน /
 // ช่วงพัก. ระบบแยกเองว่าเป็น "ล่วงหน้า" หรือ "ย้อนหลัง" จากวันและเวลาที่กรอก. ทั้งสองแบบต้องอนุมัติ;
-// ย้อนหลังต้องใส่เหตุผล ไม่จำกัดเวลา (ติดแค่รอบเงินเดือนที่จ่ายแล้ว).
+// ย้อนหลังต้องใส่เหตุผล และห้ามเกินรอบจ่าย (บริษัทไม่จ่ายย้อนหลัง).
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { breakWindowForUserDate, effectiveShiftStartForUserDate, scheduledShiftEndForUserDate } from "@/lib/roster";
+import { payCycleCheck, payCycleClosedMessage } from "@/lib/pay-cycle-lock";
 import OtRequestClient, { type DayInfo, type MyRow } from "./OtRequestClient";
 
 export const dynamic = "force-dynamic";
@@ -28,7 +29,8 @@ export default function StaffOtRequestPage() {
         shiftStart: effectiveShiftStartForUserDate(user.id, branchId, date),
         shiftEnd: scheduledShiftEndForUserDate(user.id, branchId, date),
         breakStart: br?.start ?? null,
-        breakEnd: br?.end ?? null
+        breakEnd: br?.end ?? null,
+        closedMessage: (() => { const c = payCycleCheck(db, { userId: user.id, branchId, workDate: date, today }); return c.closed ? payCycleClosedMessage(c) : null; })()
       });
     }
   }
@@ -57,7 +59,7 @@ export default function StaffOtRequestPage() {
         <Link href="/staff/persona" className="text-sm text-brand hover:underline">← ลงเวลา</Link>
       </div>
       <p className="text-sm text-slate-500 -mt-2">
-        ฟอร์มเดียวสำหรับ OT ก่อนเข้างาน หลังเลิกงาน และช่วงพัก — ขอล่วงหน้าได้ ขอย้อนหลังได้ <b>ไม่จำกัดเวลา</b> (ตราบที่รอบเงินเดือนของวันนั้นยังไม่จ่าย)
+        ฟอร์มเดียวสำหรับ OT ก่อนเข้างาน หลังเลิกงาน และช่วงพัก — ขอล่วงหน้าได้ ขอย้อนหลังได้ <b>ตราบที่ยังไม่เกินรอบจ่าย</b> ของวันนั้น (บริษัทไม่จ่ายย้อนหลัง)
         ทั้งสองแบบต้องให้หัวหน้าอนุมัติ ส่วนย้อนหลังต้องใส่เหตุผลด้วย
       </p>
       <OtRequestClient days={days} mine={mine} today={today} hasActiveBranch={branchId != null} />

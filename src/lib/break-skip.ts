@@ -7,6 +7,7 @@
 // ot_requests: หนึ่งแถวต่อ (user, วัน) ยื่นซ้ำได้และรีเซ็ตเป็น pending.
 
 import type Database from "better-sqlite3";
+import { payCycleCheck } from "@/lib/pay-cycle-lock";
 import {
   breakWindowForUserDate, scheduledShiftEndForUserDate
 } from "@/lib/roster";
@@ -49,7 +50,7 @@ export function hhmmToMin(hhmm: string | null | undefined): number | null {
 
 export type CreateBreakSkipError =
   | "already_approved" | "no_active_branch" | "not_today" | "no_break"
-  | "reason_required" | "not_worked" | "bad_range";
+  | "reason_required" | "not_worked" | "bad_range" | "pay_cycle_closed";
 
 /** A past request is accepted for this long after the clock-out (owner 2026-12-09). */
 export const BACKDATE_WINDOW_HOURS = 24;
@@ -96,6 +97,8 @@ export function createBreakSkipRequest(
   const now = bkkNow();
   if (args.workDate > now.date) return { error: "not_today" };   // never in advance of the day; any past day is allowed (owner 2026-12-11: no time limit)
 
+  const cyc = payCycleCheck(db, { userId: args.userId, branchId: args.branchId, workDate: args.workDate, today: now.date });
+  if (cyc.closed) return { error: "pay_cycle_closed" };
   const win = breakWindowForUserDate(args.userId, args.branchId, args.workDate);
   if (!win) return { error: "no_break" };
   const breakStartMin = hhmmToMin(win.start);
