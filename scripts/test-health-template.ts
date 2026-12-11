@@ -114,6 +114,19 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("an abnormal value is red and bold (Hb 11.0 is low for a woman)", pages[3].puts.find((x) => x.id === "HB_2")!.color === "#B42318" && !!pages[3].puts.find((x) => x.id === "HB_2")!.bold && !pages[3].puts.find((x) => x.id === "WBC_2")!.color);
   ok("page numbers are the master's own (01 / 02 จาก 16) and the footer corner carries the client name", get("p03", "pageNo") === "หน้าที่ 01 จาก 16" && get("p04", "pageNo") === "หน้าที่ 02 จาก 16" && get("p03", "footRight") === get("p03", "name") && get("p04", "footRight") === get("p03", "name"));
 
+  console.log("\nthe automatic first-draft summary:");
+  const AS = await import("../src/lib/health-report/auto-summary");
+  const rw = (code: string, text: string, flag: string | null, ref = "") => ({ code, en: code, th: code, unit: "", ref, flagWord: "", explain: null, cells: [{ year: 2569, text, flag }] }) as unknown as import("../src/lib/health-report/report").RRow;
+  const c1 = AS.autoProblems("cbc", [rw("HB", "11.6", "low"), rw("MCV", "79.4", "low"), rw("WBC", "6.2", "normal")], "F");
+  ok("a numbered problem list in plain words, the value in brackets (anaemia with small red cells)", c1.length === 1 && c1[0].startsWith("1. มีภาวะเลือดจางเล็กน้อย (ฮีโมโกลบิน 11.6)") && c1[0].includes("ธาลัสซีเมีย"));
+  ok("all normal: one plain sentence, no number", AS.autoProblems("chem", [rw("FBS", "88", "normal")], "M").join() === "ผลตรวจเคมีในเลือดอยู่ในเกณฑ์ปกติ");
+  const ch = AS.autoProblems("chem", [rw("FBS", "159", "high"), rw("AST", "136", "high", "8 – 40"), rw("ALT", "219", "high", "7 – 56")], "F");
+  ok("sugar 126 or more reads as the diabetes range; liver over 3 times the upper limit says see a doctor", ch[0].includes("ระดับเบาหวาน") && ch[1].startsWith("2. ค่าตับสูงกว่าปกติมาก"));
+  ok("an old bare number left in a microscopic row is not read as a finding", AS.autoProblems("ua", [rw("UA_LE", "Negative", "normal"), rw("UA_WBC", "0", "abnormal")], "F").join() === "ผลตรวจปัสสาวะอยู่ในเกณฑ์ปกติ");
+  ok("a urine strip grade is quoted as it is", AS.autoProblems("ua", [rw("UA_LE", "Trace", "abnormal")], "F")[0].includes("(Trace)"));
+  const withNote = RP.buildReport(rd, items, texts, "2026-11-25");
+  ok("the doctor's own section summary replaces the draft (the fixture's chemistry has a note, so no draft line there)", withNote.sections.filter((x) => x.note?.summary).every((x) => !x.lines.some((l) => /^1\. |อยู่ในเกณฑ์ปกติ$/.test(l))));
+
   console.log("\nthe field map:");
   const F = JSON.parse(fs.readFileSync(path.join(process.cwd(), "src/lib/health-report/template-fields.json"), "utf8")) as Record<string, { fields: Array<{ id: string; rect: number[]; x: number; base: number; size: number; maxW: number }> }>;
   ok("every value has a field on its page", pages.every((p) => p.puts.every((x) => F[p.page].fields.some((f) => f.id === x.id))));

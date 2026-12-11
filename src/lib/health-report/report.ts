@@ -6,6 +6,7 @@ import { SECTIONS } from "./catalog";
 import { enterable, itemsOfTest, valuesFromResult, type DbItem } from "./store";
 import { ageOn, bmi, bmiCategory, FLAG_TH, flagResult, globulin, HEARING_FREQS, indirectBilirubin, interpretHearing, interpretSpirometry, refLabel, type Flag } from "./interpret";
 import type { ReportData, ReportResultRow } from "../annual-checkup-db";
+import { autoProblems } from "./auto-summary";
 
 export type RCell = { year: number; text: string; flag: Flag | null };
 export type RRow = { code: string; en: string; th: string; unit: string; ref: string; cells: RCell[]; flagWord: string; explain: string | null };
@@ -111,6 +112,8 @@ export function buildReport(d: ReportData, allItems: DbItem[], texts: Texts, tod
       if (sp.kind !== "normal" && sp.kind !== "incomplete") abnormal.push({ section: s.th, name: "Pulmonary function", value: sp.th, word: "ผิดปกติ" });
     }
     const n = note(s.key);
+    // a first-draft problem list for the boxes the doctor has not written yet (owner 2026-12-11) — his own text always wins
+    if ((s.key === "cbc" || s.key === "ua" || s.key === "chem") && cur != null && !(n?.summary_text ?? "").trim()) lines.push(...autoProblems(s.key, rows, sex));
     sections.push({
       key: s.key, th: s.th, en: s.en, rows, lines,
       note: n && (n.summary_text || n.recommendation_text) ? { summary: n.summary_text ?? "", recommendation: n.recommendation_text ?? "" } : null,

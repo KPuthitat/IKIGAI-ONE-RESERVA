@@ -1,0 +1,102 @@
+/**
+ * A first draft of the doctor's summary for the blood count, urine and blood chemistry boxes (owner 2026-12-11: "ระบบช่วยเขียนเลย
+ * สวมบทบาทเป็นผม ผมจะเชคให้"). Written the way the owner writes: a numbered problem list ("1. … 2. …"), plain Thai a layperson
+ * understands, the value in brackets where it helps, never prose. It is only a draft: the moment the doctor writes his own summary
+ * for a section, his text replaces this one (see report.ts).
+ *
+ * Reads only the current year's cell of each row: its flag (high / low / abnormal) and its printed text. Nothing is guessed — a row
+ * without a result says nothing.
+ */
+import type { RRow } from "./report";
+
+type Cur = { text: string; flag: string | null; num: number | null; ref: string };
+
+const curOf = (rows: RRow[]) => {
+  const m = new Map<string, Cur>();
+  for (const r of rows) {
+    const c = r.cells[r.cells.length - 1];
+    if (!c || c.text === "-" || c.text === "") continue;
+    const n = Number(String(c.text).replace(/,/g, ""));
+    m.set(r.code, { text: c.text, flag: c.flag, num: Number.isFinite(n) ? n : null, ref: r.ref });
+  }
+  return m;
+};
+const off = (c: Cur | undefined) => !!c && (c.flag === "high" || c.flag === "low" || c.flag === "abnormal");
+const hi = (c: Cur | undefined) => c?.flag === "high";
+const lo = (c: Cur | undefined) => c?.flag === "low";
+/** The upper limit printed in the reference ("7 – 56" → 56, "< 200" → 200). */
+const upper = (ref: string): number | null => { const n = (ref.match(/[\d.]+/g) ?? []).map(Number).filter(Number.isFinite); return n.length ? n[n.length - 1] : null; };
+const numbered = (xs: string[]) => xs.map((x, i) => `${i + 1}. ${x}`);
+
+export function autoProblems(key: string, rows: RRow[], sex: "M" | "F" | null): string[] {
+  const v = curOf(rows);
+  if (v.size === 0) return [];
+  const out: string[] = [];
+  const val = (code: string) => v.get(code)?.text ?? "";
+
+  if (key === "cbc") {
+    const smallCells = lo(v.get("MCV"));
+    if (lo(v.get("HB")) || lo(v.get("HCT"))) {
+      out.push(smallCells
+        ? `มีภาวะเลือดจางเล็กน้อย (ฮีโมโกลบิน ${val("HB")}) เม็ดเลือดแดงขนาดเล็กกว่าปกติ อาจเป็นพาหะธาลัสซีเมีย หรือร่างกายขาดธาตุเหล็ก ควรตรวจเลือดเพิ่ม`
+        : `มีภาวะเลือดจางเล็กน้อย (ฮีโมโกลบิน ${val("HB")}) ควรตรวจหาสาเหตุเพิ่ม`);
+    } else if (smallCells) {
+      out.push(hi(v.get("RBC"))
+        ? "เม็ดเลือดแดงขนาดเล็กกว่าปกติแต่จำนวนมาก อาจเป็นพาหะธาลัสซีเมีย ควรตรวจเลือดเพิ่ม"
+        : "เม็ดเลือดแดงขนาดเล็กกว่าปกติ อาจเป็นพาหะธาลัสซีเมีย ควรตรวจเลือดเพิ่ม");
+    } else if (hi(v.get("HB")) || hi(v.get("HCT"))) {
+      out.push(`ความเข้มข้นของเลือดสูงกว่าปกติ (ฮีโมโกลบิน ${val("HB")}) ควรดื่มน้ำให้เพียงพอ และตรวจซ้ำ`);
+    }
+    if (hi(v.get("WBC"))) out.push(`เม็ดเลือดขาวสูงกว่าปกติ (${val("WBC")}) อาจมีการติดเชื้อหรือการอักเสบในร่างกาย`);
+    else if (lo(v.get("WBC"))) out.push(`เม็ดเลือดขาวต่ำกว่าปกติ (${val("WBC")}) ควรตรวจซ้ำ`);
+    if (hi(v.get("EOS"))) out.push(`เม็ดเลือดขาวชนิดที่เกี่ยวกับภูมิแพ้สูง (ร้อยละ ${val("EOS")}) พบได้ในคนที่เป็นภูมิแพ้หรือมีพยาธิ`);
+    if (!off(v.get("WBC")) && ["NEUT", "LYMPH", "MONO", "BASO"].some((c) => off(v.get(c))))
+      out.push("สัดส่วนเม็ดเลือดขาวบางชนิดผิดไปเล็กน้อย มักพบหลังเป็นหวัดหรือติดเชื้อ ไม่น่ากังวล");
+    if (lo(v.get("PLT"))) out.push(`เกล็ดเลือดต่ำกว่าปกติ (${val("PLT")}) ควรตรวจซ้ำ`);
+    else if (hi(v.get("PLT"))) out.push(`เกล็ดเลือดสูงกว่าปกติ (${val("PLT")}) ควรตรวจซ้ำ`);
+    return out.length ? numbered(out) : ["ความสมบูรณ์ของเม็ดเลือดอยู่ในเกณฑ์ปกติ"];
+  }
+
+  if (key === "ua") {
+    const grade = (c: string) => (off(v.get(c)) ? v.get(c)!.text : null);
+    // a microscopic row counts only when it holds one of the list's ranges ("3-5", ">100") — an old bare number is not read
+    const micro = (c: string) => (off(v.get(c)) && /^(\d+-\d+|>\d+)$/.test(v.get(c)!.text) ? `${v.get(c)!.text} ต่อ HPF` : null);
+    const wbc = grade("UA_LE") ?? micro("UA_WBC");
+    if (off(v.get("UA_NIT"))) out.push("พบไนไตรท์ในปัสสาวะ บ่งบอกว่าอาจมีการติดเชื้อทางเดินปัสสาวะ ควรพบแพทย์");
+    if (wbc) out.push(`พบเม็ดเลือดขาวในปัสสาวะ (${wbc}) อาจมีการอักเสบของทางเดินปัสสาวะ ควรดื่มน้ำให้พอ ไม่กลั้นปัสสาวะ และตรวจซ้ำ`);
+    const rbc = grade("UA_ERY") ?? micro("UA_RBC");
+    if (rbc) out.push(`พบเลือดในปัสสาวะ (${rbc}) ควรตรวจซ้ำ${sex === "F" ? " โดยเลี่ยงช่วงมีประจำเดือน" : ""}`);
+    if (grade("UA_PRO")) out.push(`พบโปรตีนในปัสสาวะ (${grade("UA_PRO")}) ควรตรวจซ้ำ`);
+    if (grade("UA_GLU")) out.push(`พบน้ำตาลในปัสสาวะ (${grade("UA_GLU")}) ควรตรวจระดับน้ำตาลในเลือดเพิ่ม`);
+    if (grade("UA_KET")) out.push(`พบสารคีโตนในปัสสาวะ (${grade("UA_KET")}) พบได้เมื่ออดอาหารนานหรือดื่มน้ำน้อย`);
+    if (grade("UA_BIL")) out.push(`พบสารบิลิรูบินในปัสสาวะ (${grade("UA_BIL")}) ควรตรวจการทำงานของตับเพิ่ม`);
+    if (off(v.get("UA_URO"))) out.push("สารยูโรบิลิโนเจนในปัสสาวะสูงกว่าปกติ ควรตรวจการทำงานของตับเพิ่ม");
+    if (hi(v.get("UA_SG"))) out.push("ปัสสาวะเข้มข้นกว่าปกติ ควรดื่มน้ำมากขึ้น");
+    return out.length ? numbered(out) : ["ผลตรวจปัสสาวะอยู่ในเกณฑ์ปกติ"];
+  }
+
+  if (key === "chem") {
+    const fbs = v.get("FBS");
+    if (hi(fbs) && fbs!.num != null && fbs!.num >= 126) out.push(`น้ำตาลในเลือดสูง (${fbs!.text}) อยู่ในระดับเบาหวาน ควรพบแพทย์เพื่อตรวจยืนยัน`);
+    else if (hi(fbs)) out.push(`น้ำตาลในเลือดสูงเล็กน้อย (${fbs!.text}) เริ่มเสี่ยงต่อเบาหวาน ควรลดของหวานและแป้ง`);
+    else if (lo(fbs)) out.push(`น้ำตาลในเลือดต่ำกว่าปกติเล็กน้อย (${fbs!.text}) อาจเกิดจากอดอาหารนาน`);
+    if (hi(v.get("CHOL"))) out.push(`ไขมันในเลือดสูง (คอเลสเตอรอล ${val("CHOL")})`);
+    const ldl = v.get("LDL");
+    if (hi(ldl)) out.push(ldl!.num != null && ldl!.num >= 160 ? `ไขมันไม่ดีในเลือดสูง (${ldl!.text})` : `ไขมันไม่ดีในเลือดสูงเล็กน้อย (${ldl!.text})`);
+    if (hi(v.get("TG"))) out.push(`ไตรกลีเซอไรด์ในเลือดสูง (${val("TG")}) ควรลดของหวาน ของทอด และเครื่องดื่มแอลกอฮอล์`);
+    if (lo(v.get("HDL"))) out.push(`ไขมันดีในเลือดต่ำ (${val("HDL")}) ควรออกกำลังกายสม่ำเสมอ`);
+    if (hi(v.get("URIC"))) out.push(`กรดยูริกในเลือดสูง (${val("URIC")}) เสี่ยงต่อโรคเกาต์ ควรลดเครื่องในสัตว์ ยอดผัก และดื่มน้ำมากขึ้น`);
+    const liver = ["AST", "ALT"].filter((c) => hi(v.get(c)));
+    if (liver.length) {
+      const severe = liver.some((c) => { const x = v.get(c)!, u = upper(x.ref); return x.num != null && u != null && x.num > 3 * u; });
+      const shown = liver.map((c) => `${c === "AST" ? "AST" : "ALT"} ${val(c)}`).join(" ");
+      out.push(severe ? `ค่าตับสูงกว่าปกติมาก (${shown}) ตับอาจมีการอักเสบ ควรพบแพทย์ภายใน 1 เดือน` : `ค่าตับสูงกว่าปกติเล็กน้อย (${shown}) ควรงดเครื่องดื่มแอลกอฮอล์ และตรวจซ้ำ`);
+    }
+    if (hi(v.get("ALP"))) out.push(`ค่าเอนไซม์ ALP สูงกว่าปกติ (${val("ALP")}) ควรตรวจซ้ำ`);
+    if (["TBIL", "DBIL", "IBIL"].some((c) => hi(v.get(c)))) out.push("สารบิลิรูบินในเลือดสูงกว่าปกติ ควรตรวจการทำงานของตับเพิ่ม");
+    if (hi(v.get("CREAT")) || lo(v.get("EGFR")) || hi(v.get("BUN"))) out.push("การทำงานของไตลดลงเล็กน้อย ควรดื่มน้ำให้พอ และตรวจซ้ำ");
+    if (lo(v.get("ALB")) || lo(v.get("TP"))) out.push("โปรตีนในเลือดต่ำกว่าปกติ ควรทานอาหารให้ครบหมู่");
+    return out.length ? numbered(out) : ["ผลตรวจเคมีในเลือดอยู่ในเกณฑ์ปกติ"];
+  }
+  return [];
+}
