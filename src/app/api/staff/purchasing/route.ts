@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionUser } from "@/lib/auth";
 import { getDb, logPersonaAction } from "@/lib/db";
-import { canActOnBranch, createPr, memoSkipDefault, getPr, listPrs, submitPr, updatePr, viewerOf, type PrInput } from "@/lib/purchasing";
+import { canActOnBranch, createPr, memoSkipDefault, getPr, listPrs, receiveWithInvoice, requesterMayReceive, submitPr, updatePr, viewerOf, type PrInput } from "@/lib/purchasing";
 import { PrBody, purchasingError } from "@/lib/purchasing-api";
 import { materialQuotaFor } from "@/lib/material-budget";
 import { ledgerDashboard } from "@/lib/accounta-db";
@@ -27,7 +27,8 @@ function materialCategory(): string | null {
 }
 
 const Body = z.object({
-  action: z.enum(["request", "cancel_request", "save_pr", "submit"]),
+  action: z.enum(["request", "cancel_request", "save_pr", "submit", "receive"]),
+  receive_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   note: z.string().max(300).optional(),
   id: z.number().int().positive().optional(),
   pr: PrBody.optional()
@@ -63,7 +64,8 @@ export async function GET(req: Request) {
     : [];
   const month = todayBkk().slice(0, 7);
   const prs = canKey
-    ? listPrs({ branchIds: [branchId] }).filter((p) => p.requestedBy === user.id && p.createdAt.slice(0, 7) === month).slice(0, 30)
+    ? listPrs({ branchIds: [branchId] }).filter((p) => p.requestedBy === user.id && (p.createdAt.slice(0, 7) === month || ["submitted", "approved", "ordered"].includes(p.status))).slice(0, 30)
+        .map((p) => ({ ...p, canReceive: p.status === "ordered" && requesterMayReceive(viewer, p) }))
     : [];
   // A vendor's item list (INVENTA items tied to that vendor of THIS branch) for the pick-from-list ordering (owner 2026-12-07).
   // The price is only a starting point (last purchase price, else unit cost) and stays editable; nothing here changes stock.
@@ -119,12 +121,21 @@ export async function POST(req: Request) {
         // This page keys material (GD) PRs only — an admin of the branch has the full page under ACCOUNTA.
         const i: PrInput = {
           branchId, category: cat ?? d.pr.category, title: d.pr.title, reason: d.pr.reason, neededDate: d.pr.needed_date ?? null,
-          vendorId: d.pr.vendor_id ?? null, vendorName: d.pr.vendor_name, vatRate: d.pr.vat_rate, overBudgetReason: d.pr.over_budget_reason, memoSkipReason: d.pr.memo_skip_reason, payAccountId: null, items: d.pr.items
+          vendorId: d.pr.vendor_id ?? null, vendorName: d.pr.vendor_name, vatRate: d.pr.vat_rate, overBudgetReason: d.pr.over_budget_reason, memoSkipReason: d.pr.memo_skip_reason, payAccountId: null, items: d.pr.items, lumpSum: d.pr.lump_amount ? { amount: d.pr.lump_amount, note: d.pr.lump_note ?? "" } : null
         };
         const id = d.pr.id ? (updatePr(d.pr.id, i, viewer), d.pr.id) : createPr(i, viewer);
         logPersonaAction(user.id, d.pr.id ? "purchasing.pr.update" : "purchasing.pr.create", id);
         const pr = getPr(id)!;
         return NextResponse.json({ ok: true, id, total: pr.total, quota: quotaFor(branchId) });
+      }
+      case "receive": {
+        // The requester books the goods in as soon as they arrive — even with no bill yet (it goes into ACCOUNTA tagged "รอเอกสาร"; an admin matches the real bill later).
+        if (!d.id) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
+        const pr0 = getPr(d.id);
+        if (!pr0 || pr0.branchId !== branchId) return NextResponse.json({ error: "not_found", message: "ไม่พบใบขอซื้อ" }, { status: 404 });
+        const out = receiveWithInvoice(d.id, { invoiceDate: d.receive_date || todayBkk(), hasTaxInvoice: false, paymentStatus: "unpaid", dueMode: "on_receipt", lines: [], billPending: true, note: d.note }, viewer);
+        logPersonaAction(user.id, "purchasing.po.receive_check", d.id);
+        return NextResponse.json({ ok: true, total: out.total });
       }
       case "submit": {
         if (!d.id) return NextResponse.json({ error: "invalid_body" }, { status: 400 });

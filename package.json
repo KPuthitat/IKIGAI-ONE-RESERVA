@@ -32,6 +32,7 @@
     "test:pay-cycle": "node --import tsx scripts/test-pay-cycle-lock.ts",
     "test:release-notes": "node --import tsx scripts/test-release-notes.ts",
     "test:cost-pending": "node --import tsx scripts/test-cost-pending.ts",
+    "test:ot-cut": "node --import tsx scripts/test-ot-cut.ts",
     "test:learning": "node --import tsx scripts/test-learning.ts",
     "test:purchasing-moved": "node --import tsx scripts/test-purchasing-moved.ts",
     "test:pr-month-budget": "node --import tsx scripts/test-pr-month-budget.ts",

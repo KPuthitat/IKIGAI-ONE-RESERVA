@@ -25,7 +25,7 @@ export type Authority = { rule: string; ruleText: string; approved: boolean; app
   approvals: Array<{ userId: number; name: string; decision: "approve" | "reject"; note: string; at: string; top: boolean; asPosition?: string | null; asText?: string }>; eligible: Array<{ id: number; name: string }>;
   ruleSource?: "tier" | "over_quota" | "fund"; department?: string; myCapacities?: string[] };
 export type Fund = { received: number; committed: number; remaining: number; over: boolean; shortBy: number } | null;
-export type Detail = { paymentMethods?: string[]; flow?: import("@/lib/purchase-flow").Flow; authority: Authority; fund: Fund; pr: Pr; items: Item[]; po: Po | null; bills: Bill[]; linkable: Bill[]; impact: { usage: Usage; afterRemaining: number; over: boolean; quota?: { monthBudget: number; spent: number; remaining: number; over: boolean } | null } };
+export type Detail = { paymentMethods?: string[]; flow?: import("@/lib/purchase-flow").Flow; authority: Authority; fund: Fund; pr: Pr; items: Item[]; po: Po | null; bills: Bill[]; matches?: Array<{ placeholderId: number; exact: boolean; bill: Bill }>; linkable: Bill[]; impact: { usage: Usage; afterRemaining: number; over: boolean; quota?: { monthBudget: number; spent: number; remaining: number; over: boolean } | null } };
 
 export const STATUS: Record<PrStatus, { label: string; cls: string }> = {
   draft: { label: "ร่าง", cls: "tag-mute" }, submitted: { label: "รออนุมัติ", cls: "tag-warn" }, approved: { label: "อนุมัติแล้ว", cls: "tag-ok" },
