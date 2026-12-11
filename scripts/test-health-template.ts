@@ -91,7 +91,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("the doctor's recommendation reaches its box", (g2("p10", "recommend") ?? "").includes("ตรวจซ้ำตามนัด"));
   const numbered = T.templatePages({ ...full, summary: { ...full.summary, overall: { verdict: "ผิดปกติ", summary: "1. ไขมันในเลือดสูง\n2. กรดยูริกสูง", recommendation: "1. ทำงานได้ตามปกติ" } } });
   ok("a numbered problem list reaches the doctor's page line by line", String(numbered.find((p) => p.page === "p18")?.puts.find((x) => x.id === "doctorNotes")?.text ?? "").includes("\u00001. ไขมันในเลือดสูง\u00002. กรดยูริกสูง"));
-  ok("urine microscopic rows carry their own reference and unit over the master's (MARUNIX ranges)", ["UA_RBC", "UA_WBC", "UA_EPI", "UA_CAST", "UA_CRYSTAL", "UA_MUCOUS"].every((c) => g2("p06", `${c}_ref`) !== undefined && g2("p06", `${c}_unit`) !== undefined) && g2("p06", "UA_CAST_unit") === "/LPF");
+  ok("the urine page writes no reference or unit of its own over the master's printed ones", !fp.find((p) => p.page === "p06")!.puts.some((x) => /_(ref|unit)$/.test(x.id)));
   ok("every id of every page exists in the field map", fp.every((pg) => pg.puts.every((x) => (T.fieldIds(pg.page) ?? new Set()).has(x.id))));
   const fbuf = await T.generateTemplateReportPdf(full, { images: { cxr: png, ecg: png } });
   ok("the full booklet is a valid PDF of 20 A5 pages", (await PDFDocument.load(fbuf)).getPageCount() === 20);
@@ -102,7 +102,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   if (process.env.FULL_OUT) fs.writeFileSync(process.env.FULL_OUT, fbuf);
 
   console.log("\nthe values:");
-  ok("the pages follow the sections this person has: cover, blank, general, CBC (+ its explanation), chemistry (+ explanation), audiometry, the doctor's page, blank filler to a multiple of 4, back cover", pages.map((p) => p.page).join() === "p01,p02,p03,p04,p05,p08,p09,p10,p18,p19,p19,p20");
+  ok("the pages follow the sections this person has: cover, blank, general, CBC (+ its explanation), chemistry (+ explanation), audiometry, master pages 15 and 16 (always there), blank filler to a multiple of 4, back cover", pages.map((p) => p.page).join() === "p01,p02,p03,p04,p05,p08,p09,p10,p17,p18,p19,p20");
   const dn = String(get("p18", "doctorNotes") ?? "");
   ok("the doctor's interpretation and the occupational-medicine advice are written on master page 16 under their own headings", dn.includes("\u0001แปลผลโดยแพทย์") && dn.includes("\u0001คำแนะนำทางอาชีวเวชศาสตร์") && dn.indexOf("แปลผลโดยแพทย์") < dn.indexOf("คำแนะนำทางอาชีวเวชศาสตร์"));
   ok("header: date, name, age, company, position, employee code", get("p03", "examDate") !== "-" && String(get("p03", "name")).includes("emp") && get("p03", "age") === "51" && get("p03", "company") === "บริษัท ทดสอบ จำกัด" && get("p03", "employeeCode") === "IKG-W47");

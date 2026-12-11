@@ -11,7 +11,7 @@ import type { Report, RRow, RSection } from "./report";
 import fieldsJson from "./template-fields.json";
 import { bmi, bmiCategory } from "./interpret";
 
-type Field = { id: string; rect: number[]; x: number; base: number; size: number; align: "left" | "center" | "right"; maxW: number; lines?: number; leading?: number; bx?: number; baseMax?: number; bullet?: boolean; image?: boolean; cover?: string };
+type Field = { id: string; rect: number[]; x: number; base: number; size: number; align: "left" | "center" | "right"; maxW: number; lines?: number; leading?: number; bx?: number; baseMax?: number; bullet?: boolean; image?: boolean };
 const FIELDS = fieldsJson as unknown as Record<string, { fields: Field[] }>;
 /** The ids of a page's fields (for the test: every value must have a place). */
 export const fieldIds = (page: string): Set<string> | null => (FIELDS[page] ? new Set(FIELDS[page].fields.map((f) => f.id)) : null);
@@ -99,12 +99,7 @@ export function templatePages(report: Report, images: TemplateImages = {}): Temp
     add(5, []);                                   // "what is each CBC item" — the master's own text
   }
   if (ua) {
-    // the microscopic rows report as the MARUNIX file does (owner 2026-12-09): their reference and unit come from the item, written over the master's own
-    const micro: Put[] = ["UA_RBC", "UA_WBC", "UA_EPI", "UA_CAST", "UA_CRYSTAL", "UA_MUCOUS"].flatMap((c) => {
-      const r = ua.rows.find((x) => x.code === c); if (!r) return [];
-      return [{ id: `${c}_ref`, text: dash(r.ref) }, { id: `${c}_unit`, text: dash(r.unit) }];
-    });
-    add(6, [...years(), ...cells(ua, ["UA_COLOR", "UA_APPEAR", "UA_SG", "UA_PH", "UA_URO", "UA_BIL", "UA_NIT", "UA_LE", "UA_ERY", "UA_PRO", "UA_GLU", "UA_KET", "UA_RBC", "UA_WBC", "UA_EPI", "UA_CAST", "UA_CRYSTAL", "UA_MUCOUS", "UA_BACT"]), ...micro]);
+    add(6, [...years(), ...cells(ua, ["UA_COLOR", "UA_APPEAR", "UA_SG", "UA_PH", "UA_URO", "UA_BIL", "UA_NIT", "UA_LE", "UA_ERY", "UA_PRO", "UA_GLU", "UA_KET", "UA_RBC", "UA_WBC", "UA_EPI", "UA_CAST", "UA_CRYSTAL", "UA_MUCOUS", "UA_BACT"])]);
     add(7, [{ id: "summary", text: bullets(ua.note?.summary, ...ua.lines) }]);
   }
   if (chem) {
@@ -149,15 +144,16 @@ export function templatePages(report: Report, images: TemplateImages = {}): Temp
       { id: "lbc", text: bullets(textOf(cervical, "PAP_LBC"), cervical?.note?.summary) }, { id: "hpv", text: bullets(textOf(cervical, "PAP_HPV")) },
       { id: "cervRecommend", text: bullets(cervical?.note?.recommendation) }]);
   }
-  if (drug || other?.note) {
-    add(17, [...current(drug, ["DRUG_AMPH"]), { id: "otherSummary", text: bullets(other?.note?.summary, ...(other?.lines ?? []), other?.note?.recommendation ? `คำแนะนำโดยแพทย์: ${other.note.recommendation}` : null) }]);
+  // owner 2026-12-11: master pages 15 and 16 are in every booklet, as in the master (never left out, never changed)
+  {
+    add(17, [...(drug ? current(drug, ["DRUG_AMPH"]) : [{ id: "DRUG_AMPH_0", text: "-" }]), { id: "otherSummary", text: bullets(other?.note?.summary, ...(other?.lines ?? []), other?.note?.recommendation ? `คำแนะนำโดยแพทย์: ${other.note.recommendation}` : null) }]);
   }
   // page 16 of the master (an empty box): the doctor's interpretation and the occupational-medicine advice go here (owner 2026-12-09: no other page has room)
   const ov = report.summary.overall;
   const doctorNotes = ov.verdict || ov.summary.trim() || ov.recommendation.trim()
     ? [HEAD + "แปลผลโดยแพทย์", ov.verdict ? `ผลการตรวจสุขภาพโดยรวม: ${ov.verdict}` : null, ov.summary, HEAD + "คำแนะนำทางอาชีวเวชศาสตร์", ov.recommendation.trim() || "-"]
     : null;
-  if (drug || other?.note || doctorNotes) add(18, doctorNotes ? [{ id: "doctorNotes", text: bullets(...doctorNotes) }] : []);
+  add(18, doctorNotes ? [{ id: "doctorNotes", text: bullets(...doctorNotes) }] : []);
   // the booklet is printed on A5 sheets folded into a book: pad with the master's blank page so the page count (with the back cover) is a multiple of 4
   while ((pages.length + 1) % 4 !== 0) pages.push({ page: "p19", puts: [] });
   pages.push({ page: "p20", puts: [] });
@@ -232,8 +228,6 @@ export async function generateTemplateReportPdf(report: Report, o: { draft?: boo
             continue;
           }
           if (p.text == null || p.text === "") continue;
-          // a field over the master's own printed text: paint the row's colour first, then write
-          if (f.cover) doc.save().rect(f.rect[0], f.rect[1], f.rect[2], f.rect[3]).fill(f.cover).restore();
           if (p.text.startsWith("\u0000")) { paragraph(f, p.text, { bold: p.bold, color: p.color }); continue; }
           baseline(san(p.text), f.x, f.base, f.size, { bold: p.bold, color: p.color, align: f.align, maxW: f.maxW });
         }
