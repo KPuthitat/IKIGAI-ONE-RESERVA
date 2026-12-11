@@ -31,6 +31,7 @@ type Dash = {
   daysWithRevenue: number; avgPerDay: number; avgWeekday: number; avgWeekend: number;
   salesPerBillMonth: number | null; salesPerBillYear: number | null;
   forecast: number | null; categories: CatItem[]; uncategorized: number;
+  periodShifts: Array<{ id: number; billDate: string; vendor: string; category: string; amount: number; counted: number; periodStart: string | null; periodEnd: string | null; kind: "payroll" | "payout" | "other" }>;
   dailyRows: Array<{ date: string; revenue: number; financing: number; expense: number; net: number; balance: number; billCount: number | null }>;
   incomeByChannel: Array<{ channel: string; amount: number }>;
   incomeRows: Array<{ date: string; channel: string; amount: number; ar: number; cash: number }>;
@@ -1865,6 +1866,28 @@ export default function LedgerDashboardClient({
                 )}
               </tfoot>
             </table>
+            {dash.periodShifts.length > 0 && (
+              <details className="mt-2 rounded-lg bg-slate-50 p-3 text-[12px]" open>
+                <summary className="cursor-pointer font-semibold text-slate-700">บิลที่ทำให้ยอดสองชุดต่างกัน ({dash.periodShifts.length} รายการ)</summary>
+                <p className="text-slate-500 mt-1">ตารางนี้นับเต็มจำนวนในวันที่จ่าย ส่วนการ์ดด้านบนนับเฉพาะส่วนที่ตรงกับงวดที่ต้นทุนเกิดขึ้น (เงินเดือน/ค่าบริการนับตามช่วงวันที่ของงวด)</p>
+                <div className="overflow-x-auto mt-2">
+                  <table className="w-full min-w-[560px]">
+                    <thead><tr className="text-left text-slate-400"><th className="py-1 pr-2">จ่ายวันที่</th><th className="py-1 pr-2">รายการ</th><th className="py-1 pr-2">งวดที่เป็นของบิลนี้</th><th className="py-1 pr-2 text-right">จ่ายจริง</th><th className="py-1 text-right">นับในช่วงนี้</th></tr></thead>
+                    <tbody>
+                      {dash.periodShifts.map((b) => (
+                        <tr key={b.id} className="border-t border-slate-200">
+                          <td className="py-1 pr-2 whitespace-nowrap">{fmtDayLabel(b.billDate)}</td>
+                          <td className="py-1 pr-2">{b.kind === "payroll" ? "เงินเดือน" : b.kind === "payout" ? "ค่าบริการ" : "บิล"} · {b.vendor || b.category || "—"}</td>
+                          <td className="py-1 pr-2 whitespace-nowrap">{b.periodStart && b.periodEnd ? `${b.periodStart.split("-").reverse().join("/")} – ${b.periodEnd.split("-").reverse().join("/")}` : "ของเดือนอื่น"}</td>
+                          <td className="py-1 pr-2 text-right font-mono whitespace-nowrap">฿{fmtMoney(b.amount)}</td>
+                          <td className="py-1 text-right font-mono whitespace-nowrap">฿{fmtMoney(b.counted)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+            )}
           </div>
         )}
       </div>

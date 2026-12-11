@@ -908,6 +908,35 @@ export function spendInRange(opts: { branchId?: number | null; companyId?: numbe
   return rows.map((r) => ({ cat: r.cat, isFixed: r.isFixed, capex: !!r.capex, amt: r.amt ?? 0 }));
 }
 
+export type SpendShift = { id: number; billDate: string; vendor: string; category: string; amount: number; counted: number; periodStart: string | null; periodEnd: string | null; kind: "payroll" | "payout" | "other" };
+/** Bills whose cash date and "belongs to this range" disagree (owner 2026-12-11): paid in the range for another period (counted 0 / part),
+ *  or paid outside it but earned inside. Same rule as spendInRange, one row per bill, so the daybook can itemise the gap. */
+export function spendShifts(opts: { branchId: number; start: string; end: string }): SpendShift[] {
+  const sStart = "COALESCE(pp.period_start, CASE WHEN sb.id IS NOT NULL THEN sb.year_month || '-01' END, e.bill_date)";
+  const sEnd = "COALESCE(pp.period_end, CASE WHEN sb.id IS NOT NULL THEN date(sb.year_month || '-01', '+1 month', '-1 day') END, e.bill_date)";
+  const rows = getDb().prepare(
+    `SELECT e.id, e.bill_date AS billDate, COALESCE(NULLIF(TRIM(e.vendor_name),''),'') AS vendor, COALESCE(e.category,'') AS category, e.amount_total AS amount,
+            ${sStart} AS ps, ${sEnd} AS pe, (pp.id IS NOT NULL) AS isPayroll, (pp.id IS NULL AND sb.id IS NOT NULL) AS isPayout,
+            CASE WHEN pp.id IS NULL AND sb.id IS NULL THEN (CASE WHEN e.bill_date BETWEEN ? AND ? THEN 1.0 ELSE 0.0 END)
+                 ELSE MAX(0.0, julianday(MIN(${sEnd}, ?)) - julianday(MAX(${sStart}, ?)) + 1) / (julianday(${sEnd}) - julianday(${sStart}) + 1) END AS frac
+       FROM accounta_expenses e
+       LEFT JOIN payroll_periods pp ON pp.id = e.payroll_period_id
+       LEFT JOIN svc_payout_batches sb ON sb.id = e.svc_payout_batch_id
+      WHERE e.review_status = 'confirmed' AND e.branch_id = ?
+        AND (e.bill_date BETWEEN ? AND ? OR (COALESCE(pp.id, sb.id) IS NOT NULL AND ${sEnd} >= ? AND ${sStart} <= ?))
+      ORDER BY e.bill_date, e.id`
+  ).all(opts.start, opts.end, opts.end, opts.start, opts.branchId, opts.start, opts.end, opts.start, opts.end) as Array<{ id: number; billDate: string; vendor: string; category: string; amount: number; ps: string; pe: string; isPayroll: number; isPayout: number; frac: number }>;
+  const out: SpendShift[] = [];
+  for (const r of rows) {
+    const paidIn = r.billDate >= opts.start && r.billDate <= opts.end;
+    const counted = round2(r.amount * r.frac);
+    const cash = paidIn ? r.amount : 0;
+    if (Math.abs(counted - cash) < 0.01) continue;
+    out.push({ id: r.id, billDate: r.billDate, vendor: r.vendor, category: r.category, amount: round2(r.amount), counted, periodStart: r.isPayroll || r.isPayout ? r.ps : null, periodEnd: r.isPayroll || r.isPayout ? r.pe : null, kind: r.isPayroll ? "payroll" : r.isPayout ? "payout" : "other" });
+  }
+  return out;
+}
+
 export function categoryBudget(month: string, branchId?: number | null, companyId?: number | null): CategoryBudget {
   const db = getDb();
   // Denominator = SALES of the month (not all money-in: a loan or director's advance is not revenue), numerator = spend that BELONGS to the month.
@@ -1649,6 +1678,7 @@ export type LedgerDashboard = {
   categories: LedgerCatItem[];
   uncategorized: number;
   costRule: CostRule;
+  periodShifts: SpendShift[];
   dailyRows: Array<{ date: string; revenue: number; financing: number; expense: number; net: number; balance: number; billCount: number | null }>;
   incomeByChannel: Array<{ channel: string; amount: number }>;
   incomeRows: Array<{ date: string; channel: string; amount: number; ar: number; cash: number }>;
@@ -1910,7 +1940,7 @@ export function ledgerDashboard(branchId: number, period: LedgerPeriod, anchor: 
     inputVat, outputVat, vatPayable, vatRegistered,
     daysWithRevenue, avgPerDay, avgWeekday, avgWeekend,
     salesPerBillMonth, salesPerBillYear,
-    forecast, categories, uncategorized, costRule: costRuleBreakdown({ branchId, start, end, sales: salesRevenue }), dailyRows, incomeByChannel,
+    forecast, categories, uncategorized, costRule: costRuleBreakdown({ branchId, start, end, sales: salesRevenue }), periodShifts: spendShifts({ branchId, start, end }), dailyRows, incomeByChannel,
     incomeRows, byVendor, byPaymentMethod,
     cashReceived, outstandingTotal, outstandingByEntity
   };
