@@ -25,7 +25,7 @@ export type Authority = { rule: string; ruleText: string; approved: boolean; app
   approvals: Array<{ userId: number; name: string; decision: "approve" | "reject"; note: string; at: string; top: boolean; asPosition?: string | null; asText?: string }>; eligible: Array<{ id: number; name: string }>;
   ruleSource?: "tier" | "over_quota" | "fund"; department?: string; myCapacities?: string[] };
 export type Fund = { received: number; committed: number; remaining: number; over: boolean; shortBy: number } | null;
-export type Detail = { paymentMethods?: string[]; flow?: import("@/lib/purchase-flow").Flow; authority: Authority; fund: Fund; pr: Pr; items: Item[]; po: Po | null; bills: Bill[]; matches?: Array<{ placeholderId: number; exact: boolean; bill: Bill }>; linkable: Bill[]; impact: { usage: Usage; afterRemaining: number; over: boolean; quota?: { monthBudget: number; spent: number; remaining: number; over: boolean } | null } };
+export type Detail = { paymentMethods?: string[]; flow?: import("@/lib/purchase-flow").Flow; authority: Authority; fund: Fund; pr: Pr; items: Item[]; po: Po | null; bills: Bill[]; matches?: Array<{ placeholderId: number; exact: boolean; bill: Bill }>; poShare?: { url: string | null; hasGroup: boolean; sentAt: string | null } | null; itemCosts?: Record<number, { name: string; unitCost: number | null; avgCost: number | null; onHand: number }>; linkable: Bill[]; impact: { usage: Usage; afterRemaining: number; over: boolean; quota?: { monthBudget: number; spent: number; remaining: number; over: boolean } | null } };
 
 export const STATUS: Record<PrStatus, { label: string; cls: string }> = {
   draft: { label: "ร่าง", cls: "tag-mute" }, submitted: { label: "รออนุมัติ", cls: "tag-warn" }, approved: { label: "อนุมัติแล้ว", cls: "tag-ok" },
@@ -39,3 +39,6 @@ export async function api<T = Record<string, unknown>>(url: string, init?: { met
   const j = await r.json().catch(() => ({}));
   return { ok: r.ok, j };
 }
+
+/** The three steps of the purchase flow, each with its own menu and page (owner 2026-12-11): ใบขอซื้อ → ใบสั่งซื้อ → บันทึกรับสินค้า. */
+export type View = "pr" | "po" | "gr";

@@ -24,6 +24,8 @@ export type PoPdfLine = {
 
 export type PoPdfData = {
   orderId: number;
+  /** The PO number to print (the new purchasing flow: PO-2026-0001); the old INVENTA orders printed PO-<orderId>. */
+  poNo?: string;
   status: string;          // already-localised Thai status label
   createdAtIso: string;
   note: string | null;
@@ -84,7 +86,7 @@ export function generatePoPdf(data: PoPdfData): Promise<Buffer> {
       doc.font("th-b").fontSize(20).fillColor("#1a1a2e")
         .text("ใบสั่งซื้อ", left, doc.page.margins.top);
       doc.font("th").fontSize(10).fillColor("#666666")
-        .text(`เลขที่ PO-${data.orderId}`, left, doc.y + 2);
+        .text(`เลขที่ ${data.poNo ?? `PO-${data.orderId}`}`, left, doc.y + 2);
       doc.text(`วันที่ ${thaiDate(data.createdAtIso)}  ·  สถานะ ${data.status}`);
 
       // Buyer block (right-aligned)

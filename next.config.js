@@ -22,7 +22,10 @@ const nextConfig = {
       { source: '/admin/purchase-flow', destination: '/staff/inventa/purchasing/flow', permanent: false },
       { source: '/admin/accounta/purchasing', destination: '/staff/inventa/purchasing/requests', permanent: false },
       { source: '/admin/accounta/purchasing/:path*', destination: '/staff/inventa/purchasing/requests/:path*', permanent: false },
-      { source: '/admin/accounta/authority', destination: '/staff/inventa/purchasing/authority', permanent: false }
+      { source: '/admin/accounta/authority', destination: '/staff/inventa/purchasing/authority', permanent: false },
+      // the old INVENTA order pages are gone (owner 2026-12-11): purchase orders live in the purchase flow now
+      { source: '/staff/inventa/orders', destination: '/staff/inventa/purchasing/orders', permanent: false },
+      { source: '/staff/inventa/orders/:path*', destination: '/staff/inventa/purchasing/orders', permanent: false }
     ];
   },
   // basePath ไม่ใช้แล้ว — host ที่ root /

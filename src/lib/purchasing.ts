@@ -8,7 +8,7 @@
 //  • Spend commitments: submitted / approved / ordered / received PRs count against the budget until their bills are
 //    linked (closed) — from then on the ACCOUNTA bills are the actual spend, so nothing is counted twice.
 import { getDb } from "./db";
-import { addStockQty } from "./inventa-stock";
+import { addStockQty, onHandQty } from "./inventa-stock";
 import { compareProblems } from "./quotes";
 import { approvalState, autoCapacity, canApprove, capacitiesFor, departmentsOf, rolesFor, ruleForPr, type Position } from "./pr-authority";
 import { CAPEX_CATEGORY_NAME } from "./accounta";
@@ -518,18 +518,46 @@ export function issuePo(prId: number, args: { expectedDate?: string | null; note
 
 /** Ordered → received (goods/services arrived). Closes the PR when bills are already linked. */
 /** Goods received on a PO add their quantities to INVENTA on-hand — once per PO (stamped), only for lines that point at a stock item of the PR's branch. */
-function applyPoStock(prId: number): number {
+function applyPoStock(prId: number, byUserId: number | null = null): number {
   const db = getDb();
   const po = db.prepare("SELECT id, stock_applied_at FROM purchase_orders WHERE pr_id = ?").get(prId) as { id: number; stock_applied_at: string | null } | undefined;
   if (!po || po.stock_applied_at) return 0;
   const branchId = (db.prepare("SELECT branch_id FROM purchase_requests WHERE id = ?").get(prId) as { branch_id: number }).branch_id;
   let n = 0;
-  for (const l of db.prepare("SELECT inventa_item_id AS item, SUM(COALESCE(received_qty, qty)) AS qty FROM purchase_request_items WHERE pr_id = ? AND inventa_item_id IS NOT NULL GROUP BY inventa_item_id").all(prId) as Array<{ item: number; qty: number }>) {
+  // per item: the quantity received and what it cost (the invoice price when it was checked, else the price asked for), so the cost can be brought up to date
+  for (const l of db.prepare(`SELECT inventa_item_id AS item, SUM(COALESCE(received_qty, qty)) AS qty, SUM(COALESCE(received_qty, qty) * COALESCE(invoice_unit_price, unit_price)) AS amount
+                              FROM purchase_request_items WHERE pr_id = ? AND inventa_item_id IS NOT NULL GROUP BY inventa_item_id`).all(prId) as Array<{ item: number; qty: number; amount: number }>) {
     if (!db.prepare("SELECT 1 FROM inventa_items WHERE id = ? AND branch_id = ?").get(l.item, branchId)) continue;   // never touch another branch's stock
-    if (addStockQty(l.item, l.qty)) n++;
+    const before = onHandQty(l.item);
+    if (addStockQty(l.item, l.qty)) { n++; if (l.qty > 0) updateItemCost(l.item, before, l.qty, l.amount / l.qty, byUserId); }
   }
   db.prepare("UPDATE purchase_orders SET stock_applied_at = datetime('now') WHERE id = ?").run(po.id);
   return n;
+}
+
+/**
+ * Receiving brings the item's cost up to date (owner 2026-12-11): ราคาทุนปัจจุบัน (`cost_price`) becomes the price of this receipt, and the average cost (`unit_cost`,
+ * a moving average) is re-worked from what was on hand and what just arrived at its price. Every change of the current cost is logged in inventa_cost_changes.
+ */
+export function updateItemCost(itemId: number, onHandBefore: number, qty: number, price: number, byUserId: number | null): { oldCost: number | null; newCost: number; avg: number } | null {
+  if (!(price > 0) || !(qty > 0)) return null;
+  const db = getDb();
+  const it = db.prepare("SELECT cost_price, unit_cost FROM inventa_items WHERE id = ?").get(itemId) as { cost_price: number | null; unit_cost: number | null } | undefined;
+  if (!it) return null;
+  const base = Math.max(0, onHandBefore), prevAvg = (it.unit_cost ?? 0) > 0 ? (it.unit_cost as number) : (it.cost_price ?? 0);
+  const avg = base > 0 && prevAvg > 0 ? Math.round(((base * prevAvg + qty * price) / (base + qty)) * 10000) / 10000 : Math.round(price * 10000) / 10000;
+  const newCost = Math.round(price * 10000) / 10000;
+  db.prepare("UPDATE inventa_items SET cost_price = ?, unit_cost = ?, last_purchase_price = ?, last_purchase_units = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(newCost, avg, newCost, qty, itemId);
+  if (it.cost_price !== newCost) db.prepare("INSERT INTO inventa_cost_changes (item_id, old_cost, new_cost, source, lot_id, changed_by) VALUES (?, ?, ?, 'receive_po', NULL, ?)").run(itemId, it.cost_price, newCost, byUserId);
+  return { oldCost: it.cost_price, newCost, avg };
+}
+
+/** What each stock item on the PR costs now and what is on hand, so the receipt can show the effect on the current and the average cost before it is saved. */
+export function itemCostInfo(prId: number): Record<number, { name: string; unitCost: number | null; avgCost: number | null; onHand: number }> {
+  const out: Record<number, { name: string; unitCost: number | null; avgCost: number | null; onHand: number }> = {};
+  for (const r of getDb().prepare(`SELECT DISTINCT i.id, i.name, i.cost_price, i.unit_cost FROM purchase_request_items l JOIN purchase_requests p ON p.id = l.pr_id JOIN inventa_items i ON i.id = l.inventa_item_id AND i.branch_id = p.branch_id WHERE l.pr_id = ?`).all(prId) as Array<{ id: number; name: string; cost_price: number | null; unit_cost: number | null }>)
+    out[r.id] = { name: r.name, unitCost: r.cost_price, avgCost: r.unit_cost, onHand: onHandQty(r.id) };
+  return out;
 }
 
 export function receivePo(prId: number, note: string, viewer: Viewer): { stockLines: number } {
@@ -539,7 +567,7 @@ export function receivePo(prId: number, note: string, viewer: Viewer): { stockLi
   const db = getDb();
   db.prepare("UPDATE purchase_orders SET received_at = datetime('now'), received_by = ?, receive_note = ? WHERE pr_id = ?").run(viewer.userId, (note ?? "").trim(), prId);
   db.prepare("UPDATE purchase_requests SET status = 'received', updated_at = datetime('now') WHERE id = ?").run(prId);
-  const stockLines = db.transaction(() => applyPoStock(prId))();
+  const stockLines = db.transaction(() => applyPoStock(prId, viewer.userId))();
   refreshClosed(prId);
   return { stockLines };
 }
@@ -607,7 +635,7 @@ export function receiveWithInvoice(prId: number, input: ReceiveInvoiceInput, vie
     db.prepare("UPDATE purchase_orders SET received_at = datetime('now'), received_by = ?, receive_note = ?, invoice_no = ?, invoice_date = ?, invoice_total = ?, receive_diff_reason = ? WHERE pr_id = ?")
       .run(viewer.userId, (input.note ?? "").trim(), invoiceNo || null, input.invoiceDate, total, differs ? reason : null, prId);
     db.prepare("UPDATE purchase_requests SET status = 'received', updated_at = datetime('now') WHERE id = ?").run(prId);
-    stockLines = applyPoStock(prId);
+    stockLines = applyPoStock(prId, viewer.userId);
     expenseId = createExpense(viewer.userId, {
       branch_id: cur.branchId, company_id: branch?.company_id ?? null, bill_date: input.invoiceDate, vendor_id: accountaVendorId(vendor), vendor_name: vendor || null,
       doc_type: input.hasTaxInvoice && !input.billPending ? "tax_invoice" : "cash_bill", category: cur.category, description: `${cur.prNo} ${cur.title}`.slice(0, 200),

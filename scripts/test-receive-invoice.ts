@@ -62,5 +62,26 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("a plain cash bill needs no number and has no VAT claim", (db.prepare("SELECT doc_type, has_tax_invoice, vat_amount, base_amount FROM accounta_expenses WHERE id = ?").get(rd.expenseId) as { doc_type: string; has_tax_invoice: number; vat_amount: number; base_amount: number }).doc_type === "cash_bill");
   ok("the actual spend now counts in the budget and the commitment is gone", P.usageOf(new Date().getFullYear(), nama, opex).committed === 0);
 
+  // ── receiving brings the cost of stock items up to date (owner 2026-12-11): current cost = the price paid, average cost = moving average
+  const supc = Number(db.prepare("INSERT INTO inventa_suppliers (branch_id, name, active) VALUES (?, 'ร้านวัตถุดิบ', 1)").run(nama).lastInsertRowid);
+  const stock = Number(db.prepare("INSERT INTO inventa_items (branch_id, name, unit, unit_cost, cost_price, current_qty, supplier_id) VALUES (?,?,?,?,?,?,?)").run(nama, "หมูสามชั้น", "กก.", 100, 100, 10, supc).lastInsertRowid);   // 10 on hand, cost 100, average 100
+  const costPr = (price: number, qty: number) => { const id = P.createPr({ branchId: nama, category: opex, title: "หมู", vendorId: supc, memoSkipReason: "ทดสอบ", overBudgetReason: "ไม่มีงบ", items: [{ description: "หมูสามชั้น", qty, unit: "กก.", unit_price: price, inventa_item_id: stock }] }, vMgr); db.prepare("UPDATE purchase_requests SET status = 'approved' WHERE id = ?").run(id); P.issuePo(id, { vendorName: "ร้านวัตถุดิบ" }, vMgr); return id; };
+  const c1 = costPr(120, 10);   // ordered at 120
+  const info = P.itemCostInfo(c1)[stock];
+  ok("the receipt can show the item's current cost, average and on-hand before saving", info.unitCost === 100 && info.avgCost === 100 && info.onHand === 10);
+  P.receiveWithInvoice(c1, { invoiceDate: "2026-12-01", hasTaxInvoice: false, paymentStatus: "unpaid", lines: [{ lineNo: 1, qty: 10, unitPrice: 130 }], diffReason: "ราคาขึ้นตามใบกำกับ" }, vMgr);   // the invoice says 130, not 120
+  const it1 = db.prepare("SELECT cost_price, unit_cost, current_qty, last_purchase_price FROM inventa_items WHERE id = ?").get(stock) as { cost_price: number; unit_cost: number; current_qty: number; last_purchase_price: number };
+  ok("current cost becomes the price on the invoice (130), not the PR price", it1.cost_price === 130 && it1.last_purchase_price === 130);
+  ok("average cost is the moving average: (10 on hand × 100 + 10 received × 130) ÷ 20 = 115; stock is 20", Math.abs(it1.unit_cost - 115) < 0.0001 && it1.current_qty === 20);
+  ok("the change of current cost is logged", (db.prepare("SELECT old_cost o, new_cost n, source s FROM inventa_cost_changes WHERE item_id = ? ORDER BY id DESC LIMIT 1").get(stock) as { o: number; n: number; s: string }).n === 130);
+  const c2 = costPr(100, 20);
+  P.receiveWithInvoice(c2, { invoiceDate: "2026-12-02", hasTaxInvoice: false, paymentStatus: "unpaid", lines: [{ lineNo: 1, qty: 20, unitPrice: 90 }], diffReason: "ผู้ขายลดราคา" }, vMgr);   // cheaper this time
+  const it2 = db.prepare("SELECT cost_price, unit_cost, current_qty FROM inventa_items WHERE id = ?").get(stock) as { cost_price: number; unit_cost: number; current_qty: number };
+  ok("a lower price lowers the current cost (90) and the average: (20 × 115 + 20 × 90) ÷ 40 = 102.5", it2.cost_price === 90 && Math.abs(it2.unit_cost - 102.5) < 0.0001 && it2.current_qty === 40);
+  const c3 = costPr(95, 5);
+  P.receiveWithInvoice(c3, { invoiceDate: "2026-12-03", hasTaxInvoice: false, paymentStatus: "unpaid", lines: [], billPending: true }, vMgr);   // received without checking prices: the PR price is the cost
+  ok("receiving with the bill still to come uses the price asked for", (db.prepare("SELECT cost_price c FROM inventa_items WHERE id = ?").get(stock) as { c: number }).c === 95);
+  ok("a lump-sum or non-stock line never touches an item's cost", (() => { const before = (db.prepare("SELECT cost_price c FROM inventa_items WHERE id = ?").get(stock) as { c: number }).c; const id = ordered("ไม่ใช่สต็อก"); P.receiveWithInvoice(id, { ...base, invoiceNo: "NS-1" }, vMgr); return (db.prepare("SELECT cost_price c FROM inventa_items WHERE id = ?").get(stock) as { c: number }).c === before; })());
+
   cleanup(); process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error(e); cleanup(); process.exit(1); });

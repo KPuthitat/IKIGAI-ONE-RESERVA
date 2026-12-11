@@ -116,13 +116,11 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
       label: "INVENTA",
       pathPrefix: "/staff/inventa",
       // Ordered to match the real workflow: คลังสินค้า / สร้างคิวอาร์โค้ด
-      // → เช็คสต๊อกรายสัปดาห์ → ใบสั่งซื้อ.
+      // → เช็คสต๊อกรายสัปดาห์ (the purchase flow has its own group below).
       items: [
         { href: "/staff/inventa", label: t(lang, "inv.nav.stock") },
         { href: "/staff/inventa/labels", label: t(lang, "inv.nav.qr") },
         { href: "/staff/inventa/count", label: t(lang, "inv.nav.count") },
-        { href: "/staff/inventa/orders", label: t(lang, "inv.nav.orders") },
-        { href: "/staff/inventa/orders/list", label: t(lang, "inv.nav.ordersList") },
         { href: "/staff/inventa/waste", label: t(lang, "inv.nav.waste") },
         ...(isAdminUser ? [{ href: "/staff/inventa/forecast", label: t(lang, "inv.nav.forecast") }] : []),
         // Waste report + settings are admin/super_admin only (each page also
@@ -139,8 +137,10 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
       items: [
         // in the order the work happens (owner 2026-12-08): memo → PR / PO → follow it all. Everything of the purchase flow lives here (owner 2026-12-10).
         ...(purchaseMemo ? [{ href: "/staff/inventa/purchasing/memos", label: "บันทึกข้อความ · ลงนาม", badge: memoAwaiting > 0 ? memoAwaiting : undefined, step: 1 }] : []),
-        ...(purchasePrPo || prDecider ? [{ href: "/staff/inventa/purchasing/requests", label: purchasePrPo ? "ใบขอซื้อ (PR) · ใบสั่งซื้อ (PO) · งบประมาณ" : "ใบขอซื้อ (PR) ที่รอท่านอนุมัติ", step: purchaseMemo ? 2 : 1 }] : []),
-        ...(purchaseMemo ? [{ href: "/staff/inventa/purchasing/flow", label: "ติดตามการจัดซื้อ (Flow)", step: 1 + (purchasePrPo ? 1 : 0) + 1 }] : []),
+        ...(purchasePrPo || prDecider ? [{ href: "/staff/inventa/purchasing/requests", label: purchasePrPo ? "ใบขอซื้อ (PR)" : "ใบขอซื้อ (PR) ที่รอท่านอนุมัติ", step: purchaseMemo ? 2 : 1 }] : []),
+        ...(purchasePrPo ? [{ href: "/staff/inventa/purchasing/orders", label: "ใบสั่งซื้อ (PO)", step: (purchaseMemo ? 2 : 1) + 1 }] : []),
+        ...(purchasePrPo ? [{ href: "/staff/inventa/purchasing/receipts", label: "บันทึกรับสินค้า", step: (purchaseMemo ? 2 : 1) + 2 }] : []),
+        ...(purchaseMemo ? [{ href: "/staff/inventa/purchasing/flow", label: "ติดตามการจัดซื้อ (Flow)", step: 1 + (purchasePrPo ? 3 : 0) + 1 }] : []),
         ...(user.role === "super_admin" ? [{ href: "/staff/inventa/purchasing/authority", label: "อำนาจอนุมัติใบขอซื้อ" }] : [])
       ]
     }] : []),

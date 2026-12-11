@@ -3,18 +3,39 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { fmtMoney } from "@/lib/format";
 import { apiUrl } from "@/lib/url";
-import { api, KIND_LABEL, STATUS, type Kind, type Overview, type Pr, type Usage } from "./types";
+import { api, KIND_LABEL, STATUS, type Kind, type Overview, type Pr, type Usage, type View } from "./types";
 import PrFormModal from "./PrFormModal";
 import PrDetailModal from "./PrDetailModal";
 import BudgetModal from "./BudgetModal";
 
 type Tab = "pending" | "active" | "done" | "all";
-const TABS: Array<{ key: Tab; label: string; match: (p: Pr) => boolean }> = [
-  { key: "pending", label: "รออนุมัติ", match: (p) => p.status === "submitted" },
-  { key: "active", label: "กำลังดำเนินการ", match: (p) => ["draft", "approved", "ordered", "received", "rejected"].includes(p.status) },
-  { key: "done", label: "ปิดแล้ว/ยกเลิก", match: (p) => ["closed", "cancelled"].includes(p.status) },
-  { key: "all", label: "ทั้งหมด", match: () => true }
-];
+type TabDef = { key: Tab; label: string; match: (p: Pr) => boolean };
+// Each step of the flow has its own list and its own tabs (owner 2026-12-11): ใบขอซื้อ → ใบสั่งซื้อ → บันทึกรับสินค้า.
+const TABS_BY_VIEW: Record<View, TabDef[]> = {
+  pr: [
+    { key: "pending", label: "รออนุมัติ", match: (p) => p.status === "submitted" },
+    { key: "active", label: "ร่าง · ไม่อนุมัติ · อนุมัติแล้ว", match: (p) => ["draft", "approved", "rejected"].includes(p.status) },
+    { key: "done", label: "ออกใบสั่งซื้อแล้ว · ปิด · ยกเลิก", match: (p) => ["ordered", "received", "closed", "cancelled"].includes(p.status) },
+    { key: "all", label: "ทั้งหมด", match: () => true }
+  ],
+  po: [
+    { key: "pending", label: "รอออกใบสั่งซื้อ", match: (p) => p.status === "approved" },
+    { key: "active", label: "สั่งซื้อแล้ว · รอรับสินค้า", match: (p) => p.status === "ordered" },
+    { key: "done", label: "รับสินค้าแล้ว · ปิด", match: (p) => ["received", "closed"].includes(p.status) },
+    { key: "all", label: "ทั้งหมด", match: (p) => ["approved", "ordered", "received", "closed"].includes(p.status) }
+  ],
+  gr: [
+    { key: "pending", label: "รอรับสินค้า", match: (p) => p.status === "ordered" },
+    { key: "active", label: "รับแล้ว · รอบิล", match: (p) => p.status === "received" },
+    { key: "done", label: "ปิดแล้ว", match: (p) => p.status === "closed" },
+    { key: "all", label: "ทั้งหมด", match: (p) => ["ordered", "received", "closed"].includes(p.status) }
+  ]
+};
+const VIEW_TEXT: Record<View, { list: string; empty: string }> = {
+  pr: { list: "ใบขอซื้อ (PR)", empty: "ไม่มีใบขอซื้อ" },
+  po: { list: "ใบสั่งซื้อ (PO)", empty: "ไม่มีใบสั่งซื้อ" },
+  gr: { list: "บันทึกรับสินค้า", empty: "ไม่มีรายการรอรับสินค้า" }
+};
 
 function Bar({ used, budget }: { used: number; budget: number }) {
   const pct = budget > 0 ? Math.min(100, Math.round((used / budget) * 100)) : used > 0 ? 100 : 0;
@@ -22,7 +43,8 @@ function Bar({ used, budget }: { used: number; budget: number }) {
   return <div className="h-1.5 w-24 rounded-full bg-slate-100 overflow-hidden"><div className={`h-full ${over ? "bg-rose-500" : pct > 80 ? "bg-amber-500" : "bg-emerald-500"}`} style={{ width: `${pct}%` }} /></div>;
 }
 
-export default function PurchasingClient({ openPrId }: { openPrId: number | null }) {
+export default function PurchasingClient({ openPrId, view = "pr" }: { openPrId: number | null; view?: View }) {
+  const TABS = TABS_BY_VIEW[view];
   const [year, setYear] = useState(new Date().getFullYear());
   const [data, setData] = useState<Overview | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -39,7 +61,7 @@ export default function PurchasingClient({ openPrId }: { openPrId: number | null
   }, [year]);
   useEffect(() => { void load(); }, [load]);
   // land on the tab that has something to do the first time the data arrives
-  useEffect(() => { if (data && !data.prs.some((p) => p.status === "submitted")) setTab((t) => (t === "pending" ? "active" : t)); }, [data?.year]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (data && !data.prs.some((p) => TABS[0].match(p))) setTab((t) => (t === "pending" ? "active" : t)); }, [data?.year]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const usage = useMemo(() => (data?.usage ?? []).filter((u) => branchFilter === "all" || u.branchId === branchFilter), [data, branchFilter]);
   const sums = useMemo(() => {
@@ -49,7 +71,7 @@ export default function PurchasingClient({ openPrId }: { openPrId: number | null
     return s;
   }, [usage]);
   const prs = useMemo(() => (data?.prs ?? []).filter((p) => (branchFilter === "all" || p.branchId === branchFilter) && TABS.find((t) => t.key === tab)!.match(p)), [data, tab, branchFilter]);
-  const pendingCount = (data?.prs ?? []).filter((p) => p.status === "submitted").length;
+  const pendingCount = (data?.prs ?? []).filter((p) => TABS[0].match(p)).length;
   const branchName = (id: number) => data?.branches.find((b) => b.id === id)?.name ?? `#${id}`;
 
   if (err) return <div className="card text-sm text-rose-600">{err}</div>;
@@ -68,11 +90,11 @@ export default function PurchasingClient({ openPrId }: { openPrId: number | null
           {data.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
         </select>
         <div className="flex-1" />
-        {data.me.isApprover && <button type="button" className="btn-secondary text-sm" onClick={() => setBudgetOpen(true)}>ตั้ง/แก้งบประมาณ</button>}
-        {!data.me.positionOnly && <button type="button" className="btn-primary text-sm" onClick={() => setForm({ edit: null })}>+ สร้างใบขอซื้อ (PR)</button>}
+        {view === "pr" && data.me.isApprover && <button type="button" className="btn-secondary text-sm" onClick={() => setBudgetOpen(true)}>ตั้ง/แก้งบประมาณ</button>}
+        {view === "pr" && !data.me.positionOnly && <button type="button" className="btn-primary text-sm" onClick={() => setForm({ edit: null })}>+ สร้างใบขอซื้อ (PR)</button>}
       </div>
 
-      {!data.me.positionOnly && (
+      {view === "pr" && !data.me.positionOnly && (
         <a href={apiUrl("/admin/accounta/budget-boxes")} className="card flex items-center justify-between gap-3 hover:bg-slate-50">
           <span className="min-w-0"><span className="block font-semibold text-slate-800">งบประมาณรายหมวด → กล่องงบประมาณ (ACCOUNTA)</span><span className="block text-xs text-slate-500">ดูงบคงเหลือของแต่ละหมวดและกล่องกำไรได้ที่ ACCOUNTA · ใบขอซื้อแต่ละใบยังแสดงผลต่องบของหมวดนั้นในหน้ารายละเอียด</span></span>
           <span aria-hidden className="text-brand">›</span>
@@ -81,28 +103,28 @@ export default function PurchasingClient({ openPrId }: { openPrId: number | null
 
       <div className="card">
         <div className="flex flex-wrap items-center gap-2 mb-3">
-          <div className="font-semibold text-slate-700 mr-2">ใบขอซื้อ (PR) / ใบสั่งซื้อ (PO)</div>
+          <div className="font-semibold text-slate-700 mr-2">{VIEW_TEXT[view].list}</div>
           {TABS.map((t) => (
             <button key={t.key} type="button" aria-pressed={tab === t.key} className={`chip ${tab === t.key ? "chip-active" : ""}`} onClick={() => setTab(t.key)}>
               {t.label}{t.key === "pending" && pendingCount > 0 && <span className="chip-count ml-1">{pendingCount}</span>}
             </button>
           ))}
         </div>
-        {prs.length === 0 ? <div className="text-sm text-slate-400 py-6 text-center">ไม่มีรายการ</div> : (
+        {prs.length === 0 ? <div className="text-sm text-slate-400 py-6 text-center">{VIEW_TEXT[view].empty}</div> : (
           <div>
             <p className="mb-1 text-[11px] text-slate-400 md:hidden">เลื่อนซ้าย–ขวาเพื่อดูคอลัมน์อื่น →</p>
             <div className="overflow-x-auto -mx-1 px-1 pb-1">
             <table className="w-full min-w-[900px] text-sm">
-              <thead><tr className="text-left text-xs text-slate-500 border-b"><th className="py-2 pr-5 whitespace-nowrap">เลขที่</th><th className="pr-5 min-w-[16rem]">เรื่อง</th><th className="pr-5 whitespace-nowrap">สาขา</th><th className="pr-5 min-w-[12rem]">ประเภท/หมวด</th><th className="pr-5 text-right whitespace-nowrap">ยอดรวม</th><th className="pr-5 whitespace-nowrap">ผู้ขอ</th><th className="whitespace-nowrap">สถานะ</th></tr></thead>
+              <thead><tr className="text-left text-xs text-slate-500 border-b"><th className="py-2 pr-5 whitespace-nowrap">{view === "pr" ? "เลขที่" : "ใบสั่งซื้อ / ใบขอซื้อ"}</th><th className="pr-5 min-w-[16rem]">เรื่อง</th><th className="pr-5 whitespace-nowrap">สาขา</th><th className="pr-5 min-w-[12rem]">ประเภท/หมวด</th><th className="pr-5 text-right whitespace-nowrap">ยอดรวม</th><th className="pr-5 whitespace-nowrap">{view === "pr" ? "ผู้ขอ" : "ผู้ขาย"}</th><th className="whitespace-nowrap">สถานะ</th></tr></thead>
               <tbody>
                 {prs.map((p) => (
                   <tr key={p.id} onClick={() => setDetailId(p.id)} className="border-b border-slate-100 last:border-0 hover:bg-slate-50 cursor-pointer">
-                    <td className="py-3 pr-5 whitespace-nowrap font-medium text-brand">{p.prNo}{p.poNo && <span className="block text-[11px] text-slate-400">{p.poNo}</span>}</td>
+                    <td className="py-3 pr-5 whitespace-nowrap font-medium text-brand">{view !== "pr" && p.poNo ? p.poNo : p.prNo}{view === "pr" ? (p.poNo && <span className="block text-[11px] text-slate-400">{p.poNo}</span>) : <span className="block text-[11px] text-slate-400">{p.prNo}</span>}</td>
                     <td className="pr-5 min-w-[16rem]">{p.title}{p.overBudget && <span className="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-bold">เกินงบ</span>}</td>
                     <td className="pr-5 whitespace-nowrap">{p.branchName}</td>
                     <td className="pr-5 text-xs min-w-[12rem]"><span className={`tag whitespace-nowrap ${p.kind === "capex" ? "tag-info" : "tag-mute"} mr-1`}>{KIND_LABEL[p.kind]}</span><span className="block mt-1 text-slate-600">{p.category}</span></td>
                     <td className="pr-5 text-right tabular-nums whitespace-nowrap">{fmtMoney(p.total)}</td>
-                    <td className="pr-5 whitespace-nowrap">{p.requestedByName}</td>
+                    <td className="pr-5 whitespace-nowrap">{view === "pr" ? p.requestedByName : (p.vendorName || "—")}</td>
                     <td className="whitespace-nowrap"><span className={`tag whitespace-nowrap ${STATUS[p.status].cls}`}>{STATUS[p.status].label}</span></td>
                   </tr>
                 ))}
@@ -115,7 +137,7 @@ export default function PurchasingClient({ openPrId }: { openPrId: number | null
 
       {form && <PrFormModal data={data} editId={form.edit} defaultBranch={branchFilter === "all" ? (data.me.adminBranchIds[0] ?? data.branches[0]?.id) : branchFilter}
         onClose={() => setForm(null)} onSaved={async (id) => { setForm(null); await load(); setDetailId(id); }} />}
-      {detailId != null && <PrDetailModal id={detailId} me={data.me} memoSkipDefault={data.memoSkipDefault ?? ""} onClose={() => setDetailId(null)} onChanged={load} onEdit={(id) => { setDetailId(null); setForm({ edit: id }); }} />}
+      {detailId != null && <PrDetailModal id={detailId} view={view} me={data.me} memoSkipDefault={data.memoSkipDefault ?? ""} onClose={() => setDetailId(null)} onChanged={load} onEdit={(id) => { setDetailId(null); setForm({ edit: id }); }} />}
       {budgetOpen && <BudgetModal data={data} onClose={() => setBudgetOpen(false)} onSaved={async () => { setBudgetOpen(false); await load(); }} />}
     </div>
   );

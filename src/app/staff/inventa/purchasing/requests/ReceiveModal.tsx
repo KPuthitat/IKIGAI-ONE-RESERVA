@@ -13,7 +13,16 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 const num = (s: string) => { const n = Number(s.replace(/,/g, "")); return Number.isFinite(n) && n >= 0 ? n : NaN; };
 const today = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
 
-export default function ReceiveModal({ pr, items, paymentMethods, onClose, onDone }: { pr: Pr; items: Item[]; paymentMethods: string[]; onClose: () => void; onDone: () => Promise<void> | void }) {
+/** What receiving this line does to the item's cost in INVENTA: the current cost becomes the price paid, and the average cost is re-worked with what is on hand. */
+function CostEffect({ info, qty, price }: { info?: { unitCost: number | null; avgCost: number | null; onHand: number }; qty: number; price: number }) {
+  if (!info || !(qty > 0) || !(price > 0)) return null;
+  const base = Math.max(0, info.onHand), prev = (info.avgCost ?? 0) > 0 ? (info.avgCost as number) : (info.unitCost ?? 0);
+  const avg = base > 0 && prev > 0 ? (base * prev + qty * price) / (base + qty) : price;
+  const f = (n: number | null) => (n == null ? "—" : fmtMoney(n));
+  return <div className="mt-0.5 text-[11px] text-emerald-800">ทุนปัจจุบัน ฿{f(info.unitCost)} → <b>฿{fmtMoney(price)}</b> · ทุนเฉลี่ย ฿{f(info.avgCost)} → <b>฿{fmtMoney(avg)}</b> <span className="text-slate-400">(คงคลัง {info.onHand})</span></div>;
+}
+
+export default function ReceiveModal({ pr, items, paymentMethods, itemCosts, onClose, onDone }: { pr: Pr; items: Item[]; paymentMethods: string[]; itemCosts?: Record<number, { name: string; unitCost: number | null; avgCost: number | null; onHand: number }>; onClose: () => void; onDone: () => Promise<void> | void }) {
   const [qty, setQty] = useState<Record<number, string>>(() => Object.fromEntries(items.map((i) => [i.lineNo, String(i.qty)])));
   const [price, setPrice] = useState<Record<number, string>>(() => Object.fromEntries(items.map((i) => [i.lineNo, String(i.unitPrice)])));
   const [invoiceNo, setInvoiceNo] = useState("");
@@ -63,7 +72,7 @@ export default function ReceiveModal({ pr, items, paymentMethods, onClose, onDon
           <div className="border-b border-slate-100 px-5 pb-3 pt-4">
             <div className="text-xs text-slate-400">{pr.prNo} · {pr.branchName}</div>
             <div className="text-lg font-bold text-slate-800">Goods receipt ตรวจรับสินค้าและบันทึกรายจ่าย</div>
-            <p className="text-xs text-slate-500">นับของที่ได้รับจริงและกรอกราคาตามใบกำกับภาษี ถ้าตรงกับใบขอซื้อกดบันทึกได้เลย ถ้าไม่ตรงให้เขียนเหตุผล ระบบบันทึกรายจ่ายลง ACCOUNTA ตามวันที่ในใบกำกับให้ และปิดงานจัดซื้อ</p>
+            <p className="text-xs text-slate-500">นับของที่ได้รับจริงและแก้ราคาต่อหน่วยตามใบกำกับภาษีได้ (ขึ้นหรือลงจากใบขอซื้อก็ได้) รายการที่อยู่ในคลังจะอัปเดตทุนปัจจุบันและทุนเฉลี่ยให้ ถ้าตรงกับใบขอซื้อกดบันทึกได้เลย ถ้าไม่ตรงให้เขียนเหตุผล ระบบบันทึกรายจ่ายลง ACCOUNTA ตามวันที่ในใบกำกับให้ และปิดงานจัดซื้อ</p>
           </div>
 
           <div className="space-y-4 px-5 py-4">
@@ -73,7 +82,7 @@ export default function ReceiveModal({ pr, items, paymentMethods, onClose, onDon
                 <tbody>
                   {calc.rows.map((r) => (
                     <tr key={r.i.lineNo} className={`border-b border-slate-100 ${r.diff ? "bg-amber-50/60" : ""}`}>
-                      <td className="py-1.5 pr-2">{r.i.description}<div className="text-[11px] text-slate-400">ใบขอซื้อ {r.i.qty} {r.i.unit} × {fmtMoney(r.i.unitPrice)}</div></td>
+                      <td className="py-1.5 pr-2">{r.i.description}<div className="text-[11px] text-slate-400">ใบขอซื้อ {r.i.qty} {r.i.unit} × {fmtMoney(r.i.unitPrice)}</div><CostEffect info={r.i.inventaItemId ? itemCosts?.[r.i.inventaItemId] : undefined} qty={r.q} price={r.p} /></td>
                       <td className="pr-2 text-right tabular-nums">{r.i.qty} {r.i.unit}</td>
                       <td className="pr-2 text-right"><input aria-label={`จำนวนที่รับ ${r.i.description}`} className="input !min-h-0 !w-20 !py-1 text-right tabular-nums" inputMode="decimal" value={qty[r.i.lineNo] ?? ""} onChange={(e) => setQty({ ...qty, [r.i.lineNo]: e.target.value.replace(/[^\d.,]/g, "") })} /></td>
                       <td className="pr-2 text-right"><input aria-label={`ราคาต่อหน่วยตามใบกำกับ ${r.i.description}`} className="input !min-h-0 !w-24 !py-1 text-right tabular-nums" inputMode="decimal" value={price[r.i.lineNo] ?? ""} onChange={(e) => setPrice({ ...price, [r.i.lineNo]: e.target.value.replace(/[^\d.,]/g, "") })} /></td>

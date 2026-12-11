@@ -279,10 +279,8 @@ export default function CountClient({
         refresh();
         return;
       }
-      // Saved (line qtys were already live-updated). Send the user
-      // straight to the reorder/PO builder — it lists every item now
-      // at/below its reorder point, grouped by supplier, ready to order.
-      router.push("/staff/inventa/orders");
+      // Saved (line qtys were already live-updated). Back to the stock page; ordering now goes through the purchase flow (memo / PR → PO → receipt).
+      router.push("/staff/inventa");
     } finally { setBusy(false); }
   }
 
