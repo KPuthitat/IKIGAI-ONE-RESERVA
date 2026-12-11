@@ -60,7 +60,7 @@ export function birthdayReminderFlex(people: BirthdayPerson[]): LineFlexMessage 
     body.push({ type: "text", text: `${WHEN[g.n]} · ${longDate(g.list[0].date)}`, size: "sm", weight: "bold", color: "#a06820", margin: gi > 0 ? "md" : "none" });
     for (const p of g.list) {
       body.push({
-        type: "text", size: "sm", color: "#281a0e", wrap: true, margin: "sm",
+        type: "text", size: "sm", color: "#4C2FBF", wrap: true, margin: "sm",
         text: `🎂 ${p.name}${p.nickname ? ` (${p.nickname})` : ""}${p.branches.length ? ` · ${p.branches.join(", ")}` : ""}`
       });
     }
@@ -71,14 +71,14 @@ export function birthdayReminderFlex(people: BirthdayPerson[]): LineFlexMessage 
     contents: {
       type: "bubble", size: "giga",
       header: {
-        type: "box", layout: "vertical", backgroundColor: "#281a0e", paddingAll: "20px",
+        type: "box", layout: "vertical", backgroundColor: "#4C2FBF", paddingAll: "20px",
         contents: [
           { type: "text", text: "NOKHOOK OS · PERSONA", color: "#e9c88b", size: "xxs", weight: "bold" },
           { type: "text", text: "วันเกิดพนักงานที่กำลังจะถึง", color: "#ffffff", size: "lg", weight: "bold", margin: "md", wrap: true }
         ]
       },
       body: { type: "box", layout: "vertical", paddingAll: "20px", contents: body },
-      styles: { header: { backgroundColor: "#281a0e" }, body: { backgroundColor: "#ffffff" } }
+      styles: { header: { backgroundColor: "#4C2FBF" }, body: { backgroundColor: "#ffffff" } }
     }
   };
 }

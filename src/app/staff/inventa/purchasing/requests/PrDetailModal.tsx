@@ -11,14 +11,14 @@ import TrackLinkButton from "@/app/components/TrackLinkButton";
 import QuoteCompare from "@/app/components/QuoteCompare";
 import ReceiveModal from "./ReceiveModal";
 import { ApprovalCard, BudgetImpactCard } from "./PrInfographics";
-import { api, KIND_LABEL, STATUS, type Detail, type Overview } from "./types";
+import { api, KIND_LABEL, STATUS, type Detail, type Overview, type View } from "./types";
 
 const URL_ = "/api/admin/accounta/purchasing";
 
 // One PR with its items, budget effect, decision, PO, receiving and the ACCOUNTA bills linked to it — and the actions
 // each person may take at the current step.
-export default function PrDetailModal({ id, me, memoSkipDefault, onClose, onChanged, onEdit }: {
-  id: number; me: Overview["me"]; memoSkipDefault: string; onClose: () => void; onChanged: () => Promise<void> | void; onEdit: (id: number) => void;
+export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, onClose, onChanged, onEdit }: {
+  id: number; me: Overview["me"]; view?: View; memoSkipDefault: string; onClose: () => void; onChanged: () => Promise<void> | void; onEdit: (id: number) => void;
 }) {
   const [d, setD] = useState<Detail | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -80,7 +80,7 @@ export default function PrDetailModal({ id, me, memoSkipDefault, onClose, onChan
         <div className="px-6 py-4 space-y-4 text-sm">
           {d.flow && <PurchaseFlowChart flow={d.flow} />}
           {d.flow && <TrackLinkButton prId={pr.id} />}
-          <QuoteCompare key={pr.id} scope="pr" refId={pr.id} onChanged={load} />
+          {view === "pr" && <QuoteCompare key={pr.id} scope="pr" refId={pr.id} onChanged={load} />}
           <div className="grid sm:grid-cols-2 gap-x-6 gap-y-1 text-slate-600">
             <div>ผู้ขอ: <b className="text-slate-800">{pr.requestedByName}</b>{pr.delegatedForName ? <span className="text-slate-500"> · คีย์แทน {pr.delegatedForName} (หัวหน้างานรับทราบแล้ว)</span> : null}</div>
             <div>ต้องการภายใน: <b className="text-slate-800">{pr.neededDate ?? "—"}</b></div>
@@ -104,24 +104,27 @@ export default function PrDetailModal({ id, me, memoSkipDefault, onClose, onChan
           </table>
           </div>
 
-          <BudgetImpactCard impact={impact} pr={pr} />
+          {view === "pr" && <BudgetImpactCard impact={impact} pr={pr} />}
 
           {/* who must approve, and where it stands */}
-          {d.authority && <ApprovalCard a={d.authority} status={st} pr={pr} />}
-          {d.fund?.over && (
+          {view === "pr" && d.authority && <ApprovalCard a={d.authority} status={st} pr={pr} />}
+          {view === "pr" && d.fund?.over && (
             <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-amber-900 text-sm">
               ⚠ ใบนี้เกินยอดที่เบิกมาไว้ในบัญชี {pr.payAccountName} อยู่ ฿{fmtMoney(d.fund.shortBy)} (เบิกมาแล้ว ฿{fmtMoney(d.fund.received)} · ผูกพันแล้ว ฿{fmtMoney(d.fund.committed)} · คงเหลือ ฿{fmtMoney(d.fund.remaining)}) — เป็นเพียงคำเตือน อนุมัติได้ ควรให้ฝ่ายจัดซื้อขอเบิกเพิ่ม
             </div>
           )}
           {pr.memoId && <div className="text-xs text-slate-500">เปิดจากบันทึกข้อความ (ลงนามครบแล้ว)</div>}
 
-          {pr.decidedAt && (
+          {view === "pr" && pr.decidedAt && (
             <div className={`rounded-xl px-4 py-2 ${st === "rejected" ? "bg-rose-50 text-rose-800" : "bg-emerald-50 text-emerald-800"}`}>
               {st === "rejected" ? "ไม่อนุมัติ" : "อนุมัติ"}โดย {pr.decidedByName} · {pr.decidedAt}{pr.decisionNote ? ` — ${pr.decisionNote}` : ""}
             </div>
           )}
 
-          {poRow && (
+          {poRow && view === "pr" && (
+            <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">ใบสั่งซื้อ <b>{poRow.poNo}</b> ออกแล้ว — เปิดดู ส่งให้ผู้ขาย และสร้าง PDF ได้ที่เมนู <a className="font-semibold underline" href={apiUrl(`/staff/inventa/purchasing/orders?pr=${pr.id}`)}>ใบสั่งซื้อ (PO)</a></div>
+          )}
+          {poRow && view !== "pr" && (
             <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-slate-700">
               <div className="font-semibold text-blue-800">ใบสั่งซื้อ {poRow.poNo}</div>
               <div>ผู้ขาย {poRow.vendorName} · ยอด ฿{fmtMoney(poRow.total)} · ออกเมื่อ {poRow.issuedAt}{poRow.expectedDate ? ` · กำหนดส่ง ${poRow.expectedDate}` : ""}</div>
@@ -130,8 +133,9 @@ export default function PrDetailModal({ id, me, memoSkipDefault, onClose, onChan
               {poRow.stockAppliedAt && items.some((i) => i.inventaItemId) && <div className="text-emerald-700 text-xs">เพิ่มเข้าคลัง INVENTA แล้ว ({poRow.stockAppliedAt}) · รายการที่ผูกกับสินค้าในคลัง</div>}
             </div>
           )}
+          {poRow && view === "po" && d.poShare && <PoDocActions prId={pr.id} poNo={poRow.poNo} share={d.poShare} canSend={canAct} busy={busy} act={act} />}
 
-          {poRow && (
+          {poRow && view === "gr" && (
             <div>
               <div className="font-semibold text-slate-700 mb-1">บิลที่ผูก (ACCOUNTA)</div>
               {bills.length === 0 ? <div className="text-slate-400">ยังไม่ได้ผูกบิล — ผูกบิลแล้วยอดนี้จะเปลี่ยนจาก “ผูกพัน” เป็น “ใช้จริง”</div> : (
@@ -184,14 +188,14 @@ export default function PrDetailModal({ id, me, memoSkipDefault, onClose, onChan
 
           {/* actions for the current step */}
           <div className="border-t border-slate-100 pt-3 space-y-3">
-            {st === "draft" && canAct && (
+            {view === "pr" && st === "draft" && canAct && (
               <div className="flex flex-wrap gap-2">
                 <button type="button" className="btn-primary text-sm" disabled={busy} onClick={() => act({ action: "submit" })}>ส่งอนุมัติ</button>
                 <button type="button" className="btn-secondary text-sm" onClick={() => onEdit(pr.id)}>แก้ไข</button>
                 <button type="button" className="btn-secondary text-sm" disabled={busy} onClick={() => window.confirm("ยกเลิกใบขอซื้อนี้?") && act({ action: "cancel" })}>ยกเลิก</button>
               </div>
             )}
-            {st === "submitted" && (
+            {view === "pr" && st === "submitted" && (
               <div className="space-y-2">
                 {canDecide && !rejecting && (
                   <>
@@ -217,10 +221,10 @@ export default function PrDetailModal({ id, me, memoSkipDefault, onClose, onChan
                 {!canDecide && <div className="inline-block rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-600">{alreadyDecided ? "ท่านลงความเห็นแล้ว" : ownPr && isEligible ? "ท่านเป็นผู้ขอใบนี้ — อนุมัติใบของตัวเองไม่ได้ ต้องให้ผู้อนุมัติคนอื่น" : me.isApprover ? "ท่านไม่ใช่ผู้อนุมัติใบนี้" : "รอผู้บริหารพิจารณา"}</div>}
               </div>
             )}
-            {st === "rejected" && canAct && (
+            {view === "pr" && st === "rejected" && canAct && (
               <div className="flex gap-2"><button type="button" className="btn-secondary text-sm" disabled={busy} onClick={() => act({ action: "reopen" })}>เปิดแก้ไขใหม่</button><button type="button" className="btn-secondary text-sm" disabled={busy} onClick={() => window.confirm("ยกเลิกใบขอซื้อนี้?") && act({ action: "cancel" })}>ยกเลิก</button></div>
             )}
-            {st === "approved" && canAct && (
+            {view !== "gr" && st === "approved" && canAct && (
               <div className="space-y-2">
                 <div className="font-semibold text-slate-700">ออกใบสั่งซื้อ</div>
                 <div className="grid gap-2 sm:grid-cols-3">
@@ -232,14 +236,15 @@ export default function PrDetailModal({ id, me, memoSkipDefault, onClose, onChan
                   <button type="button" className="btn-secondary text-sm" disabled={busy} onClick={() => window.confirm("ยกเลิกใบขอซื้อนี้?") && act({ action: "cancel" })}>ยกเลิก</button></div>
               </div>
             )}
-            {st === "ordered" && canAct && (
+            {view === "po" && st === "ordered" && <div className="text-slate-600">รอรับสินค้า — เมื่อของมาถึง ไปที่เมนู <a className="font-semibold underline text-brand" href={apiUrl(`/staff/inventa/purchasing/receipts?pr=${pr.id}`)}>บันทึกรับสินค้า</a></div>}
+            {view === "gr" && st === "ordered" && canAct && (
               <div className="space-y-2">
                 {items.some((i) => i.inventaItemId) && <div className="text-xs text-emerald-800">รายการที่มีป้าย “คลัง” จะเพิ่มเข้าสต็อก INVENTA ของสาขาโดยอัตโนมัติเมื่อกด “รับของแล้ว” (ครั้งเดียว)</div>}
                 <button type="button" className="btn-primary text-sm" disabled={busy} onClick={() => setReceiving(true)}>ตรวจรับของและบันทึกรายจ่าย</button>
               </div>
             )}
-            {st === "received" && <div className="text-slate-500">รับของแล้ว — ผูกบิลที่ลงบัญชีเพื่อปิดใบขอซื้อ</div>}
-            {st === "closed" && <div className={bills.some((b) => b.awaitingDoc) ? "text-amber-700" : "text-emerald-700"}>{bills.some((b) => b.awaitingDoc) ? "ปิดแล้ว — ยอดลง ACCOUNTA แล้ว แต่ยังรอบิลจริง กด “✓ ได้รับบิลแล้ว” ที่บิลด้านบนเมื่อได้รับเอกสาร" : "ปิดแล้ว — ผูกบิลครบ ยอดนี้เป็นยอดใช้จริงใน ACCOUNTA"}</div>}
+            {view === "gr" && st === "received" && <div className="text-slate-500">รับของแล้ว — ผูกบิลที่ลงบัญชีเพื่อปิดใบขอซื้อ</div>}
+            {view === "gr" && st === "closed" && <div className={bills.some((b) => b.awaitingDoc) ? "text-amber-700" : "text-emerald-700"}>{bills.some((b) => b.awaitingDoc) ? "ปิดแล้ว — ยอดลง ACCOUNTA แล้ว แต่ยังรอบิลจริง กด “✓ ได้รับบิลแล้ว” ที่บิลด้านบนเมื่อได้รับเอกสาร" : "ปิดแล้ว — ผูกบิลครบ ยอดนี้เป็นยอดใช้จริงใน ACCOUNTA"}</div>}
           </div>
         </div>
       </div>
@@ -251,8 +256,31 @@ export default function PrDetailModal({ id, me, memoSkipDefault, onClose, onChan
             setPin(false); await load(); await onChanged(); return { ok: true as const };
           }} />
       )}
-      {receiving && d && <ReceiveModal pr={pr} items={items} paymentMethods={d.paymentMethods ?? []} onClose={() => setReceiving(false)} onDone={async () => { await load(); await onChanged(); }} />}
+      {receiving && d && <ReceiveModal pr={pr} items={items} paymentMethods={d.paymentMethods ?? []} itemCosts={d.itemCosts} onClose={() => setReceiving(false)} onDone={async () => { await load(); await onChanged(); }} />}
     </div>,
     document.body
+  );
+}
+
+/** The PO as a document: open the PDF, the vendor's copy (no prices), copy the link, or push it to the vendor's LINE group (owner 2026-12-11 — what the old INVENTA order page did). */
+function PoDocActions({ prId, poNo, share, canSend, busy, act }: { prId: number; poNo: string; share: { url: string | null; hasGroup: boolean; sentAt: string | null }; canSend: boolean; busy: boolean; act: (b: Record<string, unknown>) => Promise<boolean> }) {
+  const [copied, setCopied] = useState(false);
+  const lineShare = share.url ? `https://line.me/R/share?text=${encodeURIComponent(`ใบสั่งซื้อ ${poNo}\n${share.url}`)}` : null;
+  async function copy() {
+    if (!share.url) return;
+    try { await navigator.clipboard.writeText(share.url); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { window.prompt("คัดลอกลิงก์นี้", share.url); }
+  }
+  return (
+    <div className="space-y-2 rounded-xl border border-slate-200 p-3">
+      <div className="font-semibold text-slate-700">ส่งใบสั่งซื้อให้ผู้ขาย</div>
+      <div className="flex flex-wrap gap-2">
+        <a className="btn-secondary text-sm" href={apiUrl(`/api/purchasing/po/${prId}/pdf`)} target="_blank" rel="noopener noreferrer">สร้าง/เปิด PDF (ภายใน มีราคา)</a>
+        {share.url && <a className="btn-secondary text-sm" href={share.url} target="_blank" rel="noopener noreferrer">ดู PDF ฉบับผู้ขาย (ไม่มีราคา)</a>}
+        {share.url && <button type="button" className="btn-secondary text-sm" onClick={copy}>{copied ? "คัดลอกแล้ว ✓" : "คัดลอกลิงก์ส่งผู้ขาย"}</button>}
+        {lineShare && <a className="btn-secondary text-sm" href={lineShare} target="_blank" rel="noopener noreferrer">ส่งต่อทาง LINE</a>}
+        {canSend && share.hasGroup && <button type="button" className="btn-primary text-sm" disabled={busy} onClick={() => window.confirm("ส่งใบสั่งซื้อเข้ากลุ่ม LINE ของผู้ขาย?") && act({ action: "po_send" })}>ส่งเข้ากลุ่ม LINE ผู้ขาย</button>}
+      </div>
+      <p className="text-[11px] text-slate-500">ฉบับผู้ขายแสดงเฉพาะรายการ จำนวน และหน่วย ไม่มีราคา เปิดได้โดยไม่ต้องล็อกอิน{share.sentAt ? ` · ส่งเข้ากลุ่ม LINE ผู้ขายแล้วเมื่อ ${share.sentAt}` : ""}{!share.hasGroup ? " · ผู้ขายรายนี้ยังไม่ได้ตั้งกลุ่ม LINE (ตั้งได้ที่ตั้งค่าผู้จำหน่ายใน INVENTA)" : ""}</p>
+    </div>
   );
 }

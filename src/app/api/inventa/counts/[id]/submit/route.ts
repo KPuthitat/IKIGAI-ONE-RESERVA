@@ -97,11 +97,11 @@ export async function POST(_req: Request, { params }: { params: { id: string } }
             type: "box", layout: "vertical", paddingAll: "16px",
             contents: [
               {
-                type: "button", style: "primary", color: "#a06820",
+                type: "button", style: "primary", color: "#0FA596",
                 action: {
                   type: "uri",
                   label: "เข้าไปตรวจสอบ",
-                  uri: `${PUBLIC_BASE}/staff/inventa/orders`
+                  uri: `${PUBLIC_BASE}/staff/inventa`
                 }
               }
             ]

@@ -28,3 +28,10 @@ export function addStockQty(itemId: number, qty: number): boolean {
   else db.prepare("UPDATE inventa_items SET current_qty = current_qty + ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(Math.round(qty), itemId);
   return true;
 }
+
+/** On-hand quantity of an item in its counting unit (fractional items: bottles in qty_frac). */
+export function onHandQty(itemId: number): number {
+  const r = getDb().prepare("SELECT current_qty, qty_frac, count_mode FROM inventa_items WHERE id = ?").get(itemId) as { current_qty: number; qty_frac: number | null; count_mode: string | null } | undefined;
+  if (!r) return 0;
+  return r.count_mode === "fractional" ? (r.qty_frac ?? 0) : r.current_qty;
+}

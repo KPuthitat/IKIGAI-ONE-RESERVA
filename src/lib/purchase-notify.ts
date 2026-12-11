@@ -85,9 +85,9 @@ export function supplierPoFlex(args: { poNo: string; branchName: string; vendorN
     type: "flex" as const, altText: `ใบสั่งซื้อ ${args.poNo} · ${args.branchName}`,
     contents: {
       type: "bubble" as const, size: "giga" as const,
-      header: { type: "box" as const, layout: "vertical" as const, backgroundColor: "#281a0e", paddingAll: "20px", contents: [
+      header: { type: "box" as const, layout: "vertical" as const, backgroundColor: "#4C2FBF", paddingAll: "20px", contents: [
         { type: "text" as const, text: "ใบสั่งซื้อใหม่", color: "#ffffff", size: "lg" as const, weight: "bold" as const },
-        { type: "text" as const, text: args.vendorName, color: "#d6a14d", size: "sm" as const, wrap: true, margin: "sm" as const } ] },
+        { type: "text" as const, text: args.vendorName, color: "#C9BEF5", size: "sm" as const, wrap: true, margin: "sm" as const } ] },
       body: { type: "box" as const, layout: "vertical" as const, spacing: "sm" as const, paddingAll: "20px", contents: lines.map((t) => ({ type: "text" as const, text: t, size: "sm" as const, color: "#1a1a2e", wrap: true })) }
     }
   };

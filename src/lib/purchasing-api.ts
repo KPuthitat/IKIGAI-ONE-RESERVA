@@ -42,7 +42,7 @@ export const PrBody = z.object({
 });
 
 export const Body = z.object({
-  action: z.enum(["save_pr", "submit", "decide", "reopen", "cancel", "issue_po", "receive", "link_bills", "unlink_bill", "set_budget", "set_memo_skip", "receive_check", "bill_received", "pair_bill"]),
+  action: z.enum(["save_pr", "submit", "decide", "reopen", "cancel", "issue_po", "receive", "link_bills", "unlink_bill", "set_budget", "set_memo_skip", "receive_check", "bill_received", "pair_bill", "po_send"]),
   pr: PrBody.optional(),
   id: z.number().int().positive().optional(),
   receive: z.object({

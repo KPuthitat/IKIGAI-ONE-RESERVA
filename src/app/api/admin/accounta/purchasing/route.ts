@@ -12,9 +12,10 @@ import { CAPEX_CATEGORY_NAME } from "@/lib/accounta";
 import { noticeFlex, pushIndividually } from "@/lib/special-duty-notify";
 import {
   approverRecipients, budgetImpact, cancelPr, createPr, decidePr, memoSkipDefault, receiveWithInvoice, setMemoSkipReason, getPo, getPr, isApprover, issuePo, linkBills, listItems, listLinkableBills, listLinkedBills, listPrs, markBillReceived,
-  receivePo, reopenPr, pairBill, suggestBillMatches, setBudget, submitPr, unlinkBill, updatePr, usageTable, userLine, type PrInput, type PrRow
+  receivePo, reopenPr, pairBill, suggestBillMatches, itemCostInfo, setBudget, submitPr, unlinkBill, updatePr, usageTable, userLine, type PrInput, type PrRow
 } from "@/lib/purchasing";
 import { awaitingOrDecidedBy, Body, purchasingError, purchasingGate, visibleBranches } from "@/lib/purchasing-api";
+import { sendPoToSupplier, supplierGroupOf, supplierPoUrl } from "@/lib/purchase-po-doc";
 import { notifyApprovers, notifyHodPrSubmitted, notifyHodPoIssued } from "@/lib/purchase-notify";
 
 // Executive purchasing console (owner 2026-10-27): OPEX/CAPEX budgets and PR → approval → PO → receiving → ACCOUNTA bills.
@@ -35,7 +36,7 @@ export async function GET(req: Request) {
   if (prId) {
     const pr = getPr(prId);
     if (!pr || !ids.includes(pr.branchId) || (g.positionOnly && !awaitingOrDecidedBy(prId, g.user.id))) return NextResponse.json({ error: "not_found" }, { status: 404 });
-    return NextResponse.json({ ok: true, flow: buildFlow({ prId }), authority: { ...approvalState(prId), myCapacities: pr.status === "submitted" ? capacitiesFor(g.user.id, approvalState(prId).rule, pr.branchId, pr.total, pr.department || null) : [] }, fund: fundWarning({ id: prId, payAccountId: pr.payAccountId, total: pr.total }), pr, items: listItems(prId), po: getPo(prId), bills: listLinkedBills(prId), matches: suggestBillMatches(prId), linkable: ["ordered", "received", "closed"].includes(pr.status) ? listLinkableBills(prId) : [], impact: budgetImpact(pr), paymentMethods: listPaymentMethods().map((m) => m.name) });
+    return NextResponse.json({ ok: true, flow: buildFlow({ prId }), authority: { ...approvalState(prId), myCapacities: pr.status === "submitted" ? capacitiesFor(g.user.id, approvalState(prId).rule, pr.branchId, pr.total, pr.department || null) : [] }, fund: fundWarning({ id: prId, payAccountId: pr.payAccountId, total: pr.total }), pr, items: listItems(prId), po: getPo(prId), poShare: getPo(prId) ? { url: supplierPoUrl(prId), hasGroup: !!supplierGroupOf(prId), sentAt: (getDb().prepare("SELECT supplier_sent_at AS t FROM purchase_orders WHERE pr_id = ?").get(prId) as { t: string | null } | undefined)?.t ?? null } : null, itemCosts: itemCostInfo(prId), bills: listLinkedBills(prId), matches: suggestBillMatches(prId), linkable: ["ordered", "received", "closed"].includes(pr.status) ? listLinkableBills(prId) : [], impact: budgetImpact(pr), paymentMethods: listPaymentMethods().map((m) => m.name) });
   }
 
   const year = Number(q.get("year")) || new Date(Date.now() + 7 * 3600_000).getUTCFullYear();
@@ -132,6 +133,16 @@ export async function POST(req: Request) {
       case "link_bills": if (!d.id || !d.expense_ids?.length) return NextResponse.json({ error: "invalid_body" }, { status: 400 }); linkBills(d.id, d.expense_ids, v); logPersonaAction(g.user.id, "purchasing.po.link", d.id); return NextResponse.json({ ok: true });
       case "bill_received": if (!d.id || !d.expense_id) return NextResponse.json({ error: "invalid_body" }, { status: 400 }); markBillReceived(d.id, d.expense_id, v); logPersonaAction(g.user.id, "purchasing.po.bill_received", d.id); return NextResponse.json({ ok: true });
       case "pair_bill": if (!d.id || !d.expense_id || !d.real_expense_id) return NextResponse.json({ error: "invalid_body" }, { status: 400 }); pairBill(d.id, d.expense_id, d.real_expense_id, v); logPersonaAction(g.user.id, "purchasing.po.pair_bill", d.id); return NextResponse.json({ ok: true });
+      case "po_send": {
+        if (!d.id) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
+        const pr0 = getPr(d.id);
+        if (!pr0 || !getPo(d.id)) return NextResponse.json({ error: "not_found", message: "ยังไม่มีใบสั่งซื้อ" }, { status: 404 });
+        if (!(v.role === "super_admin" || v.isCLevel || v.adminBranchIds.includes(pr0.branchId))) return NextResponse.json({ error: "forbidden", message: "ไม่มีสิทธิ์ส่งใบสั่งซื้อ" }, { status: 403 });
+        if (!supplierGroupOf(d.id)) return NextResponse.json({ error: "no_group", message: "ผู้ขายนี้ยังไม่ได้ตั้งกลุ่ม LINE — คัดลอกลิงก์ส่งให้ผู้ขายเองได้" }, { status: 409 });
+        const sent = await sendPoToSupplier(d.id);
+        logPersonaAction(g.user.id, "purchasing.po.send_supplier", d.id);
+        return sent ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "send_failed", message: "ส่งเข้ากลุ่ม LINE ของผู้ขายไม่สำเร็จ" }, { status: 502 });
+      }
       case "unlink_bill": if (!d.id || !d.expense_id) return NextResponse.json({ error: "invalid_body" }, { status: 400 }); unlinkBill(d.id, d.expense_id, v); return NextResponse.json({ ok: true });
       case "set_budget": {
         if (!d.year || !d.budget) return NextResponse.json({ error: "invalid_body" }, { status: 400 });

@@ -103,7 +103,7 @@ export function memberReportFlex(r: MemberReport, meta: { branchName: string; op
 /** The greeting / win-back card pushed to one member. */
 export function memberMessageFlex(args: { kind: MemberMessageKind; text: string; branchName: string; cardUrl: string; headerColor?: string | null }): LineFlexMessage {
   const title = args.kind === "birthday" ? "สุขสันต์วันเกิด" : "คิดถึงนะคะ";
-  const color = args.headerColor || "#281a0e";
+  const color = args.headerColor || "#4C2FBF";
   return {
     type: "flex",
     altText: `${title} · ${args.branchName}`,
@@ -112,7 +112,7 @@ export function memberMessageFlex(args: { kind: MemberMessageKind; text: string;
       header: {
         type: "box", layout: "vertical", backgroundColor: color, paddingAll: "20px",
         contents: [
-          { type: "text", text: "IKIGAI", color: "#d6a14d", size: "xxs", weight: "bold" },
+          { type: "text", text: "IKIGAI", color: "#C9BEF5", size: "xxs", weight: "bold" },
           { type: "text", text: title, color: "#ffffff", size: "lg", weight: "bold", wrap: true, margin: "md" }
         ]
       },
@@ -125,7 +125,7 @@ export function memberMessageFlex(args: { kind: MemberMessageKind; text: string;
       },
       footer: {
         type: "box", layout: "vertical", paddingAll: "16px", paddingTop: "0px",
-        contents: [{ type: "button", style: "primary", color: "#a06820", height: "sm", action: { type: "uri", label: "เปิดบัตรสมาชิก", uri: args.cardUrl } }]
+        contents: [{ type: "button", style: "primary", color: "#0FA596", height: "sm", action: { type: "uri", label: "เปิดบัตรสมาชิก", uri: args.cardUrl } }]
       },
       styles: { header: { backgroundColor: color }, body: { backgroundColor: "#ffffff" }, footer: { backgroundColor: "#ffffff", separator: true, separatorColor: "#e2e8f0" } }
     }

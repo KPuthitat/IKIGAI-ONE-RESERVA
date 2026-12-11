@@ -229,7 +229,7 @@ export async function notifyExecGroupTimeCertRequest(certId: number): Promise<vo
         type: "box", layout: "vertical", paddingAll: "12px", backgroundColor: "#ffffff",
         contents: [
           {
-            type: "button", style: "primary", color: "#a06820", height: "sm",
+            type: "button", style: "primary", color: "#0FA596", height: "sm",
             action: { type: "uri", label: "ตอบรับคำขอ", uri: `${PUBLIC_BASE}/admin/persona/time-certifications` }
           }
         ]

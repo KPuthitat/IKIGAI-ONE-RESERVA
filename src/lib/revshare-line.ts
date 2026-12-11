@@ -23,9 +23,9 @@ const sep = { type: "separator", margin: "md", color: "#eeeeee" };
 
 function header(title: string, subtitle: string): unknown {
   return {
-    type: "box", layout: "vertical", backgroundColor: "#281a0e", paddingAll: "16px", spacing: "xs",
+    type: "box", layout: "vertical", backgroundColor: "#4C2FBF", paddingAll: "16px", spacing: "xs",
     contents: [
-      { type: "text", text: "NOKHOOK OS · ส่วนแบ่งยอดขาย", size: "xxs", color: "#d6a14d" },
+      { type: "text", text: "NOKHOOK OS · ส่วนแบ่งยอดขาย", size: "xxs", color: "#C9BEF5" },
       { type: "text", text: title, size: "lg", weight: "bold", color: "#ffffff" },
       { type: "text", text: subtitle, size: "xs", color: "#cbb89a" }
     ]

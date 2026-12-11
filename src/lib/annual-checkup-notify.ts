@@ -14,19 +14,19 @@ export function resultsReadyCard(): LineFlexMessage {
     contents: {
       type: "bubble", size: "kilo",
       header: {
-        type: "box", layout: "vertical", backgroundColor: "#281a0e", paddingAll: "18px",
+        type: "box", layout: "vertical", backgroundColor: "#4C2FBF", paddingAll: "18px",
         contents: [{ type: "text", text: "NOKHOOK OS · PERSONA", color: "#e9c88b", size: "xxs", weight: "bold" }]
       },
       body: {
         type: "box", layout: "vertical", paddingAll: "18px", spacing: "md",
         contents: [
-          { type: "text", text: "ผลตรวจสุขภาพประจำปีของท่านพร้อมแล้ว", weight: "bold", size: "md", wrap: true, color: "#281a0e" },
+          { type: "text", text: "ผลตรวจสุขภาพประจำปีของท่านพร้อมแล้ว", weight: "bold", size: "md", wrap: true, color: "#4C2FBF" },
           { type: "text", text: "เปิดดูได้ในพอร์ทัล โดยยืนยันตัวตนด้วยรหัส PIN ของท่าน", size: "sm", wrap: true, color: "#6b7280" }
         ]
       },
       footer: {
         type: "box", layout: "vertical", paddingAll: "14px",
-        contents: [{ type: "button", style: "primary", color: "#a06820", action: { type: "uri", label: "เปิดดูผล", uri: `${PUBLIC_BASE}${RESULT_PAGE}` } }]
+        contents: [{ type: "button", style: "primary", color: "#0FA596", action: { type: "uri", label: "เปิดดูผล", uri: `${PUBLIC_BASE}${RESULT_PAGE}` } }]
       }
     }
   };
@@ -54,15 +54,15 @@ export function doctorWaitingCard(count: number, roundId: number): LineFlexMessa
     altText: `มีผลตรวจสุขภาพประจำปีรอแพทย์ตรวจสอบ ${count} คน`,
     contents: {
       type: "bubble", size: "kilo",
-      header: { type: "box", layout: "vertical", backgroundColor: "#281a0e", paddingAll: "18px", contents: [{ type: "text", text: "NOKHOOK OS · PERSONA", color: "#e9c88b", size: "xxs", weight: "bold" }] },
+      header: { type: "box", layout: "vertical", backgroundColor: "#4C2FBF", paddingAll: "18px", contents: [{ type: "text", text: "NOKHOOK OS · PERSONA", color: "#e9c88b", size: "xxs", weight: "bold" }] },
       body: {
         type: "box", layout: "vertical", paddingAll: "18px", spacing: "md",
         contents: [
-          { type: "text", text: `ผลตรวจสุขภาพประจำปีรอแพทย์ตรวจสอบ ${count} คน`, weight: "bold", size: "md", wrap: true, color: "#281a0e" },
+          { type: "text", text: `ผลตรวจสุขภาพประจำปีรอแพทย์ตรวจสอบ ${count} คน`, weight: "bold", size: "md", wrap: true, color: "#4C2FBF" },
           { type: "text", text: "เปิดรายการ ปลดล็อกด้วยเลขใบอนุญาต แล้วตรวจสอบและเปิดผลได้", size: "sm", wrap: true, color: "#6b7280" }
         ]
       },
-      footer: { type: "box", layout: "vertical", paddingAll: "14px", contents: [{ type: "button", style: "primary", color: "#a06820", action: { type: "uri", label: "เปิดรายการรอตรวจสอบ", uri: `${PUBLIC_BASE}/staff/health/annual-checkup/${roundId}` } }] }
+      footer: { type: "box", layout: "vertical", paddingAll: "14px", contents: [{ type: "button", style: "primary", color: "#0FA596", action: { type: "uri", label: "เปิดรายการรอตรวจสอบ", uri: `${PUBLIC_BASE}/staff/health/annual-checkup/${roundId}` } }] }
     }
   };
 }

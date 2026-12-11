@@ -234,7 +234,7 @@ export default function InventaClient({
             className="min-h-[44px] flex items-center justify-center text-sm px-4 py-2 rounded-lg border border-emerald-300 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 font-bold text-center">
             {t("inv.nav.count")}
           </Link>
-          <Link href="/staff/inventa/orders"
+          <Link href="/staff/inventa/purchasing/orders"
             className="min-h-[44px] flex items-center justify-center text-sm px-4 py-2 rounded-lg border border-amber-300 text-amber-700 bg-amber-50 hover:bg-amber-100 font-bold text-center">
             {t("inv.nav.orders")}
           </Link>

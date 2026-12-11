@@ -13,6 +13,7 @@ import {
 import { getChannelByCode, getPlatformChannel } from "./messaging-channels";
 import { decryptSecret } from "./secret-vault";
 import { nameWithPrefix } from "./name";
+import { skinMessages } from "./line-ci";
 import { getReviewConfig, createReviewInvite, recentReviewInviteExists, getOrCreateMemberLink, getMemberByHash, hashLineUserId } from "./insigna";
 
 // LINE message kinds we use. Loose typing is intentional — Flex contents are
@@ -50,7 +51,7 @@ export async function sendLinePush(
         "Content-Type": "application/json",
         Authorization: `Bearer ${channelToken}`
       },
-      body: JSON.stringify(payload)
+      body: JSON.stringify({ ...payload, messages: skinMessages(payload.messages) })   // one look for every card (lib/line-ci.ts)
     });
     if (!res.ok) {
       const text = await res.text();
@@ -110,7 +111,7 @@ export async function sendLineReply(
     const res = await fetch("https://api.line.me/v2/bot/message/reply", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${channelToken}` },
-      body: JSON.stringify({ replyToken, messages })
+      body: JSON.stringify({ replyToken, messages: skinMessages(messages) })
     });
     if (!res.ok) return { ok: false, status: res.status, error: await res.text() };
     return { ok: true, status: res.status };
@@ -288,7 +289,7 @@ export type ClockInCardArgs = {
 
 // NOKHOOK OS CI palette — keep in sync with tailwind.config.ts
 const COLOR_INK_900 = "#4e351f";
-const COLOR_INK_700 = "#281a0e";
+const COLOR_INK_700 = "#4C2FBF";
 const COLOR_BRAND = "#a06820";
 const COLOR_BRAND_LIGHT = "#d6a14d";
 const COLOR_TEXT_DARK = "#1a1a2e";
