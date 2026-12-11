@@ -11,7 +11,7 @@ import { listBankAccounts } from "@/lib/bank-recon";
 import { CAPEX_CATEGORY_NAME } from "@/lib/accounta";
 import { noticeFlex, pushIndividually } from "@/lib/special-duty-notify";
 import {
-  approverRecipients, budgetImpact, cancelPr, createPr, decidePr, memoSkipDefault, receiveWithInvoice, setMemoSkipReason, getPo, getPr, isApprover, issuePo, linkBills, listItems, listLinkableBills, listLinkedBills, listPrs,
+  approverRecipients, budgetImpact, cancelPr, createPr, decidePr, memoSkipDefault, receiveWithInvoice, setMemoSkipReason, getPo, getPr, isApprover, issuePo, linkBills, listItems, listLinkableBills, listLinkedBills, listPrs, markBillReceived,
   receivePo, reopenPr, setBudget, submitPr, unlinkBill, updatePr, usageTable, userLine, type PrInput, type PrRow
 } from "@/lib/purchasing";
 import { awaitingOrDecidedBy, Body, purchasingError, purchasingGate, visibleBranches } from "@/lib/purchasing-api";
@@ -85,7 +85,7 @@ export async function POST(req: Request) {
       case "save_pr": {
         if (!d.pr) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
         const i: PrInput = { branchId: d.pr.branch_id, category: d.pr.category, title: d.pr.title, reason: d.pr.reason, neededDate: d.pr.needed_date ?? null,
-          vendorId: d.pr.vendor_id ?? null, vendorName: d.pr.vendor_name, vatRate: d.pr.vat_rate, overBudgetReason: d.pr.over_budget_reason, memoSkipReason: d.pr.memo_skip_reason, payAccountId: d.pr.pay_account_id ?? null, department: d.pr.department, items: d.pr.items };
+          vendorId: d.pr.vendor_id ?? null, vendorName: d.pr.vendor_name, vatRate: d.pr.vat_rate, overBudgetReason: d.pr.over_budget_reason, memoSkipReason: d.pr.memo_skip_reason, payAccountId: d.pr.pay_account_id ?? null, department: d.pr.department, items: d.pr.items, lumpSum: d.pr.lump_amount ? { amount: d.pr.lump_amount, note: d.pr.lump_note ?? "" } : null };
         const id = d.pr.id ? (updatePr(d.pr.id, i, v), d.pr.id) : createPr(i, v);
         logPersonaAction(g.user.id, d.pr.id ? "purchasing.pr.update" : "purchasing.pr.create", id);
         return NextResponse.json({ ok: true, id, impact: budgetImpact(getPr(id)!) });
@@ -124,12 +124,13 @@ export async function POST(req: Request) {
         if (!d.id || !d.receive) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
         const r = d.receive;
         const out = receiveWithInvoice(d.id, { note: r.note, lines: r.lines.map((l) => ({ lineNo: l.line_no, qty: l.qty, unitPrice: l.unit_price })), invoiceNo: r.invoice_no, invoiceDate: r.invoice_date, hasTaxInvoice: r.has_tax_invoice,
-          paymentStatus: r.payment_status, paymentMethod: r.payment_method ?? null, paidDate: r.paid_date ?? null, dueMode: r.due_mode ?? null, dueDate: r.due_date ?? null, diffReason: r.diff_reason }, v);
+          paymentStatus: r.payment_status, paymentMethod: r.payment_method ?? null, paidDate: r.paid_date ?? null, dueMode: r.due_mode ?? null, dueDate: r.due_date ?? null, diffReason: r.diff_reason, billPending: !!r.bill_pending }, v);
         logPersonaAction(g.user.id, "purchasing.po.receive_check", d.id);
         if (out.stockLines) logPersonaAction(g.user.id, "purchasing.po.stock_in", d.id);
         return NextResponse.json({ ok: true, ...out });
       }
       case "link_bills": if (!d.id || !d.expense_ids?.length) return NextResponse.json({ error: "invalid_body" }, { status: 400 }); linkBills(d.id, d.expense_ids, v); logPersonaAction(g.user.id, "purchasing.po.link", d.id); return NextResponse.json({ ok: true });
+      case "bill_received": if (!d.id || !d.expense_id) return NextResponse.json({ error: "invalid_body" }, { status: 400 }); markBillReceived(d.id, d.expense_id, v); logPersonaAction(g.user.id, "purchasing.po.bill_received", d.id); return NextResponse.json({ ok: true });
       case "unlink_bill": if (!d.id || !d.expense_id) return NextResponse.json({ error: "invalid_body" }, { status: 400 }); unlinkBill(d.id, d.expense_id, v); return NextResponse.json({ ok: true });
       case "set_budget": {
         if (!d.year || !d.budget) return NextResponse.json({ error: "invalid_body" }, { status: 400 });

@@ -86,6 +86,7 @@ export default function PrDetailModal({ id, me, memoSkipDefault, onClose, onChan
             <div>ต้องการภายใน: <b className="text-slate-800">{pr.neededDate ?? "—"}</b></div>
             <div>ผู้ขาย: <b className="text-slate-800">{pr.vendorName || "—"}</b></div>
             <div>ส่งอนุมัติเมื่อ: <b className="text-slate-800">{pr.submittedAt ?? "—"}</b></div>
+            {pr.lumpSum && <div className="sm:col-span-2 rounded-lg bg-sky-50 px-3 py-2"><span className="tag tag-info mr-1">ใส่ยอดรวม ไม่แยกรายการ</span><span className="text-slate-800 whitespace-pre-wrap">{pr.lumpNote}</span></div>}
             {pr.reason && <div className="sm:col-span-2">เหตุผล: <span className="text-slate-800">{pr.reason}</span></div>}
             {pr.overBudgetReason && <div className="sm:col-span-2 text-rose-700">เหตุผลขอเกินงบ: {pr.overBudgetReason}</div>}
           </div>
@@ -136,7 +137,8 @@ export default function PrDetailModal({ id, me, memoSkipDefault, onClose, onChan
               {bills.length === 0 ? <div className="text-slate-400">ยังไม่ได้ผูกบิล — ผูกบิลแล้วยอดนี้จะเปลี่ยนจาก “ผูกพัน” เป็น “ใช้จริง”</div> : (
                 <ul className="divide-y divide-slate-100">
                   {bills.map((b) => (
-                    <li key={b.expenseId} className="py-1 flex items-center gap-2"><span className="w-24 text-slate-500">{b.billDate}</span><span className="flex-1">{b.vendorName} {b.description}</span><span className="tabular-nums">{fmtMoney(b.amount)}</span>
+                    <li key={b.expenseId} className="py-1 flex items-center gap-2"><span className="w-24 text-slate-500">{b.billDate}</span><span className="flex-1">{b.vendorName} {b.description}{b.awaitingDoc && <span className="ml-1 text-[10px] font-normal bg-amber-100 text-amber-800 border border-amber-300 rounded-full px-1.5 py-px">รอเอกสาร</span>}</span><span className="tabular-nums">{fmtMoney(b.amount)}</span>
+                      {canAct && b.awaitingDoc && <button type="button" className="text-xs text-emerald-700 hover:underline" disabled={busy} onClick={() => window.confirm("ได้รับบิล/ใบกำกับภาษีฉบับจริงแล้ว? จะเอาป้าย “รอเอกสาร” ออก") && act({ action: "bill_received", expense_id: b.expenseId })}>✓ ได้รับบิลแล้ว</button>}
                       {canAct && <button type="button" className="text-xs text-rose-500 hover:underline" disabled={busy} onClick={() => act({ action: "unlink_bill", expense_id: b.expenseId })}>เอาออก</button>}</li>
                   ))}
                   <li className="py-1 flex justify-between font-semibold"><span>รวมบิล</span><span className="tabular-nums">฿{fmtMoney(bills.reduce((s, b) => s + b.amount, 0))} <span className="text-xs font-normal text-slate-400">(ใบสั่งซื้อ฿{fmtMoney(poRow.total)})</span></span></li>
@@ -226,7 +228,7 @@ export default function PrDetailModal({ id, me, memoSkipDefault, onClose, onChan
               </div>
             )}
             {st === "received" && <div className="text-slate-500">รับของแล้ว — ผูกบิลที่ลงบัญชีเพื่อปิดใบขอซื้อ</div>}
-            {st === "closed" && <div className="text-emerald-700">ปิดแล้ว — ผูกบิลครบ ยอดนี้เป็นยอดใช้จริงใน ACCOUNTA</div>}
+            {st === "closed" && <div className={bills.some((b) => b.awaitingDoc) ? "text-amber-700" : "text-emerald-700"}>{bills.some((b) => b.awaitingDoc) ? "ปิดแล้ว — ยอดลง ACCOUNTA แล้ว แต่ยังรอบิลจริง กด “✓ ได้รับบิลแล้ว” ที่บิลด้านบนเมื่อได้รับเอกสาร" : "ปิดแล้ว — ผูกบิลครบ ยอดนี้เป็นยอดใช้จริงใน ACCOUNTA"}</div>}
           </div>
         </div>
       </div>
