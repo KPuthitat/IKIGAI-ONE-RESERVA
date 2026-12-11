@@ -46,7 +46,24 @@ export function pendingCosts(o: { branchId?: number | null; companyId?: number |
     if (held.a > 0) out.cog.push({ label: "ใบขอซื้อที่ผูกพันแล้ว ยังไม่ลงบิล", amount: round2(held.a), hint: `${held.n} ใบ อนุมัติ/สั่งซื้อ/รับของแล้วแต่ยังไม่ผูกบิล · ถ้าบิลลงบัญชีแล้วแต่ยังไม่ผูกกับใบขอซื้อ อาจนับซ้ำ — ผูกบิลเพื่อให้ตัวเลขถูก` });
   }
 
-  // ── COL: rounds computed but not posted ────────────────────────────────────────────────────────────────────
+  const lab = accruedLabour({ branchIds: ids, start: o.start, end: o.end, today: o.today });
+  out.col = lab.pieces; out.notRunDays = lab.notRunDays; out.noRatePeople = lab.noRatePeople;
+
+  out.cogTotal = round2(out.cog.reduce((s, p) => s + p.amount, 0));
+  out.colTotal = round2(out.col.reduce((s, p) => s + p.amount, 0));
+  return out;
+}
+
+export type AccruedLabour = { pieces: PendingPiece[]; total: number; notRunDays: number; noRatePeople: string[] };
+
+/** Labour cost of [start, end] that payroll has not posted to ACCOUNTA yet, REAL TIME (owner 2026-12-11): rounds computed but not posted, plus every day worked
+ *  (time clock) that no round covers — part-timers hours × rate, full-timers salary ÷ 30 a day. It is what the month's labour budget ("COL") should already count. */
+export function accruedLabour(o: { branchIds: number[]; start: string; end: string; today: string }): AccruedLabour {
+  const db = getDb();
+  const ids = o.branchIds;
+  const out: AccruedLabour = { pieces: [], total: 0, notRunDays: 0, noRatePeople: [] };
+  if (ids.length === 0) return out;
+  const q = ids.map(() => "?").join(",");
   const periods = db.prepare(
     `SELECT id, branch_id, period_start, period_end, status FROM payroll_periods
       WHERE status != 'cancelled' AND posted_at IS NULL AND period_start <= ? AND period_end >= ?
@@ -70,9 +87,8 @@ export function pendingCosts(o: { branchId?: number | null; companyId?: number |
   // posted rounds also cover their days (already in the booked COL)
   for (const p of db.prepare(`SELECT id, period_start, period_end FROM payroll_periods WHERE status != 'cancelled' AND posted_at IS NOT NULL AND period_start <= ? AND period_end >= ?`).all(o.end, o.start) as Array<{ id: number; period_start: string; period_end: string }>)
     for (const l of db.prepare("SELECT user_id FROM payroll_lines WHERE period_id = ?").all(p.id) as Array<{ user_id: number }>) cover(l.user_id, p.period_start, p.period_end);
-  if (unposted > 0) out.col.push({ label: "เงินเดือนที่คำนวณแล้ว ยังไม่ลงบัญชี", amount: round2(unposted), hint: "รอบเงินเดือนที่ยังไม่ได้กด “ลงบัญชี” (เงินสุทธิ + ภาษีหัก ณ ที่จ่าย + ประกันสังคม)" });
+  if (unposted > 0) out.pieces.push({ label: "เงินเดือนที่คำนวณแล้ว ยังไม่ลงบัญชี", amount: round2(unposted), hint: "รอบเงินเดือนที่ยังไม่ได้กด “ลงบัญชี” (เงินสุทธิ + ภาษีหัก ณ ที่จ่าย + ประกันสังคม)" });
 
-  // ── COL: days worked that no round covers yet (estimate) ───────────────────────────────────────────────────
   const from = new Date(`${o.start}T00:00:00+07:00`).toISOString();
   const toDay = o.end < o.today ? o.end : o.today;
   const to = new Date(`${toDay}T23:59:59+07:00`).toISOString();
@@ -104,9 +120,9 @@ export function pendingCosts(o: { branchId?: number | null; companyId?: number |
     }
   }
   out.noRatePeople = [...noRate];
-  if (est > 0) out.col.push({ label: "วันทำงานที่ยังไม่มีรอบเงินเดือน (ประมาณการ)", amount: round2(est), hint: "พาร์ทไทม์ = ชั่วโมงทำงาน × ค่าแรงต่อชั่วโมง · พนักงานประจำ = เงินเดือน ÷ 30 ต่อวัน · ยังไม่รวม OT/เซอร์วิสชาร์จ" });
+  if (est > 0) out.pieces.push({ label: "วันทำงานที่ยังไม่มีรอบเงินเดือน (ประมาณการ)", amount: round2(est), hint: "พาร์ทไทม์ = ชั่วโมงทำงาน × ค่าแรงต่อชั่วโมง · พนักงานประจำ = เงินเดือน ÷ 30 ต่อวัน · ยังไม่รวม OT/เซอร์วิสชาร์จ" });
 
-  out.cogTotal = round2(out.cog.reduce((s, p) => s + p.amount, 0));
-  out.colTotal = round2(out.col.reduce((s, p) => s + p.amount, 0));
+  out.total = round2(out.pieces.reduce((s, p) => s + p.amount, 0));
   return out;
 }
+

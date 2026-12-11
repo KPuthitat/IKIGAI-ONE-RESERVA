@@ -26,6 +26,19 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
     const nov = A.spendShifts({ branchId: br, start: "2026-11-01", end: "2026-11-30" });
     ok("the same payroll shows in November as earned there but paid outside (counted 100,000, paid 0)", nov.length === 1 && nov[0].counted === 100000);
   }
+  // ── utilities are the month BEFORE the bill (owner 2026-12-11)
+  const ut = (db.prepare("SELECT name FROM accounta_categories WHERE code = 'UT'").get() as { name: string }).name;
+  const rt = (db.prepare("SELECT name FROM accounta_categories WHERE code = 'RT'").get() as { name: string }).name;
+  const bill = (d: string, cat: string, amt: number) => db.prepare("INSERT INTO accounta_expenses (branch_id, bill_date, category, amount_total, review_status) VALUES (?,?,?,?, 'confirmed')").run(br, d, cat, amt);
+  bill("2026-12-05", ut, 3000); bill("2026-12-05", rt, 10000);
+  const sum = (s0: string, e0: string, cat: string) => A.spendInRange({ branchId: br, start: s0, end: e0 }).filter((r) => r.cat === cat).reduce((a, r) => a + r.amt, 0);
+  ok("electricity paid in December counts in November, not December", Math.abs(sum("2026-11-01", "2026-11-30", ut) - 3000) < 0.01 && sum("2026-12-01", "2026-12-31", ut) === 0);
+  ok("rent paid in December stays in December (only lagged categories move)", Math.abs(sum("2026-12-01", "2026-12-31", rt) - 10000) < 0.01 && sum("2026-11-01", "2026-11-30", rt) === 0);
+  ok("a part of the month gets its share (16 of November's 30 days = 1,600)", Math.abs(sum("2026-11-15", "2026-11-30", ut) - 1600) < 0.01);
+  ok("a bill dated 2 January belongs to December (the month before it)", (() => { bill("2027-01-02", ut, 3100); return Math.abs(sum("2026-12-01", "2026-12-31", ut) - 3100) < 0.01; })());
+  ok("the daybook list names the shifted utility bill with the month it belongs to", (() => { const l = A.spendShifts({ branchId: br, start: "2026-12-01", end: "2026-12-31" }); const u = l.find((x) => x.category === ut && x.billDate === "2026-12-05"); return !!u && u.counted === 0 && u.periodStart === "2026-11-01" && u.periodEnd === "2026-11-30"; })());
+  db.prepare("UPDATE accounta_categories SET cost_lag_months = 0 WHERE code = 'UT'").run();
+  ok("a category's own setting wins: lag 0 puts the bills back on their dates (5 Dec bill in December, 2 Jan bill in January)", Math.abs(sum("2026-12-01", "2026-12-31", ut) - 3000) < 0.01 && Math.abs(sum("2027-01-01", "2027-01-31", ut) - 3100) < 0.01);
   ok("a plain bill never appears", A.spendShifts({ branchId: br, start: "2026-12-01", end: "2026-12-31" }).every((r) => r.kind !== "other"));
   cleanup(); if (failed) { console.error(`${failed} failed`); process.exit(1); } console.log("all passed");
 })();
