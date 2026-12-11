@@ -5,6 +5,7 @@
 //   past month → the sales actually booked · current month → the run-rate forecast (cumulative sales ÷ selling days × selling days of the
 //   month; before any sales, the target) · future month → the sales target.
 // CapEx and loan repayments sit outside the rule (they are not operating cost), as in the 100% rule bar.
+import { accruedLabour } from "./cost-pending";
 import { getDb } from "./db";
 import { BE_EXCLUDED_CODES, COL_CODES, listCategories, salesRevenueInRange, spendInRange } from "./accounta-db";
 import { computeRunRateForecast, closedWeekdaysOf, listClosedDates } from "./purchase-quota";
@@ -162,6 +163,11 @@ export function actualByKey(branchId: number, ym: string, throughIso?: string): 
     if (key == null) continue;
     out[key] = round2((out[key] ?? 0) + r.amt);
   }
+  // Labour in REAL TIME (owner 2026-12-11): what has been paid for the days worked so far counts now — from the time clock — instead of waiting for the payroll
+  // round to be posted to ACCOUNTA. Posted rounds are already above; this adds the unposted rounds and the days no round covers yet. Never beyond today.
+  const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+  const lab = accruedLabour({ branchIds: [branchId], start: `${ym}-01`, end: last, today: throughIso && throughIso < today ? throughIso : today });
+  if (lab.total > 0) out.COL = round2((out.COL ?? 0) + lab.total);
   return out;
 }
 

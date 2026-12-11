@@ -9684,6 +9684,9 @@ function runMigrations(db: Database.Database): void {
   // Seed the picklists once (guarded by emptiness so owner edits stick).
   // Categories mirror the Excel expense codes; PF=Profit is income-side
   // and intentionally excluded.
+  // Cost month = the month BEFORE the bill (owner 2026-12-11: water / electricity paid this month are last month's usage). NULL = the default for the
+  // category (utilities UT → 1 month back, everything else 0 = the bill date); a number overrides it.
+  if (!(db.prepare("PRAGMA table_info(accounta_categories)").all() as Array<{ name: string }>).some((c) => c.name === "cost_lag_months")) db.exec("ALTER TABLE accounta_categories ADD COLUMN cost_lag_months INTEGER");
   const catCount = (db.prepare("SELECT COUNT(*) AS c FROM accounta_categories").get() as { c: number }).c;
   if (catCount === 0) {
     const seedCat = db.prepare(

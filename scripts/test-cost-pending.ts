@@ -62,6 +62,18 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   // wired into the 100% rule only when asked for
   const r = A.costRuleBreakdown({ branchId: br, start: S, end: E, sales: 100000, withPending: true });
   ok("costRuleBreakdown carries the pending pieces when asked, and not otherwise", !!r.pending && r.pending.cogTotal === 13000 && A.costRuleBreakdown({ branchId: br, start: S, end: E, sales: 100000 }).pending === undefined);
+  // ── real-time labour in the budget numbers (actualByKey feeds the budget boxes, the month budget of COL PRs, the OT envelope)
+  const BP = await import("../src/lib/budget-plan");
+  const act = BP.actualByKey(br, "2026-12", TODAY);
+  ok("the month's COL actual counts the labour of days already worked (time clock), not only posted payroll (PT 1,440 + FT 2,000 here)", Math.abs((act.COL ?? 0) - 3440) < 0.02);
+  const per2 = per;   // re-open the round from before as a paid + posted one
+  db.prepare("UPDATE payroll_periods SET status = 'paid', posted_at = '2026-12-09T00:00:00Z' WHERE id = ?").run(per2);
+  const lb = (db.prepare("SELECT name FROM accounta_categories WHERE code = 'LB'").get() as { name: string }).name;
+  db.prepare("INSERT INTO accounta_expenses (branch_id, bill_date, category, amount_total, review_status, payroll_period_id, is_fixed) VALUES (?,?,?,?, 'confirmed', ?, 1)").run(br, "2026-12-08", lb, 1440, per2);
+  const act2 = BP.actualByKey(br, "2026-12", TODAY);
+  ok("once the round is posted its days are covered: posted 1,440 + FT estimate 2,000 = 3,440 — nothing counted twice", Math.abs((act2.COL ?? 0) - 3440) < 0.02);
+  ok("a month in the future has no accrual", (BP.actualByKey(br, "2027-02", TODAY).COL ?? 0) === 0);
+
   cleanup();
   if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
   console.log("\nall passed");

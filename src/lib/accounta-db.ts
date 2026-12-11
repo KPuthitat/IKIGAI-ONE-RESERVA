@@ -882,20 +882,24 @@ export function monthBounds(month: string): { start: string; end: string } {
 }
 
 export type SpendRow = { cat: string; isFixed: number; capex: boolean; amt: number };
+/** Months a category's bills are pushed back to the month they were USED in (utilities: paid next month). A number set on the category wins; NULL = utilities 1, others 0. */
+const LAG_SQL = "COALESCE(c.cost_lag_months, CASE WHEN c.code = 'UT' THEN 1 ELSE 0 END)";
 export function spendInRange(opts: { branchId?: number | null; companyId?: number | null; start: string; end: string }): SpendRow[] {
-  const sStart = "COALESCE(pp.period_start, CASE WHEN sb.id IS NOT NULL THEN sb.year_month || '-01' END, e.bill_date)";
-  const sEnd = "COALESCE(pp.period_end, CASE WHEN sb.id IS NOT NULL THEN date(sb.year_month || '-01', '+1 month', '-1 day') END, e.bill_date)";
+  // The period a bill belongs to: its payroll round / service-charge month, else (lagged categories) the whole month it was used in, else the bill date itself.
+  const sStart = `COALESCE(pp.period_start, CASE WHEN sb.id IS NOT NULL THEN sb.year_month || '-01' END, CASE WHEN ${LAG_SQL} > 0 THEN date(e.bill_date, 'start of month', '-' || ${LAG_SQL} || ' month') END, e.bill_date)`;
+  const sEnd = `COALESCE(pp.period_end, CASE WHEN sb.id IS NOT NULL THEN date(sb.year_month || '-01', '+1 month', '-1 day') END, CASE WHEN ${LAG_SQL} > 0 THEN date(e.bill_date, 'start of month', '-' || (${LAG_SQL} - 1) || ' month', '-1 day') END, e.bill_date)`;
   const where = ["e.review_status = 'confirmed'"];
   const args: Array<string | number> = [opts.end, opts.start];
   if (opts.branchId != null) { where.push("e.branch_id = ?"); args.push(opts.branchId); }
   // a company's spend = bills stamped with the company OR booked to one of its branches (branch bills may carry no company_id)
   if (opts.companyId != null) { where.push("(e.company_id = ? OR e.branch_id IN (SELECT id FROM branches WHERE company_id = ?))"); args.push(opts.companyId, opts.companyId); }
   where.push(`(
-      ((e.payroll_period_id IS NULL OR pp.id IS NULL) AND (e.svc_payout_batch_id IS NULL OR sb.id IS NULL) AND e.bill_date BETWEEN ? AND ?)
+      ((e.payroll_period_id IS NULL OR pp.id IS NULL) AND (e.svc_payout_batch_id IS NULL OR sb.id IS NULL) AND ${LAG_SQL} = 0 AND e.bill_date BETWEEN ? AND ?)
       OR (pp.id IS NOT NULL AND pp.period_end >= ? AND pp.period_start <= ?)
       OR (pp.id IS NULL AND sb.id IS NOT NULL AND date(sb.year_month || '-01', '+1 month', '-1 day') >= ? AND sb.year_month || '-01' <= ?)
+      OR (pp.id IS NULL AND sb.id IS NULL AND ${LAG_SQL} > 0 AND ${sEnd} >= ? AND ${sStart} <= ?)
     )`);
-  args.push(opts.start, opts.end, opts.start, opts.end, opts.start, opts.end);
+  args.push(opts.start, opts.end, opts.start, opts.end, opts.start, opts.end, opts.start, opts.end);
   const rows = getDb().prepare(
     `SELECT COALESCE(e.category,'') AS cat, e.is_fixed AS isFixed, (e.capex_bucket IS NOT NULL) AS capex,
             SUM(e.amount_total * MAX(0.0, julianday(MIN(${sEnd}, ?)) - julianday(MAX(${sStart}, ?)) + 1)
@@ -903,6 +907,7 @@ export function spendInRange(opts: { branchId?: number | null; companyId?: numbe
        FROM accounta_expenses e
        LEFT JOIN payroll_periods pp ON pp.id = e.payroll_period_id
        LEFT JOIN svc_payout_batches sb ON sb.id = e.svc_payout_batch_id
+       LEFT JOIN accounta_categories c ON c.name = e.category
       WHERE ${where.join(" AND ")}
       GROUP BY COALESCE(e.category,''), e.is_fixed, (e.capex_bucket IS NOT NULL)`
   ).all(...args) as Array<{ cat: string; isFixed: number; capex: number; amt: number }>;
@@ -913,27 +918,28 @@ export type SpendShift = { id: number; billDate: string; vendor: string; categor
 /** Bills whose cash date and "belongs to this range" disagree (owner 2026-12-11): paid in the range for another period (counted 0 / part),
  *  or paid outside it but earned inside. Same rule as spendInRange, one row per bill, so the daybook can itemise the gap. */
 export function spendShifts(opts: { branchId: number; start: string; end: string }): SpendShift[] {
-  const sStart = "COALESCE(pp.period_start, CASE WHEN sb.id IS NOT NULL THEN sb.year_month || '-01' END, e.bill_date)";
-  const sEnd = "COALESCE(pp.period_end, CASE WHEN sb.id IS NOT NULL THEN date(sb.year_month || '-01', '+1 month', '-1 day') END, e.bill_date)";
+  const sStart = `COALESCE(pp.period_start, CASE WHEN sb.id IS NOT NULL THEN sb.year_month || '-01' END, CASE WHEN ${LAG_SQL} > 0 THEN date(e.bill_date, 'start of month', '-' || ${LAG_SQL} || ' month') END, e.bill_date)`;
+  const sEnd = `COALESCE(pp.period_end, CASE WHEN sb.id IS NOT NULL THEN date(sb.year_month || '-01', '+1 month', '-1 day') END, CASE WHEN ${LAG_SQL} > 0 THEN date(e.bill_date, 'start of month', '-' || (${LAG_SQL} - 1) || ' month', '-1 day') END, e.bill_date)`;
   const rows = getDb().prepare(
     `SELECT e.id, e.bill_date AS billDate, COALESCE(NULLIF(TRIM(e.vendor_name),''),'') AS vendor, COALESCE(e.category,'') AS category, e.amount_total AS amount,
-            ${sStart} AS ps, ${sEnd} AS pe, (pp.id IS NOT NULL) AS isPayroll, (pp.id IS NULL AND sb.id IS NOT NULL) AS isPayout,
-            CASE WHEN pp.id IS NULL AND sb.id IS NULL THEN (CASE WHEN e.bill_date BETWEEN ? AND ? THEN 1.0 ELSE 0.0 END)
+            ${sStart} AS ps, ${sEnd} AS pe, (pp.id IS NOT NULL) AS isPayroll, (pp.id IS NULL AND sb.id IS NOT NULL) AS isPayout, (pp.id IS NULL AND sb.id IS NULL AND ${LAG_SQL} > 0) AS isLag,
+            CASE WHEN pp.id IS NULL AND sb.id IS NULL AND ${LAG_SQL} = 0 THEN (CASE WHEN e.bill_date BETWEEN ? AND ? THEN 1.0 ELSE 0.0 END)
                  ELSE MAX(0.0, julianday(MIN(${sEnd}, ?)) - julianday(MAX(${sStart}, ?)) + 1) / (julianday(${sEnd}) - julianday(${sStart}) + 1) END AS frac
        FROM accounta_expenses e
        LEFT JOIN payroll_periods pp ON pp.id = e.payroll_period_id
        LEFT JOIN svc_payout_batches sb ON sb.id = e.svc_payout_batch_id
+       LEFT JOIN accounta_categories c ON c.name = e.category
       WHERE e.review_status = 'confirmed' AND e.branch_id = ?
-        AND (e.bill_date BETWEEN ? AND ? OR (COALESCE(pp.id, sb.id) IS NOT NULL AND ${sEnd} >= ? AND ${sStart} <= ?))
+        AND (e.bill_date BETWEEN ? AND ? OR ((COALESCE(pp.id, sb.id) IS NOT NULL OR ${LAG_SQL} > 0) AND ${sEnd} >= ? AND ${sStart} <= ?))
       ORDER BY e.bill_date, e.id`
-  ).all(opts.start, opts.end, opts.end, opts.start, opts.branchId, opts.start, opts.end, opts.start, opts.end) as Array<{ id: number; billDate: string; vendor: string; category: string; amount: number; ps: string; pe: string; isPayroll: number; isPayout: number; frac: number }>;
+  ).all(opts.start, opts.end, opts.end, opts.start, opts.branchId, opts.start, opts.end, opts.start, opts.end) as Array<{ id: number; billDate: string; vendor: string; category: string; amount: number; ps: string; pe: string; isPayroll: number; isPayout: number; isLag: number; frac: number }>;
   const out: SpendShift[] = [];
   for (const r of rows) {
     const paidIn = r.billDate >= opts.start && r.billDate <= opts.end;
     const counted = round2(r.amount * r.frac);
     const cash = paidIn ? r.amount : 0;
     if (Math.abs(counted - cash) < 0.01) continue;
-    out.push({ id: r.id, billDate: r.billDate, vendor: r.vendor, category: r.category, amount: round2(r.amount), counted, periodStart: r.isPayroll || r.isPayout ? r.ps : null, periodEnd: r.isPayroll || r.isPayout ? r.pe : null, kind: r.isPayroll ? "payroll" : r.isPayout ? "payout" : "other" });
+    out.push({ id: r.id, billDate: r.billDate, vendor: r.vendor, category: r.category, amount: round2(r.amount), counted, periodStart: r.isPayroll || r.isPayout || r.isLag ? r.ps : null, periodEnd: r.isPayroll || r.isPayout || r.isLag ? r.pe : null, kind: r.isPayroll ? "payroll" : r.isPayout ? "payout" : "other" });
   }
   return out;
 }
