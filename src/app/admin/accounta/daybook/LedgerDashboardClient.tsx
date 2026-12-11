@@ -1198,7 +1198,12 @@ export default function LedgerDashboardClient({
   // Daybook footer totals: financing (loans/other inflows) + running cash on hand
   // = sales + financing − expense (owner 2026-06-29).
   const financingTotal = dash.dailyRows.reduce((s, r) => s + r.financing, 0);
-  const runningCashTotal = Math.round((dash.revenue + financingTotal - dash.expense) * 100) / 100;
+  // The daily rows are CASH by bill date; the cards above are by the period a cost was EARNED in (payroll / service
+  // payouts / prepaid bills span periods). The footer must add up the rows, then reconcile to the cards (owner 2026-12-11).
+  const cashExpenseTotal = Math.round(dash.dailyRows.reduce((a, r) => a + r.expense, 0) * 100) / 100;
+  const cashNetTotal = Math.round((dash.salesRevenue - cashExpenseTotal) * 100) / 100;
+  const runningCashTotal = dash.dailyRows.length ? dash.dailyRows[dash.dailyRows.length - 1].balance : 0;
+  const periodAdjust = Math.round((cashExpenseTotal - dash.expense) * 100) / 100;   // paid in this range but belongs to another period (+) / the reverse (−)
   const incomeTop = [...dash.incomeByChannel].slice(0, 8);
   // Top spending — the biggest individual bills this period (owner 2026-06-29).
   // From the already-loaded `expenses`; tap a row to edit it in place.
@@ -1782,7 +1787,7 @@ export default function LedgerDashboardClient({
                   <th className="text-left py-1.5 px-2">วันที่</th>
                   <th className="text-right py-1.5 px-2">รายรับ (ขาย)</th>
                   <th className="text-right py-1.5 px-2">เงินกู้/เข้าอื่น</th>
-                  <th className="text-right py-1.5 px-2">รายจ่าย</th>
+                  <th className="text-right py-1.5 px-2">รายจ่าย (จ่ายจริง)</th>
                   <th className="text-right py-1.5 px-2">กำไร/ขาดทุนวันนี้</th>
                   <th className="text-right py-1.5 px-2">คงเหลือสะสม (เงินสด)</th>
                 </tr>
@@ -1838,10 +1843,26 @@ export default function LedgerDashboardClient({
                   <td className="py-1.5 px-2 text-slate-700">รวมทั้งสิ้น</td>
                   <td className="py-1.5 px-2 text-right font-mono text-emerald-700">฿{fmtMoney(dash.revenue)}</td>
                   <td className="py-1.5 px-2 text-right font-mono text-sky-700">฿{fmtMoney(financingTotal)}</td>
-                  <td className="py-1.5 px-2 text-right font-mono text-rose-700">฿{fmtMoney(dash.expense)}</td>
-                  <td className={`py-1.5 px-2 text-right font-mono ${dash.net >= 0 ? "text-slate-800" : "text-rose-600"}`}>{dash.net < 0 ? `(฿${fmtMoney(-dash.net)})` : `฿${fmtMoney(dash.net)}`}</td>
+                  <td className="py-1.5 px-2 text-right font-mono text-rose-700">฿{fmtMoney(cashExpenseTotal)}</td>
+                  <td className={`py-1.5 px-2 text-right font-mono ${cashNetTotal >= 0 ? "text-slate-800" : "text-rose-600"}`}>{cashNetTotal < 0 ? `(฿${fmtMoney(-cashNetTotal)})` : `฿${fmtMoney(cashNetTotal)}`}</td>
                   <td className={`py-1.5 px-2 text-right font-mono ${runningCashTotal >= 0 ? "text-slate-800" : "text-rose-600"}`}>{runningCashTotal < 0 ? `(฿${fmtMoney(-runningCashTotal)})` : `฿${fmtMoney(runningCashTotal)}`}</td>
                 </tr>
+                {Math.abs(periodAdjust) >= 0.01 && (
+                  <>
+                    <tr className="text-[12px] text-slate-500">
+                      <td className="py-1 px-2" colSpan={3}>
+                        {periodAdjust > 0 ? "หัก" : "บวก"} ต้นทุนที่จ่ายในช่วงนี้แต่เป็นของงวดอื่น (เช่น เงินเดือน / ค่าบริการงวดก่อน) — ตารางนี้นับตามวันที่จ่ายจริง ส่วนการ์ดด้านบนนับตามงวดที่ต้นทุนเกิดขึ้น
+                      </td>
+                      <td className="py-1 px-2 text-right font-mono whitespace-nowrap">{periodAdjust > 0 ? "−" : "+"}฿{fmtMoney(Math.abs(periodAdjust))}</td>
+                      <td />
+                    </tr>
+                    <tr className="font-bold text-[13px]">
+                      <td className="py-1.5 px-2 text-slate-700" colSpan={3}>กำไร/ขาดทุนตามงวดที่เกิดขึ้น (ตรงกับการ์ดด้านบน)</td>
+                      <td className={`py-1.5 px-2 text-right font-mono whitespace-nowrap ${dash.net >= 0 ? "text-slate-800" : "text-rose-600"}`}>{dash.net < 0 ? `(฿${fmtMoney(-dash.net)})` : `฿${fmtMoney(dash.net)}`}</td>
+                      <td />
+                    </tr>
+                  </>
+                )}
               </tfoot>
             </table>
           </div>
