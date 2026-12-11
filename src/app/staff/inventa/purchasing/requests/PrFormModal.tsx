@@ -27,7 +27,8 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
   const [skip, setSkip] = useState<string>(data.memoSkipDefault ?? "");
   const [rows, setRows] = useState<Row[]>([blank()]);
   // lump-sum mode (owner 2026-12-11): a vendor + one amount + a typed description, no itemised lines
-  const [lump, setLump] = useState(false); const [lumpAmount, setLumpAmount] = useState(""); const [lumpNote, setLumpNote] = useState("");
+  // a new PR starts as amount + text; itemised lines are an add-on
+  const [lump, setLump] = useState(editId == null); const [lumpAmount, setLumpAmount] = useState(""); const [lumpNote, setLumpNote] = useState("");
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(editId == null);
 
@@ -39,7 +40,8 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
       const { pr, items } = r.j;
       setBranchId(pr.branchId); setCategory(pr.category); setTitle(pr.title); setReason(pr.reason); setNeeded(pr.neededDate ?? "");
       setVendorId(pr.vendorId ? String(pr.vendorId) : ""); setVendorName(pr.vendorName); setVat(pr.vatRate === 7 ? 7 : 0); setOver(pr.overBudgetReason); setPayAccount(pr.payAccountId ? String(pr.payAccountId) : ""); setDept(pr.department ?? ""); setSkip(pr.memoSkipReason?.trim() ? pr.memoSkipReason : (data.memoSkipDefault ?? ""));
-      if (pr.lumpSum) { setLump(true); setLumpAmount(String(items[0]?.unitPrice ?? "")); setLumpNote(pr.lumpNote ?? ""); }
+      setLump(!!pr.lumpSum);
+      if (pr.lumpSum) { setLumpAmount(String(items[0]?.unitPrice ?? "")); setLumpNote(pr.lumpNote ?? ""); }
       setRows(items.map((i) => ({ description: i.description, qty: String(i.qty), unit: i.unit, price: String(i.unitPrice), itemId: i.inventaItemId ?? null })));
       setLoaded(true);
     })();
@@ -110,16 +112,16 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
 
             <div>
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div className="label">{lump ? "ยอดรวมและรายละเอียด" : "รายการ"}</div>
-                <button type="button" className="text-xs text-brand hover:underline" onClick={() => setLump((v) => !v)}>{lump ? "← กลับไปคีย์เป็นรายการ" : "ไม่อยากคีย์รายการ? ใส่ยอดรวมแล้วพิมพ์รายละเอียดแทน"}</button>
+                <div className="label">{lump ? "ยอดและรายละเอียด" : "รายการ"}</div>
+                <button type="button" className="text-xs text-brand hover:underline" onClick={() => setLump((v) => !v)}>{lump ? "+ แยกเป็นรายการ" : "ใช้ยอดรวมแทน"}</button>
               </div>
               {lump ? (
                 <div className="space-y-2 rounded-xl border border-sky-200 bg-sky-50/60 p-3">
-                  <p className="text-xs text-sky-900">ใช้เมื่อเลือกผู้ขายแล้วแต่ยังไม่มีรายการละเอียด ใส่ยอดเงิน (ก่อน VAT) แล้วพิมพ์สิ่งที่ซื้อเป็นข้อความ เมื่อรับของ เลือก “ยังไม่ได้รับบิล” ยอดจะเข้า ACCOUNTA ทันทีพร้อมป้าย “รอเอกสาร” แล้วค่อยติ๊กเมื่อได้บิลจริง</p>
+                  
                   {!vendorId && !vendorName.trim() && <p className="text-xs text-rose-600">ต้องเลือกหรือพิมพ์ชื่อผู้ขายด้านบนก่อน</p>}
                   <label className="field"><span>ยอดรวม (ก่อน VAT) บาท</span><input className="input text-right" inputMode="decimal" value={lumpAmount} onChange={(e) => setLumpAmount(e.target.value.replace(/[^\d.,]/g, ""))} placeholder="0.00" /></label>
-                  <label className="field"><span>รายละเอียด (บันทึกข้อความ) <span className="text-slate-400 font-normal">· พิมพ์ว่าซื้ออะไร ยอดนี้มาจากอะไร อย่างน้อย 5 ตัวอักษร</span></span>
-                    <textarea className="input" rows={3} maxLength={1000} value={lumpNote} onChange={(e) => setLumpNote(e.target.value)} placeholder="เช่น ค่าผักและเนื้อสัตว์ประจำสัปดาห์จากร้านลุงสม ตามที่ตกลงทางโทรศัพท์" /></label>
+                  <label className="field"><span>รายละเอียด (บันทึกข้อความ)</span>
+                    <textarea className="input" rows={3} maxLength={1000} value={lumpNote} onChange={(e) => setLumpNote(e.target.value)} placeholder="พิมพ์รายละเอียดที่ต้องการซื้อ" /></label>
                 </div>
               ) : (<>
               <div className="space-y-2">
