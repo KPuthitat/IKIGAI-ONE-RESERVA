@@ -48,7 +48,7 @@ export function hhmmToMin(hhmm: string | null | undefined): number | null {
 }
 
 export type CreateBreakSkipError =
-  | "already_approved" | "no_active_branch" | "not_today" | "no_break" | "too_late"
+  | "already_approved" | "no_active_branch" | "not_today" | "no_break"
   | "reason_required" | "not_worked" | "bad_range";
 
 /** A past request is accepted for this long after the clock-out (owner 2026-12-09). */
@@ -81,7 +81,7 @@ export function windowReferenceMs(db: Database.Database, userId: number, branchI
  *   • normal: work_date is TODAY and it is filed BEFORE the break starts — no
  *     reason needed.
  *   • backdated (owner 2026-12-09): after the break started, or for YESTERDAY,
- *     as long as it is within 24h of that day's clock-out. Needs a reason
+ *     or ANY past day — no time limit (owner 2026-12-11). Needs a reason
  *     (≥5 chars), the person must have actually worked that day, and the row is
  *     flagged is_backdated so the approver sees it.
  *   • the day must have a scheduled break window at this branch.
@@ -94,7 +94,7 @@ export function createBreakSkipRequest(
 ): { id: number } | { error: CreateBreakSkipError } {
   if (args.branchId == null) return { error: "no_active_branch" };
   const now = bkkNow();
-  if (args.workDate !== now.date && args.workDate !== prevDay(now.date)) return { error: "not_today" };
+  if (args.workDate > now.date) return { error: "not_today" };   // never in advance of the day; any past day is allowed (owner 2026-12-11: no time limit)
 
   const win = breakWindowForUserDate(args.userId, args.branchId, args.workDate);
   if (!win) return { error: "no_break" };
@@ -109,9 +109,6 @@ export function createBreakSkipRequest(
       "SELECT 1 FROM time_entries WHERE branch_id = ? AND user_id = ? AND type = 'in' AND ts >= ? AND ts <= ? LIMIT 1"
     ).get(args.branchId, args.userId, new Date(dayStart).toISOString(), new Date(dayStart + 24 * 3600_000).toISOString());
     if (!worked) return { error: "not_worked" };
-    if (Date.now() > windowReferenceMs(db, args.userId, args.branchId, args.workDate) + BACKDATE_WINDOW_HOURS * 3600_000) {
-      return { error: "too_late" };
-    }
     if ((args.reason?.trim().length ?? 0) < 5) return { error: "reason_required" };
   }
   // Only part of the break worked (owner 2026-12-10)? Then the range must sit inside the break window; no range = the whole break.

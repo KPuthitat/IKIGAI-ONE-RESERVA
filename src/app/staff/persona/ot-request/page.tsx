@@ -1,6 +1,6 @@
 // /staff/persona/ot-request — ฟอร์มเดียวขอ OT (owner 2026-12-09): ก่อนเข้างาน / หลังเลิกงาน /
 // ช่วงพัก. ระบบแยกเองว่าเป็น "ล่วงหน้า" หรือ "ย้อนหลัง" จากวันและเวลาที่กรอก. ทั้งสองแบบต้องอนุมัติ;
-// ย้อนหลังต้องใส่เหตุผลและทำได้ภายใน 24 ชม. หลังกดออกงาน.
+// ย้อนหลังต้องใส่เหตุผล ไม่จำกัดเวลา (ติดแค่รอบเงินเดือนที่จ่ายแล้ว).
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
@@ -20,7 +20,7 @@ export default function StaffOtRequestPage() {
 
   const days: DayInfo[] = [];
   if (branchId != null) {
-    for (let n = -1; n <= 14; n++) {
+    for (let n = -120; n <= 14; n++) {
       const date = shift(n);
       const br = breakWindowForUserDate(user.id, branchId, date);
       days.push({
@@ -33,7 +33,7 @@ export default function StaffOtRequestPage() {
     }
   }
 
-  const since = shift(-45);
+  const since = shift(-120);
   const ot = db.prepare(
     `SELECT work_date, requested_from, requested_until, status, early_status, is_backdated, backdate_reason, est_cost
        FROM ot_requests WHERE user_id = ? AND work_date >= ? ORDER BY work_date DESC LIMIT 40`
@@ -57,7 +57,7 @@ export default function StaffOtRequestPage() {
         <Link href="/staff/persona" className="text-sm text-brand hover:underline">← ลงเวลา</Link>
       </div>
       <p className="text-sm text-slate-500 -mt-2">
-        ฟอร์มเดียวสำหรับ OT ก่อนเข้างาน หลังเลิกงาน และช่วงพัก — ขอล่วงหน้าได้ ขอย้อนหลังได้ภายใน <b>24 ชม. หลังกดออกงาน</b>
+        ฟอร์มเดียวสำหรับ OT ก่อนเข้างาน หลังเลิกงาน และช่วงพัก — ขอล่วงหน้าได้ ขอย้อนหลังได้ <b>ไม่จำกัดเวลา</b> (ตราบที่รอบเงินเดือนของวันนั้นยังไม่จ่าย)
         ทั้งสองแบบต้องให้หัวหน้าอนุมัติ ส่วนย้อนหลังต้องใส่เหตุผลด้วย
       </p>
       <OtRequestClient days={days} mine={mine} today={today} hasActiveBranch={branchId != null} />

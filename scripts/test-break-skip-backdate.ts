@@ -44,10 +44,14 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
 
   at("2027-03-10T18:01:00+07:00");
   db.prepare("DELETE FROM break_skip_requests").run();
-  ok("more than 24h after the clock-out → too_late", (file(D1, "ลืมกดขอ ทำช่วงพักจริง") as { error?: string }).error === "too_late");
+  ok("more than 24h after the clock-out is still accepted (no time limit, owner 2026-12-11)", "id" in file(D1, "ลืมกดขอ ทำช่วงพักจริง"));
 
   at("2027-03-10T10:00:00+07:00");
-  ok("two days back is not allowed", (file("2027-03-08", "เหตุผลยาวพอ") as { error?: string }).error === "not_today");
+  db.prepare("INSERT INTO roster_assignments (branch_id, assignment_date, position_id, user_id, shift_code_id) VALUES (?,?,?,?,?)").run(branch, "2027-03-08", pos, u, shift);
+  ok("two days back without a clock-in → not_worked", (file("2027-03-08", "เหตุผลยาวพอ") as { error?: string }).error === "not_worked");
+  punch(iso("2027-03-08T09:00:00+07:00"), "in"); punch(iso("2027-03-08T18:00:00+07:00"), "out");
+  ok("two days back WITH a clock-in and a reason → accepted, however old", "id" in file("2027-03-08", "เหตุผลยาวพอ"));
+  ok("a future day is never allowed", (file("2027-03-11", "เหตุผลยาวพอ") as { error?: string }).error === "not_today");
   // ── only part of the break worked (owner 2026-12-10): the range must sit inside the break window (14:00–16:00)
   at("2027-03-10T10:00:00+07:00");
   db.prepare("DELETE FROM break_skip_requests").run();

@@ -14,7 +14,7 @@ import { isWorkDateInPaidPeriod } from "@/lib/paid-period-lock";
 import { estimateOt, otBudget } from "@/lib/ot-budget";
 import { classifyOtQuota, type OtQuotaKind } from "@/lib/ot-quota";
 import {
-  BACKDATE_WINDOW_HOURS, createBreakSkipRequest, prevDay, windowReferenceMs
+  createBreakSkipRequest
 } from "@/lib/break-skip";
 
 import { otTiming, type OtKind, type OtTiming } from "@/lib/ot-timing";
@@ -22,12 +22,11 @@ export { otTiming };
 export type { OtKind, OtTiming };
 
 export type OtFileError =
-  | "no_active_branch" | "too_old" | "too_far" | "period_paid" | "bad_time" | "no_ot" | "no_shift"
-  | "reason_required" | "not_worked" | "bad_break_range" | "window_passed" | "already_approved" | "no_break" | "break_date";
+  | "no_active_branch" | "too_far" | "period_paid" | "bad_time" | "no_ot" | "no_shift"
+  | "reason_required" | "not_worked" | "bad_break_range" | "already_approved" | "no_break" | "break_date";
 
 export const OT_FILE_MESSAGES: Record<OtFileError, string> = {
   no_active_branch: "ยังไม่ได้เลือกสาขา — กรุณาลงเวลาเข้างานก่อน",
-  too_old: "ขอย้อนหลังได้เฉพาะภายใน 24 ชม. หลังกดออกงาน (เมื่อวานหรือวันนี้)",
   too_far: "ขอล่วงหน้าได้ไม่เกิน 30 วัน",
   period_paid: "วันนั้นอยู่ในรอบเงินเดือนที่จ่ายแล้ว ขอไม่ได้",
   bad_time: "กรอกเวลาให้ครบและถูกต้อง",
@@ -36,10 +35,9 @@ export const OT_FILE_MESSAGES: Record<OtFileError, string> = {
   reason_required: "ขอย้อนหลังต้องใส่เหตุผล (อย่างน้อย 5 ตัวอักษร)",
   not_worked: "ไม่พบการลงเวลาเข้างานของวันนั้น",
   bad_break_range: "ช่วงที่ทำงานต้องอยู่ภายในเวลาพัก (เริ่มก่อนสิ้นสุด)",
-  window_passed: "เกิน 24 ชม. หลังกดออกงานแล้ว — ขอย้อนหลังไม่ได้ ให้แจ้งหัวหน้า",
   already_approved: "วันนั้นได้รับอนุมัติแล้ว",
   no_break: "วันนั้นไม่มีเวลาพักในตารางเวร",
-  break_date: "ช่วงพักขอได้เฉพาะวันนี้หรือเมื่อวาน"
+  break_date: "ช่วงพักขอล่วงหน้าไม่ได้ — ขอได้เฉพาะวันนี้หรือย้อนหลัง"
 };
 
 export type OtFileResult =
@@ -60,7 +58,6 @@ export function fileOtRequest(
   if (a.branchId == null) return { ok: false, error: "no_active_branch" };
   const branchId = a.branchId;
   const now = bkkNow();
-  if (a.workDate < prevDay(now.date)) return { ok: false, error: "too_old" };
   const horizon = new Date(new Date(`${now.date}T00:00:00Z`).getTime() + 30 * 86400_000).toISOString().slice(0, 10);
   if (a.workDate > horizon) return { ok: false, error: "too_far" };
   if (isWorkDateInPaidPeriod(db, a.userId, a.workDate)) return { ok: false, error: "period_paid" };
@@ -72,7 +69,7 @@ export function fileOtRequest(
     const r = createBreakSkipRequest(db, { userId: a.userId, workDate: a.workDate, branchId, reason, from: a.from ?? null, until: a.until ?? null });
     if ("error" in r) {
       const map: Record<string, OtFileError> = {
-        already_approved: "already_approved", no_break: "no_break", too_late: "window_passed",
+        already_approved: "already_approved", no_break: "no_break",
         reason_required: "reason_required", not_worked: "not_worked", not_today: "break_date", no_active_branch: "no_active_branch", bad_range: "bad_break_range"
       };
       return { ok: false, error: map[r.error] ?? "bad_time" };
@@ -101,9 +98,6 @@ export function fileOtRequest(
       "SELECT 1 FROM time_entries WHERE branch_id = ? AND user_id = ? AND type = 'in' AND ts >= ? AND ts <= ? LIMIT 1"
     ).get(branchId, a.userId, new Date(dayStart).toISOString(), new Date(dayStart + 24 * 3600_000).toISOString());
     if (!worked) return { ok: false, error: "not_worked" };
-    if (Date.now() > windowReferenceMs(db, a.userId, branchId, a.workDate) + BACKDATE_WINDOW_HOURS * 3600_000) {
-      return { ok: false, error: "window_passed" };
-    }
     if ((reason?.length ?? 0) < 5) return { ok: false, error: "reason_required" };
   }
 
