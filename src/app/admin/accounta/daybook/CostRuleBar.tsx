@@ -1,5 +1,9 @@
+"use client";
+
 // The 100% rule (owner 2026-12-08): sales = 100% = COG + COL + every other operating cost + profit — one bar, always at the top of the daybook, so
-// the owner can watch where each baht of sales goes. Pure display of CostRule (numbers come from accounta-db costRuleBreakdown).
+// the owner can watch where each baht of sales goes. Display of CostRule (numbers come from accounta-db costRuleBreakdown); the owner can switch the
+// 100% base between the sales so far and the month's forecast sales (2026-12-12) — recomputed here from the same amounts.
+import { useState } from "react";
 import type { CostRule, CostRuleSeg } from "@/lib/accounta-db";
 import { fmtMoney } from "@/lib/format";
 
@@ -11,8 +15,23 @@ const STATUS: Record<CostRuleSeg["status"], { t: string; c: string }> = {
 const pct1 = (n: number | null) => (n == null ? "—" : `${n.toLocaleString("th-TH", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`);
 
 /** compact = one row of a month list (owner 2026-12-08: the 12 months top to bottom): header, bar and a one-line legend only; href makes the title a link. */
-export default function CostRuleBar({ rule, label, compact = false, href, note }: { rule: CostRule; label: string; compact?: boolean; href?: string; note?: string }) {
-  const { sales, segs, excluded, costTotal, costPct, profit, profitPct, loss } = rule;
+export default function CostRuleBar({ rule, label, compact = false, href, note, forecastSales }: { rule: CostRule; label: string; compact?: boolean; href?: string; note?: string; forecastSales?: number | null }) {
+  const canForecast = !compact && forecastSales != null && forecastSales > 0 && Math.abs(forecastSales - rule.sales) >= 1;
+  const [mode, setMode] = useState<"actual" | "forecast">("actual");
+  const useForecast = canForecast && mode === "forecast";
+  // Same amounts, another 100%: percentages, targets' status, profit and the bar are recomputed against the chosen base.
+  const sales = useForecast ? forecastSales! : rule.sales;
+  const costTotal = rule.costTotal, excluded = rule.excluded;
+  const pctOf = (amt: number) => (sales > 0 ? Math.round((amt / sales) * 1000) / 10 : null);
+  const segs: CostRuleSeg[] = useForecast ? rule.segs.map((x) => {
+    const pct = pctOf(x.amount);
+    const status: CostRuleSeg["status"] = pct == null || (x.targetMin == null && x.targetMax == null) ? "na" : x.targetMax != null && pct > x.targetMax ? "over" : x.targetMin != null && pct < x.targetMin ? "under" : "ok";
+    return { ...x, pct, status };
+  }) : rule.segs;
+  const profit = useForecast ? Math.round((sales - costTotal) * 100) / 100 : rule.profit;
+  const loss = useForecast ? costTotal > sales : rule.loss;
+  const costPct = useForecast ? pctOf(costTotal) : rule.costPct;
+  const profitPct = useForecast ? pctOf(profit) : rule.profitPct;
   const cog = segs.find((s) => s.kind === "cog"), col = segs.find((s) => s.kind === "col");
   const others = segs.filter((s) => s.kind === "other");
   const otherTotal = others.reduce((s, x) => s + x.amount, 0);
@@ -27,7 +46,13 @@ export default function CostRuleBar({ rule, label, compact = false, href, note }
           {compact
             ? (href ? <a href={href} className="text-sm font-bold text-slate-800 hover:text-brand">{label}</a> : <div className="text-sm font-bold text-slate-800">{label}</div>)
             : <div className="text-sm font-bold text-slate-800">กฎ 100% · ยอดขายไปอยู่ที่ไหนบ้าง</div>}
-          <div className="text-[11px] text-slate-500">{compact ? `ยอดขาย ฿${fmtMoney(sales)}${note ? ` · ${note}` : ""}` : `${label} · ยอดขาย ฿${fmtMoney(sales)} = 100% = ต้นทุนทุกหมวด + กำไร`}</div>
+          <div className="text-[11px] text-slate-500">{compact ? `ยอดขาย ฿${fmtMoney(sales)}${note ? ` · ${note}` : ""}` : `${label} · ${useForecast ? "ยอดขายคาดการณ์" : "ยอดขาย"} ฿${fmtMoney(sales)} = 100% = ต้นทุนทุกหมวด + กำไร`}</div>
+          {canForecast && (
+            <div className="mt-1.5 inline-flex rounded-lg border border-slate-200 p-0.5 text-[11px]" role="group" aria-label="เลือกยอดขายที่ใช้เป็น 100%">
+              <button type="button" aria-pressed={!useForecast} onClick={() => setMode("actual")} className={`rounded-md px-2.5 py-1 font-semibold ${!useForecast ? "bg-brand text-white" : "text-slate-600"}`}>เทียบยอดขายปัจจุบัน ฿{fmtMoney(rule.sales)}</button>
+              <button type="button" aria-pressed={useForecast} onClick={() => setMode("forecast")} className={`rounded-md px-2.5 py-1 font-semibold ${useForecast ? "bg-brand text-white" : "text-slate-600"}`}>เทียบยอดขายคาดการณ์ ฿{fmtMoney(forecastSales!)}</button>
+            </div>
+          )}
         </div>
         {sales > 0 && (
           <div className={`text-right ${loss ? "text-rose-700" : "text-emerald-700"}`}>
@@ -91,7 +116,7 @@ export default function CostRuleBar({ rule, label, compact = false, href, note }
               <span className="font-mono tabular-nums text-slate-600 w-24 text-right">฿{fmtMoney(loss ? costTotal : sales)}</span>
             </div>
           </div>}
-          {!compact && excluded > 0 && (
+          {!compact && !useForecast && excluded > 0 && (
             <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
               ไม่รวมรายการลงทุน (CapEx) / ผ่อนเงินกู้ ฿{fmtMoney(excluded)} ที่จ่ายออกในช่วงนี้ — เมื่อรวมแล้วเงินออกทั้งหมด ฿{fmtMoney(costTotal + excluded)} คงเหลือ ฿{fmtMoney(sales - costTotal - excluded)} (ตรงกับการ์ด “กำไร / ขาดทุน” ด้านล่าง)
             </div>
@@ -101,6 +126,7 @@ export default function CostRuleBar({ rule, label, compact = false, href, note }
               ⚠ ช่วงนี้ยังไม่มีค่าแรงในระบบ — ยังไม่ได้สร้าง/บันทึกรอบเงินเดือนของวันที่ทำงานในช่วงนี้ กำไรจึงสูงกว่าความเป็นจริง
             </div>
           )}
+          {useForecast && <div className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900">เทียบ <b>ต้นทุนที่เกิดขึ้นแล้ว</b> กับ <b>ยอดขายคาดการณ์ทั้งเดือน</b> (ยอดขายต่อวันที่ผ่านมา × จำนวนวันทั้งเดือน) — ต้นทุนบางหมวดยังไม่ครบเดือน (เช่น ค่าเช่า ค่าแรง) สัดส่วนและกำไรจึงดูดีกว่าที่จะเป็นเมื่อสิ้นเดือน</div>}
           {!compact && <p className="text-[11px] text-slate-400">
             ค่าแรง = เงินเดือน/ค่าจ้าง + ภาษีหัก ณ ที่จ่าย + ประกันสังคม นับตามวันที่ทำงานจริง (ไม่ใช่วันจ่ายเงิน) · เซอร์วิสชาร์จนับในเดือนที่เกิด · ไม่รวมรายการลงทุน (CapEx) และเงินกู้ · ตัวหาร = ยอดขายเท่านั้น (ไม่รวมเงินยืม/เงินกู้)
           </p>}

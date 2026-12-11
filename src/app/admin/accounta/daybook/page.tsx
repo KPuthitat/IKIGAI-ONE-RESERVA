@@ -351,7 +351,7 @@ export default function DaybookPage({
         </p>
       </div>
       <PeriodNav period={period} anchor={anchor} start={dash.start} end={dash.end} />
-      <CostRuleBar rule={dash.costRule} label={dash.label} />
+      <CostRuleBar rule={dash.costRule} label={dash.label} forecastSales={dash.period === "month" ? dash.forecast : null} />
       {salesTarget.hasTarget ? (
         <SalesTargetCard st={salesTarget} />
       ) : (
