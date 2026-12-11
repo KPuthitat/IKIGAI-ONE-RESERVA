@@ -1,0 +1,38 @@
+// "What is new" popup (owner 2026-12-11). Every deploy that changes something a person can see gets an entry here (newest LAST); after login each
+// person sees the entries newer than the one they last acknowledged, presses "รับทราบ", and only that one id is remembered (users.release_ack) —
+// no history is kept. `id` sorts by time ('YYYY-MM-DD-NN'); `audience: "admin"` notes are shown to admin-capable accounts only.
+
+export type ReleaseNote = { id: string; date: string; title: string; audience: "all" | "admin"; items: string[] };
+
+export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    id: "2026-12-11-01", date: "2026-12-11", title: "อัปเดตสำหรับผู้ดูแลระบบ", audience: "admin",
+    items: [
+      "ใบขอซื้อ: ใส่ยอดรวมกับรายละเอียดเป็นข้อความได้เลย ไม่ต้องคีย์รายการ และเลือก “ยังไม่ได้รับบิล” ตอนรับของ — ยอดเข้า ACCOUNTA ป้าย “รอเอกสาร” แล้วค่อยติ๊กเมื่อได้บิล",
+      "ACCOUNTA: กล่องงบประมาณรายหมวด + กล่องกำไร + ปิดเดือน, สมุดรายวันแจกแจงบิลที่ทำให้ยอดจ่ายจริงต่างจากยอดตามงวด, การ์ดกฎ 100% เลือกเทียบกับยอดขายปัจจุบันหรือคาดการณ์ได้",
+      "ASCENDA: ส่งบทความให้พนักงานอ่านและดูเครดิตการฝึกอบรมรายเดือนที่ “การเรียนรู้ · เครดิตอบรม”"
+    ]
+  },
+  {
+    id: "2026-12-11-02", date: "2026-12-11", title: "อัปเดตสำหรับพนักงานทุกคน", audience: "all",
+    items: [
+      "ขอ OT ย้อนหลังได้ตราบที่ยังไม่เกินรอบจ่ายของวันนั้น — ถ้าเลือกวันที่เกินรอบจ่ายแล้ว ระบบจะแจ้งทันทีว่าขอไม่ได้ เพราะบริษัทไม่จ่ายย้อนหลัง",
+      "ระบบเรียนรู้ใหม่ใน ASCENDA: เมื่อบริษัทส่งบทความมาให้ อ่านจนจบ ตอบคำถามสั้น ๆ แล้วนับเป็นชั่วโมงอบรมภายในของคุณ",
+      "หน้าใบขอซื้อบนมือถือเลื่อนซ้าย–ขวาดูตารางได้สะดวกขึ้น และเลขที่เอกสารไม่ถูกตัดขึ้นบรรทัดใหม่"
+    ]
+  }
+];
+
+const RECENT_DAYS = 21;   // a first login after a long absence is not buried under old news
+const MAX_SHOWN = 6;
+
+/** The notes this person has not acknowledged yet, oldest first. `ack` = the id of the newest note they acknowledged (null = never). */
+export function pendingNotes(ack: string | null, adminCapable: boolean, today: string, notes: ReleaseNote[] = RELEASE_NOTES): ReleaseNote[] {
+  const cutoff = new Date(new Date(`${today}T00:00:00Z`).getTime() - RECENT_DAYS * 86400_000).toISOString().slice(0, 10);
+  return notes
+    .filter((n) => (adminCapable || n.audience === "all") && (ack == null || n.id > ack) && n.date >= cutoff)
+    .slice(-MAX_SHOWN);
+}
+
+/** The id to remember once these notes are acknowledged. */
+export const newestId = (notes: ReleaseNote[]): string | null => (notes.length ? notes[notes.length - 1].id : null);

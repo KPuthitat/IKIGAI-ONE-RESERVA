@@ -4966,6 +4966,8 @@ function runMigrations(db: Database.Database): void {
   if (!unames3.has("hourly_rate"))    db.exec("ALTER TABLE users ADD COLUMN hourly_rate REAL");
   if (!unames3.has("monthly_salary")) db.exec("ALTER TABLE users ADD COLUMN monthly_salary REAL");
   if (!unames3.has("pay_cycle"))      db.exec("ALTER TABLE users ADD COLUMN pay_cycle TEXT");
+  // What-is-new popup (owner 2026-12-11): only the id of the newest release note this person has acknowledged — overwritten each time, no history kept.
+  if (!unames3.has("release_ack"))    db.exec("ALTER TABLE users ADD COLUMN release_ack TEXT");
   // PT→FT transition (owner 2026-07-12): the date a staff was converted to
   // full-time. During the CALENDAR MONTH of this date they're paid weekly at a
   // fix-rate (monthly_salary ÷ #Mondays) with WHT 3%; from the next month they

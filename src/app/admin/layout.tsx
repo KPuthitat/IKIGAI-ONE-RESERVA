@@ -25,6 +25,7 @@ import RefreshButton from "../components/RefreshButton";
 import SidebarShell from "./SidebarShell";
 import ImpersonationBanner from "../components/ImpersonationBanner";
 import MaintenanceBanner from "../components/MaintenanceBanner";
+import ReleaseNotesPopup from "../components/ReleaseNotesPopup";
 import { currentImpersonationContext } from "@/lib/impersonation";
 import { nameWithPrefix } from "@/lib/name";
 import { countAwaiting as countFundingAwaiting } from "@/lib/funding";
@@ -496,6 +497,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   return (
     <div className="min-h-screen flex flex-col bg-[color:var(--page-bg)]">
+      <ReleaseNotesPopup disabled={!!impCtx} />
       {/* Maintenance banner above impersonation banner — see staff
           layout for the same ordering rationale. */}
       {maintenanceMsg && <MaintenanceBanner message={maintenanceMsg} />}
