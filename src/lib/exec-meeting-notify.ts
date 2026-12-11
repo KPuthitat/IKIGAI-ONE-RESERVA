@@ -63,7 +63,7 @@ function inviteFlex(title: string, ymd: string, topics: string[], timeLabel: str
         type: "box", layout: "vertical", spacing: "sm",
         contents: [
           { type: "text", text: "เชิญเข้าร่วมประชุมผู้บริหาร", weight: "bold", size: "sm", color: "#a06820" },
-          { type: "text", text: title, weight: "bold", size: "lg", wrap: true, color: "#281a0e" },
+          { type: "text", text: title, weight: "bold", size: "lg", wrap: true, color: "#4C2FBF" },
           { type: "text", text: `วันที่ ${dateLabelTh(ymd)}${timeLabel ? ` · เวลา ${timeLabel} น.` : ""}`, size: "sm", color: "#8a7761" },
           ...agendaBlock(topics),
           { type: "separator", color: "#efe7d9", margin: "lg" },
@@ -83,7 +83,7 @@ function inviteFlex(title: string, ymd: string, topics: string[], timeLabel: str
         type: "box", layout: "vertical", spacing: "sm", paddingAll: "lg", paddingTop: "md",
         contents: [
           { type: "separator", color: "#e6ddce" },
-          { type: "button", style: "primary", color: "#a06820", height: "md", margin: "md",
+          { type: "button", style: "primary", color: "#0FA596", height: "md", margin: "md",
             action: { type: "uri", label: "เข้าสู่ระบบ", uri: STAFF_MEETING_URL } }
         ]
       }

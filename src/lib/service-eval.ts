@@ -153,8 +153,8 @@ export function digestFlex(args: { branchName: string; date: string; evals: DayE
     type: "flex", altText: `ผลประเมินการบริการ ${branchName} ${thDate(date)}`,
     contents: {
       type: "bubble", size: "giga",
-      header: { type: "box", layout: "vertical", backgroundColor: "#281a0e", paddingAll: "18px", contents: [
-        { type: "text", text: "NOKHOOK OS · ประเมินการบริการ", color: "#d6a14d", size: "xxs", weight: "bold" },
+      header: { type: "box", layout: "vertical", backgroundColor: "#4C2FBF", paddingAll: "18px", contents: [
+        { type: "text", text: "NOKHOOK OS · ประเมินการบริการ", color: "#C9BEF5", size: "xxs", weight: "bold" },
         { type: "text", text: `${branchName} · ${thDate(date)}`, color: "#ffffff", size: "lg", weight: "bold", wrap: true, margin: "md" },
         { type: "text", text: `ประเมิน ${evals.length} คน · เฉลี่ย ${avg == null ? "-" : avg + "%"}`, color: "#ffffffcc", size: "xs", margin: "sm" }
       ] },
@@ -183,8 +183,8 @@ export function personalFlex(args: { branchName: string; e: DayEval }): Flex {
     type: "flex", altText: `ผลประเมินการบริการของคุณ ${thDate(e.date)}`,
     contents: {
       type: "bubble", size: "giga",
-      header: { type: "box", layout: "vertical", backgroundColor: "#281a0e", paddingAll: "18px", contents: [
-        { type: "text", text: "NOKHOOK OS · ประเมินการบริการ", color: "#d6a14d", size: "xxs", weight: "bold" },
+      header: { type: "box", layout: "vertical", backgroundColor: "#4C2FBF", paddingAll: "18px", contents: [
+        { type: "text", text: "NOKHOOK OS · ประเมินการบริการ", color: "#C9BEF5", size: "xxs", weight: "bold" },
         { type: "text", text: `ผลประเมินวันที่ ${thDate(e.date)}`, color: "#ffffff", size: "lg", weight: "bold", margin: "md" },
         { type: "text", text: `${args.branchName} · คะแนน ${e.score == null ? "-" : e.score + "%"}`, color: "#ffffffcc", size: "xs", margin: "sm" }
       ] },

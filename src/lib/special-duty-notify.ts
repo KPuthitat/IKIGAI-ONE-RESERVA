@@ -25,8 +25,8 @@ export function bookingOpenFlex(args: { branchName: string; yearMonth: string; c
     type: "flex", altText: `${title} · ${args.branchName}`,
     contents: {
       type: "bubble", size: "giga",
-      header: { type: "box", layout: "vertical", backgroundColor: "#281a0e", paddingAll: "20px", contents: [
-        { type: "text", text: "NOKHOOK OS", color: "#d6a14d", size: "xxs", weight: "bold" },
+      header: { type: "box", layout: "vertical", backgroundColor: "#4C2FBF", paddingAll: "20px", contents: [
+        { type: "text", text: "NOKHOOK OS", color: "#C9BEF5", size: "xxs", weight: "bold" },
         { type: "text", text: title, color: "#ffffff", size: "lg", weight: "bold", wrap: true, margin: "md" }
       ] },
       body: { type: "box", layout: "vertical", spacing: "md", paddingAll: "20px", contents: [
@@ -34,7 +34,7 @@ export function bookingOpenFlex(args: { branchName: string; yearMonth: string; c
         ...lines.map((t) => ({ type: "text", text: t, size: "sm", color: "#64748b", wrap: true }))
       ] },
       footer: { type: "box", layout: "vertical", paddingAll: "12px", contents: [
-        { type: "button", style: "primary", color: "#a06820", action: { type: "uri", label: "เลือกวันที่ต้องการ", uri: args.url } }
+        { type: "button", style: "primary", color: "#0FA596", action: { type: "uri", label: "เลือกวันที่ต้องการ", uri: args.url } }
       ] }
     }
   };
@@ -71,8 +71,8 @@ export function schedulePublishedFlex(args: { branchName: string; yearMonth: str
     type: "flex", altText: `${title} · ${args.branchName}`,
     contents: {
       type: "bubble", size: "giga",
-      header: { type: "box", layout: "vertical", backgroundColor: "#281a0e", paddingAll: "20px", contents: [
-        { type: "text", text: "NOKHOOK OS", color: "#d6a14d", size: "xxs", weight: "bold" },
+      header: { type: "box", layout: "vertical", backgroundColor: "#4C2FBF", paddingAll: "20px", contents: [
+        { type: "text", text: "NOKHOOK OS", color: "#C9BEF5", size: "xxs", weight: "bold" },
         { type: "text", text: title, color: "#ffffff", size: "lg", weight: "bold", wrap: true, margin: "md" }
       ] },
       body: { type: "box", layout: "vertical", spacing: "sm", paddingAll: "20px", contents: [
@@ -82,7 +82,7 @@ export function schedulePublishedFlex(args: { branchName: string; yearMonth: str
         ...(args.days.length > 12 ? [{ type: "text", text: `และอีก ${args.days.length - 12} วัน ดูรายละเอียดทั้งหมดในระบบ`, size: "xs", color: "#64748b", wrap: true }] : [])
       ] },
       footer: { type: "box", layout: "vertical", paddingAll: "12px", contents: [
-        { type: "button", style: "primary", color: "#a06820", action: { type: "uri", label: "ดูตารางของฉัน", uri: args.url } }
+        { type: "button", style: "primary", color: "#0FA596", action: { type: "uri", label: "ดูตารางของฉัน", uri: args.url } }
       ] }
     }
   };
@@ -93,12 +93,12 @@ export function noticeFlex(args: { title: string; lines: string[]; url: string; 
     type: "flex", altText: args.title,
     contents: {
       type: "bubble", size: "giga",
-      header: { type: "box", layout: "vertical", backgroundColor: "#281a0e", paddingAll: "20px", contents: [
-        { type: "text", text: "NOKHOOK OS", color: "#d6a14d", size: "xxs", weight: "bold" },
+      header: { type: "box", layout: "vertical", backgroundColor: "#4C2FBF", paddingAll: "20px", contents: [
+        { type: "text", text: "NOKHOOK OS", color: "#C9BEF5", size: "xxs", weight: "bold" },
         { type: "text", text: args.title, color: "#ffffff", size: "lg", weight: "bold", wrap: true, margin: "md" }
       ] },
       body: { type: "box", layout: "vertical", spacing: "sm", paddingAll: "20px", contents: args.lines.map((t) => ({ type: "text", text: t, size: "sm", color: "#1a1a2e", wrap: true })) },
-      footer: { type: "box", layout: "vertical", paddingAll: "12px", contents: [{ type: "button", style: "primary", color: "#a06820", action: { type: "uri", label: args.button, uri: args.url } }] }
+      footer: { type: "box", layout: "vertical", paddingAll: "12px", contents: [{ type: "button", style: "primary", color: "#0FA596", action: { type: "uri", label: args.button, uri: args.url } }] }
     }
   };
 }
