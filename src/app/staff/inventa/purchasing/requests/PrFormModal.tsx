@@ -8,7 +8,7 @@ import ModalPortal from "@/app/components/ModalPortal";
 import { useEffect, useState } from "react";
 import { fmtMoney } from "@/lib/format";
 import { apiUrl } from "@/lib/url";
-import { api, KIND_LABEL, type Detail, type Overview } from "./types";
+import { api, KIND_LABEL, type Detail, type Overview, type Usage } from "./types";
 
 type Row = { description: string; qty: string; unit: string; price: string; itemId?: number | null; category?: string };
 const blank = (): Row => ({ description: "", qty: "1", unit: "", price: "" });
@@ -82,7 +82,18 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
   const subtotal = lump ? Math.round(n(lumpAmount) * 100) / 100 : Math.round(rows.reduce((s, r) => s + n(r.qty) * n(r.price), 0) * 100) / 100;
   const vatAmount = Math.min(Math.max(0, Math.round(n(vatText) * 100) / 100), subtotal);
   const total = Math.round((subtotal + vatAmount) * 100) / 100;
-  const usage = data.usage.find((u) => u.branchId === branchId && u.category === category);
+  // COG / COL are steered by the month (owner 2026-12-12): forecast sales × goal % − spent so far − open PRs, the same figure the server checks on submit.
+  // Every other category keeps its yearly budget.
+  const [monthly, setMonthly] = useState<{ usage: Usage | null; key: string } | null>(null);
+  const needMonth = (needed || new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10)).slice(0, 7);
+  const monthKey = `${branchId}|${category}|${needMonth}`;
+  useEffect(() => {
+    let live = true;
+    void api<{ usage: Usage | null }>(apiUrl(`/api/admin/accounta/purchasing?monthly=1&branch_id=${branchId}&category=${encodeURIComponent(category)}&ym=${needMonth}`)).then((r) => { if (live) setMonthly({ usage: r.ok ? r.j.usage ?? null : null, key: monthKey }); });
+    return () => { live = false; };
+  }, [monthKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const monthUsage = monthly && monthly.key === monthKey ? monthly.usage : null;
+  const usage = monthUsage ?? data.usage.find((u) => u.branchId === branchId && u.category === category);
   const remaining = usage?.remaining ?? 0;
   const after = Math.round((remaining - total) * 100) / 100;
   const isOver = total > 0 && after < 0;
@@ -199,7 +210,8 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
             </div>
 
             <div className={`rounded-xl border px-4 py-3 text-sm ${isOver ? "border-rose-300 bg-rose-50" : "border-slate-200 bg-slate-50"}`}>
-              <div className="font-semibold text-slate-700">Budget impact ผลต่องบ {KIND_LABEL[kind]} · {category} (ปี {data.year + 543})</div>
+              <div className="font-semibold text-slate-700">Budget impact ผลต่องบ {KIND_LABEL[kind]} · {category} ({monthUsage ? `เดือน ${needMonth}` : `ปี ${data.year + 543}`})</div>
+              {monthUsage?.calc && <div className="mt-0.5 text-xs text-slate-500">งบเดือน = ยอดขายคาดการณ์ ฿{fmtMoney(monthUsage.calc.forecast)} × เป้าหมาย {monthUsage.calc.pct}% · หักที่ใช้ไปแล้วถึงวันนี้ ฿{fmtMoney(monthUsage.calc.mtd)} และใบขอซื้อที่ผูกพัน ฿{fmtMoney(monthUsage.committed)}</div>}
               <div className="mt-1 text-slate-600">งบ ฿{fmtMoney(usage?.budget ?? 0)} · ใช้จริง ฿{fmtMoney(usage?.actual ?? 0)} · ผูกพัน ฿{fmtMoney(usage?.committed ?? 0)} → คงเหลือ <b>฿{fmtMoney(remaining)}</b></div>
               <div className={`mt-1 font-semibold ${isOver ? "text-rose-700" : "text-emerald-700"}`}>
                 {total > 0 ? (isOver ? `เกินงบ ฿${fmtMoney(-after)} — ต้องใส่เหตุผลขอเกินงบก่อนส่งอนุมัติ` : `หลังขอซื้อนี้ คงเหลือ ฿${fmtMoney(after)}`) : "ใส่รายการและราคาเพื่อดูผลต่องบ"}

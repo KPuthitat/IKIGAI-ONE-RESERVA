@@ -12,7 +12,7 @@ import { CAPEX_CATEGORY_NAME } from "@/lib/accounta";
 import { noticeFlex, pushIndividually } from "@/lib/special-duty-notify";
 import {
   approverRecipients, budgetImpact, cancelPr, createPr, decidePr, memoSkipDefault, receiveWithInvoice, setMemoSkipReason, getPo, getPr, isApprover, issuePo, linkBills, listItems, listLinkableBills, listLinkedBills, listPrs, markBillReceived,
-  receivePo, reopenPr, pairBill, suggestBillMatches, itemCostInfo, setBudget, submitPr, unlinkBill, updatePr, usageTable, userLine, type PrInput, type PrRow
+  receivePo, monthlyUsageOf, reopenPr, pairBill, suggestBillMatches, itemCostInfo, setBudget, submitPr, unlinkBill, updatePr, usageTable, userLine, type PrInput, type PrRow
 } from "@/lib/purchasing";
 import { awaitingOrDecidedBy, Body, purchasingError, purchasingGate, visibleBranches } from "@/lib/purchasing-api";
 import { sendPoToSupplier, supplierGroupOf, supplierPoUrl } from "@/lib/purchase-po-doc";
@@ -31,6 +31,13 @@ export async function GET(req: Request) {
   const q = new URL(req.url).searchParams;
   const branches = visibleBranches(g.user, g.viewer);
   const ids = branches.map((b) => b.id);
+
+  // The month's budget for COG / COL (forecast sales × goal % − spent so far − open PRs), for the live "Budget impact" box of the PR form.
+  if (q.get("monthly") === "1") {
+    const b = Number(q.get("branch_id")), ymq = q.get("ym") ?? "";
+    if (!ids.includes(b) || !/^\d{4}-\d{2}$/.test(ymq)) return NextResponse.json({ ok: true, usage: null });
+    return NextResponse.json({ ok: true, usage: monthlyUsageOf(b, q.get("category") ?? "", ymq) });
+  }
 
   const prId = Number(q.get("id"));
   if (prId) {
