@@ -215,13 +215,13 @@ export function clinicaMonth(branchId: number, year: number, month: number, asOf
   const asOfDate = asOf ?? new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
 
   const kpi = db.prepare(
-    `SELECT COALESCE(SUM(net),0) net, COUNT(*) bills, COUNT(DISTINCT NULLIF(hn,'')) pts,
+    `SELECT COALESCE(SUM(net),0) net, COUNT(CASE WHEN bill_no NOT LIKE 'OB-%' THEN 1 END) bills, COUNT(DISTINCT NULLIF(hn,'')) pts,
             COALESCE(SUM(paid),0) paid, COALESCE(SUM(due),0) due
-       FROM clinica_bills WHERE branch_id=? AND bill_date BETWEEN ? AND ?`
+       FROM clinica_bills_all WHERE branch_id=? AND bill_date BETWEEN ? AND ?`
   ).get(branchId, start, end) as { net: number; bills: number; pts: number; paid: number; due: number };
 
   const prevNet = (db.prepare(
-    `SELECT COALESCE(SUM(net),0) net FROM clinica_bills WHERE branch_id=? AND bill_date BETWEEN ? AND ?`
+    `SELECT COALESCE(SUM(net),0) net FROM clinica_bills_all WHERE branch_id=? AND bill_date BETWEEN ? AND ?`
   ).get(branchId, pStart, pEnd) as { net: number }).net;
   const prevBillNet = prevNet > 0 ? round2(prevNet) : null;
 
@@ -229,14 +229,14 @@ export function clinicaMonth(branchId: number, year: number, month: number, asOf
   // the MoM baseline above.
   const [lyStart, lyEnd] = monthBounds(year - 1, month);
   const lyNet = (db.prepare(
-    `SELECT COALESCE(SUM(net),0) net FROM clinica_bills WHERE branch_id=? AND bill_date BETWEEN ? AND ?`
+    `SELECT COALESCE(SUM(net),0) net FROM clinica_bills_all WHERE branch_id=? AND bill_date BETWEEN ? AND ?`
   ).get(branchId, lyStart, lyEnd) as { net: number }).net;
   const lastYearBillNet = lyNet > 0 ? round2(lyNet) : null;
 
   const payers = (db.prepare(
     `SELECT COALESCE(NULLIF(payer_group,''),'(ไม่ระบุ)') grp, ROUND(SUM(net),2) net, COUNT(*) cnt,
             ROUND(SUM(paid),2) paid, ROUND(SUM(due),2) due
-       FROM clinica_bills WHERE branch_id=? AND bill_date BETWEEN ? AND ?
+       FROM clinica_bills_all WHERE branch_id=? AND bill_date BETWEEN ? AND ?
        GROUP BY grp ORDER BY net DESC`
   ).all(branchId, start, end) as Array<{ grp: string; net: number; cnt: number; paid: number; due: number }>)
     .map((r) => ({ group: r.grp, net: r.net, count: r.cnt, paid: r.paid, due: r.due }));
@@ -245,7 +245,7 @@ export function clinicaMonth(branchId: number, year: number, month: number, asOf
   const arRows = (db.prepare(
     `SELECT COALESCE(NULLIF(payer_group,''),'(ไม่ระบุ)') grp, ROUND(SUM(net),2) net, COUNT(*) cnt,
             ROUND(SUM(paid),2) paid, ROUND(SUM(due),2) due
-       FROM clinica_bills WHERE branch_id=? AND due>0.005 GROUP BY grp ORDER BY due DESC`
+       FROM clinica_bills_all WHERE branch_id=? AND due>0.005 GROUP BY grp ORDER BY due DESC`
   ).all(branchId) as Array<{ grp: string; net: number; cnt: number; paid: number; due: number }>);
 
   // AR aging by how long each unpaid bill has been outstanding (asOf − bill_date),
@@ -258,7 +258,7 @@ export function clinicaMonth(branchId: number, year: number, month: number, asOf
   const asOfMs = new Date(`${asOfDate}T00:00:00Z`).getTime();
   for (const r of db.prepare(
     `SELECT COALESCE(NULLIF(payer_group,''),'(ไม่ระบุ)') grp, bill_date, due
-       FROM clinica_bills WHERE branch_id=? AND due>0.005 AND bill_date<>''`
+       FROM clinica_bills_all WHERE branch_id=? AND due>0.005 AND bill_date<>''`
   ).all(branchId) as Array<{ grp: string; bill_date: string; due: number }>) {
     const days = Math.floor((asOfMs - new Date(`${r.bill_date}T00:00:00Z`).getTime()) / 86_400_000);
     const b = bucketOf(days);
@@ -289,6 +289,10 @@ export function clinicaMonth(branchId: number, year: number, month: number, asOf
        GROUP BY cat ORDER BY net DESC`
   ).all(branchId, start, end) as Array<{ cat: string; net: number; cnt: number }>)
     .map((r) => ({ key: r.cat, label: CAT_LABEL[r.cat] ?? r.cat, net: r.net, count: r.cnt }));
+
+  // Hand-keyed other billed amounts (no line items) get their own row so the structure still adds up to the month's total.
+  const ob = db.prepare("SELECT COALESCE(SUM(amount),0) net, COUNT(*) cnt FROM clinica_other_bills WHERE branch_id=? AND bill_date BETWEEN ? AND ?").get(branchId, start, end) as { net: number; cnt: number };
+  if (ob.cnt > 0) categories.push({ key: "other_bills", label: "วางบิลอื่นๆ (คีย์เอง)", net: round2(ob.net), count: ob.cnt });
 
   const topItems = (db.prepare(
     `SELECT i.name, ROUND(SUM(i.line_net),2) net, ROUND(SUM(i.qty),2) qty
@@ -336,8 +340,8 @@ export function clinicaMonth(branchId: number, year: number, month: number, asOf
 
   // Daily billed net + count + patients (in-month trend AND the per-day file list).
   const dayAgg = db.prepare(
-    `SELECT bill_date date, ROUND(SUM(net),2) net, COUNT(*) bills, COUNT(DISTINCT NULLIF(hn,'')) pts
-       FROM clinica_bills WHERE branch_id=? AND bill_date BETWEEN ? AND ? AND bill_date<>''
+    `SELECT bill_date date, ROUND(SUM(net),2) net, COUNT(CASE WHEN bill_no NOT LIKE 'OB-%' THEN 1 END) bills, COUNT(DISTINCT NULLIF(hn,'')) pts
+       FROM clinica_bills_all WHERE branch_id=? AND bill_date BETWEEN ? AND ? AND bill_date<>''
        GROUP BY bill_date ORDER BY bill_date ASC`
   ).all(branchId, start, end) as Array<{ date: string; net: number; bills: number; pts: number }>;
   const daily = dayAgg.map((r) => ({ date: r.date, net: r.net, count: r.bills }));
@@ -407,12 +411,12 @@ export function clinicaWeek(branchId: number, weekStartIso: string, topN = 5): C
   const end = addDaysIso(start, 6);
 
   const kpi = db.prepare(
-    `SELECT COALESCE(SUM(net),0) net, COUNT(*) bills, COUNT(DISTINCT NULLIF(hn,'')) pts
-       FROM clinica_bills WHERE branch_id=? AND bill_date BETWEEN ? AND ?`
+    `SELECT COALESCE(SUM(net),0) net, COUNT(CASE WHEN bill_no NOT LIKE 'OB-%' THEN 1 END) bills, COUNT(DISTINCT NULLIF(hn,'')) pts
+       FROM clinica_bills_all WHERE branch_id=? AND bill_date BETWEEN ? AND ?`
   ).get(branchId, start, end) as { net: number; bills: number; pts: number };
 
   const dayRows = (db.prepare(
-    `SELECT bill_date date, ROUND(SUM(net),2) net, COUNT(*) bills FROM clinica_bills
+    `SELECT bill_date date, ROUND(SUM(net),2) net, COUNT(CASE WHEN bill_no NOT LIKE 'OB-%' THEN 1 END) bills FROM clinica_bills_all
        WHERE branch_id=? AND bill_date BETWEEN ? AND ? AND bill_date<>''
        GROUP BY bill_date ORDER BY bill_date ASC`
   ).all(branchId, start, end) as Array<{ date: string; net: number; bills: number }>);
@@ -423,9 +427,9 @@ export function clinicaWeek(branchId: number, weekStartIso: string, topN = 5): C
   const prevStart = addDaysIso(start, -7);
   const prevEnd = addDaysIso(start, -1);
   const prev = db.prepare(
-    `SELECT COALESCE(SUM(net),0) net, COUNT(*) bills, COUNT(DISTINCT NULLIF(hn,'')) pts,
+    `SELECT COALESCE(SUM(net),0) net, COUNT(CASE WHEN bill_no NOT LIKE 'OB-%' THEN 1 END) bills, COUNT(DISTINCT NULLIF(hn,'')) pts,
             COUNT(DISTINCT CASE WHEN bill_date<>'' THEN bill_date END) days
-       FROM clinica_bills WHERE branch_id=? AND bill_date BETWEEN ? AND ?`
+       FROM clinica_bills_all WHERE branch_id=? AND bill_date BETWEEN ? AND ?`
   ).get(branchId, prevStart, prevEnd) as { net: number; bills: number; pts: number; days: number };
   const prevNet = prev.bills > 0 ? round2(prev.net) : null;
 

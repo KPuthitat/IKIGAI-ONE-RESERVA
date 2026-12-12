@@ -493,7 +493,7 @@ export function receivablesTotal(branchId: number): number {
 
 /** True when the open receivable belongs to the clinic import (settled in ANALYTICA, not here). */
 export function isClinicReceivable(id: number, branchId: number): boolean {
-  return !!getDb().prepare("SELECT 1 FROM accounta_income WHERE id = ? AND branch_id = ? AND source = 'clinic'").get(id, branchId);
+  return !!getDb().prepare("SELECT 1 FROM accounta_income WHERE id = ? AND branch_id = ? AND source IN ('clinic','clinic_other')").get(id, branchId);
 }
 
 /** Mark a receivable collected (รับชำระแล้ว) — records the cash-in date.
@@ -502,7 +502,7 @@ export function settleReceivable(id: number, branchId: number, settledDate: stri
   return getDb().prepare(
     // source='clinic' rows are settled by confirming the payment in ANALYTICA's clinic
     // section (the confirmed date feeds the re-post) — never from here.
-    "UPDATE accounta_income SET settled_date = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND branch_id = ? AND is_outstanding = 1 AND settled_date IS NULL AND source <> 'clinic'"
+    "UPDATE accounta_income SET settled_date = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND branch_id = ? AND is_outstanding = 1 AND settled_date IS NULL AND source NOT IN ('clinic','clinic_other')"
   ).run(settledDate, id, branchId).changes > 0;
 }
 

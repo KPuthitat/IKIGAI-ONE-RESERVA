@@ -32,7 +32,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     return NextResponse.json({ error: "auto_row_readonly", message: "ยอดนี้ดึงจากรายงานปิดกะอัตโนมัติ แก้ไขได้ที่ยอดขายรายวัน" }, { status: 409 });
   }
   // Clinic rows are rebuilt from the imported HIS files on every import.
-  if (existing.source === "clinic") {
+  if (existing.source === "clinic" || existing.source === "clinic_other") {
     return NextResponse.json({ error: "auto_row_readonly", message: "ยอดนี้มาจากไฟล์ของคลินิก (ANALYTICA › คลินิก) แก้ที่ต้นทางแล้วนำเข้าใหม่" }, { status: 409 });
   }
   const parsed = Body.safeParse(await req.json().catch(() => ({})));
@@ -70,7 +70,7 @@ export async function DELETE(req: Request, { params }: { params: { id: string } 
       );
     }
   }
-  if (existing.source === "clinic") {
+  if (existing.source === "clinic" || existing.source === "clinic_other") {
     return NextResponse.json({ error: "auto_row_readonly", message: "ยอดนี้มาจากไฟล์ของคลินิก (ANALYTICA › คลินิก) ลบไม่ได้ — ปิดการส่งยอดอัตโนมัติถ้าไม่ต้องการ" }, { status: 409 });
   }
   const ok = deleteIncome(id);

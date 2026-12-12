@@ -958,7 +958,7 @@ export default function ReportaClient({ branchName, operatorName, defaultColor, 
           const reason = !hasLineGroup ? "ยังไม่ได้ตั้งกลุ่ม LINE หัวหน้างาน (ตั้งที่หน้าตั้งค่า ANALYTICA)"
             : !monthComplete ? "ส่งได้เมื่อจบเดือน (เดือนนี้ยังไม่จบ)" : undefined;
           return (
-            <ClinicaSection c={clinica} onSendReport={() => sendClinica(year, month)}
+            <ClinicaSection c={clinica} onChanged={() => { void loadMonth(); }} onSendReport={() => sendClinica(year, month)}
               sentAt={clinicaSentAt} canSend={hasLineGroup && monthComplete} disabledReason={reason} hours={branchHours}
               onSendDay={hasLineGroup ? sendClinicaDaily : undefined} />
           );
