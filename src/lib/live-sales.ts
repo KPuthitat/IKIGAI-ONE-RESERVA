@@ -75,11 +75,11 @@ export function saveLiveSales(branchId: number, userId: number, i: LiveInput): L
     for (const [name, amt] of merged) {
       if (amt <= 0) continue;
       createIncomeChannel({ name, branchId, showOnClose: false });
-      ins.run(branchId, companyId, i.date, name, amt, `ยอดสดระหว่างวัน (อัปเดต ${stamp}) · ${name}`, userId);
+      ins.run(branchId, companyId, i.date, name, amt, `ยอดขายปัจจุบัน (อัพเดต ${stamp.replace(":", ".")} น.) · ${name}`, userId);
     }
     if (draft > 0) {
       createIncomeChannel({ name: DRAFT_CHANNEL, branchId, showOnClose: false });
-      ins.run(branchId, companyId, i.date, DRAFT_CHANNEL, draft, `บิลลูกค้ารอชำระ (Draft) ยังไม่ปิดบิล (อัปเดต ${stamp})`, userId);
+      ins.run(branchId, companyId, i.date, DRAFT_CHANNEL, draft, `บิลลูกค้ารอชำระ (Draft) ยังไม่ปิดบิล (อัพเดต ${stamp.replace(":", ".")} น.)`, userId);
     }
     db.prepare(`INSERT INTO live_sales (branch_id, sales_date, bill_count, draft_count, draft_nett, void_count, bill_nett, note, captured_at, captured_by)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), ?)
