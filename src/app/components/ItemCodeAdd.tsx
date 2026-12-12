@@ -6,9 +6,9 @@ import { useRef, useState } from "react";
 import { apiUrl } from "@/lib/url";
 import BarcodeScanner from "@/app/components/BarcodeScanner";
 
-export type ScannedItem = { id: number; name: string; unit: string; price: number; code: string };
+export type ScannedItem = { id: number; name: string; unit: string; price: number; code: string; category?: string | null };
 
-export default function ItemCodeAdd({ onItem, disabled }: { onItem: (item: ScannedItem) => void; disabled?: boolean }) {
+export default function ItemCodeAdd({ onItem, disabled, supplierId }: { onItem: (item: ScannedItem) => void; disabled?: boolean; supplierId?: number | null }) {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [cam, setCam] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -21,9 +21,10 @@ export default function ItemCodeAdd({ onItem, disabled }: { onItem: (item: Scann
     try {
       const r = await fetch(apiUrl(`/api/inventa/items?code=${encodeURIComponent(code)}`), { cache: "no-store" });
       const j = await r.json().catch(() => ({}));
-      const it = j?.item as { id: number; name: string; unit: string | null; cost_price: number | null; unit_cost: number | null; item_code: string | null } | null | undefined;
+      const it = j?.item as { id: number; name: string; unit: string | null; cost_price: number | null; unit_cost: number | null; item_code: string | null; supplier_id?: number | null; accounta_category?: string | null } | null | undefined;
       if (!r.ok || !it) { setMsg({ ok: false, text: `ไม่พบสินค้ารหัส “${code}” ในสาขาที่เลือกอยู่ที่มุมบนซ้าย` }); return; }
-      onItem({ id: it.id, name: it.name, unit: it.unit ?? "", price: it.cost_price ?? it.unit_cost ?? 0, code: it.item_code ?? code });
+      if (supplierId && it.supplier_id !== supplierId) { setMsg({ ok: false, text: `“${it.name}” ไม่ใช่สินค้าของผู้ขายที่เลือก` }); return; }
+      onItem({ id: it.id, name: it.name, unit: it.unit ?? "", price: it.cost_price ?? it.unit_cost ?? 0, code: it.item_code ?? code, category: it.accounta_category ?? null });
       setMsg({ ok: true, text: `เพิ่ม ${it.name} แล้ว` });
       if (ref.current) { ref.current.value = ""; ref.current.focus(); }
     } catch { setMsg({ ok: false, text: "เชื่อมต่อไม่สำเร็จ" }); } finally { setBusy(false); }

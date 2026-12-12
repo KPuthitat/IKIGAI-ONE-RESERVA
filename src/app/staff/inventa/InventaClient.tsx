@@ -43,6 +43,7 @@ type Item = {
   generic_name: string | null;
   cgd_code: string | null;
   category: string | null;
+  accounta_category?: string | null;
   storage_location: string | null;
   item_type: ItemType;
   item_type_label: string | null;
@@ -588,6 +589,9 @@ function ItemModal({
   // up immediately without closing the modal (owner 2026-06-03).
   const [categoryOpts, setCategoryOpts] = useState<string[]>(opts("category"));
   const [addingCat, setAddingCat] = useState(false);
+  // ACCOUNTA category this item's purchases post to (owner 2026-12-12)
+  const [acctCats, setAcctCats] = useState<string[]>([]);
+  useEffect(() => { void fetch(apiUrl("/api/inventa/accounta-categories"), { cache: "no-store" }).then((r) => r.json()).then((j) => { if (Array.isArray(j?.categories)) setAcctCats(j.categories as string[]); }).catch(() => {}); }, []);
 
   // Add a new category lookup inline (super_admin only — matches the
   // /api/inventa/lookups POST guard). Then select it.
@@ -620,6 +624,7 @@ function ItemModal({
     name: base.name ?? "",
     generic_name: base.generic_name ?? "",
     category: base.category ?? "",
+    accounta_category: base.accounta_category ?? "",
     item_type: (base.item_type ?? "drug") as ItemType,
     item_type_label: base.item_type_label ?? "",
     unit: base.unit ?? "",
@@ -665,6 +670,7 @@ function ItemModal({
         name: f.name.trim(),
         generic_name: f.generic_name.trim() || null,
         category: f.category.trim() || null,
+        accounta_category: f.accounta_category.trim() || null,
         item_type: f.item_type,
         item_type_label: f.item_type_label.trim() || null,
         unit: f.unit.trim() || null,
@@ -770,6 +776,14 @@ function ItemModal({
             <input className="input" value={f.item_code}
               onChange={(e) => up("item_code", e.target.value)}
               placeholder={t("inv.f.codePh")} />
+          </div>
+          <div className="col-span-2">
+            <label className="label">หมวดค่าใช้จ่ายใน ACCOUNTA</label>
+            <select className="input" value={f.accounta_category} onChange={(e) => up("accounta_category", e.target.value)}>
+              <option value="">ตามหมวดของใบขอซื้อ (ไม่ระบุ)</option>
+              {acctCats.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+            <p className="text-[11px] text-slate-500 mt-0.5">ใช้แยกบิลที่มีทั้ง COL และของใช้สิ้นเปลืองอื่นๆ — เมื่อรับสินค้า ระบบลงบัญชีแยกตามหมวดของแต่ละรายการ</p>
           </div>
           <div className="col-span-2">
             <label className="label">{t("inv.f.category")}</label>

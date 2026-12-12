@@ -29,6 +29,12 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("without lump sum, no items is still refused", code(() => P.createPr({ ...base, vendorId: sup }, v)) === "no_items");
 
   const id = P.createPr({ ...base, vendorId: sup, vatRate: 7, lumpSum: { amount: 8000, note: "ผักและเนื้อสัตว์ประจำสัปดาห์จากร้านลุงสม ตามที่ตกลงทางโทรศัพท์" } }, v);
+  // VAT as a typed amount (owner 2026-12-12): only part of the bill carries VAT
+  const idV = P.createPr({ ...base, vendorId: sup, vatAmount: 245.5, lumpSum: { amount: 8000, note: "ผักและเนื้อสัตว์ประจำสัปดาห์จากร้านลุงสม" } }, v);
+  const pV = P.getPr(idV)!;
+  ok("a typed VAT amount is kept as typed (not 7% of everything)", pV.vatAmount === 245.5 && pV.total === 8245.5 && pV.vatRate === 7);
+  ok("VAT 0 means none", (() => { const x = P.getPr(P.createPr({ ...base, vendorId: sup, vatAmount: 0, lumpSum: { amount: 8000, note: "ผักและเนื้อสัตว์ประจำสัปดาห์" } }, v))!; return x.vatAmount === 0 && x.vatRate === 0 && x.total === 8000; })());
+  ok("VAT above the subtotal or negative is refused", code(() => P.createPr({ ...base, vendorId: sup, vatAmount: 9000, lumpSum: { amount: 8000, note: "ผักและเนื้อสัตว์ประจำสัปดาห์" } }, v)) === "invalid_vat" && code(() => P.createPr({ ...base, vendorId: sup, vatAmount: -1, lumpSum: { amount: 8000, note: "ผักและเนื้อสัตว์ประจำสัปดาห์" } }, v)) === "invalid_vat");
   const pr = P.getPr(id)!;
   ok("a lump PR is flagged, keeps the text, totals amount + VAT", pr.lumpSum && pr.lumpNote.includes("ลุงสม") && pr.subtotal === 8000 && pr.vatAmount === 560 && pr.total === 8560 && pr.vendorName === "ร้านลุงสม");
   ok("it carries one synthetic line (so approval / PO / receiving work unchanged)", (() => { const it = P.listItems(id); return it.length === 1 && it[0].qty === 1 && it[0].unitPrice === 8000 && it[0].unit === "ยอดรวม"; })());

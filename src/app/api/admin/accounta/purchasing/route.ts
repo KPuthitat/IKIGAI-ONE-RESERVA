@@ -86,7 +86,7 @@ export async function POST(req: Request) {
       case "save_pr": {
         if (!d.pr) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
         const i: PrInput = { branchId: d.pr.branch_id, category: d.pr.category, title: d.pr.title, reason: d.pr.reason, neededDate: d.pr.needed_date ?? null,
-          vendorId: d.pr.vendor_id ?? null, vendorName: d.pr.vendor_name, vatRate: d.pr.vat_rate, overBudgetReason: d.pr.over_budget_reason, memoSkipReason: d.pr.memo_skip_reason, payAccountId: d.pr.pay_account_id ?? null, department: d.pr.department, items: d.pr.items, lumpSum: d.pr.lump_amount ? { amount: d.pr.lump_amount, note: d.pr.lump_note ?? "" } : null };
+          vendorId: d.pr.vendor_id ?? null, vendorName: d.pr.vendor_name, vatRate: d.pr.vat_rate, vatAmount: d.pr.vat_amount ?? null, overBudgetReason: d.pr.over_budget_reason, memoSkipReason: d.pr.memo_skip_reason, payAccountId: d.pr.pay_account_id ?? null, department: d.pr.department, items: d.pr.items, lumpSum: d.pr.lump_amount ? { amount: d.pr.lump_amount, note: d.pr.lump_note ?? "" } : null };
         const id = d.pr.id ? (updatePr(d.pr.id, i, v), d.pr.id) : createPr(i, v);
         logPersonaAction(g.user.id, d.pr.id ? "purchasing.pr.update" : "purchasing.pr.create", id);
         return NextResponse.json({ ok: true, id, impact: budgetImpact(getPr(id)!) });

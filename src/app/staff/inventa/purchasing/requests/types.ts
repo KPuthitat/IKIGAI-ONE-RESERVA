@@ -8,7 +8,7 @@ export type Pr = {
   decidedBy: number | null; decidedByName: string | null; decidedAt: string | null; decisionNote: string; createdAt: string; poNo: string | null;
   payAccountId: number | null; payAccountName: string | null; memoId: number | null; delegatedFor?: number | null; delegatedForName?: string | null; memoSkipReason?: string; department?: string; lumpSum?: boolean; lumpNote?: string;
 };
-export type Item = { lineNo: number; description: string; qty: number; unit: string; unitPrice: number; amount: number; inventaItemId?: number | null; receivedQty?: number | null; invoiceUnitPrice?: number | null };
+export type Item = { lineNo: number; description: string; qty: number; unit: string; unitPrice: number; amount: number; inventaItemId?: number | null; category?: string | null; receivedQty?: number | null; invoiceUnitPrice?: number | null };
 export type Bill = { expenseId: number; billDate: string; vendorName: string; description: string; amount: number; awaitingDoc?: boolean };
 export type Po = { poNo: string; vendorName: string; total: number; expectedDate: string | null; note: string; issuedAt: string; receivedAt: string | null; receiveNote: string; stockAppliedAt: string | null; invoiceNo?: string | null; invoiceDate?: string | null; invoiceTotal?: number | null; receiveDiffReason?: string | null };
 export type Overview = {

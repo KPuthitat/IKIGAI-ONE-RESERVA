@@ -27,7 +27,7 @@ export default function ReceiveModal({ pr, items, paymentMethods, itemCosts, onC
   const [price, setPrice] = useState<Record<number, string>>(() => Object.fromEntries(items.map((i) => [i.lineNo, String(i.unitPrice)])));
   const [invoiceNo, setInvoiceNo] = useState("");
   const [invoiceDate, setInvoiceDate] = useState(today());
-  const [hasTax, setHasTax] = useState(pr.vatRate === 7);
+  const [hasTax, setHasTax] = useState(pr.vatAmount > 0);
   const [pay, setPay] = useState<"unpaid" | "paid">("unpaid");
   const [method, setMethod] = useState(paymentMethods[0] ?? "");
   const [dueMode, setDueMode] = useState<"on_receipt" | "cycle" | "date">("on_receipt");
@@ -46,10 +46,10 @@ export default function ReceiveModal({ pr, items, paymentMethods, itemCosts, onC
       return { i, q, p, amount: round2((Number.isNaN(q) ? 0 : q) * (Number.isNaN(p) ? 0 : p)), diff: q !== i.qty || p !== i.unitPrice };
     });
     const subtotal = round2(rows.reduce((s, r) => s + r.amount, 0));
-    const vat = pr.vatRate === 7 ? round2(subtotal * 0.07) : 0;
+    const vat = pr.vatAmount > 0 && pr.subtotal > 0 ? round2(subtotal * pr.vatAmount / pr.subtotal) : 0;
     const total = round2(subtotal + vat);
     return { rows, subtotal, vat, total, difference: round2(total - pr.total), bad, differs: rows.some((r) => r.diff) || Math.abs(total - pr.total) > 0.5 };
-  }, [items, qty, price, pr.vatRate, pr.total]);
+  }, [items, qty, price, pr.vatAmount, pr.subtotal, pr.total]);
 
   const reasonOk = !calc.differs || reason.trim().length >= 5;
   const invoiceOk = /^\d{4}-\d{2}-\d{2}$/.test(invoiceDate) && invoiceDate <= today() && (noBill || !hasTax || invoiceNo.trim() !== "");
@@ -92,9 +92,14 @@ export default function ReceiveModal({ pr, items, paymentMethods, itemCosts, onC
                 </tbody>
               </table>
             </div>
+            {(() => {
+              const cats = new Map<string, number>();
+              for (const r of calc.rows) { const c = r.i.category || pr.category; cats.set(c, Math.round(((cats.get(c) ?? 0) + r.amount) * 100) / 100); }
+              return cats.size > 1 ? <div className="rounded-lg bg-sky-50 border border-sky-100 p-2 text-xs text-sky-800">ใบนี้จะลงบัญชี ACCOUNTA แยก {cats.size} หมวด: {[...cats].map(([c, a]) => `${c} ฿${fmtMoney(a)}`).join(" · ")}</div> : null;
+            })()}
             <div className="ml-auto max-w-xs space-y-0.5 text-sm">
               <div className="flex justify-between"><span className="text-slate-500">ก่อนภาษีมูลค่าเพิ่ม (VAT)</span><span className="tabular-nums">{fmtMoney(calc.subtotal)}</span></div>
-              {pr.vatRate === 7 && <div className="flex justify-between"><span className="text-slate-500">VAT 7%</span><span className="tabular-nums">{fmtMoney(calc.vat)}</span></div>}
+              {pr.vatAmount > 0 && <div className="flex justify-between"><span className="text-slate-500">VAT</span><span className="tabular-nums">{fmtMoney(calc.vat)}</span></div>}
               <div className="flex justify-between border-t pt-1 font-bold"><span>รวมทั้งสิ้น</span><span className="tabular-nums">{fmtMoney(calc.total)}</span></div>
               <div className={`flex justify-between text-xs ${Math.abs(calc.difference) > 0.5 ? "font-semibold text-rose-600" : "text-emerald-700"}`}><span>เทียบใบขอซื้อที่อนุมัติ {fmtMoney(pr.total)}</span><span className="tabular-nums">{Math.abs(calc.difference) > 0.5 ? `${calc.difference > 0 ? "เกิน" : "ขาด"} ${fmtMoney(Math.abs(calc.difference))}` : "ตรงกัน"}</span></div>
             </div>

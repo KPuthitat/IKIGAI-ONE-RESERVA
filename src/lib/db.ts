@@ -4056,6 +4056,8 @@ function runMigrations(db: Database.Database): void {
     const cols = (t: string) => (db.prepare(`PRAGMA table_info(${t})`).all() as Array<{ name: string }>).map((c) => c.name);
     if (!cols("memo_items").includes("inventa_item_id")) db.exec("ALTER TABLE memo_items ADD COLUMN inventa_item_id INTEGER");
     if (!cols("purchase_request_items").includes("inventa_item_id")) db.exec("ALTER TABLE purchase_request_items ADD COLUMN inventa_item_id INTEGER");
+    // An ACCOUNTA category per stock item and per PR line (owner 2026-12-12): one bill can mix COL and other consumables, so receiving splits the bill by line category. NULL = the PR's own category.
+    if (!cols("purchase_request_items").includes("category")) db.exec("ALTER TABLE purchase_request_items ADD COLUMN category TEXT");
     if (!cols("purchase_orders").includes("stock_applied_at")) db.exec("ALTER TABLE purchase_orders ADD COLUMN stock_applied_at TEXT");
     // Receiving with the tax invoice (owner 2026-12-09): what was actually received and the price on the invoice, per line; the invoice itself on the PO;
     // the ACCOUNTA expense created from it is linked through purchase_order_bills as usual.
@@ -7197,6 +7199,8 @@ function runMigrations(db: Database.Database): void {
   if (!invCols.some((c) => c.name === "storage_location")) {
     db.exec("ALTER TABLE inventa_items ADD COLUMN storage_location TEXT");
   }
+  // ACCOUNTA category of a stock item (owner 2026-12-12): lets a purchase bill that mixes COL and other consumables post to each category.
+  if (!invCols.some((c) => c.name === "accounta_category")) db.exec("ALTER TABLE inventa_items ADD COLUMN accounta_category TEXT");
 
   // ── 2026-05-31 INVENTA expansion ────────────────────────────
   // Owner direction: catalogue listings were getting dense — adding

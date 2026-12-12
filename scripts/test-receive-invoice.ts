@@ -83,5 +83,17 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("receiving with the bill still to come uses the price asked for", (db.prepare("SELECT cost_price c FROM inventa_items WHERE id = ?").get(stock) as { c: number }).c === 95);
   ok("a lump-sum or non-stock line never touches an item's cost", (() => { const before = (db.prepare("SELECT cost_price c FROM inventa_items WHERE id = ?").get(stock) as { c: number }).c; const id = ordered("ไม่ใช่สต็อก"); P.receiveWithInvoice(id, { ...base, invoiceNo: "NS-1" }, vMgr); return (db.prepare("SELECT cost_price c FROM inventa_items WHERE id = ?").get(stock) as { c: number }).c === before; })());
 
+  // One bill, two ACCOUNTA categories (owner 2026-12-12): COL lines and other consumables on the same invoice
+  const col = (db.prepare("SELECT name FROM accounta_categories WHERE active = 1 AND code = 'COL'").get() as { name: string } | undefined)?.name ?? (db.prepare("SELECT name FROM accounta_categories WHERE active = 1 AND name != ? LIMIT 1").get(opex) as { name: string }).name;
+  const sp = P.createPr({ branchId: nama, category: opex, title: "บิลปนหมวด", vatAmount: 70, memoSkipReason: "ทดสอบ ไม่ทำบันทึกข้อความ", overBudgetReason: "ไม่มีงบ", items: [{ description: "ถุงมือ", qty: 10, unit: "กล่อง", unit_price: 50 }, { description: "ค่าแรงช่าง", qty: 1, unit: "งาน", unit_price: 500, category: col }] }, vMgr);
+  ok("a line keeps its own category; none means the PR's", P.listItems(sp)[1].category === col && P.listItems(sp)[0].category === null);
+  ok("an unknown line category is refused", code(() => P.createPr({ branchId: nama, category: opex, title: "x", memoSkipReason: "ทดสอบ ไม่ทำบันทึกข้อความ", overBudgetReason: "ไม่มีงบ", items: [{ description: "a", qty: 1, unit_price: 1, category: "ไม่มีหมวดนี้" }] }, vMgr)) === "invalid_category");
+  db.prepare("UPDATE purchase_requests SET status = 'approved' WHERE id = ?").run(sp);
+  P.issuePo(sp, { vendorName: "ร้านปนหมวด" }, vMgr);
+  const rs = P.receiveWithInvoice(sp, { ...base, invoiceNo: "INV-MIX", lines: [] }, vMgr);
+  const ex = db.prepare("SELECT e.category, e.amount_total, e.vat_amount, e.base_amount FROM purchase_order_bills pb JOIN purchase_orders po ON po.id = pb.po_id JOIN accounta_expenses e ON e.id = pb.expense_id WHERE po.pr_id = ? ORDER BY e.amount_total").all(sp) as Array<{ category: string; amount_total: number; vat_amount: number; base_amount: number }>;
+  ok("receiving books one expense per category, all linked to the PO", ex.length === 2 && rs.expenseId > 0);
+  ok("each category gets its own lines and its VAT share (total 1,070 = 500 + 500 and 70 shared)", ex.some((x) => x.category === opex && x.base_amount === 500) && ex.some((x) => x.category === col && x.base_amount === 500) && Math.abs(ex.reduce((t, x) => t + x.amount_total, 0) - 1070) < 0.01 && Math.abs(ex.reduce((t, x) => t + x.vat_amount, 0) - 70) < 0.01);
+
   cleanup(); process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error(e); cleanup(); process.exit(1); });
