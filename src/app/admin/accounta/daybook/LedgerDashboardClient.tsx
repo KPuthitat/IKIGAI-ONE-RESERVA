@@ -1474,12 +1474,13 @@ export default function LedgerDashboardClient({
             if (!pend || !(extra > 0)) return null;
             const after = Math.round((dash.net - extra) * 100) / 100;
             return (
-              <div className="mt-2 border-t border-slate-100 pt-2 space-y-0.5 text-[11px]">
-                <div className="text-slate-500">ต้นทุนที่เกิดแล้ว แต่ยังไม่ลงบัญชี (ประมาณ) <b className="text-slate-700">฿{fmtMoney(extra)}</b></div>
-                {pend.colTotal > 0 && <div className="text-slate-400">· ค่าแรง ฿{fmtMoney(pend.colTotal)}</div>}
-                {pend.cogTotal > 0 && <div className="text-slate-400">· ต้นทุนสินค้า/วัตถุดิบ ฿{fmtMoney(pend.cogTotal)}</div>}
-                <div className={`font-semibold ${after >= 0 ? "text-indigo-700" : "text-rose-600"}`}>กำไรหลังนับต้นทุนที่ยังไม่ลงบัญชี {after < 0 ? `(฿${fmtMoney(-after)})` : `฿${fmtMoney(after)}`}</div>
-                <div className="text-slate-400">เทียบกับยอดขาย: {dash.salesRevenue > 0 ? `${Math.round((after / dash.salesRevenue) * 1000) / 10}%` : "—"} · ตรงกับการ์ดกฎ 100% ด้านล่าง</div>
+              <div className="mt-2 rounded-lg bg-slate-50 p-2 text-[11px] space-y-1">
+                <div className="flex justify-between gap-2 text-slate-500"><span>กำไรตามบัญชี (เฉพาะที่ลงบัญชีแล้ว)</span><span className="tabular-nums">{dash.net < 0 ? `(฿${fmtMoney(-dash.net)})` : `฿${fmtMoney(dash.net)}`}</span></div>
+                <div className="flex justify-between gap-2 text-rose-700"><span>− ต้นทุนที่เกิดแล้ว ยังไม่ลงบัญชี (ประมาณ)</span><span className="tabular-nums">฿{fmtMoney(extra)}</span></div>
+                {pend.colTotal > 0 && <div className="flex justify-between gap-2 pl-3 text-slate-400"><span>ค่าแรง</span><span className="tabular-nums">฿{fmtMoney(pend.colTotal)}</span></div>}
+                {pend.cogTotal > 0 && <div className="flex justify-between gap-2 pl-3 text-slate-400"><span>ต้นทุนสินค้า/วัตถุดิบ</span><span className="tabular-nums">฿{fmtMoney(pend.cogTotal)}</span></div>}
+                <div className={`flex justify-between gap-2 border-t border-slate-200 pt-1 font-bold ${after >= 0 ? "text-indigo-700" : "text-rose-600"}`}><span>= กำไรจริงโดยประมาณ (ต้นทุนครบ)</span><span className="tabular-nums">{after < 0 ? `(฿${fmtMoney(-after)})` : `฿${fmtMoney(after)}`}{dash.salesRevenue > 0 ? ` · ${Math.round((after / dash.salesRevenue) * 1000) / 10}%` : ""}</span></div>
+                <div className="text-slate-400">ตัวเลขใหญ่ด้านบนนับเฉพาะบิลที่ลงบัญชีแล้ว · การ์ดกฎ 100% ใช้กำไรแบบ &quot;ต้นทุนครบ&quot; (บรรทัดสุดท้าย) พอลงบัญชีจริง ยอดค้างจะหายไปเอง</div>
               </div>
             );
           })()}
