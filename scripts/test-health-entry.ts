@@ -69,6 +69,20 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   G.verifyResult({ id: doc }, (db.prepare("SELECT id FROM annual_checkup_results WHERE order_id = ?").get(oGlu) as { id: number }).id, { licenseUnlocked: true });
   ok("a result that is no longer a draft cannot be overwritten from the entry screen", err(() => G.recordResult(actor, oGlu, S.valuesToInput(of("GLUCOSE"), { FBS: 100 }))) !== "");
 
+  // cancelling one test (e.g. the person is leaving): reason required, only with no result, can be undone, audited
+  const status = (o: number) => (db.prepare("SELECT status FROM annual_checkup_orders WHERE id = ?").get(o) as { status: string }).status;
+  ok("cancelling a test needs a reason", err(() => G.setOrderWaived(actor, oHav, true, "  ")) === "reason_required" && status(oHav) === "ordered");
+  ok("a test that already has a result cannot be cancelled", err(() => G.setOrderWaived(actor, oCbc, true, "ลาออก")) === "order_has_result" && status(oCbc) === "ordered");
+  ok("someone who is not a recorder cannot cancel a test", err(() => G.setOrderWaived({ id: stranger }, oHav, true, "ลาออก")) !== "" && status(oHav) === "ordered");
+  G.setOrderWaived(actor, oHav, true, "ลาออก งดตรวจ");
+  ok("a test with no result is cancelled with its reason kept in the clinical table", status(oHav) === "waived" && G.getOrderClinical(actor, oHav)?.waive_reason === "ลาออก งดตรวจ");
+  ok("a cancelled test takes no result", err(() => G.recordResult(actor, oHav, S.valuesToInput(of("HAV"), { HAV_IGM: "Negative" }))) === "order_waived");
+  ok("cancelling twice says it is already cancelled", err(() => G.setOrderWaived(actor, oHav, true, "ซ้ำ")) === "order_waived");
+  G.setOrderWaived(actor, oHav, false);
+  ok("a cancelled test can be put back, reason cleared", status(oHav) === "ordered" && G.getOrderClinical(actor, oHav)?.waive_reason == null);
+  ok("putting back a test that is not cancelled is refused", err(() => G.setOrderWaived(actor, oHav, false)) === "order_not_waived");
+  ok("both directions are audited", (db.prepare("SELECT COUNT(*) n FROM annual_checkup_audit WHERE order_id = ? AND action IN ('order.waive','order.unwaive')").get(oHav) as { n: number }).n === 2);
+
   cleanup();
   if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
   console.log("\nAll health entry tests passed");

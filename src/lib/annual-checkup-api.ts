@@ -19,6 +19,7 @@ export const ERROR_TEXT: Record<string, string> = { pin_required: "กรุณ�
   not_allowed: "ท่านไม่มีสิทธิ์ดูข้อมูลนี้",
   db_refused: "ฐานข้อมูลไม่อนุญาตรายการนี้ (สิทธิ์หรือสถานะของผลไม่ถูกต้อง)",
   order_waived: "รายการนี้งดตรวจ ลงผลไม่ได้",
+  order_has_result: "รายการนี้มีผลแล้ว ยกเลิกการตรวจไม่ได้", order_not_waived: "รายการนี้ไม่ได้งดตรวจ",
   result_locked: "ผลนี้ตรวจสอบแล้ว แก้ได้ทางฉบับแก้ไขเท่านั้น",
   external_lab_needs_file: "รายการส่งแล็บนอกต้องแนบไฟล์ผลจากแล็บ",
   bad_interpretation: "ผลแปลไม่ถูกต้อง", bad_value: "ค่าที่กรอกไม่ถูกต้อง",
