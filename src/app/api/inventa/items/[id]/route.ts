@@ -16,6 +16,7 @@ const Body = z.object({
   generic_name: z.string().max(200).nullable().optional(),
   cgd_code: z.string().max(60).nullable().optional(),
   category: z.string().max(120).nullable().optional(),
+  accounta_category: z.string().max(80).nullable().optional(),
   storage_location: z.string().max(120).nullable().optional(),
   item_type: z.enum(["drug", "equipment"]).optional(),
   item_type_label: z.string().max(120).nullable().optional(),
@@ -82,6 +83,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   set("generic_name", d.generic_name);
   set("cgd_code", d.cgd_code);
   set("category", d.category);
+  set("accounta_category", d.accounta_category);
   set("storage_location", d.storage_location);
   set("item_type", d.item_type);
   set("item_type_label", d.item_type_label);

@@ -20,6 +20,7 @@ const Body = z.object({
   generic_name: z.string().max(200).nullable().optional(),
   cgd_code: z.string().max(60).nullable().optional(),
   category: z.string().max(120).nullable().optional(),
+  accounta_category: z.string().max(80).nullable().optional(),
   storage_location: z.string().max(120).nullable().optional(),
   item_type: z.enum(["drug", "equipment"]).default("drug"),
   // Configurable ประเภทสินค้า (lookup-driven, free-form). The legacy
@@ -80,13 +81,15 @@ export async function GET(req: Request) {
   const q = url.searchParams.get("q")?.trim();
   if (q != null && url.searchParams.has("q")) {
     if (q.length < 1) return NextResponse.json({ ok: true, items: [] });
+    const supplier = Number(url.searchParams.get("supplier")) || null;   // only what this vendor sells
     const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
     const found = db.prepare(`
-      SELECT id, name, unit, cost_price, unit_cost, item_code FROM inventa_items
+      SELECT id, name, unit, cost_price, unit_cost, item_code, accounta_category FROM inventa_items
       WHERE active = 1 AND (branch_id IS ? OR branch_id = ?)
+        AND (? IS NULL OR supplier_id = ?)
         AND (name LIKE ? ESCAPE '\\' OR COALESCE(generic_name,'') LIKE ? ESCAPE '\\' OR COALESCE(item_code,'') LIKE ? ESCAPE '\\')
       ORDER BY CASE WHEN name LIKE ? ESCAPE '\\' THEN 0 ELSE 1 END, name LIMIT 8
-    `).all(branchId, branchId, like, like, like, `${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+    `).all(branchId, branchId, supplier, supplier, like, like, like, `${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
     return NextResponse.json({ ok: true, items: found });
   }
 
@@ -152,5 +155,6 @@ export async function POST(req: Request) {
     d.count_mode, qtyFrac,
     user.id
   );
+  if (d.accounta_category) db.prepare("UPDATE inventa_items SET accounta_category = ? WHERE id = ?").run(d.accounta_category, Number(info.lastInsertRowid));
   return NextResponse.json({ ok: true, id: Number(info.lastInsertRowid) });
 }

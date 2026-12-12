@@ -1,6 +1,7 @@
 "use client";
 
 import ItemCodeAdd from "@/app/components/ItemCodeAdd";
+import VendorPicker from "./VendorPicker";
 import ItemNameInput from "./ItemNameInput";
 import ModalPortal from "@/app/components/ModalPortal";
 import { useEffect, useState } from "react";
@@ -8,7 +9,7 @@ import { fmtMoney } from "@/lib/format";
 import { apiUrl } from "@/lib/url";
 import { api, KIND_LABEL, type Detail, type Overview } from "./types";
 
-type Row = { description: string; qty: string; unit: string; price: string; itemId?: number | null };
+type Row = { description: string; qty: string; unit: string; price: string; itemId?: number | null; category?: string };
 const blank = (): Row => ({ description: "", qty: "1", unit: "", price: "" });
 const n = (s: string) => { const x = Number(s.replace(/,/g, "")); return Number.isFinite(x) ? x : 0; };
 
@@ -58,7 +59,7 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
       setVendorId(pr.vendorId ? String(pr.vendorId) : ""); setVendorName(pr.vendorName); setVatText(pr.vatAmount > 0 ? String(pr.vatAmount) : ""); setOver(pr.overBudgetReason); setPayAccount(pr.payAccountId ? String(pr.payAccountId) : ""); setDept(pr.department ?? ""); setSkip(pr.memoSkipReason?.trim() ? pr.memoSkipReason : (data.memoSkipDefault ?? ""));
       setLump(!!pr.lumpSum);
       if (pr.lumpSum) { setLumpAmount(String(items[0]?.unitPrice ?? "")); setLumpNote(pr.lumpNote ?? ""); }
-      setRows(items.map((i) => ({ description: i.description, qty: String(i.qty), unit: i.unit, price: String(i.unitPrice), itemId: i.inventaItemId ?? null })));
+      setRows(items.map((i) => ({ description: i.description, qty: String(i.qty), unit: i.unit, price: String(i.unitPrice), itemId: i.inventaItemId ?? null, category: i.category ?? undefined })));
       setLoaded(true);
     })();
   }, [editId]);
@@ -80,7 +81,7 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
       const pr = {
         ...(editId ? { id: editId } : {}), branch_id: branchId, category, title, reason, needed_date: needed || null,
         vendor_id: vendorId ? Number(vendorId) : null, vendor_name: vendorId ? undefined : vendorName, vat_amount: vatAmount, over_budget_reason: over, memo_skip_reason: skip.trim(), pay_account_id: payAccount ? Number(payAccount) : null, department: dept,
-        items: lump ? [] : rows.filter((r) => r.description.trim()).map((r) => ({ description: r.description, qty: n(r.qty), unit: r.unit, unit_price: n(r.price), inventa_item_id: r.itemId ?? null })),
+        items: lump ? [] : rows.filter((r) => r.description.trim()).map((r) => ({ description: r.description, qty: n(r.qty), unit: r.unit, unit_price: n(r.price), inventa_item_id: r.itemId ?? null, category: r.category || null })),
         ...(lump ? { lump_amount: n(lumpAmount), lump_note: lumpNote } : {})
       };
       const s = await api<{ id: number }>(apiUrl("/api/admin/accounta/purchasing"), { method: "POST", body: { action: "save_pr", pr } });
@@ -119,10 +120,7 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
               <label className="field sm:col-span-2"><span>Reason for skipping memorandum เหตุผลที่ไม่ทำบันทึกข้อความ <span className="text-slate-400 font-normal">· ใช้ข้อความตั้งต้นได้ หรือแก้ตามจริง</span></span><textarea className="input" rows={2} maxLength={500} value={skip} onChange={(e) => setSkip(e.target.value)} /></label>
               <label className="field"><span>ต้องการใช้ภายในวันที่</span><input type="date" className="input" value={needed} onChange={(e) => setNeeded(e.target.value)} /></label>
               <label className="field"><span>ผู้ขาย</span>
-                <select className="input" value={vendorId} onChange={(e) => setVendorId(e.target.value)}>
-                  <option value="">พิมพ์ชื่อผู้ขายเอง</option>{vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-                </select>
-                {!vendorId && <input className="input mt-1" value={vendorName} onChange={(e) => setVendorName(e.target.value)} placeholder="ชื่อผู้ขาย (ถ้ายังไม่ทราบ ใส่ตอนออกใบสั่งซื้อได้)" />}
+                <VendorPicker vendors={vendors} vendorId={vendorId} vendorName={vendorName} onChange={(id, name) => { setVendorId(id); setVendorName(name); }} />
               </label>
             </div>
 
@@ -143,23 +141,26 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
               <div className="space-y-2">
                 {rows.map((r, i) => (
                   <div key={i} className="grid grid-cols-12 gap-2 items-center">
-                    <ItemNameInput className="col-span-12 sm:col-span-5" value={r.description} searchable={data.activeBranchId == null || branchId === data.activeBranchId}
+                    <ItemNameInput className="col-span-12 sm:col-span-5" value={r.description} searchable={data.activeBranchId == null || branchId === data.activeBranchId} supplierId={vendorId ? Number(vendorId) : null}
                       onText={(v) => set(i, { description: v, ...(r.itemId ? { itemId: null } : {}) })}
                       onPick={(it) => setRows((rs) => { const dup = rs.findIndex((x, k) => k !== i && x.itemId === it.id); if (dup >= 0) return rs.map((x, k) => (k === dup ? { ...x, qty: String(n(x.qty) + 1) } : x)).filter((_, k) => k !== i);
-                        return rs.map((x, k) => (k === i ? { ...x, description: it.name, unit: it.unit, price: it.price ? String(it.price) : x.price, itemId: it.id } : x)); })} />
+                        return rs.map((x, k) => (k === i ? { ...x, description: it.name, unit: it.unit, price: it.price ? String(it.price) : x.price, itemId: it.id, category: it.category ?? x.category } : x)); })} />
                     <input className="input col-span-3 sm:col-span-2 text-right" inputMode="decimal" placeholder="จำนวน" value={r.qty} onChange={(e) => set(i, { qty: e.target.value })} />
                     <input className="input col-span-3 sm:col-span-1" placeholder="หน่วย" value={r.unit} onChange={(e) => set(i, { unit: e.target.value })} />
                     <input className="input col-span-4 sm:col-span-2 text-right" inputMode="decimal" placeholder="ราคา/หน่วย" value={r.price} onChange={(e) => set(i, { price: e.target.value })} />
                     <div className="col-span-2 sm:col-span-1 text-right text-sm tabular-nums text-slate-600">{fmtMoney(n(r.qty) * n(r.price))}</div>
                     <button type="button" className="col-span-12 sm:col-span-1 text-rose-400 hover:text-rose-600 text-lg" onClick={() => setRows((rs) => (rs.length > 1 ? rs.filter((_, k) => k !== i) : rs))} aria-label="ลบรายการ">×</button>
+                    <select className="input col-span-12 !py-1 text-xs text-slate-600" value={r.category ?? ""} onChange={(e) => set(i, { category: e.target.value })} aria-label="หมวดค่าใช้จ่ายของรายการ">
+                      <option value="">หมวดบัญชี: ตามหัวใบขอซื้อ ({category})</option>{data.categories.filter((c) => c.name !== category).map((c) => <option key={c.name} value={c.name}>หมวดบัญชี: {c.name}</option>)}
+                    </select>
                   </div>
                 ))}
               </div>
               <div className="flex items-center justify-between mt-2 flex-wrap gap-2">
-                <ItemCodeAdd disabled={data.activeBranchId != null && branchId !== data.activeBranchId} onItem={(it) => setRows((rs) => {
+                <ItemCodeAdd supplierId={vendorId ? Number(vendorId) : null} disabled={data.activeBranchId != null && branchId !== data.activeBranchId} onItem={(it) => setRows((rs) => {
                   const hit = rs.findIndex((r) => r.itemId === it.id);
                   if (hit >= 0) return rs.map((r, k) => (k === hit ? { ...r, qty: String(n(r.qty) + 1) } : r));   // the same item again: one more, not a second line
-                  const line = { description: it.name, qty: "1", unit: it.unit, price: it.price ? String(it.price) : "", itemId: it.id };
+                  const line = { description: it.name, qty: "1", unit: it.unit, price: it.price ? String(it.price) : "", itemId: it.id, category: it.category ?? undefined };
                   const empty = rs.findIndex((r) => !r.description.trim() && !r.price.trim());
                   return empty >= 0 ? rs.map((r, k) => (k === empty ? line : r)) : [...rs, line];
                 })} />

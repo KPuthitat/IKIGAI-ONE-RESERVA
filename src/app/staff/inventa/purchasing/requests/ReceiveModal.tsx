@@ -92,6 +92,11 @@ export default function ReceiveModal({ pr, items, paymentMethods, itemCosts, onC
                 </tbody>
               </table>
             </div>
+            {(() => {
+              const cats = new Map<string, number>();
+              for (const r of calc.rows) { const c = r.i.category || pr.category; cats.set(c, Math.round(((cats.get(c) ?? 0) + r.amount) * 100) / 100); }
+              return cats.size > 1 ? <div className="rounded-lg bg-sky-50 border border-sky-100 p-2 text-xs text-sky-800">ใบนี้จะลงบัญชี ACCOUNTA แยก {cats.size} หมวด: {[...cats].map(([c, a]) => `${c} ฿${fmtMoney(a)}`).join(" · ")}</div> : null;
+            })()}
             <div className="ml-auto max-w-xs space-y-0.5 text-sm">
               <div className="flex justify-between"><span className="text-slate-500">ก่อนภาษีมูลค่าเพิ่ม (VAT)</span><span className="tabular-nums">{fmtMoney(calc.subtotal)}</span></div>
               {pr.vatAmount > 0 && <div className="flex justify-between"><span className="text-slate-500">VAT</span><span className="tabular-nums">{fmtMoney(calc.vat)}</span></div>}

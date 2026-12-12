@@ -205,6 +205,7 @@ export function expiryBucket(
 }
 
 export type InventaItem = {
+  accounta_category?: string | null;
   id: number;
   branch_id: number | null;
   item_code: string | null;
