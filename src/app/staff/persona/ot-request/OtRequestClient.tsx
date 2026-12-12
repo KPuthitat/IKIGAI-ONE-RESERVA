@@ -48,7 +48,7 @@ export default function OtRequestClient({ days, mine, today, hasActiveBranch }: 
   const timeOk = kind === "break" ? !rangeBad : (kind === "before" ? !!from : !!until);
   const reasonOk = !backdated || reason.trim().length >= 5;
   // The system rations OT (owner 2026-12-11): how many people it releases for the picked day, and how many places are left.
-  const [rel, setRel] = useState<{ state: "open" | "full" | "cut" | "none"; slots: number | null; taken: number; left: number | null } | null>(null);
+  const [rel, setRel] = useState<{ state: "open" | "full" | "cut" | "none"; slots: number | null; taken: number; left: number | null; monthHeadroom?: number | null } | null>(null);
   useEffect(() => {
     let alive = true; setRel(null);
     if (!hasActiveBranch) return;
@@ -107,7 +107,7 @@ export default function OtRequestClient({ days, mine, today, hasActiveBranch }: 
               <div className="font-semibold">
                 {rel.state === "open" ? `ระบบแนะนำให้ OT วันนี้${rel.slots != null ? ` ได้ ${rel.slots} คน` : ""} · ว่างอีก ${rel.left ?? "—"} ที่`
                   : rel.state === "full" ? `ระบบแนะนำให้ OT วันนี้${rel.slots != null ? ` ได้ ${rel.slots} คน` : ""} · ตอนนี้ครบแล้ว`
-                  : "งบค่าแรงของเดือนนี้ใกล้เต็ม — ระบบแนะนำให้ OT เท่าที่จำเป็น"}
+                  : `เดือนนี้เกินงบค่าแรงแล้ว${rel.monthHeadroom != null && rel.monthHeadroom < 0 ? ` (เกิน ฿${Math.round(-rel.monthHeadroom).toLocaleString("th-TH")})` : ""} — ระบบแนะนำให้ OT เท่าที่จำเป็น`}
               </div>
               <div className="text-xs opacity-90">
                 {rel.state === "open" ? `มีคนขอแล้ว ${rel.taken} คน · ขอก่อนได้ก่อน (ต้องให้หัวหน้าอนุมัติ)`
