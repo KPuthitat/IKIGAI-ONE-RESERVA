@@ -11,7 +11,7 @@ export type MoveKind = "expense" | "income";
 export type MoveResult = { id: number; status: "moved" | "same_branch" | "not_found" | "blocked"; reason?: string; from?: string | null };
 
 // income.source values that the system rebuilds or posts by itself — moving them would be undone (shift_close, clinic) or break a settlement (revshare)
-const SYSTEM_INCOME = new Set(["shift_close", "clinic", "revshare"]);
+const SYSTEM_INCOME = new Set(["shift_close", "clinic", "clinic_other", "revshare"]);
 
 export function ensureMoveTable(db: Database.Database): void {
   db.exec(`
@@ -63,7 +63,7 @@ export function moveRows(user: { id: number; role: string }, kind: MoveKind, ids
       const from = (r.branch_id as number | null) ?? null;
       if (from === toBranchId) { out.push({ id, status: "same_branch", from: r.branch_name as string | null }); continue; }
       if (from != null && access.get(from) !== "confirm") { out.push({ id, status: "blocked", reason: "ท่านไม่มีสิทธิ์จัดการข้อมูลของสาขาต้นทาง", from: r.branch_name as string | null }); continue; }
-      if (kind === "income" && SYSTEM_INCOME.has(String(r.source))) { out.push({ id, status: "blocked", reason: r.source === "shift_close" ? "สร้างจากยอดขายรายวัน/ปิดกะ — ให้แก้ที่ยอดขายรายวันของสาขานั้น" : r.source === "clinic" ? "สร้างจากไฟล์คลินิก — ให้แก้ที่ต้นทาง" : "สร้างจากส่วนแบ่งพันธมิตร — ให้แก้ที่หน้าส่วนแบ่ง", from: r.branch_name as string | null }); continue; }
+      if (kind === "income" && SYSTEM_INCOME.has(String(r.source))) { out.push({ id, status: "blocked", reason: r.source === "shift_close" ? "สร้างจากยอดขายรายวัน/ปิดกะ — ให้แก้ที่ยอดขายรายวันของสาขานั้น" : r.source === "clinic" ? "สร้างจากไฟล์คลินิก — ให้แก้ที่ต้นทาง" : r.source === "clinic_other" ? "สร้างจากยอดวางบิลอื่นๆ ของคลินิก — ให้แก้ที่ ANALYTICA › คลินิก" : "สร้างจากส่วนแบ่งพันธมิตร — ให้แก้ที่หน้าส่วนแบ่ง", from: r.branch_name as string | null }); continue; }
       if (kind === "expense" && linkedPo.get(id)) { out.push({ id, status: "blocked", reason: "ผูกกับใบสั่งซื้อ — ปลดออกจากใบสั่งซื้อก่อน", from: r.branch_name as string | null }); continue; }
       const summary = kind === "expense" ? `${r.bill_date} ${r.vendor_name ?? ""} ฿${r.amount_total}`.trim() : `${r.income_date} ${r.channel ?? ""} ฿${r.amount}`.trim();
       upd.run(toBranchId, target.company_id, id);

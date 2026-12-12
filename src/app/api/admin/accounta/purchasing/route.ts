@@ -45,7 +45,7 @@ export async function GET(req: Request) {
   for (const v of db.prepare(`SELECT id, branch_id, name FROM inventa_suppliers WHERE active = 1 AND branch_id IN (${ids.map(() => "?").join(",") || "NULL"}) ORDER BY name COLLATE NOCASE`).all(...ids) as Array<{ id: number; branch_id: number; name: string }>)
     (vendors[v.branch_id] ??= []).push({ id: v.id, name: v.name });
   return NextResponse.json({
-    ok: true, year,
+    ok: true, year, activeBranchId: g.user.activeBranchId ?? null,
     me: { userId: g.user.id, isApprover: isApprover(g.viewer), isSuperAdmin: g.user.role === "super_admin", adminBranchIds: g.viewer.adminBranchIds, positionOnly: g.positionOnly },
     branches, vendors, departments: Object.fromEntries(ids.map((i) => [i, departmentsOf(i)])),
     accounts: listBankAccounts().map((a) => ({ id: a.id, name: a.name, last4: a.accountLast4, purpose: a.purpose })),

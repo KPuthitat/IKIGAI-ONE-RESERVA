@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fmtMoney } from "@/lib/format";
 import { apiUrl } from "@/lib/url";
 import { api, KIND_LABEL, STATUS, type Kind, type Overview, type Pr, type Usage, type View } from "./types";
@@ -49,6 +49,7 @@ export default function PurchasingClient({ openPrId, view = "pr" }: { openPrId: 
   const [data, setData] = useState<Overview | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("pending");
+  const branchPicked = useRef(false);
   const [branchFilter, setBranchFilter] = useState<number | "all">("all");
   const [form, setForm] = useState<{ edit: number | null } | null>(null);
   const [detailId, setDetailId] = useState<number | null>(openPrId);
@@ -60,6 +61,8 @@ export default function PurchasingClient({ openPrId, view = "pr" }: { openPrId: 
     setErr(null); setData(r.j);
   }, [year]);
   useEffect(() => { void load(); }, [load]);
+  // open on the branch the person is working in, not every branch (owner 2026-12-12)
+  useEffect(() => { if (data?.activeBranchId != null && data.branches.some((b) => b.id === data.activeBranchId)) setBranchFilter((f) => (f === "all" && !branchPicked.current ? data.activeBranchId! : f)); }, [data?.activeBranchId]); // eslint-disable-line react-hooks/exhaustive-deps
   // land on the tab that has something to do the first time the data arrives
   useEffect(() => { if (data && !data.prs.some((p) => TABS[0].match(p))) setTab((t) => (t === "pending" ? "active" : t)); }, [data?.year]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -85,7 +88,7 @@ export default function PurchasingClient({ openPrId, view = "pr" }: { openPrId: 
           <div className="w-24 text-center font-bold text-slate-800">ปี {year + 543}</div>
           <button type="button" aria-label="ปีถัดไป" className="chip" onClick={() => setYear((y) => y + 1)}>▶</button>
         </div>
-        <select className="input !w-auto" value={branchFilter} onChange={(e) => setBranchFilter(e.target.value === "all" ? "all" : Number(e.target.value))}>
+        <select className="input !w-auto" value={branchFilter} onChange={(e) => { branchPicked.current = true; setBranchFilter(e.target.value === "all" ? "all" : Number(e.target.value)); }}>
           <option value="all">ทุกสาขา</option>
           {data.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
         </select>
@@ -135,7 +138,7 @@ export default function PurchasingClient({ openPrId, view = "pr" }: { openPrId: 
         )}
       </div>
 
-      {form && <PrFormModal data={data} editId={form.edit} defaultBranch={branchFilter === "all" ? (data.me.adminBranchIds[0] ?? data.branches[0]?.id) : branchFilter}
+      {form && <PrFormModal data={data} editId={form.edit} defaultBranch={data.activeBranchId ?? (branchFilter === "all" ? (data.me.adminBranchIds[0] ?? data.branches[0]?.id) : branchFilter)}
         onClose={() => setForm(null)} onSaved={async (id) => { setForm(null); await load(); setDetailId(id); }} />}
       {detailId != null && <PrDetailModal id={detailId} view={view} me={data.me} memoSkipDefault={data.memoSkipDefault ?? ""} onClose={() => setDetailId(null)} onChanged={load} onEdit={(id) => { setDetailId(null); setForm({ edit: id }); }} />}
       {budgetOpen && <BudgetModal data={data} onClose={() => setBudgetOpen(false)} onSaved={async () => { setBudgetOpen(false); await load(); }} />}

@@ -8882,6 +8882,31 @@ function runMigrations(db: Database.Database): void {
     );
     CREATE INDEX IF NOT EXISTS idx_clinica_settle_branch ON clinica_settlements(branch_id, status, settled_date);
     CREATE INDEX IF NOT EXISTS idx_clinica_settle_bill ON clinica_settlements(branch_id, bill_no);
+
+    -- Other billed amounts (owner 2026-12-12): income billed (วางบิล) to a company / agency that is NOT in the HIS files, keyed by hand in the clinic report.
+    -- Counted in the report (total, receivable, by customer) and posted to ACCOUNTA as an open receivable until it is marked paid.
+    CREATE TABLE IF NOT EXISTS clinica_other_bills (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      branch_id   INTEGER NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
+      bill_date   TEXT NOT NULL,                 -- the date the bill (วางบิล) was made
+      customer    TEXT NOT NULL,                 -- the company / agency billed (shown like a payer group)
+      doc_no      TEXT NOT NULL DEFAULT '',      -- the billing document number
+      description TEXT NOT NULL DEFAULT '',
+      amount      REAL NOT NULL,                 -- total, VAT included
+      paid_date   TEXT,                          -- when the money arrived (NULL = still owed)
+      channel     TEXT,                          -- where it landed
+      created_by  INTEGER REFERENCES users(id),
+      created_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at  TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_clinica_other_branch ON clinica_other_bills(branch_id, bill_date);
+    -- The HIS bills and the hand-keyed ones as one list, for the report's money figures (ids of the keyed ones are negative so they never meet a bill item).
+    DROP VIEW IF EXISTS clinica_bills_all;
+    CREATE VIEW clinica_bills_all AS
+      SELECT id, branch_id, bill_no, bill_date, bill_time, hn, payer_group, staff, gross, bill_discount, net, paid, due, created_at FROM clinica_bills
+      UNION ALL
+      SELECT -id, branch_id, 'OB-' || id, bill_date, NULL, NULL, customer, NULL, amount, 0, amount,
+             CASE WHEN paid_date IS NOT NULL THEN amount ELSE 0 END, CASE WHEN paid_date IS NULL THEN amount ELSE 0 END, created_at FROM clinica_other_bills;
   `);
 
   // Idempotent add for DBs that created insigna_review_requests before the
