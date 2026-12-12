@@ -1215,8 +1215,6 @@ export default function LedgerDashboardClient({
     }
     return [...m.values()].sort((a, b) => b.amount - a.amount).slice(0, 10);
   })();
-  const expenseTop = [...dash.categories].sort((a, b) => b.spent - a.spent).slice(0, 8)
-    .map((c) => ({ label: c.code ? `${c.code} · ${c.name}` : c.name, amount: c.spent }));
 
   return (
     <div className="space-y-4">
@@ -1533,8 +1531,8 @@ export default function LedgerDashboardClient({
         );
       })()}
 
-      {/* Two donuts — income by channel + expense by category */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
+      {/* Income by channel. (The expense-by-category donut was dropped, owner 2026-12-12: the 100% rule card above already lists every category with amount and share.) */}
+      <div className="grid grid-cols-1 gap-3 items-start">
         <div className="card space-y-2">
           <div className="text-sm font-bold text-slate-800">รายรับแยกตามช่องทาง</div>
           {incomeTop.length === 0 ? (
@@ -1559,31 +1557,6 @@ export default function LedgerDashboardClient({
           )}
           {dash.incomeByChannel.some((c) => c.channel === "(ไม่ระบุช่องทาง)") && (
             <p className="text-[11px] text-slate-400">หมายเหตุ: ยอดที่บันทึกก่อนเปิดใช้การแยกช่องทาง จะรวมอยู่ใน “(ไม่ระบุช่องทาง)”</p>
-          )}
-        </div>
-
-        <div className="card space-y-2">
-          <div><div className="text-sm font-bold text-slate-800">รายจ่ายแยกตามหมวด</div><div className="text-[11px] text-slate-400">% ของรายจ่ายทั้งหมด · % ต่อยอดขายดูที่การ์ดกฎ 100%</div></div>
-          {expenseTop.length === 0 ? (
-            <p className="text-xs text-slate-400">ไม่พบรายการรายจ่ายในช่วงเวลานี้</p>
-          ) : (
-            <div className="flex flex-col items-center gap-3 sm:flex-row sm:gap-4">
-              {chartsReady ? <Donut items={expenseTop} /> : <div style={{ width: 132, height: 132 }} className="shrink-0" />}
-              <div className="w-full flex-1 space-y-1 min-w-0">
-                {/* Share of the TOTAL EXPENSE only (owner 2026-12-12): the % of sales per category is on the 100% rule card above, so it is not repeated here. */}
-                {expenseTop.map((c, i) => {
-                  const pct = dash.expense > 0 ? Math.round((c.amount / dash.expense) * 100) : 0;
-                  return (
-                    <div key={c.label} className="flex items-center gap-2 text-xs">
-                      <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: DONUT_COLORS[i % DONUT_COLORS.length] }} />
-                      <span className="text-slate-600 truncate flex-1">{c.label}</span>
-                      <span className="font-mono text-slate-800 shrink-0">฿{fmtMoney(c.amount)}</span>
-                      <span className="w-12 text-right shrink-0 font-mono text-slate-400" title="สัดส่วนของรายจ่ายทั้งหมด">{pct}%</span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
           )}
         </div>
       </div>
