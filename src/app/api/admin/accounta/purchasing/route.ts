@@ -12,7 +12,7 @@ import { CAPEX_CATEGORY_NAME } from "@/lib/accounta";
 import { noticeFlex, pushIndividually } from "@/lib/special-duty-notify";
 import {
   approverRecipients, budgetImpact, cancelPr, createPr, decidePr, memoSkipDefault, receiveWithInvoice, setMemoSkipReason, getPo, getPr, isApprover, issuePo, linkBills, listItems, listLinkableBills, listLinkedBills, listPrs, markBillReceived,
-  receivePo, reopenPr, pairBill, suggestBillMatches, itemCostInfo, setBudget, submitPr, unlinkBill, updatePr, usageTable, userLine, type PrInput, type PrRow
+  receivePo, monthlyUsageOf, reopenPr, pairBill, suggestBillMatches, itemCostInfo, setBudget, submitPr, unlinkBill, updatePr, usageTable, userLine, type PrInput, type PrRow
 } from "@/lib/purchasing";
 import { awaitingOrDecidedBy, Body, purchasingError, purchasingGate, visibleBranches } from "@/lib/purchasing-api";
 import { sendPoToSupplier, supplierGroupOf, supplierPoUrl } from "@/lib/purchase-po-doc";
@@ -26,11 +26,27 @@ import { notifyApprovers, notifyHodPrSubmitted, notifyHodPoIssued } from "@/lib/
 const baseUrl = () => (process.env.NEXT_PUBLIC_PUBLIC_BASE_URL || "").replace(/\/$/, "");
 const fmt = (n: number) => n.toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+/** The titles and reasons this branch keys most often (last 180 days), so a request can be started with one tap instead of typing (owner 2026-12-12). */
+function phrasesFor(ids: number[]): Record<number, { titles: string[]; reasons: string[] }> {
+  const db = getDb();
+  const out: Record<number, { titles: string[]; reasons: string[] }> = {};
+  const top = (b: number, col: "title" | "reason") => (db.prepare(`SELECT TRIM(${col}) AS t, COUNT(*) AS n FROM purchase_requests WHERE branch_id = ? AND TRIM(COALESCE(${col},'')) != '' AND length(TRIM(${col})) <= 120 AND created_at >= date('now','-180 days') GROUP BY TRIM(${col}) ORDER BY n DESC, MAX(id) DESC LIMIT 8`).all(b) as Array<{ t: string }>).map((r) => r.t);
+  for (const b of ids) out[b] = { titles: top(b, "title"), reasons: top(b, "reason") };
+  return out;
+}
+
 export async function GET(req: Request) {
   const g = purchasingGate(); if ("error" in g) return g.error;
   const q = new URL(req.url).searchParams;
   const branches = visibleBranches(g.user, g.viewer);
   const ids = branches.map((b) => b.id);
+
+  // The month's budget for COG / COL (forecast sales × goal % − spent so far − open PRs), for the live "Budget impact" box of the PR form.
+  if (q.get("monthly") === "1") {
+    const b = Number(q.get("branch_id")), ymq = q.get("ym") ?? "";
+    if (!ids.includes(b) || !/^\d{4}-\d{2}$/.test(ymq)) return NextResponse.json({ ok: true, usage: null });
+    return NextResponse.json({ ok: true, usage: monthlyUsageOf(b, q.get("category") ?? "", ymq) });
+  }
 
   const prId = Number(q.get("id"));
   if (prId) {
@@ -47,7 +63,7 @@ export async function GET(req: Request) {
   return NextResponse.json({
     ok: true, year, activeBranchId: g.user.activeBranchId ?? null,
     me: { userId: g.user.id, isApprover: isApprover(g.viewer), isSuperAdmin: g.user.role === "super_admin", adminBranchIds: g.viewer.adminBranchIds, positionOnly: g.positionOnly },
-    branches, vendors, departments: Object.fromEntries(ids.map((i) => [i, departmentsOf(i)])),
+    branches, vendors, phrases: phrasesFor(ids), departments: Object.fromEntries(ids.map((i) => [i, departmentsOf(i)])),
     accounts: listBankAccounts().map((a) => ({ id: a.id, name: a.name, last4: a.accountLast4, purpose: a.purpose })),
     categories: listCategories().map((c) => ({ name: c.name, kind: c.name === CAPEX_CATEGORY_NAME ? "capex" : "opex" })),
     usage: g.positionOnly ? [] : usageTable(year, ids),

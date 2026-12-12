@@ -8,7 +8,7 @@ import ModalPortal from "@/app/components/ModalPortal";
 import { useEffect, useState } from "react";
 import { fmtMoney } from "@/lib/format";
 import { apiUrl } from "@/lib/url";
-import { api, KIND_LABEL, type Detail, type Overview } from "./types";
+import { api, KIND_LABEL, type Detail, type Overview, type Usage } from "./types";
 
 type Row = { description: string; qty: string; unit: string; price: string; itemId?: number | null; category?: string };
 const blank = (): Row => ({ description: "", qty: "1", unit: "", price: "" });
@@ -18,14 +18,44 @@ const n = (s: string) => { const x = Number(s.replace(/,/g, "")); return Number.
 function VatField({ value, onChange, subtotal }: { value: string; onChange: (v: string) => void; subtotal: number }) {
   const seven = Math.round(subtotal * 7) / 100;
   return (
-    <span className="inline-flex flex-wrap items-center justify-end gap-1 text-slate-500">
-      VAT ฿
-      <input className="input !w-24 !py-0.5 text-right" inputMode="decimal" placeholder="0.00" value={value} onChange={(e) => onChange(e.target.value)} />
-      <button type="button" className="chip" onClick={() => onChange("")}>ไม่มี</button>
-      <button type="button" className="chip" onClick={() => onChange(seven ? String(seven) : "")}>7% ทั้งบิล</button>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <span className="text-slate-500">VAT (฿)</span>
+      <span className="inline-flex flex-wrap items-center justify-end gap-1.5">
+        <input className="input !w-28 !py-1.5 text-right tabular-nums" inputMode="decimal" placeholder="0.00" value={value} onChange={(e) => onChange(e.target.value)} aria-label="ยอด VAT" />
+        <button type="button" className="chip" onClick={() => onChange("")}>ไม่มี</button>
+        <button type="button" className="chip whitespace-nowrap" onClick={() => onChange(seven ? String(seven) : "")}>7% ทั้งบิล</button>
+      </span>
+    </div>
+  );
+}
+
+/** The totals box: before VAT, VAT (typed), grand total. */
+function Totals({ subtotal, total, vatText, setVatText }: { subtotal: number; total: number; vatText: string; setVatText: (v: string) => void }) {
+  return (
+    <div className="ml-auto w-full max-w-sm space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-sm">
+      <div className="flex items-center justify-between text-slate-600"><span>ยอดก่อน VAT</span><span className="tabular-nums">฿{fmtMoney(subtotal)}</span></div>
+      <VatField value={vatText} onChange={setVatText} subtotal={subtotal} />
+      <div className="flex items-center justify-between border-t border-slate-200 pt-2 text-base font-bold text-slate-800"><span>รวมทั้งสิ้น</span><span className="tabular-nums">฿{fmtMoney(total)}</span></div>
+    </div>
+  );
+}
+
+const DEFAULT_TITLES = ["วัตถุดิบเพิ่มเติม", "ของใช้สิ้นเปลืองประจำสัปดาห์", "วัสดุสำนักงาน", "ซ่อมบำรุง"];
+const DEFAULT_REASONS = ["สั่งซื้อวัตถุดิบ/ของใช้ประจำตามโควตา", "ของใกล้หมด ต้องเติมสต็อก", "ทดแทนของเสีย/ชำรุด", "ใช้งานประจำวัน", "เตรียมรองรับงาน/กิจกรรม"];
+
+/** One-tap phrases under a text field: the branch's most used first, then a few generic ones. */
+function Chips({ items, onPick, active }: { items: string[]; onPick: (v: string) => void; active: string }) {
+  if (items.length === 0) return null;
+  return (
+    <span className="mt-1.5 flex flex-wrap gap-1.5" role="group" aria-label="เลือกข้อความที่ใช้บ่อย">
+      {items.map((t) => (
+        <button key={t} type="button" onClick={() => onPick(t)} aria-pressed={active.trim() === t}
+          className={`rounded-full border px-2.5 py-1 text-xs ${active.trim() === t ? "border-brand bg-brand/10 font-semibold text-brand" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}>{t}</button>
+      ))}
     </span>
   );
 }
+const uniq = (a: string[]) => a.filter((x, i) => x && a.indexOf(x) === i).slice(0, 10);
 
 // New / edited purchase request (draft). Shows the budget effect live and asks for a reason when it would exceed the budget.
 export default function PrFormModal({ data, editId, defaultBranch, onClose, onSaved }: {
@@ -69,7 +99,18 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
   const subtotal = lump ? Math.round(n(lumpAmount) * 100) / 100 : Math.round(rows.reduce((s, r) => s + n(r.qty) * n(r.price), 0) * 100) / 100;
   const vatAmount = Math.min(Math.max(0, Math.round(n(vatText) * 100) / 100), subtotal);
   const total = Math.round((subtotal + vatAmount) * 100) / 100;
-  const usage = data.usage.find((u) => u.branchId === branchId && u.category === category);
+  // COG / COL are steered by the month (owner 2026-12-12): forecast sales × goal % − spent so far − open PRs, the same figure the server checks on submit.
+  // Every other category keeps its yearly budget.
+  const [monthly, setMonthly] = useState<{ usage: Usage | null; key: string } | null>(null);
+  const needMonth = (needed || new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10)).slice(0, 7);
+  const monthKey = `${branchId}|${category}|${needMonth}`;
+  useEffect(() => {
+    let live = true;
+    void api<{ usage: Usage | null }>(apiUrl(`/api/admin/accounta/purchasing?monthly=1&branch_id=${branchId}&category=${encodeURIComponent(category)}&ym=${needMonth}`)).then((r) => { if (live) setMonthly({ usage: r.ok ? r.j.usage ?? null : null, key: monthKey }); });
+    return () => { live = false; };
+  }, [monthKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const monthUsage = monthly && monthly.key === monthKey ? monthly.usage : null;
+  const usage = monthUsage ?? data.usage.find((u) => u.branchId === branchId && u.category === category);
   const remaining = usage?.remaining ?? 0;
   const after = Math.round((remaining - total) * 100) / 100;
   const isOver = total > 0 && after < 0;
@@ -117,8 +158,8 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
                   <select className="input" value={dept} onChange={(e) => setDept(e.target.value)}><option value="">ตามแผนกของผู้ขอ</option>{data.departments![branchId].map((d) => <option key={d} value={d}>{d}</option>)}</select>
                   <span className="text-[11px] text-slate-500">หัวหน้าแผนกที่อนุมัติได้คือหัวหน้าของแผนกนี้</span></label>
               )}
-              <label className="field sm:col-span-2"><span>เรื่องที่ขอซื้อ</span><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="เช่น เครื่องวัดความดันเพิ่ม 2 เครื่อง" /></label>
-              <label className="field sm:col-span-2"><span>เหตุผล / ความจำเป็น</span><textarea className="input" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+              <label className="field sm:col-span-2"><span>เรื่องที่ขอซื้อ</span><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="เลือกจากรายการด้านล่าง หรือพิมพ์เอง เช่น เครื่องวัดความดันเพิ่ม 2 เครื่อง" /><Chips items={uniq([...(data.phrases?.[branchId]?.titles ?? []), ...DEFAULT_TITLES])} onPick={setTitle} active={title} /></label>
+              <label className="field sm:col-span-2"><span>เหตุผล / ความจำเป็น</span><textarea className="input" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="เลือกจากรายการด้านล่าง หรือพิมพ์เอง" /><Chips items={uniq([...(data.phrases?.[branchId]?.reasons ?? []), ...DEFAULT_REASONS])} onPick={setReason} active={reason} /></label>
               <label className="field sm:col-span-2"><span>Reason for skipping memorandum เหตุผลที่ไม่ทำบันทึกข้อความ <span className="text-slate-400 font-normal">· ใช้ข้อความตั้งต้นได้ หรือแก้ตามจริง</span></span><textarea className="input" rows={2} maxLength={500} value={skip} onChange={(e) => setSkip(e.target.value)} /></label>
               <label className="field"><span>ต้องการใช้ภายในวันที่</span><input type="date" className="input" value={needed} onChange={(e) => setNeeded(e.target.value)} /></label>
               <label className="field"><span>ผู้ขาย</span>
@@ -148,25 +189,29 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
                     <textarea className="input" rows={3} maxLength={1000} value={lumpNote} onChange={(e) => setLumpNote(e.target.value)} placeholder="พิมพ์รายละเอียดที่ต้องการซื้อ" /></label>
                 </div>
               ) : (<>
-              <div className="space-y-2">
+              <div className="space-y-3">
                 {rows.map((r, i) => (
-                  <div key={i} className="grid grid-cols-12 gap-2 items-center">
-                    <ItemNameInput className="col-span-12 sm:col-span-5" value={r.description} searchable={data.activeBranchId == null || branchId === data.activeBranchId} supplierId={vendorId ? Number(vendorId) : null}
-                      onText={(v) => set(i, { description: v, ...(r.itemId ? { itemId: null } : {}) })}
-                      onPick={(it) => setRows((rs) => { const dup = rs.findIndex((x, k) => k !== i && x.itemId === it.id); if (dup >= 0) return rs.map((x, k) => (k === dup ? { ...x, qty: String(n(x.qty) + 1) } : x)).filter((_, k) => k !== i);
-                        return rs.map((x, k) => (k === i ? { ...x, description: it.name, unit: it.unit, price: it.price ? String(it.price) : x.price, itemId: it.id, category: it.category ?? x.category } : x)); })} />
-                    <input className="input col-span-3 sm:col-span-2 text-right" inputMode="decimal" placeholder="จำนวน" value={r.qty} onChange={(e) => set(i, { qty: e.target.value })} />
-                    <input className="input col-span-3 sm:col-span-1" placeholder="หน่วย" value={r.unit} onChange={(e) => set(i, { unit: e.target.value })} />
-                    <input className="input col-span-4 sm:col-span-2 text-right" inputMode="decimal" placeholder="ราคา/หน่วย" value={r.price} onChange={(e) => set(i, { price: e.target.value })} />
-                    <div className="col-span-2 sm:col-span-1 text-right text-sm tabular-nums text-slate-600">{fmtMoney(n(r.qty) * n(r.price))}</div>
-                    <button type="button" className="col-span-12 sm:col-span-1 text-rose-400 hover:text-rose-600 text-lg" onClick={() => setRows((rs) => (rs.length > 1 ? rs.filter((_, k) => k !== i) : rs))} aria-label="ลบรายการ">×</button>
-                    <select className="input col-span-12 !py-1 text-xs text-slate-600" value={r.category ?? ""} onChange={(e) => set(i, { category: e.target.value })} aria-label="หมวดค่าใช้จ่ายของรายการ">
+                  <div key={i} className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/50 p-3">
+                    <div className="flex items-start gap-2">
+                      <ItemNameInput className="min-w-0 flex-1" value={r.description} searchable={data.activeBranchId == null || branchId === data.activeBranchId} supplierId={vendorId ? Number(vendorId) : null}
+                        onText={(v) => set(i, { description: v, ...(r.itemId ? { itemId: null } : {}) })}
+                        onPick={(it) => setRows((rs) => { const dup = rs.findIndex((x, k) => k !== i && x.itemId === it.id); if (dup >= 0) return rs.map((x, k) => (k === dup ? { ...x, qty: String(n(x.qty) + 1) } : x)).filter((_, k) => k !== i);
+                          return rs.map((x, k) => (k === i ? { ...x, description: it.name, unit: it.unit, price: it.price ? String(it.price) : x.price, itemId: it.id, category: it.category ?? x.category } : x)); })} />
+                      <button type="button" className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-lg text-rose-400 hover:bg-rose-50 hover:text-rose-600" onClick={() => setRows((rs) => (rs.length > 1 ? rs.filter((_, k) => k !== i) : rs))} aria-label="ลบรายการ">×</button>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                      <label className="block text-[11px] text-slate-500">จำนวน<input className="input mt-0.5 w-full text-right" inputMode="decimal" value={r.qty} onChange={(e) => set(i, { qty: e.target.value })} /></label>
+                      <label className="block text-[11px] text-slate-500">หน่วย<input className="input mt-0.5 w-full" value={r.unit} onChange={(e) => set(i, { unit: e.target.value })} /></label>
+                      <label className="block text-[11px] text-slate-500">ราคา/หน่วย (฿)<input className="input mt-0.5 w-full text-right" inputMode="decimal" placeholder="0.00" value={r.price} onChange={(e) => set(i, { price: e.target.value })} /></label>
+                      <div className="block text-[11px] text-slate-500">รวม (฿)<div className="mt-0.5 flex h-[42px] items-center justify-end rounded-xl bg-white px-3 text-sm font-semibold tabular-nums text-slate-800 whitespace-nowrap">{fmtMoney(n(r.qty) * n(r.price))}</div></div>
+                    </div>
+                    <select className="input w-full !py-1.5 text-xs text-slate-600" value={r.category ?? ""} onChange={(e) => set(i, { category: e.target.value })} aria-label="หมวดค่าใช้จ่ายของรายการ">
                       <option value="">หมวดบัญชี: ตามหัวใบขอซื้อ ({category})</option>{data.categories.filter((c) => c.name !== category).map((c) => <option key={c.name} value={c.name}>หมวดบัญชี: {c.name}</option>)}
                     </select>
                   </div>
                 ))}
               </div>
-              <div className="flex items-center justify-between mt-2 flex-wrap gap-2">
+              <div className="mt-3 space-y-3">
                 <ItemCodeAdd supplierId={vendorId ? Number(vendorId) : null} disabled={data.activeBranchId != null && branchId !== data.activeBranchId} onItem={(it) => setRows((rs) => {
                   const hit = rs.findIndex((r) => r.itemId === it.id);
                   if (hit >= 0) return rs.map((r, k) => (k === hit ? { ...r, qty: String(n(r.qty) + 1) } : r));   // the same item again: one more, not a second line
@@ -174,24 +219,16 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
                   const empty = rs.findIndex((r) => !r.description.trim() && !r.price.trim());
                   return empty >= 0 ? rs.map((r, k) => (k === empty ? line : r)) : [...rs, line];
                 })} />
-                <button type="button" className="text-sm text-brand hover:underline" onClick={() => setRows((rs) => [...rs, blank()])}>+ เพิ่มรายการ</button>
-                <div className="text-sm text-right space-y-0.5">
-                  <div className="text-slate-500">ก่อน VAT ฿{fmtMoney(subtotal)}</div>
-                  <VatField value={vatText} onChange={setVatText} subtotal={subtotal} />
-                  <div className="font-bold text-slate-800">รวม ฿{fmtMoney(total)}</div>
-                </div>
+                <button type="button" className="w-full rounded-xl border border-dashed border-brand/50 py-2 text-sm font-medium text-brand hover:bg-brand/5" onClick={() => setRows((rs) => [...rs, blank()])}>+ เพิ่มรายการ</button>
+                <Totals subtotal={subtotal} total={total} vatText={vatText} setVatText={setVatText} />
               </div>
               </>)}
-              {lump && (
-                <div className="text-sm text-right space-y-0.5 mt-2">
-                  <VatField value={vatText} onChange={setVatText} subtotal={subtotal} />
-                  <div className="font-bold text-slate-800">รวม ฿{fmtMoney(total)}</div>
-                </div>
-              )}
+              {lump && <div className="mt-2"><Totals subtotal={subtotal} total={total} vatText={vatText} setVatText={setVatText} /></div>}
             </div>
 
             <div className={`rounded-xl border px-4 py-3 text-sm ${isOver ? "border-rose-300 bg-rose-50" : "border-slate-200 bg-slate-50"}`}>
-              <div className="font-semibold text-slate-700">Budget impact ผลต่องบ {KIND_LABEL[kind]} · {category} (ปี {data.year + 543})</div>
+              <div className="font-semibold text-slate-700">Budget impact ผลต่องบ {KIND_LABEL[kind]} · {category} ({monthUsage ? `เดือน ${needMonth}` : `ปี ${data.year + 543}`})</div>
+              {monthUsage?.calc && <div className="mt-0.5 text-xs text-slate-500">งบเดือน = ยอดขายคาดการณ์ ฿{fmtMoney(monthUsage.calc.forecast)} × เป้าหมาย {monthUsage.calc.pct}% · หักที่ใช้ไปแล้วถึงวันนี้ ฿{fmtMoney(monthUsage.calc.mtd)} และใบขอซื้อที่ผูกพัน ฿{fmtMoney(monthUsage.committed)}</div>}
               <div className="mt-1 text-slate-600">งบ ฿{fmtMoney(usage?.budget ?? 0)} · ใช้จริง ฿{fmtMoney(usage?.actual ?? 0)} · ผูกพัน ฿{fmtMoney(usage?.committed ?? 0)} → คงเหลือ <b>฿{fmtMoney(remaining)}</b></div>
               <div className={`mt-1 font-semibold ${isOver ? "text-rose-700" : "text-emerald-700"}`}>
                 {total > 0 ? (isOver ? `เกินงบ ฿${fmtMoney(-after)} — ต้องใส่เหตุผลขอเกินงบก่อนส่งอนุมัติ` : `หลังขอซื้อนี้ คงเหลือ ฿${fmtMoney(after)}`) : "ใส่รายการและราคาเพื่อดูผลต่องบ"}
