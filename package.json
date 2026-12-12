@@ -34,6 +34,7 @@
     "test:cost-pending": "node --import tsx scripts/test-cost-pending.ts",
     "test:ot-cut": "node --import tsx scripts/test-ot-cut.ts",
     "test:line-ci": "node --import tsx scripts/test-line-ci.ts",
+    "test:upload-gz": "node --import tsx scripts/test-upload-gz.ts",
     "test:learning": "node --import tsx scripts/test-learning.ts",
     "test:purchasing-moved": "node --import tsx scripts/test-purchasing-moved.ts",
     "test:pr-month-budget": "node --import tsx scripts/test-pr-month-budget.ts",
