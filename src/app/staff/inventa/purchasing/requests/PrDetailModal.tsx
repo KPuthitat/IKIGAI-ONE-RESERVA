@@ -11,6 +11,7 @@ import PurchaseFlowChart from "@/app/components/PurchaseFlowChart";
 import TrackLinkButton from "@/app/components/TrackLinkButton";
 import QuoteCompare from "@/app/components/QuoteCompare";
 import ReceiveModal from "./ReceiveModal";
+import ApproverAssign from "./ApproverAssign";
 import { ApprovalCard, BudgetImpactCard } from "./PrInfographics";
 import { api, KIND_LABEL, STATUS, type Detail, type Overview, type View } from "./types";
 
@@ -199,6 +200,7 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
             )}
             {view === "pr" && st === "submitted" && (
               <div className="space-y-2">
+                {canDecide && d.boxes && d.accounts && <ApproverAssign id={id} pr={pr} boxes={d.boxes} accounts={d.accounts} total={pr.total} isApprover={me.isApprover} onChanged={async () => { await load(); await onChanged(); }} />}
                 {canDecide && !rejecting && (
                   <>
                   {caps.length > 1 && (
@@ -208,7 +210,7 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
                     </div>
                   )}
                   <div className="flex flex-wrap gap-2">
-                    <button type="button" className="btn-success text-sm" disabled={busy || (caps.length > 1 && !capacity)} onClick={() => setPin(true)}>อนุมัติ (ใส่ PIN)</button>
+                    <button type="button" className="btn-success text-sm" disabled={busy || (caps.length > 1 && !capacity) || (d.accounts != null && d.accounts.length > 0 && !pr.payAccountId)} title={!pr.payAccountId ? "เลือกบัญชีที่ชำระก่อน" : undefined} onClick={() => setPin(true)}>อนุมัติ (ใส่ PIN)</button>
                     <button type="button" className="btn-danger text-sm" disabled={busy} onClick={() => setRejecting(true)}>ไม่อนุมัติ</button>
                   </div>
                   </>

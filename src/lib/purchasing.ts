@@ -13,7 +13,7 @@ import { addStockQty, onHandQty } from "./inventa-stock";
 import { compareProblems } from "./quotes";
 import { approvalState, autoCapacity, canApprove, capacitiesFor, departmentsOf, rolesFor, ruleForPr, type Position } from "./pr-authority";
 import { CAPEX_CATEGORY_NAME } from "./accounta";
-import { ledgerDashboard, COL_CODES, createExpense } from "./accounta-db";
+import { ledgerDashboard, COL_CODES, createExpense, createCashAccount } from "./accounta-db";
 import { actualByKey, annualBudgetOfKey, getPlanPcts, hasExplicitPct, pctFor, planKeyOfCategory, planLines, salesBasis } from "./budget-plan";
 import { delegatedBranchIds, activeDelegation } from "./pr-delegation";
 import { materialQuotaFor } from "./material-budget";
@@ -23,13 +23,14 @@ export type PrStatus = "draft" | "submitted" | "approved" | "rejected" | "ordere
 
 export type PurchasingErrorCode =
   | "not_found" | "forbidden" | "bad_status" | "no_items" | "invalid_item" | "invalid_category" | "invalid_vendor" | "invalid_amount"
-  | "over_budget_reason_required" | "memo_skip_reason_required" | "reject_note_required" | "own_request" | "not_authorised" | "over_limit" | "bad_capacity" | "invalid_department" | "bill_invalid" | "invalid_vat" | "invalid_terms" | "bill_taken" | "no_bills" | "invalid_branch" | "compare_required" | "receive_diff_reason_required" | "invoice_invalid" | "invoice_duplicate" | "receive_empty" | "lump_invalid";
+  | "over_budget_reason_required" | "memo_skip_reason_required" | "reject_note_required" | "own_request" | "not_authorised" | "over_limit" | "bad_capacity" | "invalid_department" | "bill_invalid" | "invalid_vat" | "invalid_terms" | "invalid_account" | "bill_taken" | "no_bills" | "invalid_branch" | "compare_required" | "receive_diff_reason_required" | "invoice_invalid" | "invoice_duplicate" | "receive_empty" | "lump_invalid";
 export class PurchasingError extends Error { constructor(public code: PurchasingErrorCode, public detail?: string) { super(code); } }
 export const PURCHASING_ERROR_TH: Record<PurchasingErrorCode, string> = {
   not_found: "ไม่พบรายการ",
   receive_diff_reason_required: "จำนวนที่รับหรือยอดตามใบกำกับไม่ตรงกับใบขอซื้อ ต้องเขียนเหตุผลก่อนบันทึก",
   invoice_invalid: "ข้อมูลใบกำกับภาษีไม่ถูกต้อง (ต้องมีเลขที่เอกสารถ้าเป็นใบกำกับภาษี วันที่ต้องเป็นวันจริงและไม่เกินวันนี้)",
   invoice_duplicate: "มีบิลเลขที่นี้ของผู้ขายรายนี้ในบัญชีแล้ว (กันบันทึกซ้ำ)",
+  invalid_account: "บัญชีที่เลือกไม่ถูกต้อง",
   invalid_terms: "เงื่อนไขการชำระเงินไม่ถูกต้อง (เครดิตต้องระบุ 1-365 วัน)",
   invalid_vat: "ยอด VAT ต้องไม่ติดลบ และไม่เกินยอดก่อน VAT",
   lump_invalid: "ใบขอซื้อแบบใส่ยอดรวมต้องเลือก/ระบุผู้ขาย ใส่ยอดเงินมากกว่า 0 และพิมพ์รายละเอียดอย่างน้อย 5 ตัวอักษร",
@@ -323,6 +324,52 @@ function departmentOf(branchId: number, d: string | undefined, requesterId: numb
   }
   if (!departmentsOf(branchId).includes(v)) throw new PurchasingError("invalid_department");
   return v;
+}
+
+/**
+ * The budget boxes of a branch for the approver (owner 2026-12-12): every ACCOUNTA category with what is left — COG / COL by the month (forecast × goal % − spent − open PRs),
+ * every other category by its yearly budget. The approver picks the box a request is charged to and sees what is left in it.
+ */
+export function budgetBoxes(branchId: number, ym: string): Array<{ category: string; kind: Kind; budget: number; remaining: number; scope: "month" | "year"; hasBudget: boolean }> {
+  const year = Number(ym.slice(0, 4));
+  const yearly = new Map(usageTable(year, [branchId]).filter((u) => u.branchId === branchId).map((u) => [u.category, u]));
+  const names = (getDb().prepare("SELECT name FROM accounta_categories WHERE active = 1 ORDER BY sort_order, name COLLATE NOCASE").all() as Array<{ name: string }>).map((r) => r.name);
+  return names.map((category) => {
+    const m = monthlyUsageOf(branchId, category, ym);
+    const u = m ?? yearly.get(category) ?? { budget: 0, remaining: 0 };
+    return { category, kind: kindOfCategory(category), budget: u.budget, remaining: u.remaining, scope: m ? "month" as const : "year" as const, hasBudget: u.budget > 0 };
+  });
+}
+
+/**
+ * The approver fixes what the requester may have keyed wrongly (owner 2026-12-12): the paying account and the budget box (category) the request is charged to.
+ * Only while the request waits for approval, and only by someone who may decide it. Recomputes the over-budget flag against the chosen box.
+ */
+export function assignPr(id: number, input: { category?: string | null; payAccountId?: number | null }, viewer: Viewer): PrRow {
+  const cur = load(id);
+  if (cur.status !== "submitted") throw new PurchasingError("bad_status");
+  const { rule } = ruleForPr(cur);
+  if (!isApprover(viewer) && !canApprove(viewer.userId, cur.payAccountId, rule, cur.branchId, null, cur.department || null)) throw new PurchasingError("forbidden");
+  const db = getDb();
+  const category = input.category != null && input.category.trim() ? input.category.trim() : cur.category;
+  if (!categoryExists(category)) throw new PurchasingError("invalid_category");
+  let account = cur.payAccountId;
+  if (input.payAccountId !== undefined) {
+    account = accountOrNull(input.payAccountId);
+    if (input.payAccountId != null && account == null) throw new PurchasingError("invalid_account");
+  }
+  db.prepare("UPDATE purchase_requests SET category = ?, kind = ?, pay_account_id = ?, updated_at = datetime('now') WHERE id = ?").run(category, kindOfCategory(category), account, id);
+  const fresh = load(id);
+  db.prepare("UPDATE purchase_requests SET over_budget = ? WHERE id = ?").run(budgetImpact(fresh).over ? 1 : 0, id);
+  return load(id);
+}
+
+/** An executive adds a paying (bank) account right where they approve. Company-wide so every branch can use it. */
+export function addPayAccount(input: { name: string; bankName?: string; accountNo?: string }, viewer: Viewer): number {
+  if (!isApprover(viewer)) throw new PurchasingError("forbidden");
+  const name = (input.name ?? "").trim().slice(0, 80);
+  if (!name) throw new PurchasingError("invalid_account");
+  return createCashAccount({ branchId: null, name, type: "bank", bankName: (input.bankName ?? "").trim().slice(0, 80) || null, accountNo: (input.accountNo ?? "").trim().slice(0, 40) || null, createdBy: viewer.userId });
 }
 
 /** Validate the payment terms of a request: none, or one of the four; credit needs 1-365 days. */

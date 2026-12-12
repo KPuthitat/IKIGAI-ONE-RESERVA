@@ -194,7 +194,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           : []),
         { href: "/admin/persona/service-charge", label: t(lang, "admin.persona.nav.svc") },
         { href: "/admin/persona/service-charge/check", label: "ตรวจตกหล่น Service Charge" },
-        ...(user.activeBranchId && canManageSvcLinks({ id: user.id, role: user.role, adminBranchIds: user.adminBranchIds }, user.activeBranchId) ? [{ href: "/admin/persona/svc-links", label: "กำหนดผู้ร่วมรับเซอร์วิสชาร์จข้ามบริษัท" }] : []),
+        ...(user.activeBranchId && canManageSvcLinks({ id: user.id, role: user.role, adminBranchIds: user.adminBranchIds }, user.activeBranchId) ? [{ href: "/admin/persona/svc-links", label: "ผู้ร่วมรับเซอร์วิสชาร์จข้ามบริษัท" }] : []),
         { href: "/admin/persona/referrals", label: "ค่าแนะนำพนักงาน" },
         ...(canModule(user, "quality.manage") ? [{ href: "/admin/persona/quality", label: "เอกสารคุณภาพ (WI/WP)" }] : []),
         { href: "/admin/persona/mealpass", label: "MEALPASS Portal" },
@@ -233,7 +233,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       items: [
         { href: "/admin/reporta", label: "วิเคราะห์รายสาขา" },
         { href: "/admin/reporta/company", label: "ภาพรวมบริษัท (รวมสาขา)" },
-        { href: "/admin/reporta/compare", label: "เทียบสองสาขา (ถอดบทเรียน)" },
+        { href: "/admin/reporta/compare", label: "เทียบสองสาขา" },
         { href: "/admin/reporta/purchase", label: "ซื้อเทียบยอดขาย" },
         { href: "/admin/reporta/reconcile", label: "ตรวจยอดขายสองระบบ" },
         { href: "/admin/reporta/joint", label: "ยอดขายเทียบต้นทุน" },
@@ -253,9 +253,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         { href: "/admin/accounta", label: "ภาพรวม ACCOUNTA" },
         { href: "/admin/accounta/company", label: "ภาพรวมบริษัท (รวมสาขา)" },
         { href: "/admin/accounta/daybook", label: "บัญชีรายรับรายจ่าย" },
-        { href: "/admin/accounta/rule-months", label: "กฎ 100% รายเดือน (1–12)" },
-        { href: "/admin/accounta/budget-plan", label: "แผนงบประมาณตามกฎ 100%" },
-        { href: "/admin/accounta/budget-boxes", label: "กล่องงบประมาณ (คงเหลือ · กล่องกำไร)" },
+        { href: "/admin/accounta/rule-months", label: "กฎ 100% รายเดือน" },
+        { href: "/admin/accounta/budget-plan", label: "แผนงบตามกฎ 100%" },
+        { href: "/admin/accounta/budget-boxes", label: "กล่องงบประมาณ" },
         ...(canModule(user, "reporta.manage") ? [{ href: "/admin/reporta/reconcile", label: "ตรวจยอดขายสองระบบ" }, { href: "/admin/reporta/joint", label: "ยอดขายเทียบต้นทุน" }] : []),
         { href: "/admin/accounta/inbox", label: "เอกสารรอลงบัญชี" },
         { href: "/admin/accounta/expenses", label: "รายจ่าย" },
@@ -264,7 +264,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         { href: "/admin/accounta/receivables", label: "ลูกหนี้ค้างชำระ" },
         { href: "/admin/accounta/vendors", label: "ผู้จำหน่าย / คู่ค้า" },
         { href: "/admin/accounta/vendors/register", label: "ลงทะเบียนคู่ค้า" },
-        { href: "/admin/accounta/funding", label: "เงินโอนระหว่างบัญชี (ขอเบิกเงิน)", badge: fundingAwaiting > 0 ? fundingAwaiting : undefined },
+        { href: "/admin/accounta/funding", label: "โอนเงินระหว่างบัญชี", badge: fundingAwaiting > 0 ? fundingAwaiting : undefined },
         { href: "/admin/accounta/cash-accounts", label: "ช่องทางการเงิน / บัญชี" },
         { href: "/admin/accounta/reconcile", label: "กระทบยอดบัญชีธนาคาร" },
         { href: "/admin/accounta/credit-cards", label: "บัตรเครดิตกรรมการ" },
@@ -308,20 +308,20 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       items: [
         { href: "/admin/persona/health", label: t(lang, "admin.persona.nav.health") },
         // annual check-up: set up the round, import, queue, stations, permissions, settings (all health menus live in this one group)
-        ...(canImportCheckup(user) ? [{ href: "/admin/persona/annual-checkup", label: "ตรวจสุขภาพประจำปี (จัดรอบ / นำเข้า / ตั้งค่า)" }] : []),
-        ...(user.clinical_role === "doctor" || isSuperAdmin ? [{ href: "/admin/persona/food-certs", label: "ใบรับรองแพทย์ผู้สัมผัสอาหาร (สณ.๑๑)" }] : []),
+        ...(canImportCheckup(user) ? [{ href: "/admin/persona/annual-checkup", label: "ตรวจสุขภาพประจำปี (ตั้งค่า)" }] : []),
+        ...(user.clinical_role === "doctor" || isSuperAdmin ? [{ href: "/admin/persona/food-certs", label: "ใบรับรองแพทย์ (สณ.๑๑)" }] : []),
         ...(user.clinical_role === "doctor"
-          ? [{ href: "/admin/mounjaro", label: "โครงการควบคุมน้ำหนัก (แพทย์)" }] : []),
+          ? [{ href: "/admin/mounjaro", label: "ควบคุมน้ำหนัก (แพทย์)" }] : []),
         ...(user.is_hr_analytics === 1
           ? [{ href: "/admin/mounjaro-hr", label: "ภาพรวมสุขภาพพนักงาน (HR)" }] : []),
         ...(user.role === "super_admin" || user.role === "admin" || user.is_hr_analytics === 1
-          ? [{ href: "/admin/annual-checkup-status", label: "ความคืบหน้าตรวจสุขภาพประจำปี" }] : []),
+          ? [{ href: "/admin/annual-checkup-status", label: "ความคืบหน้าตรวจประจำปี" }] : []),
         // System-level health config — super_admin only (the pages also
         // enforce requireSuperAdmin server-side). Moved here from the
         // global section so all health settings live under one menu.
         ...(isSuperAdmin ? [
           { href: "/admin/mounjaro-consent", label: "PDPA ข้อมูลสุขภาพ" },
-          { href: "/admin/health/facilities", label: "สถานพยาบาลที่ปรึกษาสุขภาพ" }
+          { href: "/admin/health/facilities", label: "สถานพยาบาลที่ปรึกษา" }
         ] : [])
       ]
     },

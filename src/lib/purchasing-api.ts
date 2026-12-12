@@ -42,7 +42,7 @@ export const PrBody = z.object({
 });
 
 export const Body = z.object({
-  action: z.enum(["save_pr", "submit", "decide", "reopen", "cancel", "issue_po", "receive", "link_bills", "unlink_bill", "set_budget", "set_memo_skip", "receive_check", "bill_received", "pair_bill", "po_send"]),
+  action: z.enum(["save_pr", "submit", "decide", "reopen", "cancel", "issue_po", "receive", "link_bills", "unlink_bill", "set_budget", "set_memo_skip", "receive_check", "bill_received", "pair_bill", "po_send", "assign", "add_account"]),
   pr: PrBody.optional(),
   id: z.number().int().positive().optional(),
   receive: z.object({
@@ -52,7 +52,9 @@ export const Body = z.object({
     payment_status: z.enum(["paid", "unpaid"]), payment_method: z.string().max(80).nullable().optional(), paid_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
     due_mode: z.enum(["on_receipt", "cycle", "date"]).nullable().optional(), due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(), diff_reason: z.string().max(500).optional(), bill_pending: z.boolean().optional()
   }).optional(),
-  then_submit: z.boolean().optional(),   // save_pr that is about to be submitted: no "new draft" card
+  then_submit: z.boolean().optional(),
+  assign_category: z.string().max(200).optional(), assign_account: z.number().int().positive().nullable().optional(),
+  acct_name: z.string().max(80).optional(), acct_bank: z.string().max(80).optional(), acct_no: z.string().max(40).optional(),   // save_pr that is about to be submitted: no "new draft" card
   approve: z.boolean().optional(), as_position: z.enum(["top", "exec", "bh", "dh", "sup"]).optional(), memo_skip_reason: z.string().max(500).optional(), note: z.string().max(1000).optional(), pin: z.string().optional(),
   expected_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(), vendor_name: z.string().max(200).optional(),
   expense_ids: z.array(z.number().int().positive()).max(50).optional(), expense_id: z.number().int().positive().optional(), real_expense_id: z.number().int().positive().optional(),
