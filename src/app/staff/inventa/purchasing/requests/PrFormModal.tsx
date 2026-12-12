@@ -40,6 +40,23 @@ function Totals({ subtotal, total, vatText, setVatText }: { subtotal: number; to
   );
 }
 
+const DEFAULT_TITLES = ["วัตถุดิบเพิ่มเติม", "ของใช้สิ้นเปลืองประจำสัปดาห์", "วัสดุสำนักงาน", "ซ่อมบำรุง"];
+const DEFAULT_REASONS = ["สั่งซื้อวัตถุดิบ/ของใช้ประจำตามโควตา", "ของใกล้หมด ต้องเติมสต็อก", "ทดแทนของเสีย/ชำรุด", "ใช้งานประจำวัน", "เตรียมรองรับงาน/กิจกรรม"];
+
+/** One-tap phrases under a text field: the branch's most used first, then a few generic ones. */
+function Chips({ items, onPick, active }: { items: string[]; onPick: (v: string) => void; active: string }) {
+  if (items.length === 0) return null;
+  return (
+    <span className="mt-1.5 flex flex-wrap gap-1.5" role="group" aria-label="เลือกข้อความที่ใช้บ่อย">
+      {items.map((t) => (
+        <button key={t} type="button" onClick={() => onPick(t)} aria-pressed={active.trim() === t}
+          className={`rounded-full border px-2.5 py-1 text-xs ${active.trim() === t ? "border-brand bg-brand/10 font-semibold text-brand" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}>{t}</button>
+      ))}
+    </span>
+  );
+}
+const uniq = (a: string[]) => a.filter((x, i) => x && a.indexOf(x) === i).slice(0, 10);
+
 // New / edited purchase request (draft). Shows the budget effect live and asks for a reason when it would exceed the budget.
 export default function PrFormModal({ data, editId, defaultBranch, onClose, onSaved }: {
   data: Overview; editId: number | null; defaultBranch: number | undefined; onClose: () => void; onSaved: (id: number) => void;
@@ -141,8 +158,8 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
                   <select className="input" value={dept} onChange={(e) => setDept(e.target.value)}><option value="">ตามแผนกของผู้ขอ</option>{data.departments![branchId].map((d) => <option key={d} value={d}>{d}</option>)}</select>
                   <span className="text-[11px] text-slate-500">หัวหน้าแผนกที่อนุมัติได้คือหัวหน้าของแผนกนี้</span></label>
               )}
-              <label className="field sm:col-span-2"><span>เรื่องที่ขอซื้อ</span><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="เช่น เครื่องวัดความดันเพิ่ม 2 เครื่อง" /></label>
-              <label className="field sm:col-span-2"><span>เหตุผล / ความจำเป็น</span><textarea className="input" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+              <label className="field sm:col-span-2"><span>เรื่องที่ขอซื้อ</span><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="เลือกจากรายการด้านล่าง หรือพิมพ์เอง เช่น เครื่องวัดความดันเพิ่ม 2 เครื่อง" /><Chips items={uniq([...(data.phrases?.[branchId]?.titles ?? []), ...DEFAULT_TITLES])} onPick={setTitle} active={title} /></label>
+              <label className="field sm:col-span-2"><span>เหตุผล / ความจำเป็น</span><textarea className="input" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="เลือกจากรายการด้านล่าง หรือพิมพ์เอง" /><Chips items={uniq([...(data.phrases?.[branchId]?.reasons ?? []), ...DEFAULT_REASONS])} onPick={setReason} active={reason} /></label>
               <label className="field sm:col-span-2"><span>Reason for skipping memorandum เหตุผลที่ไม่ทำบันทึกข้อความ <span className="text-slate-400 font-normal">· ใช้ข้อความตั้งต้นได้ หรือแก้ตามจริง</span></span><textarea className="input" rows={2} maxLength={500} value={skip} onChange={(e) => setSkip(e.target.value)} /></label>
               <label className="field"><span>ต้องการใช้ภายในวันที่</span><input type="date" className="input" value={needed} onChange={(e) => setNeeded(e.target.value)} /></label>
               <label className="field"><span>ผู้ขาย</span>

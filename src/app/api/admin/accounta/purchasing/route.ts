@@ -26,6 +26,15 @@ import { notifyApprovers, notifyHodPrSubmitted, notifyHodPoIssued } from "@/lib/
 const baseUrl = () => (process.env.NEXT_PUBLIC_PUBLIC_BASE_URL || "").replace(/\/$/, "");
 const fmt = (n: number) => n.toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+/** The titles and reasons this branch keys most often (last 180 days), so a request can be started with one tap instead of typing (owner 2026-12-12). */
+function phrasesFor(ids: number[]): Record<number, { titles: string[]; reasons: string[] }> {
+  const db = getDb();
+  const out: Record<number, { titles: string[]; reasons: string[] }> = {};
+  const top = (b: number, col: "title" | "reason") => (db.prepare(`SELECT TRIM(${col}) AS t, COUNT(*) AS n FROM purchase_requests WHERE branch_id = ? AND TRIM(COALESCE(${col},'')) != '' AND length(TRIM(${col})) <= 120 AND created_at >= date('now','-180 days') GROUP BY TRIM(${col}) ORDER BY n DESC, MAX(id) DESC LIMIT 8`).all(b) as Array<{ t: string }>).map((r) => r.t);
+  for (const b of ids) out[b] = { titles: top(b, "title"), reasons: top(b, "reason") };
+  return out;
+}
+
 export async function GET(req: Request) {
   const g = purchasingGate(); if ("error" in g) return g.error;
   const q = new URL(req.url).searchParams;
@@ -54,7 +63,7 @@ export async function GET(req: Request) {
   return NextResponse.json({
     ok: true, year, activeBranchId: g.user.activeBranchId ?? null,
     me: { userId: g.user.id, isApprover: isApprover(g.viewer), isSuperAdmin: g.user.role === "super_admin", adminBranchIds: g.viewer.adminBranchIds, positionOnly: g.positionOnly },
-    branches, vendors, departments: Object.fromEntries(ids.map((i) => [i, departmentsOf(i)])),
+    branches, vendors, phrases: phrasesFor(ids), departments: Object.fromEntries(ids.map((i) => [i, departmentsOf(i)])),
     accounts: listBankAccounts().map((a) => ({ id: a.id, name: a.name, last4: a.accountLast4, purpose: a.purpose })),
     categories: listCategories().map((c) => ({ name: c.name, kind: c.name === CAPEX_CATEGORY_NAME ? "capex" : "opex" })),
     usage: g.positionOnly ? [] : usageTable(year, ids),
