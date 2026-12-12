@@ -48,7 +48,7 @@ export default function OtRequestClient({ days, mine, today, hasActiveBranch }: 
   const timeOk = kind === "break" ? !rangeBad : (kind === "before" ? !!from : !!until);
   const reasonOk = !backdated || reason.trim().length >= 5;
   // The system rations OT (owner 2026-12-11): how many people it releases for the picked day, and how many places are left.
-  const [rel, setRel] = useState<{ state: "open" | "full" | "cut" | "none"; slots: number | null; taken: number; left: number | null } | null>(null);
+  const [rel, setRel] = useState<{ state: "open" | "full" | "cut" | "none"; slots: number | null; taken: number; left: number | null; monthHeadroom?: number | null } | null>(null);
   useEffect(() => {
     let alive = true; setRel(null);
     if (!hasActiveBranch) return;
@@ -103,16 +103,15 @@ export default function OtRequestClient({ days, mine, today, hasActiveBranch }: 
           </div>
 
           {rel && rel.state !== "none" && !closed && (
-            <div className={`rounded-xl border px-3 py-2 text-sm ${rel.state === "open" ? "border-emerald-200 bg-emerald-50 text-emerald-900" : rel.state === "full" ? "border-amber-300 bg-amber-50 text-amber-900" : "border-rose-300 bg-rose-50 text-rose-800"}`}>
+            <div className={`rounded-xl border px-3 py-2 text-sm ${rel.state === "open" ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-amber-300 bg-amber-50 text-amber-900"}`}>
               <div className="font-semibold">
-                {rel.state === "open" ? `ระบบปล่อย OT วันนี้${rel.slots != null ? ` ${rel.slots} คน` : ""} · ว่างอีก ${rel.left ?? "—"} ที่`
-                  : rel.state === "full" ? "โควตา OT ของวันนี้เต็มแล้ว"
-                  : "งบค่าแรงของเดือนนี้เต็ม — ระบบตัด OT"}
+                {rel.state === "open" ? `ระบบแนะนำให้ OT วันนี้${rel.slots != null ? ` ได้ ${rel.slots} คน` : ""} · ว่างอีก ${rel.left ?? "—"} ที่`
+                  : rel.state === "full" ? `ระบบแนะนำให้ OT วันนี้${rel.slots != null ? ` ได้ ${rel.slots} คน` : ""} · ตอนนี้ครบแล้ว`
+                  : "ค่าตอบแทนใช้ครบตามงบประมาณประจำเดือนแล้ว — ระบบแนะนำให้ OT เท่าที่จำเป็น"}
               </div>
               <div className="text-xs opacity-90">
                 {rel.state === "open" ? `มีคนขอแล้ว ${rel.taken} คน · ขอก่อนได้ก่อน (ต้องให้หัวหน้าอนุมัติ)`
-                  : rel.state === "full" ? "ยังขอได้ แต่ต้องให้ผู้บริหารอนุมัติเป็นกรณีพิเศษ"
-                  : "ขอ OT เพิ่มไม่ได้ ผู้บริหารเปิดให้เป็นกรณีพิเศษได้"}
+                  : `เป็นคำแนะนำ ไม่ได้ห้าม — ถ้าจำเป็นต้องมี OT ขอได้เลย ผู้บริหารจะพิจารณาให้${rel.taken ? ` (มีคนขอแล้ว ${rel.taken} คน)` : ""}`}
               </div>
             </div>
           )}

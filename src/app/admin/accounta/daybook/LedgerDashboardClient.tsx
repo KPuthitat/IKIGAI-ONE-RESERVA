@@ -156,13 +156,6 @@ function fmtDayLabel(iso: string): string {
   return `วัน${dow}ที่ ${d} ${TH_MON_FULL[m]} พ.ศ. ${y + 543}`;
 }
 
-const CAT_STATUS = {
-  over: { c: "text-rose-600", t: "เกินเป้า" },
-  under: { c: "text-emerald-600", t: "ต่ำกว่าเป้า" },
-  ok: { c: "text-slate-600", t: "อยู่ในเป้า" },
-  na: { c: "text-slate-400", t: "—" }
-} as const;
-
 // Donut palette (income channels / expense categories). Stable order so the
 // same slice keeps the same colour across renders.
 const DONUT_COLORS = ["#10b981", "#3b82f6", "#6366f1", "#f59e0b", "#ec4899", "#14b8a6", "#a855f7", "#94a3b8"];
@@ -1222,8 +1215,6 @@ export default function LedgerDashboardClient({
     }
     return [...m.values()].sort((a, b) => b.amount - a.amount).slice(0, 10);
   })();
-  const expenseTop = [...dash.categories].sort((a, b) => b.spent - a.spent).slice(0, 8)
-    .map((c) => ({ label: c.code ? `${c.code} · ${c.name}` : c.name, amount: c.spent }));
 
   return (
     <div className="space-y-4">
@@ -1425,9 +1416,9 @@ export default function LedgerDashboardClient({
 
       {/* Add income / expense — pinned to the bottom action bar (owner
           2026-08) so they're always reachable while scrolling the daybook. */}
-      <ActionBar left={<><span className="font-semibold text-slate-700">บัญชีรายวัน</span> · {branchName} · {PERIOD_LABEL[period]}</>}>
-        <button type="button" onClick={() => openAdd("income")} className="rounded-full bg-emerald-600 text-white px-4 py-2 text-sm font-semibold hover:bg-emerald-700">+ เพิ่มรายรับ</button>
-        <button type="button" onClick={() => openAdd("expense")} className="rounded-full bg-rose-600 text-white px-4 py-2 text-sm font-semibold hover:bg-rose-700">+ เพิ่มรายจ่าย</button>
+      <ActionBar left={<><span className="hidden font-semibold text-slate-700 sm:inline">บัญชีรายวัน · </span>{branchName} · {PERIOD_LABEL[period]}</>}>
+        <button type="button" onClick={() => openAdd("income")} className="whitespace-nowrap rounded-full bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-700 sm:px-4">+ รายรับ</button>
+        <button type="button" onClick={() => openAdd("expense")} className="whitespace-nowrap rounded-full bg-rose-600 px-3 py-2 text-sm font-semibold text-white hover:bg-rose-700 sm:px-4">+ รายจ่าย</button>
       </ActionBar>
 
       {/* Hero metric cards. When the company is VAT-registered, each shows the
@@ -1540,16 +1531,16 @@ export default function LedgerDashboardClient({
         );
       })()}
 
-      {/* Two donuts — income by channel + expense by category */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
+      {/* Income by channel. (The expense-by-category donut was dropped, owner 2026-12-12: the 100% rule card above already lists every category with amount and share.) */}
+      <div className="grid grid-cols-1 gap-3 items-start">
         <div className="card space-y-2">
           <div className="text-sm font-bold text-slate-800">รายรับแยกตามช่องทาง</div>
           {incomeTop.length === 0 ? (
             <p className="text-xs text-slate-400">ยังไม่มีข้อมูลรายรับในช่วงเวลานี้</p>
           ) : (
-            <div className="flex items-center gap-4">
+            <div className="flex flex-col items-center gap-3 sm:flex-row sm:gap-4">
               {chartsReady ? <Donut items={incomeTop.map((c) => ({ label: c.channel, amount: c.amount }))} /> : <div style={{ width: 132, height: 132 }} className="shrink-0" />}
-              <div className="flex-1 space-y-1 min-w-0">
+              <div className="w-full flex-1 space-y-1 min-w-0">
                 {incomeTop.map((c, i) => {
                   const pct = dash.revenue > 0 ? Math.round((c.amount / dash.revenue) * 100) : 0;
                   return (
@@ -1566,31 +1557,6 @@ export default function LedgerDashboardClient({
           )}
           {dash.incomeByChannel.some((c) => c.channel === "(ไม่ระบุช่องทาง)") && (
             <p className="text-[11px] text-slate-400">หมายเหตุ: ยอดที่บันทึกก่อนเปิดใช้การแยกช่องทาง จะรวมอยู่ใน “(ไม่ระบุช่องทาง)”</p>
-          )}
-        </div>
-
-        <div className="card space-y-2">
-          <div><div className="text-sm font-bold text-slate-800">รายจ่ายแยกตามหมวด</div><div className="text-[11px] text-slate-400">% = สัดส่วนของรายจ่ายทั้งหมด (สัดส่วนต่อยอดขายดูที่การ์ดกฎ 100% ด้านบน)</div></div>
-          {expenseTop.length === 0 ? (
-            <p className="text-xs text-slate-400">ไม่พบรายการรายจ่ายในช่วงเวลานี้</p>
-          ) : (
-            <div className="flex items-center gap-4">
-              {chartsReady ? <Donut items={expenseTop} /> : <div style={{ width: 132, height: 132 }} className="shrink-0" />}
-              <div className="flex-1 space-y-1 min-w-0">
-                {/* Share of the TOTAL EXPENSE only (owner 2026-12-12): the % of sales per category is on the 100% rule card above, so it is not repeated here. */}
-                {expenseTop.map((c, i) => {
-                  const pct = dash.expense > 0 ? Math.round((c.amount / dash.expense) * 100) : 0;
-                  return (
-                    <div key={c.label} className="flex items-center gap-2 text-xs">
-                      <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: DONUT_COLORS[i % DONUT_COLORS.length] }} />
-                      <span className="text-slate-600 truncate flex-1">{c.label}</span>
-                      <span className="font-mono text-slate-800 shrink-0">฿{fmtMoney(c.amount)}</span>
-                      <span className="w-12 text-right shrink-0 font-mono text-slate-400" title="สัดส่วนของรายจ่ายทั้งหมด">{pct}%</span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
           )}
         </div>
       </div>
@@ -1919,48 +1885,6 @@ export default function LedgerDashboardClient({
           <div className="text-xs text-slate-500">
             บริษัทนี้ยังไม่ได้จดทะเบียนภาษีมูลค่าเพิ่ม — แสดงเฉพาะ <b>ภาษีซื้อสะสม ฿{fmtMoney(dash.inputVat)}</b> (ไม่มีภาษีขายและ ภพ.30)
             <div className="text-[11px] text-slate-400 mt-0.5">หากสาขานี้ออกใบกำกับภาษีขาย สามารถเปิดสถานะ “จดทะเบียนภาษีมูลค่าเพิ่ม” ได้ที่เมนูบริษัทในเครือ</div>
-          </div>
-        )}
-      </div>
-
-      {/* Category vs target (detail table) */}
-      <div className="card space-y-2">
-        <div className="text-sm font-bold text-slate-800">รายจ่ายจำแนกตามหมวด · สัดส่วน % เทียบยอดขาย</div>
-        {dash.categories.length === 0 ? (
-          <p className="text-xs text-slate-400">ไม่พบรายการรายจ่ายในช่วงเวลานี้</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-[11px] text-slate-400 border-b border-slate-100">
-                  <th className="text-left py-1.5 px-2">หมวด</th>
-                  <th className="text-right py-1.5 px-2">ยอด</th>
-                  <th className="text-right py-1.5 px-2">% ของยอดขาย</th>
-                  <th className="text-right py-1.5 px-2">เป้า</th>
-                  <th className="text-right py-1.5 px-2">สถานะ</th>
-                </tr>
-              </thead>
-              <tbody>
-                {dash.categories.map((c) => (
-                  <tr key={c.name} className="border-b border-slate-50">
-                    <td className="py-1.5 px-2 text-slate-700">{c.code ? `${c.code} · ${c.name}` : c.name}</td>
-                    <td className="py-1.5 px-2 text-right font-mono">฿{fmtMoney(c.spent)}</td>
-                    <td className="py-1.5 px-2 text-right font-mono">{c.pct != null ? `${c.pct.toFixed(1)}%` : "—"}</td>
-                    <td className="py-1.5 px-2 text-right text-[11px] text-slate-400">
-                      {c.targetMin != null || c.targetMax != null ? `${c.targetMin ?? 0}–${c.targetMax ?? "∞"}%` : "—"}
-                    </td>
-                    <td className={`py-1.5 px-2 text-right text-[11px] font-bold ${CAT_STATUS[c.status].c}`}>{CAT_STATUS[c.status].t}</td>
-                  </tr>
-                ))}
-                {dash.uncategorized > 0 && (
-                  <tr className="border-b border-slate-50 text-slate-400 italic">
-                    <td className="py-1.5 px-2">(ไม่ระบุหมวด)</td>
-                    <td className="py-1.5 px-2 text-right font-mono">฿{fmtMoney(dash.uncategorized)}</td>
-                    <td colSpan={3} />
-                  </tr>
-                )}
-              </tbody>
-            </table>
           </div>
         )}
       </div>

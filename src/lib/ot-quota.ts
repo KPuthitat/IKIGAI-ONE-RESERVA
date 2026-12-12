@@ -55,7 +55,6 @@ export function canApproveOverQuota(userId: number, branchId: number | null): bo
   return executivesFor(branchId).includes(userId);
 }
 
-export const OT_BUDGET_CUT_MESSAGE = "งบค่าแรงของเดือนนี้เต็มแล้ว — ระบบตัดโควตา OT จึงขอเพิ่มไม่ได้ (ผู้บริหารเปิดให้เป็นกรณีพิเศษได้)";
 
 /**
  * "ถ้างบจ้างเกิน โอทีจะโดนตัด" (owner 2026-12-11): a request that would take the month past its OT envelope (labour budget − base labour − OT already asked) is refused
