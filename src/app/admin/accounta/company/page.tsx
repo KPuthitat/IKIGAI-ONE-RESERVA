@@ -64,7 +64,7 @@ function Ratio({ v, tone }: { v: number | null; tone?: "cog-over" | "profit" }) 
 
 export default function CompanyOverviewPage({
   searchParams
-}: { searchParams: { year?: string; month?: string } }) {
+}: { searchParams: { year?: string; month?: string; rb?: string } }) {
   const user = requirePermission("accounta.manage");
   const branchId = user.activeBranchId ?? null;
 
@@ -127,7 +127,16 @@ export default function CompanyOverviewPage({
   const cost = companyCostStructure(companyId, month, todayBkk());
   const costMonthComplete = month < nowMonth;
   // The 100% rule for the whole company (all branches + company-level bills), same bar as each branch's daybook.
-  const rule = costRuleBreakdown({ companyId, ...monthBounds(month), sales: cost.total.sales });
+  // Pick one branch of the company for the 100% rule card (owner 2026-12-12): ?rb=<branch id>; none = all branches together.
+  const rbId = ov.branches.some((b) => String(b.branchId) === searchParams.rb) ? Number(searchParams.rb) : null;
+  const rbBranch = rbId != null ? ov.branches.find((b) => b.branchId === rbId)! : null;
+  const rule = rbBranch
+    ? costRuleBreakdown({ branchId: rbBranch.branchId, ...monthBounds(month), sales: rbBranch.sales, withPending: true })
+    : costRuleBreakdown({ companyId, ...monthBounds(month), sales: cost.total.sales, withPending: true });
+  const ruleForecast = rbBranch
+    ? (month === nowMonth && elapsedDays > 0 ? Math.round((rbBranch.sales / elapsedDays) * daysInMonth * 100) / 100 : null)
+    : forecastSales;
+  const rbHref = (id: number | null) => `/admin/accounta/company?${new URLSearchParams({ ...(searchParams.year ? { year: searchParams.year } : {}), month, ...(id != null ? { rb: String(id) } : {}) }).toString()}`;
 
   return (
     <div className="space-y-4">
@@ -178,7 +187,14 @@ export default function CompanyOverviewPage({
       )}
 
       {/* กฎ 100% ของทั้งบริษัท (owner 2026-12-08) — อยู่บนสุดของสรุปเดือน */}
-      <CostRuleBar rule={rule} label={`รวมทุกสาขา · ${thMonthLabel(month)}`} />
+      <div className="flex flex-wrap items-center gap-1 text-sm" role="group" aria-label="เลือกสาขาสำหรับกฎ 100%">
+        <span className="text-slate-500 mr-1">กฎ 100% ของ</span>
+        <Link href={rbHref(null)} className={`rounded-lg px-2.5 py-1 font-medium ${rbBranch == null ? "bg-brand text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>รวมทุกสาขา</Link>
+        {ov.branches.map((b) => (
+          <Link key={b.branchId} href={rbHref(b.branchId)} className={`rounded-lg px-2.5 py-1 font-medium ${rbId === b.branchId ? "bg-brand text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>{b.name}</Link>
+        ))}
+      </div>
+      <CostRuleBar rule={rule} label={`${rbBranch ? rbBranch.name : "รวมทุกสาขา"} · ${thMonthLabel(month)}`} forecastSales={ruleForecast} />
 
       {/* ══ สรุปเดือน (live) — owner 2026-07-29 ══ */}
       <div className="flex items-center justify-between gap-2 flex-wrap">
