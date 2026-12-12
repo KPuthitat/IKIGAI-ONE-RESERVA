@@ -54,6 +54,20 @@ export function notifyHodPrSubmitted(pr: PrRow): void {
     .catch((e) => console.error("hod notify PR", e));
 }
 
+/** A NEW draft PR was saved (owner 2026-12-12): tell the branch's purchasing group(s) so they can see it coming. Edits and drafts that are submitted right away stay quiet. */
+export function notifyPurchasingDraft(pr: PrRow): void {
+  const token = getPlatformChannel()?.channel_token?.trim();
+  if (!token) return;
+  const groups = purchasingGroupsOfBranch(pr.branchId);
+  if (groups.length === 0) return;
+  const card = noticeFlex({ title: "มีใบขอซื้อร่างใหม่ (ยังไม่ส่งอนุมัติ)", lines: prNoticeLines(pr, pr.vendorName ? [`ผู้ขาย ${pr.vendorName}`] : []), url: link(pr.id), button: "เปิดดูใบขอซื้อร่าง" });
+  for (const g of groups) {
+    sendLinePush(token, { to: g, messages: [card] })
+      .then((r) => { if (r && !r.ok) console.warn(`[purchasing-notify] draft ${pr.prNo}: ${r.error ?? r.status}`); })
+      .catch((e) => console.error("purchasing draft notify", e));
+  }
+}
+
 /** A PO was issued for an approved PR. Fire-and-forget. */
 export function notifyHodPoIssued(pr: PrRow, poNo: string): void {
   void notifyPoElsewhere(pr, poNo).catch((e) => console.error("po group notify", e));

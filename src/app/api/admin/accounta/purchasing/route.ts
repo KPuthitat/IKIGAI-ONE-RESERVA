@@ -16,7 +16,7 @@ import {
 } from "@/lib/purchasing";
 import { awaitingOrDecidedBy, Body, purchasingError, purchasingGate, visibleBranches } from "@/lib/purchasing-api";
 import { sendPoToSupplier, supplierGroupOf, supplierPoUrl } from "@/lib/purchase-po-doc";
-import { notifyApprovers, notifyHodPrSubmitted, notifyHodPoIssued } from "@/lib/purchase-notify";
+import { notifyApprovers, notifyHodPrSubmitted, notifyHodPoIssued, notifyPurchasingDraft } from "@/lib/purchase-notify";
 
 // Executive purchasing console (owner 2026-10-27): OPEX/CAPEX budgets and PR → approval → PO → receiving → ACCOUNTA bills.
 //   GET  ?year=YYYY            → budgets vs spend, PR list, who the viewer is
@@ -105,6 +105,7 @@ export async function POST(req: Request) {
           vendorId: d.pr.vendor_id ?? null, vendorName: d.pr.vendor_name, vatRate: d.pr.vat_rate, vatAmount: d.pr.vat_amount ?? null, payTerms: d.pr.pay_terms ?? null, creditDays: d.pr.credit_days ?? null, overBudgetReason: d.pr.over_budget_reason, memoSkipReason: d.pr.memo_skip_reason, payAccountId: d.pr.pay_account_id ?? null, department: d.pr.department, items: d.pr.items, lumpSum: d.pr.lump_amount ? { amount: d.pr.lump_amount, note: d.pr.lump_note ?? "" } : null };
         const id = d.pr.id ? (updatePr(d.pr.id, i, v), d.pr.id) : createPr(i, v);
         logPersonaAction(g.user.id, d.pr.id ? "purchasing.pr.update" : "purchasing.pr.create", id);
+        if (!d.pr.id && !d.then_submit) { const created = getPr(id); if (created) notifyPurchasingDraft(created); }
         return NextResponse.json({ ok: true, id, impact: budgetImpact(getPr(id)!) });
       }
       case "submit": {

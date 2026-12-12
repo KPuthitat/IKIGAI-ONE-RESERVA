@@ -10,7 +10,7 @@ import {
   activeDelegation, cancelDelegation, DelegationError, listForDelegate, requestDelegation, todayBkk
 } from "@/lib/pr-delegation";
 import { noticeFlex, pushIndividually } from "@/lib/special-duty-notify";
-import { notifyApprovers, notifyHodPrSubmitted } from "@/lib/purchase-notify";
+import { notifyApprovers, notifyHodPrSubmitted, notifyPurchasingDraft } from "@/lib/purchase-notify";
 
 // Staff purchasing (owner 2026-12-05). Everyone may OPEN this page; keying a purchase request needs a supervisor's
 // acknowledgement for today (or being a branch admin). The delegate keys / edits / submits PRs for the material category only
@@ -27,6 +27,7 @@ function materialCategory(): string | null {
 }
 
 const Body = z.object({
+  then_submit: z.boolean().optional(),
   action: z.enum(["request", "cancel_request", "save_pr", "submit", "receive"]),
   receive_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   note: z.string().max(300).optional(),
@@ -126,6 +127,7 @@ export async function POST(req: Request) {
         const id = d.pr.id ? (updatePr(d.pr.id, i, viewer), d.pr.id) : createPr(i, viewer);
         logPersonaAction(user.id, d.pr.id ? "purchasing.pr.update" : "purchasing.pr.create", id);
         const pr = getPr(id)!;
+        if (!d.pr.id && !d.then_submit) notifyPurchasingDraft(pr);
         return NextResponse.json({ ok: true, id, total: pr.total, quota: quotaFor(branchId) });
       }
       case "receive": {

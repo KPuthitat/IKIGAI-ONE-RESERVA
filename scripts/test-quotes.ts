@@ -72,6 +72,20 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   Q.setSoleSource("pr", direct, true, "อะไหล่แท้ของเครื่องรุ่นนี้ มีตัวแทนเดียว", V);
   ok("…but can with a sole-source reason", P.submitPr(direct, V).status === "submitted");
 
+  // a vendor we already trade with needs no rival quotes (owner 2026-12-12)
+  const mkV = (title: string, vendorId: number | null, vendorName = "") => P.createPr({ memoSkipReason: "ทดสอบ ไม่ทำ Memo", branchId: b1, category, title, vendorId, vendorName, overBudgetReason: "งบ", items: [{ description: "ของ", qty: 1, unit_price: 100 }] }, V);
+  const newV = mkV("ผู้ขายใหม่", sup);
+  ok("a vendor from the list with no history still needs quotes", Q.getCompare("pr", newV).established === null && code(() => P.submitPr(newV, V)) === "compare_required");
+  db.prepare("UPDATE inventa_suppliers SET reg_status = 'approved' WHERE id = ?").run(sup);
+  ok("…an approved (registered) vendor needs none", Q.getCompare("pr", newV).established?.reason.includes("ขึ้นทะเบียน") === true && Q.compareProblems("pr", newV).length === 0);
+  ok("…so the request can be sent", P.submitPr(newV, V).status === "submitted");
+  db.prepare("UPDATE inventa_suppliers SET reg_status = NULL WHERE id = ?").run(sup);
+  const typed = mkV("พิมพ์ชื่อเอง", null, "ร้าน A");
+  ok("a typed-in vendor name is never exempt", Q.getCompare("pr", typed).established === null);
+  db.prepare("INSERT INTO accounta_expenses (branch_id, bill_date, vendor_name, category, amount_total, review_status) VALUES (?, '2026-11-02', 'ซัพพลายเออร์ A', ?, 500, 'confirmed')").run(b1, category);
+  const withBill = mkV("มีบิลเก่า", sup);
+  ok("a vendor the branch already has a confirmed bill from needs none", Q.getCompare("pr", withBill).established?.reason.includes("บิล") === true);
+
   // funding memos and the switch
   const acct = (n: string) => Number(db.prepare("INSERT INTO accounta_cash_accounts (name, type, active) VALUES (?, 'bank', 1)").run(n).lastInsertRowid);
   const fid = M.createMemo({ kind: "funding", branchId: b1, subject: "ขอเบิกเงิน", category: "", fromAccountId: acct("SCB"), toAccountId: acct("KBANK"), amount: 20000, items: [], signerIds: [e1] }, V);

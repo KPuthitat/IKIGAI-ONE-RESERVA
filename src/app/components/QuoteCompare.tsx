@@ -76,7 +76,19 @@ export default function QuoteCompare({ scope, refId, onChanged }: { scope: "memo
   const top = ranked[0]?.score;
   const chosen = cmp.quotes.find((q) => q.id === cmp.chosenQuoteId);
   const complete = cmp.required && cmp.ready.ok;
-  const expanded = open ?? !complete;
+  const exempt = cmp.required && !!cmp.established && cmp.quotes.length === 0 && !cmp.soleSource;
+  const expanded = open ?? (!complete && !exempt);
+  if (exempt && !expanded) {
+    return (
+      <section className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3" aria-label="เปรียบเทียบใบเสนอราคา">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2"><h3 className="font-bold text-slate-800">เปรียบเทียบใบเสนอราคา</h3><span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">ไม่ต้องเทียบ</span></div>
+          <p className="mt-0.5 text-xs text-slate-600">{cmp.established!.vendorName} เป็นผู้ขายที่ซื้อขายกันอยู่แล้ว ({cmp.established!.reason}) — ส่งอนุมัติได้เลย</p>
+        </div>
+        {perms.edit && <button type="button" className="btn-secondary min-h-[40px] px-4 text-sm" onClick={() => setOpen(true)}>เทียบราคาเพิ่มเอง</button>}
+      </section>
+    );
+  }
   if (complete && !expanded) {
     const summary = cmp.soleSource ? `มีเพียงรายเดียวในตลาด — ${cmp.soleReason}` : chosen ? `เลือก ${chosen.vendorName} ฿${baht(chosen.amount)} จากใบเสนอราคา ${cmp.quotes.length} ราย` : `ใบเสนอราคา ${cmp.quotes.length} ราย`;
     return (
