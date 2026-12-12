@@ -28,6 +28,7 @@ type Dash = {
   period: LedgerPeriod; start: string; end: string; label: string;
   revenue: number; salesRevenue: number; financing: number; expense: number; net: number;
   inputVat: number; outputVat: number; vatPayable: number; vatRegistered: boolean;
+  costRule?: { pending?: { colTotal: number; cogTotal: number } };
   daysWithRevenue: number; avgPerDay: number; avgWeekday: number; avgWeekend: number;
   salesPerBillMonth: number | null; salesPerBillYear: number | null;
   forecast: number | null; categories: CatItem[]; uncategorized: number;
@@ -1465,6 +1466,23 @@ export default function LedgerDashboardClient({
             );
           })()}
           <div className="text-[11px] text-slate-400">{margin != null ? `อัตรากำไร ${margin}%` : "—"}</div>
+          {(() => {
+            // Costs that already happened but are not in the books yet (owner 2026-12-12): wages worked / payroll not posted, bills waiting for review, PRs not billed.
+            // Same estimate as the 100% rule card, so both pages agree; the profit above counts booked costs only.
+            const pend = dash.costRule?.pending;
+            const extra = pend ? Math.round((pend.colTotal + pend.cogTotal) * 100) / 100 : 0;
+            if (!pend || !(extra > 0)) return null;
+            const after = Math.round((dash.net - extra) * 100) / 100;
+            return (
+              <div className="mt-2 border-t border-slate-100 pt-2 space-y-0.5 text-[11px]">
+                <div className="text-slate-500">ต้นทุนที่เกิดแล้ว แต่ยังไม่ลงบัญชี (ประมาณ) <b className="text-slate-700">฿{fmtMoney(extra)}</b></div>
+                {pend.colTotal > 0 && <div className="text-slate-400">· ค่าแรง ฿{fmtMoney(pend.colTotal)}</div>}
+                {pend.cogTotal > 0 && <div className="text-slate-400">· ต้นทุนสินค้า/วัตถุดิบ ฿{fmtMoney(pend.cogTotal)}</div>}
+                <div className={`font-semibold ${after >= 0 ? "text-indigo-700" : "text-rose-600"}`}>กำไรหลังนับต้นทุนที่ยังไม่ลงบัญชี {after < 0 ? `(฿${fmtMoney(-after)})` : `฿${fmtMoney(after)}`}</div>
+                <div className="text-slate-400">เทียบกับยอดขาย: {dash.salesRevenue > 0 ? `${Math.round((after / dash.salesRevenue) * 1000) / 10}%` : "—"} · ตรงกับการ์ดกฎ 100% ด้านล่าง</div>
+              </div>
+            );
+          })()}
         </div>
       </div>
 
