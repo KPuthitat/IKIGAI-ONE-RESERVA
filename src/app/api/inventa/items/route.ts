@@ -76,6 +76,20 @@ export async function GET(req: Request) {
     return NextResponse.json({ ok: true, item: item ?? null });
   }
 
+  // Name search for the purchase-request line (owner 2026-12-12): type part of a name / generic name / code, get the branch's matching stock items.
+  const q = url.searchParams.get("q")?.trim();
+  if (q != null && url.searchParams.has("q")) {
+    if (q.length < 1) return NextResponse.json({ ok: true, items: [] });
+    const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    const found = db.prepare(`
+      SELECT id, name, unit, cost_price, unit_cost, item_code FROM inventa_items
+      WHERE active = 1 AND (branch_id IS ? OR branch_id = ?)
+        AND (name LIKE ? ESCAPE '\\' OR COALESCE(generic_name,'') LIKE ? ESCAPE '\\' OR COALESCE(item_code,'') LIKE ? ESCAPE '\\')
+      ORDER BY CASE WHEN name LIKE ? ESCAPE '\\' THEN 0 ELSE 1 END, name LIMIT 8
+    `).all(branchId, branchId, like, like, like, `${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+    return NextResponse.json({ ok: true, items: found });
+  }
+
   const items = db.prepare(`
     SELECT i.*, s.name AS supplier_name
     FROM inventa_items i

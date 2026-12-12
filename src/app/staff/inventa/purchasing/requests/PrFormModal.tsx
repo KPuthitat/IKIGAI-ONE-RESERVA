@@ -1,6 +1,7 @@
 "use client";
 
 import ItemCodeAdd from "@/app/components/ItemCodeAdd";
+import ItemNameInput from "./ItemNameInput";
 import ModalPortal from "@/app/components/ModalPortal";
 import { useEffect, useState } from "react";
 import { fmtMoney } from "@/lib/format";
@@ -129,7 +130,10 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
               <div className="space-y-2">
                 {rows.map((r, i) => (
                   <div key={i} className="grid grid-cols-12 gap-2 items-center">
-                    <input className="input col-span-12 sm:col-span-5" placeholder="รายการ" value={r.description} onChange={(e) => set(i, { description: e.target.value })} />
+                    <ItemNameInput className="col-span-12 sm:col-span-5" value={r.description} searchable={data.activeBranchId == null || branchId === data.activeBranchId}
+                      onText={(v) => set(i, { description: v, ...(r.itemId ? { itemId: null } : {}) })}
+                      onPick={(it) => setRows((rs) => { const dup = rs.findIndex((x, k) => k !== i && x.itemId === it.id); if (dup >= 0) return rs.map((x, k) => (k === dup ? { ...x, qty: String(n(x.qty) + 1) } : x)).filter((_, k) => k !== i);
+                        return rs.map((x, k) => (k === i ? { ...x, description: it.name, unit: it.unit, price: it.price ? String(it.price) : x.price, itemId: it.id } : x)); })} />
                     <input className="input col-span-3 sm:col-span-2 text-right" inputMode="decimal" placeholder="จำนวน" value={r.qty} onChange={(e) => set(i, { qty: e.target.value })} />
                     <input className="input col-span-3 sm:col-span-1" placeholder="หน่วย" value={r.unit} onChange={(e) => set(i, { unit: e.target.value })} />
                     <input className="input col-span-4 sm:col-span-2 text-right" inputMode="decimal" placeholder="ราคา/หน่วย" value={r.price} onChange={(e) => set(i, { price: e.target.value })} />
