@@ -107,7 +107,7 @@ export default function OtRequestClient({ days, mine, today, hasActiveBranch }: 
               <div className="font-semibold">
                 {rel.state === "open" ? `ระบบแนะนำให้ OT วันนี้${rel.slots != null ? ` ได้ ${rel.slots} คน` : ""} · ว่างอีก ${rel.left ?? "—"} ที่`
                   : rel.state === "full" ? `ระบบแนะนำให้ OT วันนี้${rel.slots != null ? ` ได้ ${rel.slots} คน` : ""} · ตอนนี้ครบแล้ว`
-                  : `เดือนนี้เกินงบค่าแรงแล้ว${rel.monthHeadroom != null && rel.monthHeadroom < 0 ? ` (เกิน ฿${Math.round(-rel.monthHeadroom).toLocaleString("th-TH")})` : ""} — ระบบแนะนำให้ OT เท่าที่จำเป็น`}
+                  : "ค่าตอบแทนใช้ครบตามงบประมาณประจำเดือนแล้ว — ระบบแนะนำให้ OT เท่าที่จำเป็น"}
               </div>
               <div className="text-xs opacity-90">
                 {rel.state === "open" ? `มีคนขอแล้ว ${rel.taken} คน · ขอก่อนได้ก่อน (ต้องให้หัวหน้าอนุมัติ)`
