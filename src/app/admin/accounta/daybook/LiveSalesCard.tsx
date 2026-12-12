@@ -6,9 +6,11 @@ import { fmtMoney } from "@/lib/format";
 
 type Live = { billCount: number; draftCount: number; draftNett: number; voidCount: number; billNett: number; capturedAt: string; note: string | null } | null;
 const DRAFT = "บิลรอชำระ (ยังไม่ปิดบิล)";
+/** "2026-12-12 14:05:33" (UTC, as SQLite stores it) → "21.05" in Bangkok time. */
+const hhmm = (utc: string) => { const d = new Date(utc.replace(" ", "T") + "Z"); const b = new Date(d.getTime() + 7 * 3600_000); return `${String(b.getUTCHours()).padStart(2, "0")}.${String(b.getUTCMinutes()).padStart(2, "0")}`; };
 const parse = (t: string) => { const n = Number(t.replace(/,/g, "")); return Number.isFinite(n) ? n : 0; };
 
-// ยอดขายสดวันนี้ (owner 2026-12-12): the POS report's bill nett by payment channel + the draft bills, keyed while the shift is open (by hand, or by Claude cowork in
+// ยอดขายปัจจุบัน (owner 2026-12-12): the POS report's bill nett by payment channel + the draft bills, keyed while the shift is open (by hand, or by Claude cowork in
 // this browser — every field has a stable name). The staff's shift close replaces it with the final numbers. Counts as sales at once, so forecasts move during the day.
 export default function LiveSalesCard({ branchId, date, channels, liveRows, onChanged }: {
   branchId: number; date: string; channels: string[]; liveRows: Array<{ channel: string | null; amount: number }>; onChanged: () => void;
@@ -56,18 +58,18 @@ export default function LiveSalesCard({ branchId, date, channels, liveRows, onCh
     } catch { setMsg({ ok: false, text: "เชื่อมต่อไม่ได้" }); } finally { setBusy(false); }
   }
   async function clear() {
-    if (!window.confirm("ล้างยอดสดของวันนี้?")) return;
+    if (!window.confirm("ล้างยอดขายปัจจุบันของวันนี้?")) return;
     setBusy(true);
     await fetch(apiUrl(`/api/accounta/live-sales?branch_id=${branchId}&date=${date}`), { method: "DELETE" });
     setBusy(false); setVals({}); setDraftN(""); setMsg({ ok: true, text: "ล้างแล้ว" }); onChanged();
   }
 
   return (
-    <section className="rounded-xl border-2 border-sky-200 bg-sky-50/40" aria-label="ยอดขายสดวันนี้" data-live-sales>
+    <section className="rounded-xl border-2 border-sky-200 bg-sky-50/40" aria-label="ยอดขายปัจจุบัน" data-live-sales>
       <button type="button" className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left" onClick={() => setOpen(!open)} aria-expanded={open}>
         <span>
-          <span className="text-sm font-bold text-slate-800">ยอดขายสดวันนี้ (ระหว่างวัน · ยังไม่ปิดกะ)</span>
-          <span className="block text-[11px] text-slate-500">{liveRows.length > 0 ? `ยอดสดล่าสุด ฿${fmtMoney(liveRows.reduce((s, r) => s + r.amount, 0))}${live ? ` · อัปเดต ${new Date(live.capturedAt.replace(" ", "T") + "Z").toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" })} น.` : ""} — ปิดกะแล้วระบบใช้ยอดปิดกะแทน` : "รอกรอก — คีย์ยอดจากรายงาน FeedMe (ยอดบิลสุทธิแยกช่องทางชำระ + บิลรอชำระ) ทุกชั่วโมง"}</span>
+          <span className="text-sm font-bold text-slate-800">ยอดขายปัจจุบัน (ระหว่างวัน · ยังไม่ปิดกะ)</span>
+          <span className="block text-[11px] text-slate-500">{liveRows.length > 0 ? `ยอดขายปัจจุบัน ฿${fmtMoney(liveRows.reduce((s, r) => s + r.amount, 0))}${live ? ` อัพเดต ${hhmm(live.capturedAt)} น.` : ""} — ปิดกะแล้วระบบใช้ยอดปิดกะแทน` : "รอกรอก — คีย์ยอดจากรายงาน FeedMe (ยอดบิลสุทธิแยกช่องทางชำระ + บิลรอชำระ) ทุกชั่วโมง"}</span>
         </span>
         <span className="text-slate-400">{open ? "▲" : "▼"}</span>
       </button>
@@ -76,11 +78,11 @@ export default function LiveSalesCard({ branchId, date, channels, liveRows, onCh
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {names.map((n) => (
               <label key={n} className="block text-[11px] text-slate-600">{n}
-                <input name={`live_${n}`} aria-label={`ยอดสด ${n}`} inputMode="decimal" className="input mt-0.5 w-full text-right font-mono" placeholder="0.00" value={vals[n] ?? ""} onChange={(e) => setVals({ ...vals, [n]: e.target.value })} />
+                <input name={`live_${n}`} aria-label={`ยอดขายปัจจุบัน ${n}`} inputMode="decimal" className="input mt-0.5 w-full text-right font-mono" placeholder="0.00" value={vals[n] ?? ""} onChange={(e) => setVals({ ...vals, [n]: e.target.value })} />
               </label>
             ))}
             <label className="block text-[11px] text-amber-800">บิลรอชำระ (Draft bill nett) — ลูกค้ายังไม่จ่าย แต่นับเป็นยอดขาย
-              <input name="live_draft_nett" aria-label="ยอดสด บิลรอชำระ (Draft bill nett)" inputMode="decimal" className="input mt-0.5 w-full text-right font-mono" placeholder="0.00" value={draftN} onChange={(e) => setDraftN(e.target.value)} />
+              <input name="live_draft_nett" aria-label="ยอดขายปัจจุบัน บิลรอชำระ (Draft bill nett)" inputMode="decimal" className="input mt-0.5 w-full text-right font-mono" placeholder="0.00" value={draftN} onChange={(e) => setDraftN(e.target.value)} />
             </label>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -90,8 +92,8 @@ export default function LiveSalesCard({ branchId, date, channels, liveRows, onCh
           </div>
           {msg && <div role="status" className={`rounded-lg px-3 py-1.5 text-sm ${msg.ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-700"}`}>{msg.text}</div>}
           <div className="flex flex-wrap gap-2">
-            <button type="button" className="btn-primary min-h-[44px] px-5 text-sm" disabled={busy || total <= 0} onClick={() => void save()}>{busy ? "กำลังบันทึก…" : "บันทึกยอดสด"}</button>
-            {liveRows.length > 0 && <button type="button" className="btn-secondary min-h-[44px] px-4 text-sm" disabled={busy} onClick={() => void clear()}>ล้างยอดสดวันนี้</button>}
+            <button type="button" className="btn-primary min-h-[44px] px-5 text-sm" disabled={busy || total <= 0} onClick={() => void save()}>{busy ? "กำลังบันทึก…" : "บันทึกยอดขายปัจจุบัน"}</button>
+            {liveRows.length > 0 && <button type="button" className="btn-secondary min-h-[44px] px-4 text-sm" disabled={busy} onClick={() => void clear()}>ล้างยอดขายปัจจุบัน</button>}
           </div>
         </div>
       )}

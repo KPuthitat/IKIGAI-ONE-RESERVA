@@ -640,7 +640,7 @@ function DayDetail({
                     <td className="py-1 px-2">
                       <div className="text-slate-700 flex items-center gap-1.5 flex-wrap">
                         {r.channel || (auto ? "ยอดขายรวม" : "—")}
-                        {liveRow && <span className="text-[9px] font-normal bg-sky-50 text-sky-700 border border-sky-200 rounded-full px-1.5 py-px">ยอดสด · ยังไม่ปิดกะ</span>}
+                        {liveRow && <span className="text-[9px] font-normal bg-sky-50 text-sky-700 border border-sky-200 rounded-full px-1.5 py-px">ยอดขายปัจจุบัน · ยังไม่ปิดกะ</span>}
                         {auto && <span className="text-[9px] font-normal bg-sky-50 text-sky-700 border border-sky-200 rounded-full px-1.5 py-px">รายการตรวจสอบหลังเลิกงาน</span>}
                         {!!r.is_outstanding && (r.settled_date
                           ? <span className="text-[9px] font-normal bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full px-1.5 py-px">รับชำระแล้ว</span>
@@ -659,7 +659,7 @@ function DayDetail({
                     </td>
                     <td className="py-1 px-2 text-right whitespace-nowrap">
                       {liveRow ? (
-                        <span className="text-[10px] text-slate-400">แก้ที่ช่องยอดสด</span>
+                        <span className="text-[10px] text-slate-400">แก้ที่ช่องยอดขายปัจจุบัน</span>
                       ) : auto ? (
                         <button type="button" onClick={() => { setPinRow(r); setRowErr(null); }} disabled={savingId === r.id}
                           className="text-[11px] text-slate-400 hover:text-rose-600 disabled:opacity-50"
