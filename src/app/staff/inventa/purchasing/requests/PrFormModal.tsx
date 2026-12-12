@@ -12,6 +12,19 @@ type Row = { description: string; qty: string; unit: string; price: string; item
 const blank = (): Row => ({ description: "", qty: "1", unit: "", price: "" });
 const n = (s: string) => { const x = Number(s.replace(/,/g, "")); return Number.isFinite(x) ? x : 0; };
 
+// VAT as a typed amount (owner 2026-12-12): part of a bill may carry VAT and part not, so the amount is free; the buttons fill the usual cases.
+function VatField({ value, onChange, subtotal }: { value: string; onChange: (v: string) => void; subtotal: number }) {
+  const seven = Math.round(subtotal * 7) / 100;
+  return (
+    <span className="inline-flex flex-wrap items-center justify-end gap-1 text-slate-500">
+      VAT ฿
+      <input className="input !w-24 !py-0.5 text-right" inputMode="decimal" placeholder="0.00" value={value} onChange={(e) => onChange(e.target.value)} />
+      <button type="button" className="chip" onClick={() => onChange("")}>ไม่มี</button>
+      <button type="button" className="chip" onClick={() => onChange(seven ? String(seven) : "")}>7% ทั้งบิล</button>
+    </span>
+  );
+}
+
 // New / edited purchase request (draft). Shows the budget effect live and asks for a reason when it would exceed the budget.
 export default function PrFormModal({ data, editId, defaultBranch, onClose, onSaved }: {
   data: Overview; editId: number | null; defaultBranch: number | undefined; onClose: () => void; onSaved: (id: number) => void;
@@ -23,7 +36,7 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
   const [category, setCategory] = useState(data.categories[0]?.name ?? "");
   const [title, setTitle] = useState(""); const [reason, setReason] = useState(""); const [needed, setNeeded] = useState("");
   const [vendorId, setVendorId] = useState<string>(""); const [vendorName, setVendorName] = useState("");
-  const [vat, setVat] = useState<0 | 7>(0); const [over, setOver] = useState("");
+  const [vatText, setVatText] = useState(""); const [over, setOver] = useState("");
   const [payAccount, setPayAccount] = useState<string>("");
   const [dept, setDept] = useState<string>("");
   // why no Memo (owner 2026-12-08): the prepared text for a new PR, the saved one when editing
@@ -42,7 +55,7 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
       if (!r.ok) { setErr(r.j.message ?? "โหลดไม่สำเร็จ"); return; }
       const { pr, items } = r.j;
       setBranchId(pr.branchId); setCategory(pr.category); setTitle(pr.title); setReason(pr.reason); setNeeded(pr.neededDate ?? "");
-      setVendorId(pr.vendorId ? String(pr.vendorId) : ""); setVendorName(pr.vendorName); setVat(pr.vatRate === 7 ? 7 : 0); setOver(pr.overBudgetReason); setPayAccount(pr.payAccountId ? String(pr.payAccountId) : ""); setDept(pr.department ?? ""); setSkip(pr.memoSkipReason?.trim() ? pr.memoSkipReason : (data.memoSkipDefault ?? ""));
+      setVendorId(pr.vendorId ? String(pr.vendorId) : ""); setVendorName(pr.vendorName); setVatText(pr.vatAmount > 0 ? String(pr.vatAmount) : ""); setOver(pr.overBudgetReason); setPayAccount(pr.payAccountId ? String(pr.payAccountId) : ""); setDept(pr.department ?? ""); setSkip(pr.memoSkipReason?.trim() ? pr.memoSkipReason : (data.memoSkipDefault ?? ""));
       setLump(!!pr.lumpSum);
       if (pr.lumpSum) { setLumpAmount(String(items[0]?.unitPrice ?? "")); setLumpNote(pr.lumpNote ?? ""); }
       setRows(items.map((i) => ({ description: i.description, qty: String(i.qty), unit: i.unit, price: String(i.unitPrice), itemId: i.inventaItemId ?? null })));
@@ -51,7 +64,7 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
   }, [editId]);
 
   const subtotal = lump ? Math.round(n(lumpAmount) * 100) / 100 : Math.round(rows.reduce((s, r) => s + n(r.qty) * n(r.price), 0) * 100) / 100;
-  const vatAmount = Math.round(subtotal * vat) / 100;
+  const vatAmount = Math.min(Math.max(0, Math.round(n(vatText) * 100) / 100), subtotal);
   const total = Math.round((subtotal + vatAmount) * 100) / 100;
   const usage = data.usage.find((u) => u.branchId === branchId && u.category === category);
   const remaining = usage?.remaining ?? 0;
@@ -66,7 +79,7 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
     try {
       const pr = {
         ...(editId ? { id: editId } : {}), branch_id: branchId, category, title, reason, needed_date: needed || null,
-        vendor_id: vendorId ? Number(vendorId) : null, vendor_name: vendorId ? undefined : vendorName, vat_rate: vat, over_budget_reason: over, memo_skip_reason: skip.trim(), pay_account_id: payAccount ? Number(payAccount) : null, department: dept,
+        vendor_id: vendorId ? Number(vendorId) : null, vendor_name: vendorId ? undefined : vendorName, vat_amount: vatAmount, over_budget_reason: over, memo_skip_reason: skip.trim(), pay_account_id: payAccount ? Number(payAccount) : null, department: dept,
         items: lump ? [] : rows.filter((r) => r.description.trim()).map((r) => ({ description: r.description, qty: n(r.qty), unit: r.unit, unit_price: n(r.price), inventa_item_id: r.itemId ?? null })),
         ...(lump ? { lump_amount: n(lumpAmount), lump_note: lumpNote } : {})
       };
@@ -153,14 +166,14 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
                 <button type="button" className="text-sm text-brand hover:underline" onClick={() => setRows((rs) => [...rs, blank()])}>+ เพิ่มรายการ</button>
                 <div className="text-sm text-right space-y-0.5">
                   <div className="text-slate-500">ก่อน VAT ฿{fmtMoney(subtotal)}</div>
-                  <label className="inline-flex items-center gap-1 text-slate-500">VAT <select className="input !w-auto !py-0.5" value={vat} onChange={(e) => setVat(Number(e.target.value) === 7 ? 7 : 0)}><option value={0}>ไม่มี</option><option value={7}>7%</option></select> ฿{fmtMoney(vatAmount)}</label>
+                  <VatField value={vatText} onChange={setVatText} subtotal={subtotal} />
                   <div className="font-bold text-slate-800">รวม ฿{fmtMoney(total)}</div>
                 </div>
               </div>
               </>)}
               {lump && (
                 <div className="text-sm text-right space-y-0.5 mt-2">
-                  <label className="inline-flex items-center gap-1 text-slate-500">VAT <select className="input !w-auto !py-0.5" value={vat} onChange={(e) => setVat(Number(e.target.value) === 7 ? 7 : 0)}><option value={0}>ไม่มี</option><option value={7}>7%</option></select> ฿{fmtMoney(vatAmount)}</label>
+                  <VatField value={vatText} onChange={setVatText} subtotal={subtotal} />
                   <div className="font-bold text-slate-800">รวม ฿{fmtMoney(total)}</div>
                 </div>
               )}

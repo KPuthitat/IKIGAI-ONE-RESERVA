@@ -22,13 +22,14 @@ export type PrStatus = "draft" | "submitted" | "approved" | "rejected" | "ordere
 
 export type PurchasingErrorCode =
   | "not_found" | "forbidden" | "bad_status" | "no_items" | "invalid_item" | "invalid_category" | "invalid_vendor" | "invalid_amount"
-  | "over_budget_reason_required" | "memo_skip_reason_required" | "reject_note_required" | "own_request" | "not_authorised" | "over_limit" | "bad_capacity" | "invalid_department" | "bill_invalid" | "bill_taken" | "no_bills" | "invalid_branch" | "compare_required" | "receive_diff_reason_required" | "invoice_invalid" | "invoice_duplicate" | "receive_empty" | "lump_invalid";
+  | "over_budget_reason_required" | "memo_skip_reason_required" | "reject_note_required" | "own_request" | "not_authorised" | "over_limit" | "bad_capacity" | "invalid_department" | "bill_invalid" | "invalid_vat" | "bill_taken" | "no_bills" | "invalid_branch" | "compare_required" | "receive_diff_reason_required" | "invoice_invalid" | "invoice_duplicate" | "receive_empty" | "lump_invalid";
 export class PurchasingError extends Error { constructor(public code: PurchasingErrorCode, public detail?: string) { super(code); } }
 export const PURCHASING_ERROR_TH: Record<PurchasingErrorCode, string> = {
   not_found: "ไม่พบรายการ",
   receive_diff_reason_required: "จำนวนที่รับหรือยอดตามใบกำกับไม่ตรงกับใบขอซื้อ ต้องเขียนเหตุผลก่อนบันทึก",
   invoice_invalid: "ข้อมูลใบกำกับภาษีไม่ถูกต้อง (ต้องมีเลขที่เอกสารถ้าเป็นใบกำกับภาษี วันที่ต้องเป็นวันจริงและไม่เกินวันนี้)",
   invoice_duplicate: "มีบิลเลขที่นี้ของผู้ขายรายนี้ในบัญชีแล้ว (กันบันทึกซ้ำ)",
+  invalid_vat: "ยอด VAT ต้องไม่ติดลบ และไม่เกินยอดก่อน VAT",
   lump_invalid: "ใบขอซื้อแบบใส่ยอดรวมต้องเลือก/ระบุผู้ขาย ใส่ยอดเงินมากกว่า 0 และพิมพ์รายละเอียดอย่างน้อย 5 ตัวอักษร",
   receive_empty: "ยอดรวมที่รับเป็นศูนย์ — ถ้าไม่ได้รับของให้ยกเลิกใบขอซื้อแทน",
   forbidden: "ไม่มีสิทธิ์ทำรายการนี้",
@@ -186,7 +187,7 @@ export function usageOf(year: number, branchId: number, category: string): Budge
 export type PrItemInput = { description: string; qty: number; unit?: string; unit_price: number; inventa_item_id?: number | null };
 export type PrInput = {
   branchId: number; category: string; title: string; reason?: string; neededDate?: string | null;
-  vendorId?: number | null; vendorName?: string; vatRate?: number; overBudgetReason?: string; payAccountId?: number | null; items: PrItemInput[];
+  vendorId?: number | null; vendorName?: string; vatRate?: number; vatAmount?: number | null; overBudgetReason?: string; payAccountId?: number | null; items: PrItemInput[];
   /** Why no Memo (owner 2026-12-08). Needed to submit a PR that is not opened from a memo. */
   memoSkipReason?: string;
   /** The department on the branch's org chart this PR is for (empty = not specified). */
@@ -276,9 +277,12 @@ function prepare(input: PrInput, viewer: Viewer) {
   const items = lump
     ? cleanItems([{ description: title.slice(0, 200), qty: 1, unit: "ยอดรวม", unit_price: Number(lump.amount) }])
     : cleanItems(input.items);
-  const vatRate = input.vatRate === 7 ? 7 : 0;
   const subtotal = round2(items.reduce((s, i) => s + i.amount, 0));
-  const vatAmount = round2(subtotal * vatRate / 100);
+  // VAT is a typed amount (owner 2026-12-12: some lines of one bill carry VAT and some do not); the old 7% choice still works and just fills the amount.
+  const typed = input.vatAmount != null && Number.isFinite(Number(input.vatAmount)) ? round2(Number(input.vatAmount)) : null;
+  if (typed != null && (typed < 0 || typed > subtotal)) throw new PurchasingError("invalid_vat");
+  const vatAmount = typed ?? round2(subtotal * (input.vatRate === 7 ? 7 : 0) / 100);
+  const vatRate = vatAmount > 0 ? 7 : 0;   // legacy flag: "this request carries VAT"
   let vendorName = (input.vendorName ?? "").trim();
   let vendorId: number | null = input.vendorId ?? null;
   if (vendorId != null) {
@@ -618,7 +622,7 @@ export function receiveWithInvoice(prId: number, input: ReceiveInvoiceInput, vie
     return { ...i, gotQty: round2(qty), gotPrice: round2(price), gotAmount: round2(qty * price) };
   });
   const subtotal = round2(checked.reduce((s, c) => s + c.gotAmount, 0));
-  const vat = cur.vatRate === 7 ? round2(subtotal * 0.07) : 0;
+  const vat = cur.vatAmount > 0 && cur.subtotal > 0 ? round2(subtotal * cur.vatAmount / cur.subtotal) : 0;   // the request's own VAT share, scaled to what was received
   const total = round2(subtotal + vat);
   if (!(total > 0)) throw new PurchasingError("receive_empty");
   const difference = round2(total - cur.total);
