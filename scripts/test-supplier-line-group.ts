@@ -44,6 +44,8 @@ process.env.DATABASE_PATH = TMP;
   ok("PDF data carries the PO number, the vendor, the buyer company and the lines", internal.poNo === `PO-2026-${a}` && internal.supplierName === "ร้านลุงสม" && internal.buyerName === "บริษัททดสอบ" && internal.lines.length === 1 && internal.lines[0].item_code === "PK01" && internal.lines[0].order_qty === 10);
   ok("the vendor copy hides the cost, the internal copy keeps it", vendor.hideCost === true && internal.hideCost === false);
   ok("a lump-sum PO prints its typed description as the note", /หมูสามชั้นตามที่ตกลง/.test(D.poPdfData(b, true)!.note ?? ""));
+  db.prepare("UPDATE purchase_requests SET pay_terms = 'credit', credit_days = 30 WHERE id = ?").run(b);
+  ok("the payment terms are printed on the PO (and so in the vendor LINE message)", /เงื่อนไขชำระเงิน: เครดิต 30 วัน/.test(D.poPdfData(b, true)!.note ?? ""));
   const pdf = await generatePoPdf(vendor);
   ok("a real PDF is produced", pdf.length > 1000 && pdf.subarray(0, 4).toString() === "%PDF");
   ok("no OA configured → sending to the vendor's LINE group is a quiet false", (await D.sendPoToSupplier(a)) === false);

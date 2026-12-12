@@ -1,6 +1,7 @@
 // The purchase order as a DOCUMENT (owner 2026-12-11: "เมื่ออนุมัติ PR แล้วก็จะออก PO … ลิงค์ส่งให้ผู้ขาย หรือลิงค์สร้าง PDF ควรจะอยู่ในหน้านี้เลย — ระบบเก่าทิ้งทั้งหมด").
 // Everything the old INVENTA order page offered for sending a PO to a vendor now hangs off the new purchase_orders row: a PDF (internal copy with prices,
 // vendor copy without), a public share link (random token, no login) and a LINE card to the vendor's LINE group. Pure server helpers.
+import { isPayTerms, payTermsLabel } from "@/lib/pay-terms";
 import { randomBytes } from "node:crypto";
 import { getDb } from "./db";
 import { sendLinePush } from "./line";
@@ -42,7 +43,8 @@ export function poPdfData(prId: number, hideCost: boolean): PoPdfData | null {
   const company = pr.company_id ? db.prepare("SELECT name_th, tax_id, address, phone FROM companies WHERE id = ?").get(pr.company_id as number) as { name_th: string; tax_id: string | null; address: string | null; phone: string | null } | undefined : undefined;
   const lines = db.prepare(`SELECT l.description, l.qty, l.unit, l.unit_price, i.item_code FROM purchase_request_items l LEFT JOIN inventa_items i ON i.id = l.inventa_item_id WHERE l.pr_id = ? ORDER BY l.line_no`).all(prId) as Array<{ description: string; qty: number; unit: string; unit_price: number; item_code: string | null }>;
   const pre = (p: unknown, n: unknown) => `${(p as string | null) ?? ""}${(n as string | null) ?? ""}`.trim() || null;
-  const notes = [pr.lump_sum === 1 ? (pr.lump_note as string) : "", po.expected_date ? `กำหนดส่ง ${po.expected_date}` : "", po.note].filter((x) => x && String(x).trim()).join(" · ");
+  const terms = isPayTerms(pr.pay_terms) ? `เงื่อนไขชำระเงิน: ${payTermsLabel(pr.pay_terms, pr.credit_days as number | null)}` : "";
+  const notes = [pr.lump_sum === 1 ? (pr.lump_note as string) : "", terms, po.expected_date ? `กำหนดส่ง ${po.expected_date}` : "", po.note].filter((x) => x && String(x).trim()).join(" · ");
   return {
     orderId: 0, poNo: po.po_no, status: PR_STATUS_TH[pr.status as string] ?? String(pr.status), createdAtIso: po.issued_at.replace(" ", "T") + "Z", note: notes || null,
     requesterName: pre(pr.requester_prefix, pr.requester), approverName: pr.decided_by ? pre(pr.decider_prefix, pr.decider) : null,
