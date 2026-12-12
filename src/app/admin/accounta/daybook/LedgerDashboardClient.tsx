@@ -28,6 +28,7 @@ type Dash = {
   period: LedgerPeriod; start: string; end: string; label: string;
   revenue: number; salesRevenue: number; financing: number; expense: number; net: number;
   inputVat: number; outputVat: number; vatPayable: number; vatRegistered: boolean;
+  costRule?: { pending?: { colTotal: number; cogTotal: number } };
   daysWithRevenue: number; avgPerDay: number; avgWeekday: number; avgWeekend: number;
   salesPerBillMonth: number | null; salesPerBillYear: number | null;
   forecast: number | null; categories: CatItem[]; uncategorized: number;
@@ -1465,6 +1466,24 @@ export default function LedgerDashboardClient({
             );
           })()}
           <div className="text-[11px] text-slate-400">{margin != null ? `อัตรากำไร ${margin}%` : "—"}</div>
+          {(() => {
+            // Costs that already happened but are not in the books yet (owner 2026-12-12): wages worked / payroll not posted, bills waiting for review, PRs not billed.
+            // Same estimate as the 100% rule card, so both pages agree; the profit above counts booked costs only.
+            const pend = dash.costRule?.pending;
+            const extra = pend ? Math.round((pend.colTotal + pend.cogTotal) * 100) / 100 : 0;
+            if (!pend || !(extra > 0)) return null;
+            const after = Math.round((dash.net - extra) * 100) / 100;
+            return (
+              <div className="mt-2 rounded-lg bg-slate-50 p-2 text-[11px] space-y-1">
+                <div className="flex justify-between gap-2 text-slate-500"><span>กำไรตามบัญชี (เฉพาะที่ลงบัญชีแล้ว)</span><span className="tabular-nums">{dash.net < 0 ? `(฿${fmtMoney(-dash.net)})` : `฿${fmtMoney(dash.net)}`}</span></div>
+                <div className="flex justify-between gap-2 text-rose-700"><span>− ต้นทุนที่เกิดแล้ว ยังไม่ลงบัญชี (ประมาณ)</span><span className="tabular-nums">฿{fmtMoney(extra)}</span></div>
+                {pend.colTotal > 0 && <div className="flex justify-between gap-2 pl-3 text-slate-400"><span>ค่าแรง</span><span className="tabular-nums">฿{fmtMoney(pend.colTotal)}</span></div>}
+                {pend.cogTotal > 0 && <div className="flex justify-between gap-2 pl-3 text-slate-400"><span>ต้นทุนสินค้า/วัตถุดิบ</span><span className="tabular-nums">฿{fmtMoney(pend.cogTotal)}</span></div>}
+                <div className={`flex justify-between gap-2 border-t border-slate-200 pt-1 font-bold ${after >= 0 ? "text-indigo-700" : "text-rose-600"}`}><span>= กำไรจริงโดยประมาณ (ต้นทุนครบ)</span><span className="tabular-nums">{after < 0 ? `(฿${fmtMoney(-after)})` : `฿${fmtMoney(after)}`}{dash.salesRevenue > 0 ? ` · ${Math.round((after / dash.salesRevenue) * 1000) / 10}%` : ""}</span></div>
+                <div className="text-slate-400">ตัวเลขใหญ่ด้านบนนับเฉพาะบิลที่ลงบัญชีแล้ว · การ์ดกฎ 100% ใช้กำไรแบบ &quot;ต้นทุนครบ&quot; (บรรทัดสุดท้าย) พอลงบัญชีจริง ยอดค้างจะหายไปเอง</div>
+              </div>
+            );
+          })()}
         </div>
       </div>
 
@@ -1551,32 +1570,22 @@ export default function LedgerDashboardClient({
         </div>
 
         <div className="card space-y-2">
-          <div className="text-sm font-bold text-slate-800">รายจ่ายแยกตามหมวด</div>
+          <div><div className="text-sm font-bold text-slate-800">รายจ่ายแยกตามหมวด</div><div className="text-[11px] text-slate-400">% = สัดส่วนของรายจ่ายทั้งหมด (สัดส่วนต่อยอดขายดูที่การ์ดกฎ 100% ด้านบน)</div></div>
           {expenseTop.length === 0 ? (
             <p className="text-xs text-slate-400">ไม่พบรายการรายจ่ายในช่วงเวลานี้</p>
           ) : (
             <div className="flex items-center gap-4">
               {chartsReady ? <Donut items={expenseTop} /> : <div style={{ width: 132, height: 132 }} className="shrink-0" />}
               <div className="flex-1 space-y-1 min-w-0">
-                {/* Secondary, muted %: this category as a share of the SALES of the SAME period shown (owner 2026-12-08: "% ไม่ตรง" — it used the
-                    current month's sales-to-date for every period, so September's costs were divided by December's sales = 202%). */}
+                {/* Share of the TOTAL EXPENSE only (owner 2026-12-12): the % of sales per category is on the 100% rule card above, so it is not repeated here. */}
                 {expenseTop.map((c, i) => {
                   const pct = dash.expense > 0 ? Math.round((c.amount / dash.expense) * 100) : 0;
-                  const pctSales = dash.salesRevenue > 0 ? (c.amount / dash.salesRevenue) * 100 : null;
-                  const pctLabel = "ต่อยอดขาย";
                   return (
                     <div key={c.label} className="flex items-center gap-2 text-xs">
                       <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: DONUT_COLORS[i % DONUT_COLORS.length] }} />
                       <span className="text-slate-600 truncate flex-1">{c.label}</span>
                       <span className="font-mono text-slate-800 shrink-0">฿{fmtMoney(c.amount)}</span>
-                      <span className="w-14 text-right shrink-0 leading-tight">
-                        <span className="block font-mono text-slate-400">{pct}%</span>
-                        {pctSales != null && (
-                          <span className="block font-mono text-[9px] text-slate-300">
-                            {pctLabel} {pctSales < 10 ? pctSales.toFixed(1) : Math.round(pctSales)}%
-                          </span>
-                        )}
-                      </span>
+                      <span className="w-12 text-right shrink-0 font-mono text-slate-400" title="สัดส่วนของรายจ่ายทั้งหมด">{pct}%</span>
                     </div>
                   );
                 })}

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import PeriodNav from "./PeriodNav";
 import CostRuleBar from "./CostRuleBar";
+import MonthSignals from "./MonthSignals";
 import Link from "next/link";
 import { requirePermission } from "@/lib/auth";
 import { getDb } from "@/lib/db";
@@ -352,26 +353,8 @@ export default function DaybookPage({
       </div>
       <PeriodNav period={period} anchor={anchor} start={dash.start} end={dash.end} />
       <CostRuleBar rule={dash.costRule} label={dash.label} forecastSales={dash.period === "month" ? dash.forecast : null} />
-      {salesTarget.hasTarget ? (
-        <SalesTargetCard st={salesTarget} />
-      ) : (
-        <MetricEmptyCard
-          icon="target"
-          title="ยอดขายเทียบเป้าเดือนนี้"
-          message="ยังไม่ได้ตั้งเป้ายอดขายรายเดือนของสาขานี้ — ตั้งเป้าเพื่อดูความคืบหน้าเทียบเป้าแบบเดียวกับสาขาอื่น"
-          ctaHref="/admin/persona/settings"
-          ctaLabel="ตั้งเป้ายอดขายของสาขานี้"
-        />
-      )}
-      {breakEven.hasData ? (
-        <BreakEvenCard be={breakEven} />
-      ) : (
-        <MetricEmptyCard
-          icon="scale"
-          title="จุดคุ้มทุนเดือนนี้"
-          message="ยังคำนวณจุดคุ้มทุนไม่ได้ — ต้องมีข้อมูลรายรับ/รายจ่ายสะสมของสาขานี้ก่อน (อย่างน้อย 1 เดือนที่มียอดขาย และมีต้นทุนคงที่ในบัญชี) แล้วการ์ดจะขึ้นเอง"
-        />
-      )}
+      {/* the raw-material quota keeps its own detailed card below, so it is not repeated in this strip */}
+      <MonthSignals target={salesTarget} breakEven={breakEven} quota={null} />
       <MoveRowProvider branches={moveBranches} currentBranchId={branchId}>
         <LedgerDashboardClient dash={dash} expenses={expenses} period={period} anchor={anchor}
         monthly={monthly} trendYear={trendYear} payables={payables}
