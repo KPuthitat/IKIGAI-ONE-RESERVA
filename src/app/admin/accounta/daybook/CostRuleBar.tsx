@@ -56,20 +56,20 @@ export default function CostRuleBar({ rule, label, compact = false, href, note, 
             : <div className="text-sm font-bold text-slate-800">กฎ 100% · ยอดขายไปอยู่ที่ไหนบ้าง</div>}
           <div className="text-[11px] text-slate-500">{compact ? `ยอดขาย ฿${fmtMoney(sales)}${note ? ` · ${note}` : ""}` : `${label} · ${useForecast ? "ยอดขายคาดการณ์" : "ยอดขาย"} ฿${fmtMoney(sales)} = 100% = ต้นทุนทุกหมวด + กำไร`}</div>
           {hasPending && (
-            <div className="mt-1.5 mr-2 inline-flex rounded-lg border border-slate-200 p-0.5 text-[11px]" role="group" aria-label="เลือกต้นทุนที่นับ">
-              <button type="button" aria-pressed={!complete} onClick={() => setCost("booked")} className={`rounded-md px-2.5 py-1 font-semibold ${!complete ? "bg-brand text-white" : "text-slate-600"}`}>ต้นทุนที่ลงบัญชีแล้ว</button>
-              <button type="button" aria-pressed={complete} onClick={() => setCost("complete")} className={`rounded-md px-2.5 py-1 font-semibold ${complete ? "bg-brand text-white" : "text-slate-600"}`}>รวมที่ยังไม่ลงบัญชี (ครบ)</button>
+            <div className="mt-2 flex w-full rounded-lg border border-slate-200 p-0.5 text-xs sm:inline-flex sm:w-auto sm:text-[11px] sm:mr-2" role="group" aria-label="เลือกต้นทุนที่นับ">
+              <button type="button" aria-pressed={!complete} onClick={() => setCost("booked")} className={`min-h-[40px] flex-1 rounded-md px-2 py-1 text-center font-semibold leading-tight sm:min-h-0 sm:flex-none sm:px-2.5 ${!complete ? "bg-brand text-white" : "text-slate-600"}`}>ลงบัญชีแล้ว</button>
+              <button type="button" aria-pressed={complete} onClick={() => setCost("complete")} className={`min-h-[40px] flex-1 rounded-md px-2 py-1 text-center font-semibold leading-tight sm:min-h-0 sm:flex-none sm:px-2.5 ${complete ? "bg-brand text-white" : "text-slate-600"}`}>รวมที่ยังไม่ลงบัญชี<span className="hidden sm:inline"> (ครบ)</span></button>
             </div>
           )}
           {canForecast && (
-            <div className="mt-1.5 inline-flex rounded-lg border border-slate-200 p-0.5 text-[11px]" role="group" aria-label="เลือกยอดขายที่ใช้เป็น 100%">
-              <button type="button" aria-pressed={!useForecast} onClick={() => setMode("actual")} className={`rounded-md px-2.5 py-1 font-semibold ${!useForecast ? "bg-brand text-white" : "text-slate-600"}`}>เทียบยอดขายปัจจุบัน ฿{fmtMoney(rule.sales)}</button>
-              <button type="button" aria-pressed={useForecast} onClick={() => setMode("forecast")} className={`rounded-md px-2.5 py-1 font-semibold ${useForecast ? "bg-brand text-white" : "text-slate-600"}`}>เทียบยอดขายคาดการณ์ ฿{fmtMoney(forecastSales!)}</button>
+            <div className="mt-2 flex w-full rounded-lg border border-slate-200 p-0.5 text-xs sm:inline-flex sm:w-auto sm:text-[11px]" role="group" aria-label="เลือกยอดขายที่ใช้เป็น 100%">
+              <button type="button" aria-pressed={!useForecast} onClick={() => setMode("actual")} className={`min-h-[40px] flex-1 rounded-md px-2 py-1 text-center font-semibold leading-tight sm:min-h-0 sm:flex-none sm:px-2.5 ${!useForecast ? "bg-brand text-white" : "text-slate-600"}`}>ยอดขายปัจจุบัน<span className="block sm:inline"> ฿{fmtMoney(rule.sales)}</span></button>
+              <button type="button" aria-pressed={useForecast} onClick={() => setMode("forecast")} className={`min-h-[40px] flex-1 rounded-md px-2 py-1 text-center font-semibold leading-tight sm:min-h-0 sm:flex-none sm:px-2.5 ${useForecast ? "bg-brand text-white" : "text-slate-600"}`}>ยอดขายคาดการณ์<span className="block sm:inline"> ฿{fmtMoney(forecastSales!)}</span></button>
             </div>
           )}
         </div>
         {sales > 0 && (
-          <div className={`text-right ${loss ? "text-rose-700" : "text-emerald-700"}`}>
+          <div className={`w-full text-left sm:w-auto sm:text-right ${loss ? "text-rose-700" : "text-emerald-700"}`}>
             <div className="text-[11px]">{loss ? "ขาดทุน (ต้นทุนเกิน 100%)" : "กำไรคงเหลือ"}</div>
             <div className="text-2xl font-bold tabular-nums">{pct1(profitPct)} <span className="text-sm font-medium">฿{fmtMoney(profit)}</span></div>
           </div>
@@ -109,11 +109,13 @@ export default function CostRuleBar({ rule, label, compact = false, href, note, 
 
           {!compact && <div className="space-y-1">
             {bar.map((s) => (
-              <div key={s.key} className="flex items-center gap-2 text-sm">
+              <div key={s.key} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
                 <span className="inline-block w-3 h-3 rounded-sm shrink-0" style={{ background: s.color }} />
-                <span className="flex-1 min-w-0 truncate text-slate-700">{s.label}</span>
-                <span className="text-[11px] text-slate-400 shrink-0">{s.targetMin != null || s.targetMax != null ? `เป้า ${s.targetMin ?? 0}–${s.targetMax ?? "∞"}%` : ""}</span>
-                {STATUS[s.status].t && <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${STATUS[s.status].c} shrink-0`}>{STATUS[s.status].t}</span>}
+                <span className="min-w-0 flex-1 text-slate-700 sm:truncate">{s.label}</span>
+                <span className="order-last flex w-full items-center gap-2 pl-5 sm:order-none sm:w-auto sm:pl-0">
+                  <span className="text-[11px] text-slate-400 shrink-0">{s.targetMin != null || s.targetMax != null ? `เป้า ${s.targetMin ?? 0}–${s.targetMax ?? "∞"}%` : ""}</span>
+                  {STATUS[s.status].t && <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${STATUS[s.status].c} shrink-0`}>{STATUS[s.status].t}</span>}
+                </span>
                 <span className="font-mono tabular-nums w-14 text-right shrink-0">{pct1(s.pct)}</span>
                 <span className="font-mono tabular-nums text-slate-500 w-24 text-right shrink-0">฿{fmtMoney(s.amount)}</span>
               </div>

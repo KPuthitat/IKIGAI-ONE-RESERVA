@@ -79,8 +79,8 @@ export default function ActionBar({
 
   if (!ctx?.target) return null;
   return createPortal(
-    <div className="flex items-center gap-3 px-4 py-3">
-      {left && <div className="min-w-0 flex-1 text-sm text-slate-500 truncate">{left}</div>}
+    <div className="flex items-center gap-2 px-3 py-3 sm:gap-3 sm:px-4">
+      {left && <div className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-xs text-slate-500 sm:text-sm">{left}</div>}
       {!left && <div className="flex-1" />}
       <div className="flex items-center gap-2 flex-shrink-0">{children}</div>
     </div>,
