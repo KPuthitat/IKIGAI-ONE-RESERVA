@@ -2,10 +2,10 @@
 // the goods receipt so the ACCOUNTA expense lands as paid / on credit / on the pay cycle without retyping.
 export type PayTerms = "advance" | "cod" | "credit" | "cycle";
 export const PAY_TERMS: Array<{ key: PayTerms; label: string; hint: string }> = [
-  { key: "advance", label: "จ่ายล่วงหน้า (จ่ายแล้ว)", hint: "โอน/จ่ายก่อนของมาถึง" },
-  { key: "cod", label: "จ่ายเมื่อรับของ (COD)", hint: "จ่ายวันที่รับของ" },
+  { key: "advance", label: "ชำระล่วงหน้า (ชำระแล้ว)", hint: "โอน/ชำระก่อนของมาถึง" },
+  { key: "cod", label: "ชำระเมื่อรับของ (COD)", hint: "ชำระวันที่รับของ" },
   { key: "credit", label: "เครดิต (กี่วัน)", hint: "ครบกำหนดนับจากวันที่ในบิล" },
-  { key: "cycle", label: "จ่ายตามรอบของผู้ขาย", hint: "รวมจ่ายในรอบจ่ายถัดไป" }
+  { key: "cycle", label: "ชำระตามรอบของผู้ขาย", hint: "รวมชำระในรอบชำระถัดไป" }
 ];
 export const isPayTerms = (v: unknown): v is PayTerms => v === "advance" || v === "cod" || v === "credit" || v === "cycle";
 export const payTermsLabel = (t: PayTerms | null | undefined, days?: number | null): string =>
