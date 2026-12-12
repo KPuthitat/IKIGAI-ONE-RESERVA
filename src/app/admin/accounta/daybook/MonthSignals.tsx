@@ -49,10 +49,10 @@ export default function MonthSignals({ target, breakEven, quota }: { target: Sal
   return (
     <section aria-label="ตัวชี้วัดเดือนนี้" className="space-y-2">
       <div>
-        <h2 className="text-sm font-bold text-slate-800">ตัวชี้วัดเดือนนี้ · เป้า · จุดคุ้มทุน · โควตาซื้อของ</h2>
-        <p className="text-[11px] text-slate-500">การ์ดกฎ 100% ด้านบนดู &quot;ยอดขายถูกใช้ไปกับอะไร (สัดส่วนต้นทุน)&quot; · แถวนี้ดู &quot;ตอนนี้ขายถึงเป้า/คุ้มทุนหรือยัง และซื้อของได้อีกเท่าไร&quot; — ช่องที่มีกรอบเด่นคือเรื่องที่ควรดูก่อน</p>
+        <h2 className="text-sm font-bold text-slate-800">ตัวชี้วัดเดือนนี้ · เป้ายอดขาย · จุดคุ้มทุน</h2>
+        <p className="text-[11px] text-slate-500">การ์ดกฎ 100% ด้านบนดู &quot;ยอดขายถูกใช้ไปกับอะไร (สัดส่วนต้นทุน)&quot; · แถวนี้ดู &quot;ตอนนี้ขายถึงเป้า/คุ้มทุนหรือยัง &quot; — ช่องที่มีกรอบเด่นคือเรื่องที่ควรดูก่อน</p>
       </div>
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {sigs.map((s) => <Tile key={s.key} s={s} lead={lead?.key === s.key && s.rank >= 0} />)}
       </div>
     </section>

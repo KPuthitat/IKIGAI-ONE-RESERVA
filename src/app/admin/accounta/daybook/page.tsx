@@ -353,7 +353,8 @@ export default function DaybookPage({
       </div>
       <PeriodNav period={period} anchor={anchor} start={dash.start} end={dash.end} />
       <CostRuleBar rule={dash.costRule} label={dash.label} forecastSales={dash.period === "month" ? dash.forecast : null} />
-      <MonthSignals target={salesTarget} breakEven={breakEven} quota={materialQuota} />
+      {/* the raw-material quota keeps its own detailed card below, so it is not repeated in this strip */}
+      <MonthSignals target={salesTarget} breakEven={breakEven} quota={null} />
       <MoveRowProvider branches={moveBranches} currentBranchId={branchId}>
         <LedgerDashboardClient dash={dash} expenses={expenses} period={period} anchor={anchor}
         monthly={monthly} trendYear={trendYear} payables={payables}
