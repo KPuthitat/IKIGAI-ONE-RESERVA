@@ -3,7 +3,7 @@ export type PrStatus = "draft" | "submitted" | "approved" | "rejected" | "ordere
 export type Usage = { branchId: number; category: string; kind: Kind; budget: number; actual: number; committed: number; remaining: number; derived?: boolean; scope?: "year" | "month"; ym?: string; calc?: { forecast: number; forecastSource: string; pct: number; mtd: number } };
 export type Pr = {
   id: number; prNo: string; branchId: number; branchName: string; kind: Kind; category: string; title: string; reason: string; neededDate: string | null;
-  status: PrStatus; vendorId: number | null; vendorName: string; vatRate: number; subtotal: number; vatAmount: number; total: number;
+  status: PrStatus; vendorId: number | null; vendorName: string; vatRate: number; subtotal: number; vatAmount: number; total: number; payTerms?: "advance" | "cod" | "credit" | "cycle" | null; creditDays?: number | null;
   overBudget: boolean; overBudgetReason: string; requestedBy: number; requestedByName: string; submittedAt: string | null;
   decidedBy: number | null; decidedByName: string | null; decidedAt: string | null; decisionNote: string; createdAt: string; poNo: string | null;
   payAccountId: number | null; payAccountName: string | null; memoId: number | null; delegatedFor?: number | null; delegatedForName?: string | null; memoSkipReason?: string; department?: string; lumpSum?: boolean; lumpNote?: string;
@@ -13,7 +13,7 @@ export type Bill = { expenseId: number; billDate: string; vendorName: string; de
 export type Po = { poNo: string; vendorName: string; total: number; expectedDate: string | null; note: string; issuedAt: string; receivedAt: string | null; receiveNote: string; stockAppliedAt: string | null; invoiceNo?: string | null; invoiceDate?: string | null; invoiceTotal?: number | null; receiveDiffReason?: string | null };
 export type Overview = {
   year: number; activeBranchId?: number | null; me: { userId: number; isApprover: boolean; isSuperAdmin?: boolean; adminBranchIds: number[]; positionOnly?: boolean };
-  branches: Array<{ id: number; name: string }>; departments?: Record<number, string[]>; vendors: Record<number, Array<{ id: number; name: string }>>;
+  branches: Array<{ id: number; name: string }>; departments?: Record<number, string[]>; vendors: Record<number, Array<{ id: number; name: string; creditDays?: number | null }>>;
   categories: Array<{ name: string; kind: Kind }>; usage: Usage[]; prs: Pr[];
   accounts: Array<{ id: number; name: string; last4: string | null; purpose: string | null }>;
   /** The prepared text for "why no Memo" (owner 2026-12-08). */

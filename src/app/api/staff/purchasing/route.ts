@@ -121,7 +121,7 @@ export async function POST(req: Request) {
         // This page keys material (GD) PRs only — an admin of the branch has the full page under ACCOUNTA.
         const i: PrInput = {
           branchId, category: cat ?? d.pr.category, title: d.pr.title, reason: d.pr.reason, neededDate: d.pr.needed_date ?? null,
-          vendorId: d.pr.vendor_id ?? null, vendorName: d.pr.vendor_name, vatRate: d.pr.vat_rate, vatAmount: d.pr.vat_amount ?? null, overBudgetReason: d.pr.over_budget_reason, memoSkipReason: d.pr.memo_skip_reason, payAccountId: null, items: d.pr.items, lumpSum: d.pr.lump_amount ? { amount: d.pr.lump_amount, note: d.pr.lump_note ?? "" } : null
+          vendorId: d.pr.vendor_id ?? null, vendorName: d.pr.vendor_name, vatRate: d.pr.vat_rate, vatAmount: d.pr.vat_amount ?? null, payTerms: d.pr.pay_terms ?? null, creditDays: d.pr.credit_days ?? null, overBudgetReason: d.pr.over_budget_reason, memoSkipReason: d.pr.memo_skip_reason, payAccountId: null, items: d.pr.items, lumpSum: d.pr.lump_amount ? { amount: d.pr.lump_amount, note: d.pr.lump_note ?? "" } : null
         };
         const id = d.pr.id ? (updatePr(d.pr.id, i, viewer), d.pr.id) : createPr(i, viewer);
         logPersonaAction(user.id, d.pr.id ? "purchasing.pr.update" : "purchasing.pr.create", id);

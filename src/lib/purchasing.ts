@@ -7,6 +7,7 @@
 //    except super_admin). PO / receiving / bill-linking are done by the branch's admins or an approver.
 //  • Spend commitments: submitted / approved / ordered / received PRs count against the budget until their bills are
 //    linked (closed) — from then on the ACCOUNTA bills are the actual spend, so nothing is counted twice.
+import { isPayTerms, type PayTerms } from "./pay-terms";
 import { getDb } from "./db";
 import { addStockQty, onHandQty } from "./inventa-stock";
 import { compareProblems } from "./quotes";
@@ -22,13 +23,14 @@ export type PrStatus = "draft" | "submitted" | "approved" | "rejected" | "ordere
 
 export type PurchasingErrorCode =
   | "not_found" | "forbidden" | "bad_status" | "no_items" | "invalid_item" | "invalid_category" | "invalid_vendor" | "invalid_amount"
-  | "over_budget_reason_required" | "memo_skip_reason_required" | "reject_note_required" | "own_request" | "not_authorised" | "over_limit" | "bad_capacity" | "invalid_department" | "bill_invalid" | "invalid_vat" | "bill_taken" | "no_bills" | "invalid_branch" | "compare_required" | "receive_diff_reason_required" | "invoice_invalid" | "invoice_duplicate" | "receive_empty" | "lump_invalid";
+  | "over_budget_reason_required" | "memo_skip_reason_required" | "reject_note_required" | "own_request" | "not_authorised" | "over_limit" | "bad_capacity" | "invalid_department" | "bill_invalid" | "invalid_vat" | "invalid_terms" | "bill_taken" | "no_bills" | "invalid_branch" | "compare_required" | "receive_diff_reason_required" | "invoice_invalid" | "invoice_duplicate" | "receive_empty" | "lump_invalid";
 export class PurchasingError extends Error { constructor(public code: PurchasingErrorCode, public detail?: string) { super(code); } }
 export const PURCHASING_ERROR_TH: Record<PurchasingErrorCode, string> = {
   not_found: "ไม่พบรายการ",
   receive_diff_reason_required: "จำนวนที่รับหรือยอดตามใบกำกับไม่ตรงกับใบขอซื้อ ต้องเขียนเหตุผลก่อนบันทึก",
   invoice_invalid: "ข้อมูลใบกำกับภาษีไม่ถูกต้อง (ต้องมีเลขที่เอกสารถ้าเป็นใบกำกับภาษี วันที่ต้องเป็นวันจริงและไม่เกินวันนี้)",
   invoice_duplicate: "มีบิลเลขที่นี้ของผู้ขายรายนี้ในบัญชีแล้ว (กันบันทึกซ้ำ)",
+  invalid_terms: "เงื่อนไขการชำระเงินไม่ถูกต้อง (เครดิตต้องระบุ 1-365 วัน)",
   invalid_vat: "ยอด VAT ต้องไม่ติดลบ และไม่เกินยอดก่อน VAT",
   lump_invalid: "ใบขอซื้อแบบใส่ยอดรวมต้องเลือก/ระบุผู้ขาย ใส่ยอดเงินมากกว่า 0 และพิมพ์รายละเอียดอย่างน้อย 5 ตัวอักษร",
   receive_empty: "ยอดรวมที่รับเป็นศูนย์ — ถ้าไม่ได้รับของให้ยกเลิกใบขอซื้อแทน",
@@ -187,7 +189,7 @@ export function usageOf(year: number, branchId: number, category: string): Budge
 export type PrItemInput = { description: string; qty: number; unit?: string; unit_price: number; inventa_item_id?: number | null; category?: string | null };
 export type PrInput = {
   branchId: number; category: string; title: string; reason?: string; neededDate?: string | null;
-  vendorId?: number | null; vendorName?: string; vatRate?: number; vatAmount?: number | null; overBudgetReason?: string; payAccountId?: number | null; items: PrItemInput[];
+  vendorId?: number | null; vendorName?: string; vatRate?: number; vatAmount?: number | null; payTerms?: PayTerms | null; creditDays?: number | null; overBudgetReason?: string; payAccountId?: number | null; items: PrItemInput[];
   /** Why no Memo (owner 2026-12-08). Needed to submit a PR that is not opened from a memo. */
   memoSkipReason?: string;
   /** The department on the branch's org chart this PR is for (empty = not specified). */
@@ -201,7 +203,7 @@ export type PrRow = {
   overBudget: boolean; overBudgetReason: string; requestedBy: number; requestedByName: string; submittedAt: string | null;
   decidedBy: number | null; decidedByName: string | null; decidedAt: string | null; decisionNote: string; createdAt: string; poNo: string | null;
   payAccountId: number | null; payAccountName: string | null; memoId: number | null;
-  delegatedFor: number | null; delegatedForName: string | null; memoSkipReason: string; department: string; lumpSum: boolean; lumpNote: string;
+  delegatedFor: number | null; delegatedForName: string | null; memoSkipReason: string; department: string; lumpSum: boolean; lumpNote: string; payTerms: PayTerms | null; creditDays: number | null;
 };
 type PrDb = {
   id: number; pr_no: string; branch_id: number; branch_name: string; kind: Kind; category: string; title: string; reason: string; needed_date: string | null;
@@ -209,7 +211,7 @@ type PrDb = {
   over_budget: number; over_budget_reason: string; requested_by: number; requested_by_name: string; submitted_at: string | null;
   decided_by: number | null; decided_by_name: string | null; decided_at: string | null; decision_note: string; created_at: string; po_no: string | null;
   pay_account_id: number | null; pay_account_name: string | null; memo_id: number | null;
-  delegated_for: number | null; delegated_for_name: string | null; memo_skip_reason: string | null; department: string | null; lump_sum: number | null; lump_note: string | null;
+  delegated_for: number | null; delegated_for_name: string | null; memo_skip_reason: string | null; department: string | null; lump_sum: number | null; lump_note: string | null; pay_terms: string | null; credit_days: number | null;
 };
 const PR_SELECT = `SELECT p.*, b.name AS branch_name, ru.display_name AS requested_by_name, du.display_name AS decided_by_name, po.po_no AS po_no, ca.name AS pay_account_name, dfu.display_name AS delegated_for_name
   FROM purchase_requests p JOIN branches b ON b.id = p.branch_id JOIN users ru ON ru.id = p.requested_by
@@ -221,7 +223,7 @@ const toRow = (r: PrDb): PrRow => ({
   overBudget: r.over_budget === 1, overBudgetReason: r.over_budget_reason, requestedBy: r.requested_by, requestedByName: r.requested_by_name, submittedAt: r.submitted_at,
   decidedBy: r.decided_by, decidedByName: r.decided_by_name, decidedAt: r.decided_at, decisionNote: r.decision_note, createdAt: r.created_at, poNo: r.po_no,
   payAccountId: r.pay_account_id, payAccountName: r.pay_account_name, memoId: r.memo_id,
-  delegatedFor: r.delegated_for, delegatedForName: r.delegated_for_name, memoSkipReason: r.memo_skip_reason ?? "", department: r.department ?? "", lumpSum: r.lump_sum === 1, lumpNote: r.lump_note ?? ""
+  delegatedFor: r.delegated_for, delegatedForName: r.delegated_for_name, memoSkipReason: r.memo_skip_reason ?? "", department: r.department ?? "", lumpSum: r.lump_sum === 1, lumpNote: r.lump_note ?? "", payTerms: isPayTerms(r.pay_terms) ? r.pay_terms : null, creditDays: r.credit_days
 });
 
 export function getPr(id: number): PrRow | null {
@@ -323,6 +325,17 @@ function departmentOf(branchId: number, d: string | undefined, requesterId: numb
   return v;
 }
 
+/** Validate the payment terms of a request: none, or one of the four; credit needs 1-365 days. */
+function cleanTerms(input: { payTerms?: PayTerms | null; creditDays?: number | null }): { terms: PayTerms | null; days: number | null } {
+  const t = input.payTerms ?? null;
+  if (t == null) return { terms: null, days: null };
+  if (!isPayTerms(t)) throw new PurchasingError("invalid_terms");
+  if (t !== "credit") return { terms: t, days: null };
+  const d = Math.round(Number(input.creditDays));
+  if (!(d >= 1 && d <= 365)) throw new PurchasingError("invalid_terms");
+  return { terms: t, days: d };
+}
+
 export function createPr(input: PrInput, viewer: Viewer): number {
   const c = prepare(input, viewer);
   const db = getDb();
@@ -333,6 +346,8 @@ export function createPr(input: PrInput, viewer: Viewer): number {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(nextNo("PR", "purchase_requests", "pr_no"), input.branchId, kindOfCategory(input.category), input.category, c.title, (input.reason ?? "").trim(), input.neededDate || null,
         c.vendorId, c.vendorName, c.vatRate, c.subtotal, c.vatAmount, c.total, (input.overBudgetReason ?? "").trim(), viewer.userId, accountOrNull(input.payAccountId), delegatedFor, (input.memoSkipReason ?? "").trim().slice(0, 500), departmentOf(input.branchId, input.department, viewer.userId), c.lumpSum, c.lumpNote).lastInsertRowid);
+    const pt = cleanTerms(input);
+    db.prepare("UPDATE purchase_requests SET pay_terms = ?, credit_days = ? WHERE id = ?").run(pt.terms, pt.days, id);
     writeItems(id, c.items);
     return id;
   })();
@@ -364,6 +379,8 @@ export function updatePr(id: number, input: PrInput, viewer: Viewer): void {
                 over_budget_reason = ?, pay_account_id = ?, memo_skip_reason = ?, department = ?, lump_sum = ?, lump_note = ?, updated_at = datetime('now') WHERE id = ?`)
       .run(kindOfCategory(input.category), input.category, c.title, (input.reason ?? "").trim(), input.neededDate || null, c.vendorId, c.vendorName, c.vatRate, c.subtotal, c.vatAmount, c.total,
         (input.overBudgetReason ?? "").trim(), accountOrNull(input.payAccountId), (input.memoSkipReason ?? "").trim().slice(0, 500), departmentOf(cur.branchId, input.department), c.lumpSum, c.lumpNote, id);
+    const pt = cleanTerms(input);
+    db.prepare("UPDATE purchase_requests SET pay_terms = ?, credit_days = ? WHERE id = ?").run(pt.terms, pt.days, id);
     writeItems(id, c.items);
   })();
 }
