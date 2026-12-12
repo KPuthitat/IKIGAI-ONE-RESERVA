@@ -80,8 +80,8 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
   }
 
   return (
-    <ModalPortal><div className="fixed inset-0 z-[100] flex items-start sm:items-center justify-center bg-black/50 p-3 overflow-y-auto" onClick={onClose}>
-      <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full my-4" onClick={(e) => e.stopPropagation()}>
+    <ModalPortal><div className="fixed inset-0 z-[100] flex items-start justify-center bg-black/50 p-3 overflow-y-auto" onClick={onClose}>
+      <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full my-auto" onClick={(e) => e.stopPropagation()}>
         <div className="px-6 pt-5 pb-3 border-b border-slate-100 flex items-center justify-between">
           <div className="text-lg font-bold text-slate-800">{editId ? "Edit purchase request (ใบขอซื้อ) แก้ไขใบขอซื้อ" : "Create purchase request (ใบขอซื้อ) สร้างใบขอซื้อ"}</div>
           <button type="button" className="text-slate-400 hover:text-slate-600 text-xl leading-none" onClick={onClose} aria-label="ปิด">×</button>
