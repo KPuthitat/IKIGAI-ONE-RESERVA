@@ -11,7 +11,7 @@ export type MoveKind = "expense" | "income";
 export type MoveResult = { id: number; status: "moved" | "same_branch" | "not_found" | "blocked"; reason?: string; from?: string | null };
 
 // income.source values that the system rebuilds or posts by itself — moving them would be undone (shift_close, clinic) or break a settlement (revshare)
-const SYSTEM_INCOME = new Set(["shift_close", "clinic", "clinic_other", "revshare"]);
+const SYSTEM_INCOME = new Set(["shift_close", "live_sales", "clinic", "clinic_other", "revshare"]);
 
 export function ensureMoveTable(db: Database.Database): void {
   db.exec(`
