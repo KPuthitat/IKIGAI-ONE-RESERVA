@@ -120,8 +120,8 @@ export function DfSendModal({ heading, preview, onConfirm, onClose }: {
     } finally { setSending(false); }
   }
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 overflow-y-auto" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="bg-white rounded-2xl shadow-xl max-w-sm w-full p-5 space-y-3 my-8" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/40 p-4 overflow-y-auto" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="bg-white rounded-2xl shadow-xl max-w-sm w-full p-5 space-y-3 my-auto" onClick={(e) => e.stopPropagation()}>
         <h3 className="font-bold text-slate-800">{heading}</h3>
         <p className="text-[11px] text-slate-400">ตัวอย่างข้อความที่แพทย์ท่านนี้จะเห็นใน LINE (ส่งเฉพาะท่านนี้)</p>
         <div className="rounded-2xl bg-slate-100 p-3">{preview}</div>

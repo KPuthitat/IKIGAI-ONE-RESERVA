@@ -288,8 +288,8 @@ function EditModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-2 sm:p-4 overflow-y-auto">
-      <div className="bg-white rounded-2xl w-full max-w-lg shadow-card max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-start justify-center p-2 sm:p-4 overflow-y-auto">
+      <div className="my-auto bg-white rounded-2xl w-full max-w-lg shadow-card max-h-[90vh] overflow-y-auto">
         <div className="p-5 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-bold text-slate-800">
