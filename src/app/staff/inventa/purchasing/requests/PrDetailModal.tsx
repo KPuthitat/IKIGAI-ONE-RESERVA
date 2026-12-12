@@ -1,5 +1,6 @@
 "use client";
 
+import { payTermsLabel } from "@/lib/pay-terms";
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { fmtMoney } from "@/lib/format";
@@ -98,6 +99,7 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
             <tbody>{items.map((i) => <tr key={i.lineNo} className="border-b border-slate-100 last:border-0 align-top"><td className="py-2.5 pr-3 text-slate-400">{i.lineNo}</td><td className="pr-4 py-2.5 min-w-[16rem]">{i.description}{i.inventaItemId ? <span className="ml-1.5 rounded bg-emerald-100 text-emerald-800 text-[10px] px-1.5 py-0.5 align-middle">คลัง</span> : null}</td><td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">{i.qty}{i.unit ? ` ${i.unit}` : ""}</td><td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">{fmtMoney(i.unitPrice)}</td><td className="pl-3 py-2.5 text-right tabular-nums whitespace-nowrap">{fmtMoney(i.amount)}</td></tr>)}</tbody>
             <tfoot className="text-right text-slate-600">
               <tr><td colSpan={4} className="pt-2">ก่อน VAT</td><td className="pt-2 tabular-nums">{fmtMoney(pr.subtotal)}</td></tr>
+              {pr.payTerms && <tr><td colSpan={4}>การชำระเงิน</td><td className="tabular-nums">{payTermsLabel(pr.payTerms, pr.creditDays)}</td></tr>}
               {pr.vatAmount > 0 && <tr><td colSpan={4}>VAT</td><td className="tabular-nums">{fmtMoney(pr.vatAmount)}</td></tr>}
               <tr className="font-bold text-slate-800"><td colSpan={4}>รวมทั้งสิ้น</td><td className="tabular-nums">฿{fmtMoney(pr.total)}</td></tr>
             </tfoot>

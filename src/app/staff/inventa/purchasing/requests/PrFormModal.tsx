@@ -1,6 +1,7 @@
 "use client";
 
 import ItemCodeAdd from "@/app/components/ItemCodeAdd";
+import { PAY_TERMS, type PayTerms } from "@/lib/pay-terms";
 import VendorPicker from "./VendorPicker";
 import ItemNameInput from "./ItemNameInput";
 import ModalPortal from "@/app/components/ModalPortal";
@@ -37,7 +38,8 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
   const [category, setCategory] = useState(data.categories[0]?.name ?? "");
   const [title, setTitle] = useState(""); const [reason, setReason] = useState(""); const [needed, setNeeded] = useState("");
   const [vendorId, setVendorId] = useState<string>(""); const [vendorName, setVendorName] = useState("");
-  const [vatText, setVatText] = useState(""); const [over, setOver] = useState("");
+  const [vatText, setVatText] = useState("");
+  const [terms, setTerms] = useState<PayTerms | "">(""); const [creditDays, setCreditDays] = useState(""); const [over, setOver] = useState("");
   const [payAccount, setPayAccount] = useState<string>("");
   const [dept, setDept] = useState<string>("");
   // why no Memo (owner 2026-12-08): the prepared text for a new PR, the saved one when editing
@@ -56,7 +58,7 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
       if (!r.ok) { setErr(r.j.message ?? "โหลดไม่สำเร็จ"); return; }
       const { pr, items } = r.j;
       setBranchId(pr.branchId); setCategory(pr.category); setTitle(pr.title); setReason(pr.reason); setNeeded(pr.neededDate ?? "");
-      setVendorId(pr.vendorId ? String(pr.vendorId) : ""); setVendorName(pr.vendorName); setVatText(pr.vatAmount > 0 ? String(pr.vatAmount) : ""); setOver(pr.overBudgetReason); setPayAccount(pr.payAccountId ? String(pr.payAccountId) : ""); setDept(pr.department ?? ""); setSkip(pr.memoSkipReason?.trim() ? pr.memoSkipReason : (data.memoSkipDefault ?? ""));
+      setVendorId(pr.vendorId ? String(pr.vendorId) : ""); setVendorName(pr.vendorName); setVatText(pr.vatAmount > 0 ? String(pr.vatAmount) : ""); setTerms(pr.payTerms ?? ""); setCreditDays(pr.creditDays ? String(pr.creditDays) : ""); setOver(pr.overBudgetReason); setPayAccount(pr.payAccountId ? String(pr.payAccountId) : ""); setDept(pr.department ?? ""); setSkip(pr.memoSkipReason?.trim() ? pr.memoSkipReason : (data.memoSkipDefault ?? ""));
       setLump(!!pr.lumpSum);
       if (pr.lumpSum) { setLumpAmount(String(items[0]?.unitPrice ?? "")); setLumpNote(pr.lumpNote ?? ""); }
       setRows(items.map((i) => ({ description: i.description, qty: String(i.qty), unit: i.unit, price: String(i.unitPrice), itemId: i.inventaItemId ?? null, category: i.category ?? undefined })));
@@ -80,7 +82,7 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
     try {
       const pr = {
         ...(editId ? { id: editId } : {}), branch_id: branchId, category, title, reason, needed_date: needed || null,
-        vendor_id: vendorId ? Number(vendorId) : null, vendor_name: vendorId ? undefined : vendorName, vat_amount: vatAmount, over_budget_reason: over, memo_skip_reason: skip.trim(), pay_account_id: payAccount ? Number(payAccount) : null, department: dept,
+        vendor_id: vendorId ? Number(vendorId) : null, vendor_name: vendorId ? undefined : vendorName, vat_amount: vatAmount, pay_terms: terms || null, credit_days: terms === "credit" ? Math.round(n(creditDays)) || null : null, over_budget_reason: over, memo_skip_reason: skip.trim(), pay_account_id: payAccount ? Number(payAccount) : null, department: dept,
         items: lump ? [] : rows.filter((r) => r.description.trim()).map((r) => ({ description: r.description, qty: n(r.qty), unit: r.unit, unit_price: n(r.price), inventa_item_id: r.itemId ?? null, category: r.category || null })),
         ...(lump ? { lump_amount: n(lumpAmount), lump_note: lumpNote } : {})
       };
@@ -120,7 +122,15 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
               <label className="field sm:col-span-2"><span>Reason for skipping memorandum เหตุผลที่ไม่ทำบันทึกข้อความ <span className="text-slate-400 font-normal">· ใช้ข้อความตั้งต้นได้ หรือแก้ตามจริง</span></span><textarea className="input" rows={2} maxLength={500} value={skip} onChange={(e) => setSkip(e.target.value)} /></label>
               <label className="field"><span>ต้องการใช้ภายในวันที่</span><input type="date" className="input" value={needed} onChange={(e) => setNeeded(e.target.value)} /></label>
               <label className="field"><span>ผู้ขาย</span>
-                <VendorPicker vendors={vendors} vendorId={vendorId} vendorName={vendorName} onChange={(id, name) => { setVendorId(id); setVendorName(name); }} />
+                <VendorPicker vendors={vendors} vendorId={vendorId} vendorName={vendorName} onChange={(id, name) => { setVendorId(id); setVendorName(name); const v = id ? vendors.find((x) => String(x.id) === id) : null; if (v?.creditDays && v.creditDays > 0 && !terms) { setTerms("credit"); setCreditDays(String(v.creditDays)); } }} />
+              </label>
+              <label className="field sm:col-span-2"><span>การชำระเงิน <span className="text-slate-400 font-normal">· ใช้เติมข้อมูลตอนรับสินค้า</span></span>
+                <div className="flex flex-wrap gap-2">
+                  <select className="input !w-auto" value={terms} onChange={(e) => setTerms(e.target.value as PayTerms | "")}>
+                    <option value="">ยังไม่ระบุ</option>{PAY_TERMS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+                  </select>
+                  {terms === "credit" && <label className="inline-flex items-center gap-1 text-sm text-slate-600">เครดิต <input className="input !w-20 text-right" inputMode="numeric" value={creditDays} onChange={(e) => setCreditDays(e.target.value.replace(/\D/g, ""))} /> วัน</label>}
+                </div>
               </label>
             </div>
 

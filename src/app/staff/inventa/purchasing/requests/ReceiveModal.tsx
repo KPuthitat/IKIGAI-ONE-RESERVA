@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { addDaysIso, payTermsLabel } from "@/lib/pay-terms";
+import { useEffect, useMemo, useRef, useState } from "react";
 import ModalPortal from "@/app/components/ModalPortal";
 import { fmtMoney } from "@/lib/format";
 import { apiUrl } from "@/lib/url";
@@ -28,10 +29,12 @@ export default function ReceiveModal({ pr, items, paymentMethods, itemCosts, onC
   const [invoiceNo, setInvoiceNo] = useState("");
   const [invoiceDate, setInvoiceDate] = useState(today());
   const [hasTax, setHasTax] = useState(pr.vatAmount > 0);
-  const [pay, setPay] = useState<"unpaid" | "paid">("unpaid");
+  const [pay, setPay] = useState<"unpaid" | "paid">(pr.payTerms === "advance" || pr.payTerms === "cod" ? "paid" : "unpaid");   // from the request's payment terms
   const [method, setMethod] = useState(paymentMethods[0] ?? "");
-  const [dueMode, setDueMode] = useState<"on_receipt" | "cycle" | "date">("on_receipt");
-  const [dueDate, setDueDate] = useState("");
+  const [dueMode, setDueMode] = useState<"on_receipt" | "cycle" | "date">(pr.payTerms === "cycle" ? "cycle" : pr.payTerms === "credit" && pr.creditDays ? "date" : "on_receipt");
+  const [dueDate, setDueDate] = useState(() => (pr.payTerms === "credit" && pr.creditDays ? addDaysIso(today(), pr.creditDays) : ""));
+  const dueTouched = useRef(false);
+  useEffect(() => { if (pr.payTerms === "credit" && pr.creditDays && !dueTouched.current) setDueDate(addDaysIso(invoiceDate, pr.creditDays)); }, [invoiceDate, pr.payTerms, pr.creditDays]);   // credit: due = bill date + N days until edited
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const [noBill, setNoBill] = useState(false);   // no bill yet: book now, tagged "รอเอกสาร", tick it off in ACCOUNTA when it arrives
@@ -121,7 +124,7 @@ export default function ReceiveModal({ pr, items, paymentMethods, itemCosts, onC
             </div>
 
             <div className="space-y-2 rounded-xl border border-slate-200 p-3">
-              <div className="text-sm font-semibold text-slate-700">การจ่ายเงิน</div>
+              <div className="text-sm font-semibold text-slate-700">การจ่ายเงิน{pr.payTerms ? <span className="ml-2 rounded-full bg-sky-50 px-2 py-0.5 text-xs font-normal text-sky-700">ตามใบขอซื้อ: {payTermsLabel(pr.payTerms, pr.creditDays)}</span> : null}</div>
               <div className="flex flex-wrap gap-4 text-sm">
                 <label className="flex items-center gap-2"><input type="radio" checked={pay === "unpaid"} onChange={() => setPay("unpaid")} />ยังไม่จ่าย (ค้างชำระ)</label>
                 <label className="flex items-center gap-2"><input type="radio" checked={pay === "paid"} onChange={() => setPay("paid")} />จ่ายแล้ว</label>
@@ -131,7 +134,7 @@ export default function ReceiveModal({ pr, items, paymentMethods, itemCosts, onC
               ) : (
                 <div className="flex flex-wrap items-end gap-3">
                   <label className="block text-xs font-medium text-slate-600">กำหนดจ่าย<select className="input mt-1" value={dueMode} onChange={(e) => setDueMode(e.target.value as typeof dueMode)}><option value="on_receipt">ชำระหลังได้รับสินค้า</option><option value="cycle">รอบจ่ายถัดไป</option><option value="date">ระบุวันครบกำหนด</option></select></label>
-                  {dueMode === "date" && <input type="date" className="input" aria-label="วันครบกำหนดชำระ" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />}
+                  {dueMode === "date" && <input type="date" className="input" aria-label="วันครบกำหนดชำระ" value={dueDate} onChange={(e) => { dueTouched.current = true; setDueDate(e.target.value); }} />}
                 </div>
               )}
             </div>

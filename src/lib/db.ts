@@ -4049,6 +4049,9 @@ function runMigrations(db: Database.Database): void {
     if (!prCols.includes("memo_skip_reason")) db.exec("ALTER TABLE purchase_requests ADD COLUMN memo_skip_reason TEXT NOT NULL DEFAULT ''");
     // A lump-sum PR (owner 2026-12-11): a vendor + one amount + a typed description instead of itemised lines.
     if (!prCols.includes("lump_sum")) db.exec("ALTER TABLE purchase_requests ADD COLUMN lump_sum INTEGER NOT NULL DEFAULT 0");
+    // How the purchase is paid (owner 2026-12-12): advance | cod | credit | cycle (+ credit days).
+    if (!prCols.includes("pay_terms")) db.exec("ALTER TABLE purchase_requests ADD COLUMN pay_terms TEXT");
+    if (!prCols.includes("credit_days")) db.exec("ALTER TABLE purchase_requests ADD COLUMN credit_days INTEGER");
     if (!prCols.includes("lump_note")) db.exec("ALTER TABLE purchase_requests ADD COLUMN lump_note TEXT NOT NULL DEFAULT ''");
   }
   // Purchasing ↔ INVENTA (owner 2026-11-26): a memo / PR line can point at a stock item; receiving the PO adds the quantity to that item's on-hand once.

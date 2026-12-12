@@ -41,9 +41,9 @@ export async function GET(req: Request) {
 
   const year = Number(q.get("year")) || new Date(Date.now() + 7 * 3600_000).getUTCFullYear();
   const db = getDb();
-  const vendors: Record<number, Array<{ id: number; name: string }>> = {};
-  for (const v of db.prepare(`SELECT id, branch_id, name FROM inventa_suppliers WHERE active = 1 AND branch_id IN (${ids.map(() => "?").join(",") || "NULL"}) ORDER BY name COLLATE NOCASE`).all(...ids) as Array<{ id: number; branch_id: number; name: string }>)
-    (vendors[v.branch_id] ??= []).push({ id: v.id, name: v.name });
+  const vendors: Record<number, Array<{ id: number; name: string; creditDays: number | null }>> = {};
+  for (const v of db.prepare(`SELECT id, branch_id, name, v_credit_days FROM inventa_suppliers WHERE active = 1 AND branch_id IN (${ids.map(() => "?").join(",") || "NULL"}) ORDER BY name COLLATE NOCASE`).all(...ids) as Array<{ id: number; branch_id: number; name: string; v_credit_days: number | null }>)
+    (vendors[v.branch_id] ??= []).push({ id: v.id, name: v.name, creditDays: v.v_credit_days });
   return NextResponse.json({
     ok: true, year, activeBranchId: g.user.activeBranchId ?? null,
     me: { userId: g.user.id, isApprover: isApprover(g.viewer), isSuperAdmin: g.user.role === "super_admin", adminBranchIds: g.viewer.adminBranchIds, positionOnly: g.positionOnly },
@@ -86,7 +86,7 @@ export async function POST(req: Request) {
       case "save_pr": {
         if (!d.pr) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
         const i: PrInput = { branchId: d.pr.branch_id, category: d.pr.category, title: d.pr.title, reason: d.pr.reason, neededDate: d.pr.needed_date ?? null,
-          vendorId: d.pr.vendor_id ?? null, vendorName: d.pr.vendor_name, vatRate: d.pr.vat_rate, vatAmount: d.pr.vat_amount ?? null, overBudgetReason: d.pr.over_budget_reason, memoSkipReason: d.pr.memo_skip_reason, payAccountId: d.pr.pay_account_id ?? null, department: d.pr.department, items: d.pr.items, lumpSum: d.pr.lump_amount ? { amount: d.pr.lump_amount, note: d.pr.lump_note ?? "" } : null };
+          vendorId: d.pr.vendor_id ?? null, vendorName: d.pr.vendor_name, vatRate: d.pr.vat_rate, vatAmount: d.pr.vat_amount ?? null, payTerms: d.pr.pay_terms ?? null, creditDays: d.pr.credit_days ?? null, overBudgetReason: d.pr.over_budget_reason, memoSkipReason: d.pr.memo_skip_reason, payAccountId: d.pr.pay_account_id ?? null, department: d.pr.department, items: d.pr.items, lumpSum: d.pr.lump_amount ? { amount: d.pr.lump_amount, note: d.pr.lump_note ?? "" } : null };
         const id = d.pr.id ? (updatePr(d.pr.id, i, v), d.pr.id) : createPr(i, v);
         logPersonaAction(g.user.id, d.pr.id ? "purchasing.pr.update" : "purchasing.pr.create", id);
         return NextResponse.json({ ok: true, id, impact: budgetImpact(getPr(id)!) });
