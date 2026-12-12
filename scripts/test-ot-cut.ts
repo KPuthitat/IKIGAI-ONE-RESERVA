@@ -43,10 +43,11 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("an hour of OT that still fits the month's labour budget is accepted", small > 0 && small <= (bud.headroom as number));
   db.prepare("DELETE FROM ot_requests").run();
   const r = F.fileOtRequest(db, { userId: pt, branchId: branch, kind: "after", workDate: D(6), until: "23:00" });
-  ok("six hours that would take the month past its labour budget are CUT — refused, with the reason", !r.ok && r.error === "ot_budget_cut" && /งบค่าแรง/.test(r.message ?? ""));
-  ok("nothing was filed", (db.prepare("SELECT COUNT(*) n FROM ot_requests WHERE user_id = ? AND work_date = ?").get(pt, D(6)) as { n: number }).n === 0);
+  ok("six hours that would take the month past its labour budget are NOT refused — the quota is advice (owner 2026-12-12)", r.ok === true);
+  ok("…the request is filed and flagged as over the quota so the approver sees it", (db.prepare("SELECT COUNT(*) n FROM ot_requests WHERE user_id = ? AND work_date = ?").get(pt, D(6)) as { n: number }).n === 1 && r.ok && r.overQuota != null);
+  db.prepare("DELETE FROM ot_requests").run();
   const r2 = F.fileOtRequest(db, { userId: exec, branchId: branch, kind: "after", workDate: D(6), until: "23:00" });
-  ok("an executive can still open it as a special case (it then needs executive approval)", r2.ok && r2.overQuota != null);
+  ok("an executive files it the same way (it then needs executive approval)", r2.ok && r2.overQuota != null);
   ok("a request that fits is not cut while an earlier own request for the same day is being replaced", (() => { db.prepare("DELETE FROM ot_requests").run(); const a = F.fileOtRequest(db, { userId: pt, branchId: branch, kind: "after", workDate: D(7), until: "18:00" }); const b = F.fileOtRequest(db, { userId: pt, branchId: branch, kind: "after", workDate: D(7), until: "18:00" }); return a.ok && b.ok; })());
 
   // ── the system releases OT by places (owner 2026-12-11)

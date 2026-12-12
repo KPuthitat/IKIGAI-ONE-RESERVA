@@ -103,16 +103,15 @@ export default function OtRequestClient({ days, mine, today, hasActiveBranch }: 
           </div>
 
           {rel && rel.state !== "none" && !closed && (
-            <div className={`rounded-xl border px-3 py-2 text-sm ${rel.state === "open" ? "border-emerald-200 bg-emerald-50 text-emerald-900" : rel.state === "full" ? "border-amber-300 bg-amber-50 text-amber-900" : "border-rose-300 bg-rose-50 text-rose-800"}`}>
+            <div className={`rounded-xl border px-3 py-2 text-sm ${rel.state === "open" ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-amber-300 bg-amber-50 text-amber-900"}`}>
               <div className="font-semibold">
-                {rel.state === "open" ? `ระบบปล่อย OT วันนี้${rel.slots != null ? ` ${rel.slots} คน` : ""} · ว่างอีก ${rel.left ?? "—"} ที่`
-                  : rel.state === "full" ? "โควตา OT ของวันนี้เต็มแล้ว"
-                  : "งบค่าแรงของเดือนนี้เต็ม — ระบบตัด OT"}
+                {rel.state === "open" ? `ระบบแนะนำให้ OT วันนี้${rel.slots != null ? ` ได้ ${rel.slots} คน` : ""} · ว่างอีก ${rel.left ?? "—"} ที่`
+                  : rel.state === "full" ? `ระบบแนะนำให้ OT วันนี้${rel.slots != null ? ` ได้ ${rel.slots} คน` : ""} · ตอนนี้ครบแล้ว`
+                  : "งบค่าแรงของเดือนนี้ใกล้เต็ม — ระบบแนะนำให้ OT เท่าที่จำเป็น"}
               </div>
               <div className="text-xs opacity-90">
                 {rel.state === "open" ? `มีคนขอแล้ว ${rel.taken} คน · ขอก่อนได้ก่อน (ต้องให้หัวหน้าอนุมัติ)`
-                  : rel.state === "full" ? "ยังขอได้ แต่ต้องให้ผู้บริหารอนุมัติเป็นกรณีพิเศษ"
-                  : "ขอ OT เพิ่มไม่ได้ ผู้บริหารเปิดให้เป็นกรณีพิเศษได้"}
+                  : `เป็นคำแนะนำ ไม่ได้ห้าม — ถ้าจำเป็นต้องมี OT ขอได้เลย ผู้บริหารจะพิจารณาให้${rel.taken ? ` (มีคนขอแล้ว ${rel.taken} คน)` : ""}`}
               </div>
             </div>
           )}
