@@ -86,6 +86,22 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   const withBill = mkV("มีบิลเก่า", sup);
   ok("a vendor the branch already has a confirmed bill from needs none", Q.getCompare("pr", withBill).established?.reason.includes("บิล") === true);
 
+  // the approver fixes the account and the budget box before deciding (owner 2026-12-12)
+  const cats2 = db.prepare("SELECT name FROM accounta_categories WHERE active = 1 LIMIT 2").all() as Array<{ name: string }>;
+  if (cats2.length < 2) db.prepare("INSERT INTO accounta_categories (name, kind) VALUES ('หมวดอื่น','expense')").run();
+  const other2 = (db.prepare("SELECT name FROM accounta_categories WHERE active = 1 AND name != ? LIMIT 1").get(category) as { name: string }).name;
+  const asg = P.createPr({ memoSkipReason: "ทดสอบ ไม่ทำ Memo", branchId: b1, category, title: "ปรับกล่องงบ", vendorId: sup, overBudgetReason: "งบ", items: [{ description: "x", qty: 1, unit_price: 100 }] }, V);
+  db.prepare("UPDATE inventa_suppliers SET reg_status = 'approved' WHERE id = ?").run(sup);
+  ok("assigning needs a submitted request", code(() => P.assignPr(asg, { category: other2 }, VE)) === "bad_status");
+  P.submitPr(asg, V);
+  ok("a person who may not decide cannot assign", code(() => P.assignPr(asg, { category: other2 }, VO)) === "forbidden");
+  ok("an unknown box is refused", code(() => P.assignPr(asg, { category: "ไม่มีหมวดนี้" }, VE)) === "invalid_category");
+  const acc = P.addPayAccount({ name: "KBANK ออมทรัพย์ ····1234", bankName: "KBANK", accountNo: "1234567890" }, VE);
+  ok("an executive can add a paying account; others cannot", acc > 0 && code(() => P.addPayAccount({ name: "x" }, V)) === "forbidden" && P.getPr(asg) !== null);
+  const fixed = P.assignPr(asg, { category: other2, payAccountId: acc }, VE);
+  ok("the box and the account are changed (kind follows the box)", fixed.category === other2 && fixed.payAccountId === acc);
+  ok("the budget boxes list every category with what is left", P.budgetBoxes(b1, "2026-12").some((b) => b.category === other2) && P.budgetBoxes(b1, "2026-12").length >= 2);
+
   // funding memos and the switch
   const acct = (n: string) => Number(db.prepare("INSERT INTO accounta_cash_accounts (name, type, active) VALUES (?, 'bank', 1)").run(n).lastInsertRowid);
   const fid = M.createMemo({ kind: "funding", branchId: b1, subject: "ขอเบิกเงิน", category: "", fromAccountId: acct("SCB"), toAccountId: acct("KBANK"), amount: 20000, items: [], signerIds: [e1] }, V);
