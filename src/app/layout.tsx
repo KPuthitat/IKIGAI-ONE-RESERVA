@@ -1,3 +1,4 @@
+import NumericKeyFix from "@/app/components/NumericKeyFix";
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
@@ -82,6 +83,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className={lineSeed.className}>
         <TitleUppercase />
         <ChunkErrorAutoReload />
+        <NumericKeyFix />
         <LangProvider lang={lang}>{children}</LangProvider>
       </body>
     </html>
