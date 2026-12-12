@@ -33,7 +33,17 @@ export default function ClinicaImportClient({ onImported }: { onImported?: (targ
     setMsg(null);
   }
 
-  // One request per file: a whole year of Invoice lines is ~14MB, and sending the
+  /** gzip a big file in the browser before sending it: a whole-year APSX report is a 35 MB .xlsx stored without compression (nginx takes 12 MB), ~3.6 MB gzipped.
+ *  Falls back to the original when the browser has no CompressionStream; the server inflates ".gz" uploads. */
+async function gzipForUpload(f: File): Promise<File> {
+  if (f.size < 6 * 1024 * 1024 || typeof CompressionStream === "undefined") return f;
+  try {
+    const blob = await new Response(f.stream().pipeThrough(new CompressionStream("gzip"))).blob();
+    return new File([blob], `${f.name}.gz`, { type: "application/gzip" });
+  } catch { return f; }
+}
+
+// One request per file: a whole year of Invoice lines is ~14MB, and sending the
   // three exports together would also have to fit the server's total body limit.
   // Files are independent (the import is order-insensitive), and a failure names
   // the file that failed so the others are not lost.
@@ -47,8 +57,11 @@ export default function ClinicaImportClient({ onImported }: { onImported?: (targ
     for (const f of files) {
       try {
         const fd = new FormData();
-        fd.append("file", f);
+        fd.append("file", await gzipForUpload(f));
         const res = await fetch(apiUrl("/api/admin/reporta/clinica-import"), { method: "POST", body: fd });
+        // Say what really happened (owner 2026-12-12: a 413 from nginx is an HTML page and was reported as "login expired").
+        if (res.status === 413) { failed.push(f); if (!firstErr) firstErr = `${f.name}: ไฟล์ใหญ่เกินที่เซิร์ฟเวอร์รับได้ — แบ่งส่งออกเป็นช่วงสั้นลง (เช่นรายเดือน) แล้วนำเข้าทีละไฟล์`; continue; }
+        if (res.status === 502 || res.status === 504) { failed.push(f); if (!firstErr) firstErr = `${f.name}: เซิร์ฟเวอร์ตอบช้าเกินไป ลองนำเข้าทีละไฟล์`; continue; }
         // A lapsed login (or an account without the REPORTA permission) is answered with a redirect to a page, which
         // fetch follows — it arrives as "200 + HTML", not as JSON. Say what happened instead of "รหัส 200".
         if (res.redirected || !(res.headers.get("content-type") ?? "").includes("json")) {

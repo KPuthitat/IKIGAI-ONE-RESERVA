@@ -4,6 +4,7 @@ import { getDb } from "@/lib/db";
 import { filenameWindow, parseClinicaFile, type ClinicaFileParse } from "@/lib/clinica-parse";
 import { importInvoice, importOpd, importOutstanding, importReceipt, type ClinicaImportResult } from "@/lib/clinica-db";
 import { autopostClinicaIfEnabled } from "@/lib/clinica-accounta";
+import { unwrapUpload } from "@/lib/upload-gz";
 
 // CLINICA import — a reporta.manage user uploads the AT HOME CLINIC HIS exports
 // (Invoice, Receipt, OPD reports, plus the outstanding-only Invoice snapshot).
@@ -14,7 +15,9 @@ import { autopostClinicaIfEnabled } from "@/lib/clinica-accounta";
 
 export const dynamic = "force-dynamic";
 
-const MAX_FILE_BYTES = 30 * 1024 * 1024;
+// The size of the spreadsheet itself. The upload may be gzipped by the browser (a whole-year receipt report is 35 MB stored, ~3.6 MB gzipped, nginx takes 12 MB).
+const MAX_FILE_BYTES = 80 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 12 * 1024 * 1024;
 
 export async function POST(req: Request) {
   const user = requirePermission("reporta.manage");
@@ -31,14 +34,20 @@ export async function POST(req: Request) {
   // Parse + validate everything before writing anything.
   const parsed: Array<{ name: string; p: ClinicaFileParse }> = [];
   for (const file of files) {
-    // A whole year of Invoice lines is ~14MB; parsing it takes ~2s / ~250MB.
-    if (file.size > MAX_FILE_BYTES) {
-      return NextResponse.json({ error: "file_too_large", message: `ไฟล์ใหญ่เกิน ${MAX_FILE_BYTES / 1024 / 1024}MB: ${file.name}` }, { status: 400 });
+    if (file.size > MAX_UPLOAD_BYTES && !/\.gz$/i.test(file.name)) {
+      return NextResponse.json({ error: "file_too_large", message: `ไฟล์ใหญ่เกิน ${MAX_UPLOAD_BYTES / 1024 / 1024}MB: ${file.name}` }, { status: 413 });
     }
+    let name = file.name, data: Buffer;
+    try { ({ name, data } = unwrapUpload(file.name, Buffer.from(await file.arrayBuffer()), MAX_FILE_BYTES)); }
+    catch (e) {
+      const tooBig = (e as Error).message === "too_large";
+      return NextResponse.json({ error: tooBig ? "file_too_large" : "bad_gzip", message: tooBig ? `ไฟล์ใหญ่เกิน ${MAX_FILE_BYTES / 1024 / 1024}MB: ${file.name}` : `${file.name}: ไฟล์บีบอัดไม่ถูกต้อง ลองนำเข้าใหม่` }, { status: tooBig ? 413 : 422 });
+    }
+    if (data.length > MAX_FILE_BYTES) return NextResponse.json({ error: "file_too_large", message: `ไฟล์ใหญ่เกิน ${MAX_FILE_BYTES / 1024 / 1024}MB: ${name}` }, { status: 413 });
     try {
-      parsed.push({ name: file.name, p: parseClinicaFile(Buffer.from(await file.arrayBuffer())) });
+      parsed.push({ name, p: parseClinicaFile(data) });
     } catch (e) {
-      return NextResponse.json({ error: "parse_failed", message: `${file.name}: ${(e as Error).message}` }, { status: 422 });
+      return NextResponse.json({ error: "parse_failed", message: `${name}: ${(e as Error).message}` }, { status: 422 });
     }
   }
 
