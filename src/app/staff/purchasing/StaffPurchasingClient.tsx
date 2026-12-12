@@ -101,9 +101,10 @@ export default function StaffPurchasingClient() {
   const total = (lump ? Number(lumpAmount.replace(/,/g, "")) || 0 : lines.reduce((t, l) => t + (Number(l.qty) || 0) * (Number(l.price) || 0), 0)) * (1 + vat / 100);
   const reset = () => { setNeedOver(false); setTitle(""); setVendorId(0); setVendorName(""); setNeeded(""); setVat(0); setReason(""); setSkip(null); setOver(""); setLines([emptyLine()]); setEditId(null); setLump(true); setLumpAmount(""); setLumpNote(""); };
 
-  function prBody() {
+  function prBody(thenSubmit = false) {
     return {
       action: "save_pr",
+      then_submit: thenSubmit,
       pr: {
         ...(editId ? { id: editId } : {}), branch_id: s!.branch.id, category: s!.category ?? "", title: title.trim(), reason: reason.trim(),
         needed_date: needed || null, vendor_id: vendorId || null, vendor_name: vendorId ? undefined : vendorName.trim(), vat_rate: vat,
@@ -119,7 +120,7 @@ export default function StaffPurchasingClient() {
     if (r.ok) reset();
   }
   async function saveAndSubmit() {
-    const r = await post(prBody());
+    const r = await post(prBody(true));
     if (!r.ok) return;
     const id = r.j.id as number;
     setEditId(id);   // a failed submit keeps the saved draft: saving again updates it instead of creating a second PR

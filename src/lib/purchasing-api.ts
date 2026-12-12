@@ -52,6 +52,7 @@ export const Body = z.object({
     payment_status: z.enum(["paid", "unpaid"]), payment_method: z.string().max(80).nullable().optional(), paid_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
     due_mode: z.enum(["on_receipt", "cycle", "date"]).nullable().optional(), due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(), diff_reason: z.string().max(500).optional(), bill_pending: z.boolean().optional()
   }).optional(),
+  then_submit: z.boolean().optional(),   // save_pr that is about to be submitted: no "new draft" card
   approve: z.boolean().optional(), as_position: z.enum(["top", "exec", "bh", "dh", "sup"]).optional(), memo_skip_reason: z.string().max(500).optional(), note: z.string().max(1000).optional(), pin: z.string().optional(),
   expected_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(), vendor_name: z.string().max(200).optional(),
   expense_ids: z.array(z.number().int().positive()).max(50).optional(), expense_id: z.number().int().positive().optional(), real_expense_id: z.number().int().positive().optional(),

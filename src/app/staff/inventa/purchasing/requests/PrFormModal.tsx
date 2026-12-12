@@ -127,7 +127,7 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
         items: lump ? [] : rows.filter((r) => r.description.trim()).map((r) => ({ description: r.description, qty: n(r.qty), unit: r.unit, unit_price: n(r.price), inventa_item_id: r.itemId ?? null, category: r.category || null })),
         ...(lump ? { lump_amount: n(lumpAmount), lump_note: lumpNote } : {})
       };
-      const s = await api<{ id: number }>(apiUrl("/api/admin/accounta/purchasing"), { method: "POST", body: { action: "save_pr", pr } });
+      const s = await api<{ id: number }>(apiUrl("/api/admin/accounta/purchasing"), { method: "POST", body: { action: "save_pr", pr, then_submit: submit } });
       if (!s.ok) { setErr(s.j.message ?? "บันทึกไม่สำเร็จ"); return; }
       if (submit) {
         const r = await api(apiUrl("/api/admin/accounta/purchasing"), { method: "POST", body: { action: "submit", id: s.j.id } });
