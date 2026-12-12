@@ -16,7 +16,9 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
   data: Overview; editId: number | null; defaultBranch: number | undefined; onClose: () => void; onSaved: (id: number) => void;
 }) {
   const allowed = data.me.isApprover ? data.branches : data.branches.filter((b) => data.me.adminBranchIds.includes(b.id));
-  const [branchId, setBranchId] = useState<number>(defaultBranch && allowed.some((b) => b.id === defaultBranch) ? defaultBranch : (allowed[0]?.id ?? 0));
+  // A request belongs to the branch the person is working in (owner 2026-12-12): its vendors, items, approvers and budget are all that branch's, so the branch is fixed, not switchable.
+  const activeAllowed = data.activeBranchId != null && allowed.some((b) => b.id === data.activeBranchId) ? data.activeBranchId : null;
+  const [branchId, setBranchId] = useState<number>(activeAllowed ?? (defaultBranch && allowed.some((b) => b.id === defaultBranch) ? defaultBranch : (allowed[0]?.id ?? 0)));
   const [category, setCategory] = useState(data.categories[0]?.name ?? "");
   const [title, setTitle] = useState(""); const [reason, setReason] = useState(""); const [needed, setNeeded] = useState("");
   const [vendorId, setVendorId] = useState<string>(""); const [vendorName, setVendorName] = useState("");
@@ -87,7 +89,7 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
         {!loaded ? <div className="p-6 text-sm text-slate-400">กำลังโหลด…</div> : (
           <div className="px-6 py-4 space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="field"><span>สาขา</span><select className="input" value={branchId} disabled={!!editId} onChange={(e) => { setBranchId(Number(e.target.value)); setVendorId(""); }}>{allowed.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+              <label className="field"><span>สาขา</span><select className="input" value={branchId} disabled={!!editId || activeAllowed != null} onChange={(e) => { setBranchId(Number(e.target.value)); setVendorId(""); }}>{allowed.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
               <label className="field"><span>หมวดค่าใช้จ่าย <span className={`tag ${kind === "capex" ? "tag-info" : "tag-mute"} ml-1`}>{KIND_LABEL[kind]}</span></span>
                 <select className="input" value={category} onChange={(e) => setCategory(e.target.value)}>{data.categories.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}</select></label>
               <label className="block"><span className="label">จ่ายจากบัญชี</span>
@@ -137,7 +139,7 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
                 ))}
               </div>
               <div className="flex items-center justify-between mt-2 flex-wrap gap-2">
-                <ItemCodeAdd onItem={(it) => setRows((rs) => {
+                <ItemCodeAdd disabled={data.activeBranchId != null && branchId !== data.activeBranchId} onItem={(it) => setRows((rs) => {
                   const hit = rs.findIndex((r) => r.itemId === it.id);
                   if (hit >= 0) return rs.map((r, k) => (k === hit ? { ...r, qty: String(n(r.qty) + 1) } : r));   // the same item again: one more, not a second line
                   const line = { description: it.name, qty: "1", unit: it.unit, price: it.price ? String(it.price) : "", itemId: it.id };
