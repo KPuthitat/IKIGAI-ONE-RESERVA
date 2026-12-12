@@ -28,7 +28,7 @@ function NumCell({ value, placeholder, suffix, onSave, wide = false, label }: { 
   };
   return (
     <span className="inline-flex items-center gap-0.5">
-      <input aria-label={label} inputMode="decimal" className={`input !min-h-0 !py-1 text-right text-sm tabular-nums ${wide ? "w-32" : "w-16"} ${value != null ? "" : "!text-slate-400"}`} value={draft} placeholder={placeholder} onChange={(e) => setDraft(e.target.value.replace(/[^\d.,]/g, ""))} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
+      <input aria-label={label} inputMode="decimal" className={`input !min-h-0 !py-1 text-right text-sm tabular-nums ${wide ? "w-32" : "w-16"} ${value != null ? "!border-brand/50 !bg-brand/5 font-semibold" : "!text-slate-400"}`} value={draft} placeholder={placeholder} onChange={(e) => setDraft(e.target.value.replace(/[^\d.,]/g, ""))} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
       {suffix && <span className="text-xs text-slate-500">{suffix}</span>}
     </span>
   );
@@ -109,17 +109,18 @@ export default function BudgetPlanClient() {
           <h2 className="font-bold text-slate-800">2) เป้ากำไรและการเกลี่ยงบ (% ของยอดขาย)</h2>
           <p className="text-xs text-slate-500">ตั้ง % ในคอลัมน์ “ทั้งปี” เป็นค่าตั้งต้น แล้วกรอกเฉพาะเดือนที่ต้องการต่างออกไป (ช่องจาง = ใช้ค่าตั้งต้น) · ผลรวมต้องเท่ากับ 100% ถ้ายังไม่ครบจะบอกว่ายังไม่ได้จัดสรรเท่าไร · ยังไม่ได้ตั้งเอง ระบบใช้เป้า % สูงสุดจากกฎ 100% และเป้ากำไรตั้งต้น 20%</p>
         </div>
+        <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500"><span className="inline-flex items-center gap-1"><span className="inline-block h-3 w-5 rounded border border-slate-200 bg-white" />สีจาง = ใช้ค่า &quot;ทั้งปี&quot;</span><span className="inline-flex items-center gap-1"><span className="inline-block h-3 w-5 rounded border border-brand/50 bg-brand/5" />เน้น = กรอกเฉพาะเดือนนั้น</span><span className="inline-flex items-center gap-1"><span className="inline-block h-3 w-5 rounded bg-brand/10" />คอลัมน์เดือนนี้</span></div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1100px] border-separate border-spacing-0 text-sm">
             <thead><tr className="text-xs text-slate-500">
-              <th className="sticky left-0 z-10 bg-white p-2 text-left">หมวด</th>
+              <th className="sticky left-0 z-10 min-w-[190px] border-r border-slate-100 bg-white p-2 text-left">หมวด</th>
               <th className="bg-slate-50 p-2 text-center">ทั้งปี</th>
-              {MONTHS.map((m) => <th key={m} className="p-2 text-center font-medium">{m}</th>)}
+              {MONTHS.map((m, i) => <th key={m} className={`p-2 text-center font-medium ${ym(i) === cur ? "rounded-t-lg bg-brand/10 font-bold text-brand" : ""}`}>{m}{ym(i) === cur ? <div className="text-[10px] font-normal">เดือนนี้</div> : null}</th>)}
             </tr></thead>
             <tbody>
               {keys.map((k) => (
-                <tr key={k} className={k === PROFIT ? "bg-emerald-50/50" : ""}>
-                  <td className="sticky left-0 z-10 border-t border-slate-100 bg-white p-2 font-medium text-slate-800">{labelOf(k)}</td>
+                <tr key={k} className={`${k === PROFIT ? "bg-emerald-50/50" : "hover:bg-slate-50/70"}`}>
+                  <td className="sticky left-0 z-10 min-w-[190px] whitespace-nowrap border-r border-t border-slate-100 bg-white p-2 pr-4 font-medium text-slate-800">{labelOf(k)}</td>
                   <td className="border-t border-slate-100 bg-slate-50 p-1 text-center">
                     <NumCell label={`${labelOf(k)} ทั้งปี`} value={table.pcts.defaults[k] ?? null} placeholder={(() => { const c = table.months[0].cells[k] ?? table.months[0].profit; return c.pct != null ? String(c.pct) : "—"; })()} suffix="%" onSave={(v) => save({ action: "set_pct", scope: String(year), key: k, pct: v })} />
                   </td>
@@ -130,7 +131,7 @@ export default function BudgetPlanClient() {
                 </tr>
               ))}
               <tr className="font-semibold">
-                <td className="sticky left-0 z-10 border-t-2 border-slate-300 bg-white p-2">รวม</td>
+                <td className="sticky left-0 z-10 border-r border-t-2 border-slate-300 border-r-slate-100 bg-white p-2">รวม</td>
                 <td className="border-t-2 border-slate-300 bg-slate-50" />
                 {table.months.map((m) => <td key={m.ym} className={`border-t-2 border-slate-300 p-2 text-center tabular-nums ${Math.abs(m.unallocatedPct) < 0.005 ? "text-emerald-700" : "text-rose-600"}`}>{m.totalPct}%
                   <div className="text-[10px] font-normal">{Math.abs(m.unallocatedPct) < 0.005 ? "ครบ 100%" : m.unallocatedPct > 0 ? `ยังไม่ได้จัดสรร ${m.unallocatedPct}%` : `เกิน ${-m.unallocatedPct}%`}</div></td>)}
@@ -147,20 +148,20 @@ export default function BudgetPlanClient() {
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1100px] border-separate border-spacing-0 text-sm">
-            <thead><tr className="text-xs text-slate-500"><th className="sticky left-0 z-10 bg-white p-2 text-left">รายการ</th>{MONTHS.map((m) => <th key={m} className="p-2 text-right font-medium">{m}</th>)}</tr></thead>
+            <thead><tr className="text-xs text-slate-500"><th className="sticky left-0 z-10 min-w-[190px] border-r border-slate-100 bg-white p-2 text-left">รายการ</th>{MONTHS.map((m, i) => <th key={m} className={`p-2 text-right font-medium ${ym(i) === cur ? "rounded-t-lg bg-brand/10 font-bold text-brand" : ""}`}>{m}{ym(i) === cur ? <div className="text-[10px] font-normal">เดือนนี้</div> : null}</th>)}</tr></thead>
             <tbody>
               <tr className="bg-slate-50">
-                <td className="sticky left-0 z-10 bg-slate-50 p-2 font-semibold text-slate-800">ฐานยอดขาย (100%)</td>
+                <td className="sticky left-0 z-10 min-w-[190px] whitespace-nowrap border-r border-slate-100 bg-slate-50 p-2 font-semibold text-slate-800">ฐานยอดขาย (100%)</td>
                 {table.months.map((m) => <td key={m.ym} className="p-2 text-right tabular-nums"><b>{baht(m.basis.basis)}</b><div className="text-[10px] text-slate-500">{SRC_TH[m.basis.source]}</div></td>)}
               </tr>
               {keys.map((k) => (
-                <tr key={k}>
-                  <td className="sticky left-0 z-10 border-t border-slate-100 bg-white p-2 text-slate-800">{labelOf(k)}</td>
+                <tr key={k} className="hover:bg-slate-50/70">
+                  <td className="sticky left-0 z-10 min-w-[190px] whitespace-nowrap border-r border-t border-slate-100 bg-white p-2 pr-4 text-slate-800">{labelOf(k)}</td>
                   {table.months.map((m) => {
                     const c = k === PROFIT ? m.profit : m.cells[k];
                     const past = m.ym <= cur && k !== PROFIT;
                     const bad = past && c.budget != null && c.actual > c.budget;
-                    return <td key={m.ym} className="border-t border-slate-100 p-2 text-right tabular-nums">{c.budget != null ? baht(c.budget) : "—"}{past && c.actual > 0 && <div className={`text-[10px] ${bad ? "font-semibold text-rose-600" : "text-slate-500"}`}>ใช้ {baht(c.actual)}</div>}</td>;
+                    return <td key={m.ym} className={`border-t border-slate-100 p-2 text-right tabular-nums ${bad ? "bg-rose-50" : m.ym === cur ? "bg-brand/5" : ""}`}><span className="text-sm font-medium text-slate-800">{c.budget != null ? baht(c.budget) : "—"}</span>{past && c.actual > 0 && <div className={`text-[11px] ${bad ? "font-semibold text-rose-600" : "text-slate-500"}`}>ใช้ {baht(c.actual)}{c.budget ? ` (${Math.round((c.actual / c.budget) * 100)}%)` : ""}</div>}</td>;
                   })}
                 </tr>
               ))}
