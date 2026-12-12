@@ -20,6 +20,8 @@ export type Compare = {
   scope: Scope; refId: number; required: boolean; soleSource: boolean; soleReason: string; weightPrice: number;
   chosenQuoteId: number | null; chosenReason: string; chosenByName: string | null; chosenAt: string | null; quotes: Quote[];
   ready: { ok: boolean; problems: string[] };
+  /** The vendor on the request is one we already trade with (owner 2026-12-12): no rival quotes needed. */
+  established: { vendorName: string; reason: string } | null;
 };
 export type ComparePerms = { edit: boolean; choose: boolean };
 
@@ -68,14 +70,35 @@ export function getCompare(scope: Scope, refId: number): Compare {
   const quotes = (db.prepare("SELECT q.*, u.display_name AS by_name FROM purchase_quotes q LEFT JOIN users u ON u.id = q.created_by WHERE q.scope = ? AND q.ref_id = ? ORDER BY q.id").all(scope, refId) as QDb[]).map(toQuote);
   const cmp: Compare = {
     scope, refId, required: quotesRequired(), soleSource: row?.sole_source === 1, soleReason: row?.sole_reason ?? "", weightPrice: row?.weight_price ?? 60,
-    chosenQuoteId: row?.chosen_quote_id ?? null, chosenReason: row?.chosen_reason ?? "", chosenByName: row?.by_name ?? null, chosenAt: row?.chosen_at ?? null, quotes, ready: { ok: true, problems: [] }
+    chosenQuoteId: row?.chosen_quote_id ?? null, chosenReason: row?.chosen_reason ?? "", chosenByName: row?.by_name ?? null, chosenAt: row?.chosen_at ?? null, quotes, ready: { ok: true, problems: [] }, established: establishedVendor(scope, refId)
   };
   cmp.ready = evaluate(cmp);
   return cmp;
 }
 
+/**
+ * A vendor we already trade with needs no rival quotes (owner 2026-12-12): it is picked from the branch's vendor list AND is registered / approved, or a purchase
+ * from it was already ordered / received, or the branch already has a confirmed bill from it. Typed-in names (not in the list) are never exempt.
+ */
+export function establishedVendor(scope: Scope, refId: number): { vendorName: string; reason: string } | null {
+  const db = getDb();
+  const r = (scope === "pr"
+    ? db.prepare("SELECT vendor_id, branch_id FROM purchase_requests WHERE id = ?").get(refId)
+    : db.prepare("SELECT vendor_id, branch_id FROM memos WHERE id = ?").get(refId)) as { vendor_id: number | null; branch_id: number } | undefined;
+  if (!r || r.vendor_id == null) return null;
+  const s = db.prepare("SELECT name, reg_status FROM inventa_suppliers WHERE id = ? AND branch_id = ? AND active = 1").get(r.vendor_id, r.branch_id) as { name: string; reg_status: string | null } | undefined;
+  if (!s) return null;
+  if (s.reg_status === "approved") return { vendorName: s.name, reason: "ขึ้นทะเบียนผู้ขายและอนุมัติแล้ว" };
+  const orders = (db.prepare("SELECT COUNT(*) n FROM purchase_requests WHERE vendor_id = ? AND id <> ? AND status IN ('ordered','received','closed')").get(r.vendor_id, scope === "pr" ? refId : 0) as { n: number }).n;
+  if (orders > 0) return { vendorName: s.name, reason: `เคยสั่งซื้อแล้ว ${orders} ครั้ง` };
+  const bills = (db.prepare("SELECT COUNT(*) n FROM accounta_expenses WHERE branch_id = ? AND review_status = 'confirmed' AND lower(TRIM(COALESCE(vendor_name,''))) = lower(TRIM(?))").get(r.branch_id, s.name) as { n: number }).n;
+  if (bills > 0) return { vendorName: s.name, reason: `เคยมีบิลซื้อขายแล้ว ${bills} รายการ` };
+  return null;
+}
+
 function evaluate(c: Compare): { ok: boolean; problems: string[] } {
   if (!c.required) return { ok: true, problems: [] };
+  if (c.established) return { ok: true, problems: [] };
   const p: string[] = [];
   if (c.soleSource) {
     if (c.soleReason.trim().length < SOLE_MIN) p.push(`ระบุเหตุผลที่สินค้า/บริการนี้มีเพียงรายเดียวในตลาด (อย่างน้อย ${SOLE_MIN} ตัวอักษร)`);
