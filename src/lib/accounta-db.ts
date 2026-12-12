@@ -374,6 +374,9 @@ export function replaceShiftCloseIncome(
     db.prepare(
       "DELETE FROM accounta_income WHERE branch_id = ? AND income_date = ? AND source = 'shift_close'"
     ).run(branchId, date);
+    // the final close replaces the hourly live figures of that day (owner 2026-12-12)
+    db.prepare("DELETE FROM accounta_income WHERE branch_id = ? AND income_date = ? AND source = 'live_sales'").run(branchId, date);
+    db.prepare("DELETE FROM live_sales WHERE branch_id = ? AND sales_date = ?").run(branchId, date);
     const ins = db.prepare(
       `INSERT INTO accounta_income (branch_id, company_id, income_date, channel, amount, note, created_by, source, is_outstanding)
        VALUES (?, ?, ?, ?, ?, ?, ?, 'shift_close', ?)`
@@ -502,7 +505,7 @@ export function settleReceivable(id: number, branchId: number, settledDate: stri
   return getDb().prepare(
     // source='clinic' rows are settled by confirming the payment in ANALYTICA's clinic
     // section (the confirmed date feeds the re-post) — never from here.
-    "UPDATE accounta_income SET settled_date = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND branch_id = ? AND is_outstanding = 1 AND settled_date IS NULL AND source NOT IN ('clinic','clinic_other')"
+    "UPDATE accounta_income SET settled_date = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND branch_id = ? AND is_outstanding = 1 AND settled_date IS NULL AND source NOT IN ('clinic','clinic_other','live_sales')"
   ).run(settledDate, id, branchId).changes > 0;
 }
 

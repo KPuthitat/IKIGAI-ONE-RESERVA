@@ -32,6 +32,9 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     return NextResponse.json({ error: "auto_row_readonly", message: "ยอดนี้ดึงจากรายงานปิดกะอัตโนมัติ แก้ไขได้ที่ยอดขายรายวัน" }, { status: 409 });
   }
   // Clinic rows are rebuilt from the imported HIS files on every import.
+  if (existing.source === "live_sales") {
+    return NextResponse.json({ error: "auto_row_readonly", message: "ยอดสดระหว่างวัน แก้ที่ช่อง \"ยอดขายสดวันนี้\" ของวันนั้น (หรือรอยอดปิดกะมาแทน)" }, { status: 409 });
+  }
   if (existing.source === "clinic" || existing.source === "clinic_other") {
     return NextResponse.json({ error: "auto_row_readonly", message: "ยอดนี้มาจากไฟล์ของคลินิก (ANALYTICA › คลินิก) แก้ที่ต้นทางแล้วนำเข้าใหม่" }, { status: 409 });
   }
@@ -69,6 +72,9 @@ export async function DELETE(req: Request, { params }: { params: { id: string } 
         { status: 403 }
       );
     }
+  }
+  if (existing.source === "live_sales") {
+    return NextResponse.json({ error: "auto_row_readonly", message: "ยอดสดระหว่างวัน แก้ที่ช่อง \"ยอดขายสดวันนี้\" ของวันนั้น (หรือรอยอดปิดกะมาแทน)" }, { status: 409 });
   }
   if (existing.source === "clinic" || existing.source === "clinic_other") {
     return NextResponse.json({ error: "auto_row_readonly", message: "ยอดนี้มาจากไฟล์ของคลินิก (ANALYTICA › คลินิก) ลบไม่ได้ — ปิดการส่งยอดอัตโนมัติถ้าไม่ต้องการ" }, { status: 409 });

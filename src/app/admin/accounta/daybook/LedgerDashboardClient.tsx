@@ -1,5 +1,6 @@
 "use client";
 
+import LiveSalesCard from "./LiveSalesCard";
 import { Fragment, useState, useTransition, useEffect, useRef, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -612,6 +613,12 @@ function DayDetail({
       {ConfirmDialog}
       {rowErr && <p className="text-xs text-rose-600">{rowErr}</p>}
       {err && <p className="text-xs text-rose-600">{err}</p>}
+      {(() => {
+        const todayBkk = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+        const closed = allRows.some((r) => r.source === "shift_close" && isChannelled(r));
+        if (date > todayBkk || closed || allRows.some((r) => r.source === "clinic")) return null;
+        return <LiveSalesCard branchId={branchId} date={date} channels={channels.map((c) => c.name)} liveRows={allRows.filter((r) => r.source === "live_sales").map((r) => ({ channel: r.channel, amount: r.amount }))} onChanged={onChanged} />;
+      })()}
       <div className="relative grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-7 items-start">
         {/* Centre rule — ledger / T-account look between รายรับ | รายจ่าย */}
         <div className="hidden lg:block absolute left-1/2 top-1 bottom-1 -translate-x-1/2 border-l border-slate-300" aria-hidden />
@@ -626,12 +633,14 @@ function DayDetail({
                 <tr><td className="px-3 py-2 text-xs text-slate-400">ไม่มีรายรับในวันนี้</td></tr>
               ) : inc.map((r) => {
                 const auto = r.source === "shift_close";
+                const liveRow = r.source === "live_sales";
                 const editing = editId === r.id;
                 return (
                   <tr key={r.id} className="border-b border-slate-50">
                     <td className="py-1 px-2">
                       <div className="text-slate-700 flex items-center gap-1.5 flex-wrap">
                         {r.channel || (auto ? "ยอดขายรวม" : "—")}
+                        {liveRow && <span className="text-[9px] font-normal bg-sky-50 text-sky-700 border border-sky-200 rounded-full px-1.5 py-px">ยอดสด · ยังไม่ปิดกะ</span>}
                         {auto && <span className="text-[9px] font-normal bg-sky-50 text-sky-700 border border-sky-200 rounded-full px-1.5 py-px">รายการตรวจสอบหลังเลิกงาน</span>}
                         {!!r.is_outstanding && (r.settled_date
                           ? <span className="text-[9px] font-normal bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full px-1.5 py-px">รับชำระแล้ว</span>
@@ -649,7 +658,9 @@ function DayDetail({
                       )}
                     </td>
                     <td className="py-1 px-2 text-right whitespace-nowrap">
-                      {auto ? (
+                      {liveRow ? (
+                        <span className="text-[10px] text-slate-400">แก้ที่ช่องยอดสด</span>
+                      ) : auto ? (
                         <button type="button" onClick={() => { setPinRow(r); setRowErr(null); }} disabled={savingId === r.id}
                           className="text-[11px] text-slate-400 hover:text-rose-600 disabled:opacity-50"
                           title="ยอดนี้มาจากรายการตรวจสอบหลังเลิกงาน — กดแล้วจะให้ใส่ PIN ยืนยัน">ลบออก</button>

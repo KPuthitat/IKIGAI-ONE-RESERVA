@@ -8907,6 +8907,21 @@ function runMigrations(db: Database.Database): void {
       updated_at  TEXT
     );
     CREATE INDEX IF NOT EXISTS idx_clinica_other_branch ON clinica_other_bills(branch_id, bill_date);
+    -- Live sales of a day while the shift is still open (owner 2026-12-12): the POS report (FeedMe) read every hour and keyed here — per-channel rows go to accounta_income
+    -- (source='live_sales'); this keeps the bill / draft figures. The shift close replaces both with the final numbers.
+    CREATE TABLE IF NOT EXISTS live_sales (
+      branch_id   INTEGER NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
+      sales_date  TEXT NOT NULL,
+      bill_count  INTEGER NOT NULL DEFAULT 0,
+      draft_count INTEGER NOT NULL DEFAULT 0,
+      draft_nett  REAL NOT NULL DEFAULT 0,
+      void_count  INTEGER NOT NULL DEFAULT 0,
+      bill_nett   REAL NOT NULL DEFAULT 0,
+      note        TEXT,
+      captured_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      captured_by INTEGER REFERENCES users(id),
+      PRIMARY KEY (branch_id, sales_date)
+    );
     -- The HIS bills and the hand-keyed ones as one list, for the report's money figures (ids of the keyed ones are negative so they never meet a bill item).
     DROP VIEW IF EXISTS clinica_bills_all;
     CREATE VIEW clinica_bills_all AS
