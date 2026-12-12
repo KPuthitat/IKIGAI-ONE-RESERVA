@@ -124,16 +124,16 @@ export default function ReceiveModal({ pr, items, paymentMethods, itemCosts, onC
             </div>
 
             <div className="space-y-2 rounded-xl border border-slate-200 p-3">
-              <div className="text-sm font-semibold text-slate-700">การจ่ายเงิน{pr.payTerms ? <span className="ml-2 rounded-full bg-sky-50 px-2 py-0.5 text-xs font-normal text-sky-700">ตามใบขอซื้อ: {payTermsLabel(pr.payTerms, pr.creditDays)}</span> : null}</div>
+              <div className="text-sm font-semibold text-slate-700">การชำระเงิน{pr.payTerms ? <span className="ml-2 rounded-full bg-sky-50 px-2 py-0.5 text-xs font-normal text-sky-700">ตามใบขอซื้อ: {payTermsLabel(pr.payTerms, pr.creditDays)}</span> : null}</div>
               <div className="flex flex-wrap gap-4 text-sm">
-                <label className="flex items-center gap-2"><input type="radio" checked={pay === "unpaid"} onChange={() => setPay("unpaid")} />ยังไม่จ่าย (ค้างชำระ)</label>
-                <label className="flex items-center gap-2"><input type="radio" checked={pay === "paid"} onChange={() => setPay("paid")} />จ่ายแล้ว</label>
+                <label className="flex items-center gap-2"><input type="radio" checked={pay === "unpaid"} onChange={() => setPay("unpaid")} />ยังไม่ชำระ (ค้างชำระ)</label>
+                <label className="flex items-center gap-2"><input type="radio" checked={pay === "paid"} onChange={() => setPay("paid")} />ชำระแล้ว</label>
               </div>
               {pay === "paid" ? (
-                <label className="block text-xs font-medium text-slate-600">จ่ายด้วย<select className="input mt-1 w-full sm:w-64" value={method} onChange={(e) => setMethod(e.target.value)}>{paymentMethods.map((m) => <option key={m}>{m}</option>)}</select></label>
+                <label className="block text-xs font-medium text-slate-600">ชำระด้วย<select className="input mt-1 w-full sm:w-64" value={method} onChange={(e) => setMethod(e.target.value)}>{paymentMethods.map((m) => <option key={m}>{m}</option>)}</select></label>
               ) : (
                 <div className="flex flex-wrap items-end gap-3">
-                  <label className="block text-xs font-medium text-slate-600">กำหนดจ่าย<select className="input mt-1" value={dueMode} onChange={(e) => setDueMode(e.target.value as typeof dueMode)}><option value="on_receipt">ชำระหลังได้รับสินค้า</option><option value="cycle">รอบจ่ายถัดไป</option><option value="date">ระบุวันครบกำหนด</option></select></label>
+                  <label className="block text-xs font-medium text-slate-600">กำหนดชำระ<select className="input mt-1" value={dueMode} onChange={(e) => setDueMode(e.target.value as typeof dueMode)}><option value="on_receipt">ชำระหลังได้รับสินค้า</option><option value="cycle">รอบชำระถัดไป</option><option value="date">ระบุวันครบกำหนด</option></select></label>
                   {dueMode === "date" && <input type="date" className="input" aria-label="วันครบกำหนดชำระ" value={dueDate} onChange={(e) => { dueTouched.current = true; setDueDate(e.target.value); }} />}
                 </div>
               )}
