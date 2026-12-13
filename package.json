@@ -32,6 +32,7 @@
     "test:pay-cycle": "node --import tsx scripts/test-pay-cycle-lock.ts",
     "test:pr-group-card": "node --import tsx scripts/test-pr-group-card.ts",
     "test:po-pay": "node --import tsx scripts/test-po-pay-status.ts",
+    "test:line-routing": "node --import tsx scripts/test-line-routing.ts",
     "test:release-notes": "node --import tsx scripts/test-release-notes.ts",
     "test:cost-pending": "node --import tsx scripts/test-cost-pending.ts",
     "test:ot-cut": "node --import tsx scripts/test-ot-cut.ts",

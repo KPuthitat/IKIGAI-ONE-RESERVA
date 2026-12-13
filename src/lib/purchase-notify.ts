@@ -11,6 +11,7 @@ import { userLine, listItems, getPo } from "./purchasing";
 import type { PrRow } from "./purchasing";
 import { getDb } from "./db";
 import { poPayLineEn } from "./pay-terms";
+import { routeFor } from "./line-routing";
 
 const fmt = (n: number) => n.toLocaleString("th-TH", { maximumFractionDigits: 2 });
 
@@ -29,13 +30,17 @@ export function prNoticeLines(pr: PrRow, extra: string[] = []): string[] {
   ];
 }
 
+/** The head-of-department group(s) of a branch: the LINE routing table (event "po.issued.hod"), else the old SALESA group. */
+export const hodGroupsOf = (branchId: number): string[] => routeFor("po.issued.hod", branchId, () => [getLineGroupId(branchId)]).ids;
+
 export async function notifyHodGroup(branchId: number, n: HodNotice): Promise<{ ok: boolean; skipped?: string; error?: string }> {
-  const groupId = getLineGroupId(branchId);
-  if (!groupId) return { ok: false, skipped: "no_group" };
+  const ids = hodGroupsOf(branchId);
+  if (!ids.length) return { ok: false, skipped: "no_group" };
   const token = getPlatformChannel()?.channel_token?.trim() ?? null;
   if (!token) return { ok: false, skipped: "platform_oa_not_configured" };
-  const res = await sendLinePush(token, { to: groupId, messages: [noticeFlex(n)] });
-  return { ok: res.ok, error: res.ok ? undefined : (res.error ?? `line_${res.status}`) };
+  let last: { ok: boolean; status: number; error?: string } = { ok: false, status: 0 };
+  for (const to of ids) { const r = await sendLinePush(token, { to, messages: [noticeFlex(n)] }); if (r.ok || !last.ok) last = r; }
+  return { ok: last.ok, error: last.ok ? undefined : (last.error ?? `line_${last.status}`) };
 }
 
 const baseUrl = () => (process.env.NEXT_PUBLIC_PUBLIC_BASE_URL || "").replace(/\/$/, "");
@@ -91,11 +96,11 @@ async function notifyPoElsewhere(pr: PrRow, poNo: string): Promise<void> {
   const token = getPlatformChannel()?.channel_token?.trim();
   if (!token) return;
   const po = getPo(pr.id);
-  const hod = getLineGroupId(pr.branchId);
+  const hod = new Set(hodGroupsOf(pr.branchId));
   // the central purchasing group(s): internal card with the total and the link
   const internal = noticeFlex({ title: "Purchase order issued", lines: [`${poNo} ← ${pr.prNo} · ${pr.branchName}`, pr.title, `Vendor: ${pr.vendorName || "-"} · Total ฿${fmt(pr.total)}`, ...(po?.expectedDate ? [`Delivery date: ${po.expectedDate}`] : [])], url: link(pr.id), button: "OPEN PURCHASE ORDER" });
-  for (const g of purchasingGroupsOfBranch(pr.branchId)) {
-    if (g === hod) continue;   // the HOD group already got its own card
+  for (const g of routeFor("po.issued.purchasing", pr.branchId, () => purchasingGroupsOfBranch(pr.branchId)).ids) {
+    if (hod.has(g)) continue;   // the HOD group already got its own card
     const r = await sendLinePush(token, { to: g, messages: [internal] }).catch(() => null);
     if (r && !r.ok) console.warn(`[po-notify] purchasing group ${poNo}: ${r.error ?? r.status}`);
   }

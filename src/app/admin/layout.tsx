@@ -159,6 +159,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         ...(isSuperAdmin ? [
           { href: "/admin/roles", label: "บทบาทและสิทธิ์" },
           { href: "/admin/system-settings", label: t(lang, "admin.systemSettings.title") },
+          { href: "/admin/line-destinations", label: "ปลายทางไลน์" },
           { href: "/admin/companies", label: t(lang, "admin.companies.title") },
           // Notification quota is system-wide (every module shares the
           // LINE push allowance) → surfaced here in the global section
