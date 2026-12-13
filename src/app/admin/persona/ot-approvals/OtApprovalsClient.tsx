@@ -14,6 +14,7 @@ type SegStatus = "pending" | "approved" | "rejected";
 export type OtRow = {
   id: number;
   user_id: number;
+  branch_id?: number | null;
   work_date: string;
   requested_until: string;
   requested_from: string | null;  // early-start OT (HH:MM); null = no early request
