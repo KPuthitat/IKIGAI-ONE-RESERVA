@@ -10,6 +10,7 @@ import { approvalState } from "./pr-authority";
 import { userLine, listItems, getPo } from "./purchasing";
 import type { PrRow } from "./purchasing";
 import { getDb } from "./db";
+import { poPayLine } from "./pay-terms";
 
 const fmt = (n: number) => n.toLocaleString("th-TH", { maximumFractionDigits: 2 });
 
@@ -71,9 +72,9 @@ export function supplierGroupForPo(pr: PrRow, poVendorName: string): { groupId: 
 }
 
 /** Pure: the card the supplier sees — items and quantities only, never a price or an internal link. */
-export function supplierPoFlex(args: { poNo: string; branchName: string; vendorName: string; items: Array<{ description: string; qty: number; unit: string }>; expectedDate: string | null; note: string }) {
+export function supplierPoFlex(args: { poNo: string; branchName: string; vendorName: string; items: Array<{ description: string; qty: number; unit: string }>; expectedDate: string | null; note: string; payLine?: string }) {
   const rows = args.items.map((i) => `• ${i.description} × ${i.qty}${i.unit ? ` ${i.unit}` : ""}`);
-  const lines = [`${args.branchName} · ${args.poNo}`, ...rows, ...(args.expectedDate ? [`ต้องการรับของวันที่ ${args.expectedDate}`] : []), ...(args.note ? [`หมายเหตุ: ${args.note}`] : [])];
+  const lines = [`${args.branchName} · ${args.poNo}`, ...rows, ...(args.expectedDate ? [`ต้องการรับของวันที่ ${args.expectedDate}`] : []), ...(args.payLine ? [args.payLine] : []), ...(args.note ? [`หมายเหตุ: ${args.note}`] : [])];
   return {
     type: "flex" as const, altText: `ใบสั่งซื้อ ${args.poNo} · ${args.branchName}`,
     contents: {
@@ -101,7 +102,7 @@ async function notifyPoElsewhere(pr: PrRow, poNo: string): Promise<void> {
   // the supplier's own group: no prices
   const sup = supplierGroupForPo(pr, po?.vendorName ?? pr.vendorName);
   if (sup) {
-    const r = await sendLinePush(token, { to: sup.groupId, messages: [supplierPoFlex({ poNo, branchName: pr.branchName, vendorName: sup.name, items: listItems(pr.id), expectedDate: po?.expectedDate ?? null, note: po?.note ?? "" })] }).catch(() => null);
+    const r = await sendLinePush(token, { to: sup.groupId, messages: [supplierPoFlex({ poNo, branchName: pr.branchName, vendorName: sup.name, items: listItems(pr.id), expectedDate: po?.expectedDate ?? null, note: po?.note ?? "", payLine: poPayLine({ terms: pr.payTerms, days: pr.creditDays, status: "pending" }) })] }).catch(() => null);
     if (r && !r.ok) console.warn(`[po-notify] supplier group ${poNo}: ${r.error ?? r.status}`);
   }
 }

@@ -257,7 +257,10 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
           onSubmit={async (p) => {
             const r = await api(apiUrl(URL_), { method: "POST", body: { id, action: "decide", approve: true, pin: p, ...(capacity ? { as_position: capacity } : {}) } });
             if (!r.ok) return { ok: false as const, message: r.j.message ?? "อนุมัติไม่สำเร็จ" };
-            setPin(false); await load(); await onChanged(); return { ok: true as const };
+            setPin(false);
+            // The final approval issues the PO — go straight to the purchase-order menu (owner 2026-12-13)
+            if (view === "pr" && (r.j.status === "approved" || r.j.status === "ordered")) { window.location.href = apiUrl(`/staff/inventa/purchasing/orders?pr=${id}`); return { ok: true as const }; }
+            await load(); await onChanged(); return { ok: true as const };
           }} />
       )}
       {receiving && d && <ReceiveModal pr={pr} items={items} paymentMethods={d.paymentMethods ?? []} itemCosts={d.itemCosts} onClose={() => setReceiving(false)} onDone={async () => { await load(); await onChanged(); }} />}
@@ -267,8 +270,12 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
 }
 
 /** The PO as a document: open the PDF, the vendor's copy (no prices), copy the link, or push it to the vendor's LINE group (owner 2026-12-11 — what the old INVENTA order page did). */
-function PoDocActions({ prId, poNo, share, canSend, busy, act }: { prId: number; poNo: string; share: { url: string | null; hasGroup: boolean; sentAt: string | null }; canSend: boolean; busy: boolean; act: (b: Record<string, unknown>) => Promise<boolean> }) {
+function PoDocActions({ prId, poNo, share, canSend, busy, act }: { prId: number; poNo: string; share: { url: string | null; hasGroup: boolean; sentAt: string | null; payStatus?: string; paidDate?: string | null; payNote?: string | null }; canSend: boolean; busy: boolean; act: (b: Record<string, unknown>) => Promise<boolean> }) {
   const [copied, setCopied] = useState(false);
+  const [payOpen, setPayOpen] = useState(false);
+  const [payDate, setPayDate] = useState(new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10));
+  const [payNote, setPayNote] = useState("");
+  const paid = share.payStatus === "paid";
   const lineShare = share.url ? `https://line.me/R/share?text=${encodeURIComponent(`ใบสั่งซื้อ ${poNo}\n${share.url}`)}` : null;
   async function copy() {
     if (!share.url) return;
@@ -277,6 +284,28 @@ function PoDocActions({ prId, poNo, share, canSend, busy, act }: { prId: number;
   return (
     <div className="space-y-2 rounded-xl border border-slate-200 p-3">
       <div className="font-semibold text-slate-700">ส่งใบสั่งซื้อให้ผู้ขาย</div>
+      <div className={`space-y-2 rounded-lg border p-2.5 text-sm ${paid ? "border-emerald-200 bg-emerald-50" : "border-amber-200 bg-amber-50"}`}>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-medium text-slate-700">สถานะการชำระเงิน:</span>
+          <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${paid ? "bg-emerald-600 text-white" : "bg-amber-500 text-white"}`}>{paid ? "ชำระแล้ว" : "รอชำระ"}</span>
+          {paid && <span className="text-xs text-slate-600">{share.paidDate ? `เมื่อ ${share.paidDate}` : ""}{share.payNote ? ` · ${share.payNote}` : ""}</span>}
+          {canSend && !payOpen && <button type="button" className="btn-secondary ml-auto text-xs" disabled={busy} onClick={() => setPayOpen(true)}>{paid ? "แก้ไขการชำระเงิน" : "บันทึกการชำระเงิน"}</button>}
+        </div>
+        {payOpen && (
+          <div className="space-y-2">
+            <div className="flex flex-wrap gap-2">
+              <label className="text-xs text-slate-600">วันที่ชำระ<input type="date" className="input mt-1" value={payDate} onChange={(e) => setPayDate(e.target.value)} /></label>
+              <label className="min-w-[12rem] flex-1 text-xs text-slate-600">ชำระอย่างไร (ถ้ามี)<input className="input mt-1" maxLength={200} placeholder="เช่น โอนผ่านบัญชีกสิกร" value={payNote} onChange={(e) => setPayNote(e.target.value)} /></label>
+            </div>
+            <div className="flex flex-wrap justify-end gap-2">
+              {paid && <button type="button" className="btn-secondary text-xs" disabled={busy} onClick={async () => { if (await act({ action: "po_pay", po_paid: false })) setPayOpen(false); }}>กลับเป็นรอชำระ</button>}
+              <button type="button" className="btn-secondary text-xs" onClick={() => setPayOpen(false)}>ยกเลิก</button>
+              <button type="button" className="btn-primary text-xs" disabled={busy || !payDate} onClick={async () => { if (await act({ action: "po_pay", po_paid: true, po_paid_date: payDate, po_pay_note: payNote.trim() })) setPayOpen(false); }}>บันทึกว่าชำระแล้ว</button>
+            </div>
+          </div>
+        )}
+        {paid && share.sentAt && <p className="text-[11px] text-slate-500">เมื่ออัปเดตสถานะแล้ว กด "ส่งเข้ากลุ่ม LINE ผู้ขาย" อีกครั้งเพื่อแจ้งผู้ขายด้วยสถานะล่าสุด</p>}
+      </div>
       <div className="flex flex-wrap gap-2">
         <a className="btn-secondary text-sm" href={apiUrl(`/api/purchasing/po/${prId}/pdf`)} target="_blank" rel="noopener noreferrer">สร้าง/เปิด PDF (ภายใน มีราคา)</a>
         {share.url && <a className="btn-secondary text-sm" href={share.url} target="_blank" rel="noopener noreferrer">ดู PDF ฉบับผู้ขาย (ไม่มีราคา)</a>}
