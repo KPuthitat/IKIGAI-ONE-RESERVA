@@ -22,10 +22,11 @@ fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DATABASE_PATH 
   const prs = ids.map((i) => P.getPr(i)!);
   const card = JSON.stringify(C.prGroupFlex(prs, "https://x"));
   ok("one card names every PR", prs.every((p) => card.includes(p.prNo)));
-  ok("only the first buttons carry a PR, the rest go through 'open all'", (card.match(/"label":"เปิดดู PR/g) ?? []).length === C.MAX_PR_BUTTONS && card.includes("เปิดดูทั้งหมด (อีก 2 ใบ)"));
-  const none = await C.sendPrsToGroup(ids, { toHod: false, allowed: () => true });
+  ok("only the first buttons carry a PR, the rest go through 'open all'", (card.match(/"label":"Open PR/g) ?? []).length === C.MAX_PR_BUTTONS && card.includes("Open all (2 more)"));
+  ok("the card names the branch in English", card.includes("Branch: NAMA") && card.includes("Purchase Requests: 7") && card.includes("Awaiting approval") === false && card.includes("Draft"));
+  const none = await C.sendPrsToGroup(ids, { allowed: () => true });
   ok("no LINE token → clear error, nothing marked", !none.ok && none.error === "no_line" && P.getPr(ids[0])!.lineSentAt === null);
-  const denied = await C.sendPrsToGroup(ids, { toHod: false, allowed: () => false });
+  const denied = await C.sendPrsToGroup(ids, { allowed: () => false });
   ok("PRs the caller may not send are refused", !denied.ok && denied.error === "nothing_to_send");
   if (failed) process.exit(1); console.log("all passed");
 })();
