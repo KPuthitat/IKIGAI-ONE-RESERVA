@@ -6,6 +6,9 @@ import { apiUrl } from "@/lib/url";
 import { api, type Detail } from "./types";
 
 const URL_ = "/api/admin/accounta/purchasing";
+type Acct = NonNullable<Detail["accounts"]>[number];
+/** One line that tells the accounts apart: bank · type · last 4 digits — then the account's name (many accounts share the company name). */
+const acctLabel = (a: Acct) => `${[a.bank, a.type].filter(Boolean).join(" · ") || "บัญชีธนาคาร"} ····${a.last4 ?? "—"} — ${a.name}`;
 
 // Before approving (owner 2026-12-12): the requester may have keyed the wrong category or left the paying account empty, so the approver chooses the paying account
 // (and can add one that is missing) and the budget box the request is charged to, seeing what is left in each box. Saved straight away; approving needs an account.
@@ -17,7 +20,7 @@ export default function ApproverAssign({ id, pr, boxes, accounts, total, isAppro
   const [account, setAccount] = useState<string>(pr.payAccountId ? String(pr.payAccountId) : "");
   const [list, setList] = useState(accounts);
   const [adding, setAdding] = useState(false);
-  const [nf, setNf] = useState({ name: "", bank: "", no: "" });
+  const [nf, setNf] = useState({ name: "", bank: "", type: "", no: "" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => { setCategory(pr.category); setAccount(pr.payAccountId ? String(pr.payAccountId) : ""); }, [pr.category, pr.payAccountId]);
@@ -32,10 +35,10 @@ export default function ApproverAssign({ id, pr, boxes, accounts, total, isAppro
   }
   async function addAccount() {
     setBusy(true); setErr(null);
-    const r = await api<{ id: number; accounts: typeof list }>(apiUrl(URL_), { method: "POST", body: { action: "add_account", acct_name: nf.name, acct_bank: nf.bank, acct_no: nf.no } });
+    const r = await api<{ id: number; accounts: typeof list }>(apiUrl(URL_), { method: "POST", body: { action: "add_account", acct_name: nf.name, acct_bank: nf.bank, acct_type: nf.type, acct_no: nf.no } });
     setBusy(false);
     if (!r.ok) { setErr(r.j.message ?? "เพิ่มบัญชีไม่สำเร็จ"); return; }
-    setList(r.j.accounts); setAdding(false); setNf({ name: "", bank: "", no: "" });
+    setList(r.j.accounts); setAdding(false); setNf({ name: "", bank: "", type: "", no: "" });
     setAccount(String(r.j.id)); await save({ account: String(r.j.id) });
   }
 
@@ -51,8 +54,9 @@ export default function ApproverAssign({ id, pr, boxes, accounts, total, isAppro
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block text-xs font-medium text-slate-600">บัญชีที่ชำระ {!account && <span className="text-rose-600">* ต้องเลือก</span>}
           <select className="input mt-1 w-full" value={account} disabled={busy} onChange={(e) => { setAccount(e.target.value); void save({ account: e.target.value }); }}>
-            <option value="">ยังไม่ระบุ</option>{list.map((a) => <option key={a.id} value={a.id}>{a.name}{a.last4 ? ` ····${a.last4}` : ""}</option>)}
+            <option value="">ยังไม่ระบุ</option>{list.map((a) => <option key={a.id} value={a.id}>{acctLabel(a)}</option>)}
           </select>
+          {(() => { const a = list.find((x) => String(x.id) === account); return a ? <span className="mt-1 block rounded-lg bg-white px-2 py-1.5 text-[11px] leading-snug text-slate-600"><b className="text-slate-800">{[a.bank, a.type].filter(Boolean).join(" · ") || "บัญชีธนาคาร"}</b>{a.last4 ? ` · เลขท้าย ${a.last4}` : ""}<br />ชื่อบัญชี: {a.name}</span> : null; })()}
           {isApprover && !adding && <button type="button" className="mt-1 text-xs font-semibold text-brand hover:underline" onClick={() => setAdding(true)}>+ เพิ่มบัญชีที่ชำระ</button>}
         </label>
         <label className="block text-xs font-medium text-slate-600">ตัดงบจากกล่อง (หมวดค่าใช้จ่าย)
@@ -62,11 +66,23 @@ export default function ApproverAssign({ id, pr, boxes, accounts, total, isAppro
         </label>
       </div>
       {adding && (
-        <div className="grid gap-2 rounded-lg bg-white p-2 sm:grid-cols-4">
-          <input className="input sm:col-span-2" placeholder="ชื่อบัญชี เช่น KBANK ออมทรัพย์ ····1234" value={nf.name} onChange={(e) => setNf({ ...nf, name: e.target.value })} />
-          <input className="input" placeholder="ธนาคาร" value={nf.bank} onChange={(e) => setNf({ ...nf, bank: e.target.value })} />
-          <input className="input" inputMode="numeric" placeholder="เลขที่บัญชี" value={nf.no} onChange={(e) => setNf({ ...nf, no: e.target.value })} />
-          <div className="flex gap-2 sm:col-span-4"><button type="button" className="btn-primary text-sm" disabled={busy || !nf.name.trim()} onClick={() => void addAccount()}>บันทึกบัญชี</button><button type="button" className="btn-secondary text-sm" onClick={() => setAdding(false)}>ยกเลิก</button></div>
+        <div className="space-y-2 rounded-lg bg-white p-3">
+          <label className="block text-[11px] text-slate-500">ชื่อบัญชี
+            <input className="input mt-0.5 w-full" placeholder="เช่น KBANK ออมทรัพย์ ····1234" value={nf.name} onChange={(e) => setNf({ ...nf, name: e.target.value })} />
+          </label>
+          <div className="grid gap-2 sm:grid-cols-3">
+            <label className="block text-[11px] text-slate-500">ธนาคาร
+              <input className="input mt-0.5 w-full" placeholder="เช่น ไทยพาณิชย์" value={nf.bank} onChange={(e) => setNf({ ...nf, bank: e.target.value })} />
+            </label>
+            <label className="block text-[11px] text-slate-500">ประเภทบัญชี <span className="text-slate-400">(เลือกหรือพิมพ์เอง)</span>
+              <input className="input mt-0.5 w-full" list="pay-account-types" placeholder="เลือก / พิมพ์" value={nf.type} onChange={(e) => setNf({ ...nf, type: e.target.value })} />
+              <datalist id="pay-account-types"><option value="ออมทรัพย์" /><option value="กระแสรายวัน" /><option value="เดินสะพัด" /><option value="ฝากประจำ" /></datalist>
+            </label>
+            <label className="block text-[11px] text-slate-500">เลขที่บัญชี
+              <input className="input mt-0.5 w-full" inputMode="numeric" placeholder="เลขที่บัญชี" value={nf.no} onChange={(e) => setNf({ ...nf, no: e.target.value })} />
+            </label>
+          </div>
+          <div className="flex gap-2"><button type="button" className="btn-primary text-sm" disabled={busy || !nf.name.trim()} onClick={() => void addAccount()}>บันทึกบัญชี</button><button type="button" className="btn-secondary text-sm" onClick={() => setAdding(false)}>ยกเลิก</button></div>
         </div>
       )}
       <div className={`rounded-lg px-3 py-2 text-sm ${after < 0 ? "bg-rose-50 text-rose-800" : "bg-white text-slate-700"}`}>

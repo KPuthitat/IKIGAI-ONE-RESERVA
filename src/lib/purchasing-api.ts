@@ -54,7 +54,7 @@ export const Body = z.object({
   }).optional(),
   then_submit: z.boolean().optional(),
   assign_category: z.string().max(200).optional(), assign_account: z.number().int().positive().nullable().optional(),
-  acct_name: z.string().max(80).optional(), acct_bank: z.string().max(80).optional(), acct_no: z.string().max(40).optional(),   // save_pr that is about to be submitted: no "new draft" card
+  acct_name: z.string().max(80).optional(), acct_bank: z.string().max(80).optional(), acct_no: z.string().max(40).optional(), acct_type: z.string().max(40).optional(),   // save_pr that is about to be submitted: no "new draft" card
   approve: z.boolean().optional(), as_position: z.enum(["top", "exec", "bh", "dh", "sup"]).optional(), memo_skip_reason: z.string().max(500).optional(), note: z.string().max(1000).optional(), pin: z.string().optional(),
   expected_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(), vendor_name: z.string().max(200).optional(),
   expense_ids: z.array(z.number().int().positive()).max(50).optional(), expense_id: z.number().int().positive().optional(), real_expense_id: z.number().int().positive().optional(),

@@ -52,7 +52,7 @@ export async function GET(req: Request) {
   if (prId) {
     const pr = getPr(prId);
     if (!pr || !ids.includes(pr.branchId) || (g.positionOnly && !awaitingOrDecidedBy(prId, g.user.id))) return NextResponse.json({ error: "not_found" }, { status: 404 });
-    return NextResponse.json({ ok: true, flow: buildFlow({ prId }), authority: { ...approvalState(prId), myCapacities: pr.status === "submitted" ? capacitiesFor(g.user.id, approvalState(prId).rule, pr.branchId, pr.total, pr.department || null) : [] }, fund: fundWarning({ id: prId, payAccountId: pr.payAccountId, total: pr.total }), pr, items: listItems(prId), po: getPo(prId), poShare: getPo(prId) ? { url: supplierPoUrl(prId), hasGroup: !!supplierGroupOf(prId), sentAt: (getDb().prepare("SELECT supplier_sent_at AS t FROM purchase_orders WHERE pr_id = ?").get(prId) as { t: string | null } | undefined)?.t ?? null } : null, itemCosts: itemCostInfo(prId), boxes: budgetBoxes(pr.branchId, (pr.neededDate ?? pr.createdAt).slice(0, 7)), accounts: listBankAccounts().map((a) => ({ id: a.id, name: a.name, last4: a.accountLast4, purpose: a.purpose })), bills: listLinkedBills(prId), matches: suggestBillMatches(prId), linkable: ["ordered", "received", "closed"].includes(pr.status) ? listLinkableBills(prId) : [], impact: budgetImpact(pr), paymentMethods: listPaymentMethods().map((m) => m.name) });
+    return NextResponse.json({ ok: true, flow: buildFlow({ prId }), authority: { ...approvalState(prId), myCapacities: pr.status === "submitted" ? capacitiesFor(g.user.id, approvalState(prId).rule, pr.branchId, pr.total, pr.department || null) : [] }, fund: fundWarning({ id: prId, payAccountId: pr.payAccountId, total: pr.total }), pr, items: listItems(prId), po: getPo(prId), poShare: getPo(prId) ? { url: supplierPoUrl(prId), hasGroup: !!supplierGroupOf(prId), sentAt: (getDb().prepare("SELECT supplier_sent_at AS t FROM purchase_orders WHERE pr_id = ?").get(prId) as { t: string | null } | undefined)?.t ?? null } : null, itemCosts: itemCostInfo(prId), boxes: budgetBoxes(pr.branchId, (pr.neededDate ?? pr.createdAt).slice(0, 7)), accounts: listBankAccounts().map((a) => ({ id: a.id, name: a.name, last4: a.accountLast4, purpose: a.purpose, bank: a.bankName, type: a.accountType ?? null })), bills: listLinkedBills(prId), matches: suggestBillMatches(prId), linkable: ["ordered", "received", "closed"].includes(pr.status) ? listLinkableBills(prId) : [], impact: budgetImpact(pr), paymentMethods: listPaymentMethods().map((m) => m.name) });
   }
 
   const year = Number(q.get("year")) || new Date(Date.now() + 7 * 3600_000).getUTCFullYear();
@@ -64,7 +64,7 @@ export async function GET(req: Request) {
     ok: true, year, activeBranchId: g.user.activeBranchId ?? null,
     me: { userId: g.user.id, isApprover: isApprover(g.viewer), isSuperAdmin: g.user.role === "super_admin", adminBranchIds: g.viewer.adminBranchIds, positionOnly: g.positionOnly },
     branches, vendors, phrases: phrasesFor(ids), departments: Object.fromEntries(ids.map((i) => [i, departmentsOf(i)])),
-    accounts: listBankAccounts().map((a) => ({ id: a.id, name: a.name, last4: a.accountLast4, purpose: a.purpose })),
+    accounts: listBankAccounts().map((a) => ({ id: a.id, name: a.name, last4: a.accountLast4, purpose: a.purpose, bank: a.bankName, type: a.accountType ?? null })),
     categories: listCategories().map((c) => ({ name: c.name, kind: c.name === CAPEX_CATEGORY_NAME ? "capex" : "opex" })),
     usage: g.positionOnly ? [] : usageTable(year, ids),
     prs: g.positionOnly ? listPrs({ branchIds: ids, year }).filter((r) => r.status === "submitted" && awaitingOrDecidedBy(r.id, g.user.id)) : listPrs({ branchIds: ids, year }),
@@ -129,9 +129,9 @@ export async function POST(req: Request) {
         return NextResponse.json({ ok: true, impact: budgetImpact(pr) });
       }
       case "add_account": {
-        const accountId = addPayAccount({ name: d.acct_name ?? "", bankName: d.acct_bank, accountNo: d.acct_no }, v);
+        const accountId = addPayAccount({ name: d.acct_name ?? "", bankName: d.acct_bank, accountNo: d.acct_no, accountType: d.acct_type }, v);
         logPersonaAction(g.user.id, "purchasing.account.add", accountId);
-        return NextResponse.json({ ok: true, id: accountId, accounts: listBankAccounts().map((a) => ({ id: a.id, name: a.name, last4: a.accountLast4, purpose: a.purpose })) });
+        return NextResponse.json({ ok: true, id: accountId, accounts: listBankAccounts().map((a) => ({ id: a.id, name: a.name, last4: a.accountLast4, purpose: a.purpose, bank: a.bankName, type: a.accountType ?? null })) });
       }
       case "set_memo_skip": {
         if (!d.id) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
