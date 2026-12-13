@@ -63,7 +63,7 @@ export default function OtBatchClient({ people, dates, today, initialRows }: { p
     const r = await call(false);
     setBusy(false);
     if (!r.ok) { setMsg({ ok: false, text: r.j.message ?? "ส่งไม่สำเร็จ" }); return; }
-    setMsg({ ok: true, text: `ส่งคำขอแล้ว ${r.j.people} คน${r.j.lineSent ? " · การ์ดเข้ากลุ่มไลน์แล้ว" : " · (ยังไม่ได้ส่งการ์ดเข้ากลุ่มไลน์ — ยังไม่ได้ตั้งกลุ่มพนักงานของสาขา)"}` });
+    setMsg({ ok: true, text: `ส่งคำขอแล้ว ${r.j.people} คน${r.j.lineSent ? " · การ์ดเข้ากลุ่มไลน์แล้ว" : " · (ยังไม่ได้ส่งการ์ดเข้ากลุ่มไลน์ — ยังไม่ได้ตั้งกลุ่มไลน์พนักงาน ตั้งได้ที่ ตั้งค่าระบบ → กลุ่ม LINE พนักงาน)"}` });
     setRows([{ key: 1, userId: 0, minutes: "" }]); setReason(""); setDry(null);
   }
   const needReason = !!dry?.overBudget && reason.trim().length < 5;

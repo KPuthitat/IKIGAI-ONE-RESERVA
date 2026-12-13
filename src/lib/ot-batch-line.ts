@@ -1,5 +1,5 @@
 // Sends the overtime request card to the branch's staff LINE group (owner 2026-12-13): one card per request.
-import { getDb } from "@/lib/db";
+import { getDb, getSystemSettings } from "@/lib/db";
 import { sendLinePush } from "@/lib/line";
 import { getPlatformChannel } from "@/lib/messaging-channels";
 import { otBatchFlex, otBatchView } from "@/lib/ot-batch";
@@ -9,7 +9,9 @@ export async function sendOtBatchCard(batchId: number): Promise<{ ok: boolean; s
   const db = getDb();
   const v = otBatchView(db, batchId);
   if (!v) return { ok: false, skipped: "not_found" };
-  const group = (db.prepare("SELECT staff_group_id g FROM branches WHERE id = ?").get(v.branchId) as { g: string | null } | undefined)?.g?.trim();
+  // the branch's own staff group (RESERVA messaging) first, else the company-wide staff group of the system settings (owner 2026-12-13)
+  const group = (db.prepare("SELECT staff_group_id g FROM branches WHERE id = ?").get(v.branchId) as { g: string | null } | undefined)?.g?.trim()
+    || getSystemSettings().global_staff_group_id?.trim();
   if (!group) return { ok: false, skipped: "no_group" };
   const ch = getPlatformChannel();
   if (!ch?.channel_token?.trim()) return { ok: false, skipped: "platform_oa_not_configured" };
