@@ -260,13 +260,13 @@ export default function StaffPurchasingClient() {
 
       {recv && (
         <div className="card space-y-2 border-emerald-300">
-          <h2 className="font-semibold text-slate-800">รับของ — ตัดเข้าบัญชี</h2>
-          <p className="text-xs text-slate-500">กดเมื่อได้ของแล้ว แม้ซัพพลายเออร์ยังไม่ส่งบิล ยอดจะเข้า ACCOUNTA ทันทีพร้อมป้าย “รอเอกสาร” แอดมินจับคู่บิลจริงให้ภายหลัง</p>
+          <h2 className="font-semibold text-slate-800">รับของ</h2>
+          <p className="text-xs text-slate-500">กดเมื่อได้ของแล้ว ระบบเพิ่มสต็อกให้ ส่วนการลงบัญชี ผู้จัดการนำเข้า ACCOUNTA เองเมื่อบิลมา</p>
           <label className="block text-xs text-slate-600">วันที่ได้รับของ<input type="date" className="input mt-1" max={access.today} value={recv.date} onChange={(e) => setRecv({ ...recv, date: e.target.value })} /></label>
           <input className="input" maxLength={500} placeholder="หมายเหตุ (ถ้ามี) เช่น ของขาด 1 ถุง" value={recv.note} onChange={(e) => setRecv({ ...recv, note: e.target.value })} />
           <div className="flex gap-2 justify-end">
             <button className="btn btn-secondary text-sm" onClick={() => setRecv(null)}>ยกเลิก</button>
-            <button className="btn btn-primary text-sm" disabled={busy || !recv.date} onClick={async () => { const r = await post({ action: "receive", id: recv.id, receive_date: recv.date, note: recv.note }, "ตัดเข้าบัญชีแล้ว — ป้าย “รอเอกสาร” จนกว่าจะได้บิลจริง"); if (r.ok) setRecv(null); }}>ยืนยันรับของ</button>
+            <button className="btn btn-primary text-sm" disabled={busy || !recv.date} onClick={async () => { const r = await post({ action: "receive", id: recv.id, receive_date: recv.date, note: recv.note }, "บันทึกรับของแล้ว — รอผู้จัดการนำเข้า ACCOUNTA เมื่อบิลมา"); if (r.ok) setRecv(null); }}>ยืนยันรับของ</button>
           </div>
         </div>
       )}
@@ -284,7 +284,7 @@ export default function StaffPurchasingClient() {
                 <div><b>{p.prNo}</b> · {p.title}</div>
                 <div className="text-[11px] text-slate-500">฿{baht(p.total)} · {STATUS_TH[p.status] ?? p.status}{p.overBudget ? " · เกินโควตา/งบ" : ""}{(p.status === "draft" || p.status === "submitted") ? (p.lineSentAt ? " · ส่งเข้ากลุ่มแล้ว" : " · ยังไม่ส่งเข้ากลุ่ม") : ""}{p.delegatedForName ? ` · คีย์แทน ${p.delegatedForName}` : ""}</div>
               </div>
-              {p.canReceive && <button className="btn btn-primary text-xs" disabled={busy} onClick={() => setRecv({ id: p.id, date: s.access.today, note: "" })}>รับของ · ตัดเข้าบัญชี</button>}
+              {p.canReceive && <button className="btn btn-primary text-xs" disabled={busy} onClick={() => setRecv({ id: p.id, date: s.access.today, note: "" })}>รับของ</button>}
               {p.status === "draft" && (
                 <button className="btn btn-secondary text-xs" disabled={busy} onClick={async () => { const r = await post({ action: "submit", id: p.id }, "ส่งอนุมัติแล้ว"); if (!r.ok) return; }}>ส่งอนุมัติ</button>
               )}

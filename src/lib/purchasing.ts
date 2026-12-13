@@ -23,12 +23,14 @@ export type PrStatus = "draft" | "submitted" | "approved" | "rejected" | "ordere
 
 export type PurchasingErrorCode =
   | "not_found" | "forbidden" | "bad_status" | "no_items" | "invalid_item" | "invalid_category" | "invalid_vendor" | "invalid_amount"
-  | "over_budget_reason_required" | "memo_skip_reason_required" | "reject_note_required" | "own_request" | "not_authorised" | "over_limit" | "bad_capacity" | "invalid_department" | "bill_invalid" | "invalid_vat" | "invalid_terms" | "invalid_account" | "bill_taken" | "no_bills" | "invalid_branch" | "compare_required" | "receive_diff_reason_required" | "invoice_invalid" | "invoice_duplicate" | "receive_empty" | "lump_invalid";
+  | "over_budget_reason_required" | "memo_skip_reason_required" | "reject_note_required" | "own_request" | "not_authorised" | "over_limit" | "bad_capacity" | "invalid_department" | "bill_invalid" | "invalid_vat" | "invalid_terms" | "invalid_account" | "bill_taken" | "no_bills" | "invalid_branch" | "compare_required" | "receive_diff_reason_required" | "invoice_invalid" | "invoice_duplicate" | "already_imported" | "po_not_paid" | "receive_empty" | "lump_invalid";
 export class PurchasingError extends Error { constructor(public code: PurchasingErrorCode, public detail?: string) { super(code); } }
 export const PURCHASING_ERROR_TH: Record<PurchasingErrorCode, string> = {
   not_found: "ไม่พบรายการ",
   receive_diff_reason_required: "จำนวนที่รับหรือยอดตามใบกำกับไม่ตรงกับใบขอซื้อ ต้องเขียนเหตุผลก่อนบันทึก",
   invoice_invalid: "ข้อมูลใบกำกับภาษีไม่ถูกต้อง (ต้องมีเลขที่เอกสารถ้าเป็นใบกำกับภาษี วันที่ต้องเป็นวันจริงและไม่เกินวันนี้)",
+  already_imported: "ใบสั่งซื้อนี้นำเข้า ACCOUNTA ไปแล้ว",
+  po_not_paid: "ใบสั่งซื้อนี้ยังไม่ได้บันทึกว่าชำระล่วงหน้า — บันทึกการชำระเงินที่ใบสั่งซื้อก่อน หรือเลือกวิธีชำระอื่น",
   invoice_duplicate: "มีบิลเลขที่นี้ของผู้ขายรายนี้ในบัญชีแล้ว (กันบันทึกซ้ำ)",
   invalid_account: "บัญชีที่เลือกไม่ถูกต้อง",
   invalid_terms: "เงื่อนไขการชำระเงินไม่ถูกต้อง (เครดิตต้องระบุ 1-365 วัน)",
@@ -639,7 +641,7 @@ export function itemCostInfo(prId: number): Record<number, { name: string; unitC
 
 export function receivePo(prId: number, note: string, viewer: Viewer): { stockLines: number } {
   const cur = load(prId);
-  if (!canActOnBranch(viewer, cur.branchId)) throw new PurchasingError("forbidden");
+  if (!canActOnBranch(viewer, cur.branchId) && !requesterMayReceive(viewer, cur)) throw new PurchasingError("forbidden");
   if (cur.status !== "ordered") throw new PurchasingError("bad_status");
   const db = getDb();
   db.prepare("UPDATE purchase_orders SET received_at = datetime('now'), received_by = ?, receive_note = ? WHERE pr_id = ?").run(viewer.userId, (note ?? "").trim(), prId);
@@ -738,6 +740,138 @@ export function receiveWithInvoice(prId: number, input: ReceiveInvoiceInput, vie
   })();
   refreshClosed(prId);   // received + a bill linked → the purchase closes
   return { expenseId, total, difference, stockLines };
+}
+
+// ── Import the goods receipt to ACCOUNTA (owner 2026-12-14) ──
+// Goods are received first (receivePo: stock only). When the bill arrives, ONE button books it: bill date, bill received or not, each line's price and category
+// (a bill of 5 lines may have only 3 COG), and how it is paid. The paying account and date of a PO paid in advance come from the PO — nothing is typed twice.
+export type ImportPayment =
+  | { kind: "prepaid" }                                                                                    // the PO was paid in advance: account + date come from the PO
+  | { kind: "cod" | "petty_cash"; accountId: number; paidDate: string; method?: string | null }           // paid when the goods arrived (bank / petty-cash account)
+  | { kind: "credit"; dueMode: "on_receipt" | "cycle" | "date"; dueDate?: string | null }                 // unpaid: credit days or the supplier's cycle
+  | { kind: "deposit"; amount: number; accountId: number; paidDate: string; method?: string | null; dueMode: "on_receipt" | "cycle" | "date"; dueDate?: string | null }   // part paid, the rest owed
+  | { kind: "staff_advance"; userId: number };                                                             // an employee paid first and will be reimbursed
+export type ImportInput = {
+  billDate: string; billPending?: boolean; hasTaxInvoice: boolean; invoiceNo?: string; note?: string; diffReason?: string;
+  lines: Array<{ lineNo: number; unitPrice: number; category?: string | null }>;
+  payment: ImportPayment;
+};
+const cashAccountOk = (id: number, mustBeCash: boolean): boolean => !!getDb().prepare(`SELECT 1 FROM accounta_cash_accounts WHERE id = ? AND active = 1 ${mustBeCash ? "AND type = 'cash'" : ""}`).get(id);
+
+export function importToAccounta(prId: number, input: ImportInput, viewer: Viewer): { expenseIds: number[]; total: number; difference: number } {
+  const cur = load(prId);
+  if (!canActOnBranch(viewer, cur.branchId)) throw new PurchasingError("forbidden");
+  if (cur.status !== "received") throw new PurchasingError("bad_status");
+  const db = getDb();
+  const po = getPo(prId); if (!po) throw new PurchasingError("bad_status");
+  if ((db.prepare("SELECT COUNT(*) n FROM purchase_order_bills WHERE po_id = ?").get(po.id) as { n: number }).n > 0) throw new PurchasingError("already_imported");
+  const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+  if (!realDay(input.billDate) || input.billDate > today) throw new PurchasingError("invoice_invalid");
+  const invoiceNo = (input.invoiceNo ?? "").trim().slice(0, 60);
+  if (!input.billPending && input.hasTaxInvoice && !invoiceNo) throw new PurchasingError("invoice_invalid");
+  const pay = input.payment;
+  const realPastDay = (d: string | undefined | null) => !!d && realDay(d) && d <= today;
+
+  const items = listItems(prId);
+  const byNo = new Map(input.lines.map((l) => [l.lineNo, l]));
+  const checked = items.map((i) => {
+    const l = byNo.get(i.lineNo);
+    const price = l ? Number(l.unitPrice) : (i.invoiceUnitPrice ?? i.unitPrice);
+    const qty = i.receivedQty ?? i.qty;
+    if (!Number.isFinite(price) || price < 0 || price > 100_000_000) throw new PurchasingError("invalid_item");
+    const category = (l?.category ?? "").trim() || i.category || cur.category;
+    if (!categoryExists(category)) throw new PurchasingError("invalid_category");
+    return { lineNo: i.lineNo, qty, price: round2(price), amount: round2(qty * price), category, changed: !!l && round2(Number(l.unitPrice)) !== (i.invoiceUnitPrice ?? i.unitPrice) };
+  });
+  const subtotal = round2(checked.reduce((s, c) => s + c.amount, 0));
+  const vat = cur.vatAmount > 0 && cur.subtotal > 0 ? round2(subtotal * cur.vatAmount / cur.subtotal) : 0;
+  const total = round2(subtotal + vat);
+  if (!(total > 0)) throw new PurchasingError("receive_empty");
+  const difference = round2(total - cur.total);
+  const differs = Math.abs(difference) > 0.5 || checked.some((c) => items.find((i) => i.lineNo === c.lineNo)!.unitPrice !== c.price);
+  const reason = (input.diffReason ?? "").trim().slice(0, 500);
+  if (differs && reason.length < 5) throw new PurchasingError("receive_diff_reason_required");
+  const vendor = (po.vendorName || cur.vendorName || "").trim();
+  if (!input.billPending && input.hasTaxInvoice && invoiceNo && db.prepare("SELECT 1 FROM accounta_expenses WHERE invoice_no = ? COLLATE NOCASE AND COALESCE(vendor_name,'') = ? COLLATE NOCASE").get(invoiceNo, vendor)) throw new PurchasingError("invoice_duplicate");
+
+  // the payment plan → (status, date, account, due) of each part of the bill
+  type Part = { status: "paid" | "unpaid"; paidDate: string | null; accountId: number | null; method: string | null; dueMode: "on_receipt" | "cycle" | "date" | null; dueDate: string | null; note: string };
+  const dueOf = (m: "on_receipt" | "cycle" | "date" | undefined, d: string | null | undefined) => { const mode = m ?? "on_receipt"; if (mode === "date" && !realDay(d ?? "")) throw new PurchasingError("invoice_invalid"); return { mode, date: mode === "date" ? (d ?? null) : null }; };
+  const paidPart = (accountId: number, paidDate: string, method: string | null | undefined, mustBeCash: boolean): Part => {
+    if (!cashAccountOk(accountId, mustBeCash) || !realPastDay(paidDate)) throw new PurchasingError("invalid_account");
+    return { status: "paid", paidDate, accountId, method: method ?? null, dueMode: null, dueDate: null, note: "" };
+  };
+  let parts: Array<{ part: Part; amount: number | "rest" }>;
+  if (pay.kind === "prepaid") {
+    const p = db.prepare("SELECT pay_status, paid_date, pay_account_id FROM purchase_orders WHERE pr_id = ?").get(prId) as { pay_status: string; paid_date: string | null; pay_account_id: number | null };
+    if (p.pay_status !== "paid" || !p.paid_date) throw new PurchasingError("po_not_paid");
+    parts = [{ part: { status: "paid", paidDate: p.paid_date, accountId: p.pay_account_id, method: null, dueMode: null, dueDate: null, note: "ชำระล่วงหน้าตามใบสั่งซื้อ" }, amount: "rest" }];
+  } else if (pay.kind === "cod" || pay.kind === "petty_cash") {
+    parts = [{ part: paidPart(pay.accountId, pay.paidDate, pay.method, pay.kind === "petty_cash"), amount: "rest" }];
+  } else if (pay.kind === "credit") {
+    const d = dueOf(pay.dueMode, pay.dueDate);
+    parts = [{ part: { status: "unpaid", paidDate: null, accountId: null, method: null, dueMode: d.mode, dueDate: d.date, note: "" }, amount: "rest" }];
+  } else if (pay.kind === "deposit") {
+    if (!(pay.amount > 0) || !(pay.amount < total)) throw new PurchasingError("invalid_item");
+    const d = dueOf(pay.dueMode, pay.dueDate);
+    parts = [
+      { part: { ...paidPart(pay.accountId, pay.paidDate, pay.method, false), note: "มัดจำ/จ่ายแล้วบางส่วน" }, amount: round2(pay.amount) },
+      { part: { status: "unpaid", paidDate: null, accountId: null, method: null, dueMode: d.mode, dueDate: d.date, note: "ส่วนที่เหลือค้างชำระ" }, amount: "rest" }
+    ];
+  } else {
+    const u = db.prepare("SELECT display_name FROM users WHERE id = ? AND status NOT IN ('disabled','resigned','terminated')").get((pay as { userId: number }).userId) as { display_name: string } | undefined;
+    if (!u) throw new PurchasingError("invalid_account");
+    parts = [{ part: { status: "unpaid", paidDate: null, accountId: null, method: null, dueMode: "on_receipt", dueDate: null, note: `สำรองจ่ายโดย ${u.display_name} (ขอเบิกคืน)` }, amount: "rest" }];
+  }
+
+  // one ACCOUNTA expense per category; the VAT is shared out by subtotal and the last group takes the rounding. A deposit then walks through the groups paying them in order.
+  const bySub = new Map<string, number>();
+  for (const c of checked) bySub.set(c.category, round2((bySub.get(c.category) ?? 0) + c.amount));
+  if (!bySub.size) bySub.set(cur.category, subtotal);
+  let vatLeft = vat;
+  const groups = [...bySub.entries()].map(([category, sub], idx, arr) => {
+    const share = idx === arr.length - 1 ? round2(vatLeft) : round2(subtotal > 0 ? vat * sub / subtotal : 0);
+    vatLeft = round2(vatLeft - share);
+    return { category, subtotal: sub, vat: share, total: round2(sub + share) };
+  });
+  const slices: Array<{ category: string; subtotal: number; vat: number; total: number; part: Part }> = [];
+  let firstLeft = parts[0].amount === "rest" ? Infinity : (parts[0].amount as number);
+  for (const g of groups) {
+    if (parts.length === 1) { slices.push({ ...g, part: parts[0].part }); continue; }
+    // two parts: the first is paid up to its amount, the rest belongs to the second
+    const paid = round2(Math.min(g.total, Math.max(0, firstLeft)));
+    firstLeft = round2(firstLeft - paid);
+    const scale = (x: number, part: number) => (g.total > 0 ? round2(x * part / g.total) : 0);
+    if (paid > 0) slices.push({ category: g.category, total: paid, subtotal: scale(g.subtotal, paid), vat: round2(paid - scale(g.subtotal, paid)), part: parts[0].part });
+    const rest = round2(g.total - paid);
+    if (rest > 0) slices.push({ category: g.category, total: rest, subtotal: round2(g.subtotal - scale(g.subtotal, paid)), vat: round2(rest - (g.subtotal - scale(g.subtotal, paid))), part: parts[1].part });
+  }
+
+  const branch = db.prepare("SELECT company_id FROM branches WHERE id = ?").get(cur.branchId) as { company_id: number | null } | undefined;
+  const expenseIds: number[] = [];
+  db.transaction(() => {
+    for (const c of checked) db.prepare("UPDATE purchase_request_items SET invoice_unit_price = ?, category = ? WHERE pr_id = ? AND line_no = ?").run(c.price, c.category === cur.category ? null : c.category, prId, c.lineNo);
+    db.prepare("UPDATE purchase_orders SET invoice_no = ?, invoice_date = ?, invoice_total = ?, receive_diff_reason = ? WHERE pr_id = ?").run(invoiceNo || null, input.billDate, total, differs ? reason : null, prId);
+    slices.forEach((s, si) => {
+      const taxDoc = input.hasTaxInvoice && !input.billPending;
+      const id = createExpense(viewer.userId, {
+        branch_id: cur.branchId, company_id: branch?.company_id ?? null, bill_date: input.billDate, vendor_id: accountaVendorId(vendor), vendor_name: vendor || null,
+        doc_type: taxDoc ? "tax_invoice" : "cash_bill", category: s.category,
+        description: `${cur.prNo} ${cur.title}${groups.length > 1 ? ` · ${s.category}` : ""}${slices.length > groups.length ? (s.part.status === "paid" ? " · ส่วนที่จ่ายแล้ว" : " · ส่วนที่ค้าง") : ""}`.slice(0, 200),
+        amount_total: s.total, has_tax_invoice: taxDoc, vat_amount: input.billPending ? 0 : s.vat, base_amount: input.billPending ? s.total : s.subtotal, awaiting_doc: !!input.billPending,
+        payment_status: s.part.status, payment_method: s.part.status === "paid" ? s.part.method : null, paid_date: s.part.paidDate,
+        due_date: s.part.status === "unpaid" && s.part.dueMode === "date" ? s.part.dueDate : null, due_mode: s.part.status === "unpaid" ? s.part.dueMode : null,
+        invoice_no: invoiceNo || null,
+        note: [`รับของจาก ${po.poNo}`, input.billPending ? "ยังไม่ได้รับบิล (รอเอกสาร)" : "", s.part.note, differs ? `ไม่ตรงใบขอซื้อ ${difference >= 0 ? "+" : ""}${difference} บาท: ${reason}` : "", (input.note ?? "").trim()].filter(Boolean).join(" · ").slice(0, 500)
+      } as never);
+      if (s.part.accountId) db.prepare("UPDATE accounta_expenses SET cash_account_id = ? WHERE id = ?").run(s.part.accountId, id);
+      expenseIds.push(id);
+      void si;
+    });
+    for (const id of expenseIds) db.prepare("INSERT INTO purchase_order_bills (po_id, expense_id, linked_by) VALUES (?, ?, ?)").run(po.id, id, viewer.userId);
+  })();
+  refreshClosed(prId);
+  return { expenseIds, total, difference };
 }
 
 export type LinkedBill = { expenseId: number; billDate: string; vendorName: string; description: string; amount: number; awaitingDoc?: boolean };

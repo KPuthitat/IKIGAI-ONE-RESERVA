@@ -10,7 +10,7 @@ import PinPromptModal from "@/app/components/PinPromptModal";
 import PurchaseFlowChart from "@/app/components/PurchaseFlowChart";
 import TrackLinkButton from "@/app/components/TrackLinkButton";
 import QuoteCompare from "@/app/components/QuoteCompare";
-import ReceiveModal from "./ReceiveModal";
+import ImportModal from "./ImportModal";
 import ApproverAssign from "./ApproverAssign";
 import PayAccountPicker, { acctLabel, type PayAcct } from "./PayAccountPicker";
 import { PAY_TERMS, type PayTerms } from "@/lib/pay-terms";
@@ -33,7 +33,7 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
   const [po, setPo] = useState({ vendor: "", date: "", note: "" }); const [recvNote, setRecvNote] = useState("");
   const [picked, setPicked] = useState<number[]>([]);
   const [skip, setSkip] = useState<string | null>(null);
-  const [receiving, setReceiving] = useState(false);   // the "why no บันทึกข้อความ" text being typed (null = untouched)
+  const [importing, setImporting] = useState(false);
 
   const load = useCallback(async () => {
     const r = await api<Detail>(apiUrl(`${URL_}?id=${id}`));
@@ -245,11 +245,19 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
             {view === "po" && st === "ordered" && <div className="text-slate-600">รอรับสินค้า — เมื่อของมาถึง ไปที่เมนู <a className="font-semibold underline text-brand" href={apiUrl(`/staff/inventa/purchasing/receipts?pr=${pr.id}`)}>บันทึกรับสินค้า</a></div>}
             {view === "gr" && st === "ordered" && canAct && (
               <div className="space-y-2">
-                {items.some((i) => i.inventaItemId) && <div className="text-xs text-emerald-800">รายการที่มีป้าย “คลัง” จะเพิ่มเข้าสต็อก INVENTA ของสาขาโดยอัตโนมัติเมื่อกด “รับของแล้ว” (ครั้งเดียว)</div>}
-                <button type="button" className="btn-primary text-sm" disabled={busy} onClick={() => setReceiving(true)}>ตรวจรับของและบันทึกรายจ่าย</button>
+                <div className="text-xs text-slate-600">ขั้นที่ 1 · รับสินค้า — ของมาถึงแล้วกดรับ ระบบเพิ่มสต็อกให้ ยังไม่ลงบัญชี</div>
+                {items.some((i) => i.inventaItemId) && <div className="text-xs text-emerald-800">รายการที่มีป้าย “คลัง” จะเพิ่มเข้าสต็อก INVENTA ของสาขาโดยอัตโนมัติ (ครั้งเดียว)</div>}
+                <input className="input w-full" maxLength={500} placeholder="หมายเหตุการรับของ (ถ้ามี) เช่น ของขาด 1 ถุง" value={recvNote} onChange={(e) => setRecvNote(e.target.value)} />
+                <button type="button" className="btn-primary text-sm" disabled={busy} onClick={() => window.confirm("ยืนยันว่าได้รับสินค้าแล้ว?") && act({ action: "receive", note: recvNote })}>รับสินค้า</button>
               </div>
             )}
-            {view === "gr" && st === "received" && <div className="text-slate-500">รับของแล้ว — ผูกบิลที่ลงบัญชีเพื่อปิดใบขอซื้อ</div>}
+            {view === "gr" && st === "received" && canAct && bills.length === 0 && (
+              <div className="space-y-2">
+                <div className="text-xs text-slate-600">ขั้นที่ 2 · เมื่อบิลมา นำเข้า ACCOUNTA — เลือกวันที่ สถานะบิล ราคาและหมวดรายบรรทัด และวิธีชำระเงิน</div>
+                <button type="button" className="btn-primary text-sm" disabled={busy} onClick={() => setImporting(true)}>นำเข้า ACCOUNTA</button>
+              </div>
+            )}
+            {view === "gr" && st === "received" && !(canAct && bills.length === 0) && <div className="text-slate-500">รับของแล้ว — ผูกบิลที่ลงบัญชีเพื่อปิดใบขอซื้อ</div>}
             {view === "gr" && st === "closed" && <div className={bills.some((b) => b.awaitingDoc) ? "text-amber-700" : "text-emerald-700"}>{bills.some((b) => b.awaitingDoc) ? "ปิดแล้ว — ยอดลง ACCOUNTA แล้ว แต่ยังรอบิลจริง กด “✓ ได้รับบิลแล้ว” ที่บิลด้านบนเมื่อได้รับเอกสาร" : "ปิดแล้ว — ผูกบิลครบ ยอดนี้เป็นยอดใช้จริงใน ACCOUNTA"}</div>}
           </div>
         </div>
@@ -265,7 +273,7 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
             await load(); await onChanged(); return { ok: true as const };
           }} />
       )}
-      {receiving && d && <ReceiveModal pr={pr} items={items} paymentMethods={d.paymentMethods ?? []} itemCosts={d.itemCosts} onClose={() => setReceiving(false)} onDone={async () => { await load(); await onChanged(); }} />}
+      {importing && d && <ImportModal pr={pr} items={items} d={d} canAddAccount={me.isApprover} onClose={() => setImporting(false)} onDone={async () => { await load(); await onChanged(); }} />}
     </div>,
     document.body
   );
