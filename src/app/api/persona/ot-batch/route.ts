@@ -26,7 +26,7 @@ export async function POST(req: Request) {
   if (!user) return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
   const branchId = user.activeBranchId ?? null;
   if (branchId == null) return NextResponse.json({ error: "no_active_branch", message: "ยังไม่ได้เลือกสาขา" }, { status: 409 });
-  if (!canFileOtBatch(user, branchId)) return NextResponse.json({ error: "forbidden", message: "เฉพาะหัวหน้างานของสาขานี้ที่แจ้งขอทำงานล่วงเวลาให้ทีมได้" }, { status: 403 });
+  if (!canFileOtBatch(user, branchId)) return NextResponse.json({ error: "forbidden", message: "เฉพาะหัวหน้างานของสาขานี้ที่ขอทำงานล่วงเวลาให้ทีมให้ทีมได้" }, { status: 403 });
   const parsed = Body.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
   const d = parsed.data;

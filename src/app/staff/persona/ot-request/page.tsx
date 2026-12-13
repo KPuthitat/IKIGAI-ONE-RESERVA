@@ -1,4 +1,4 @@
-// /staff/persona/ot-request — ฟอร์มเดียวขอค่าล่วงเวลา (owner 2026-12-09): ก่อนเข้างาน / หลังเลิกงาน /
+// /staff/persona/ot-request — ฟอร์มเดียวขอทำงานล่วงเวลา (owner 2026-12-09): ก่อนเข้างาน / หลังเลิกงาน /
 // ช่วงพัก. ระบบแยกเองว่าเป็น "ล่วงหน้า" หรือ "ย้อนหลัง" จากวันและเวลาที่กรอก. ทั้งสองแบบต้องอนุมัติ;
 // ย้อนหลังต้องใส่เหตุผล และห้ามเกินรอบจ่าย (บริษัทไม่จ่ายย้อนหลัง).
 import type { Metadata } from "next";
@@ -13,7 +13,7 @@ import OtMissingList from "./OtMissingList";
 import OtRequestClient, { type DayInfo, type MyRow } from "./OtRequestClient";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "ขอค่าล่วงเวลา · PERSONA" };
+export const metadata: Metadata = { title: "ขอทำงานล่วงเวลา · PERSONA" };
 
 export default function StaffOtRequestPage() {
   const user = requireUser();
@@ -68,7 +68,7 @@ export default function StaffOtRequestPage() {
       </p>
       {canFileOtBatch(user, branchId) && (
         <Link href="/staff/persona/ot-batch" className="card flex items-center justify-between text-sm font-medium text-brand">
-          <span>หัวหน้างาน: แจ้งขอทำงานล่วงเวลา</span><span aria-hidden>→</span>
+          <span>หัวหน้างาน: ขอทำงานล่วงเวลาให้ทีม</span><span aria-hidden>→</span>
         </Link>
       )}
       <OtMissingList days={missing} />

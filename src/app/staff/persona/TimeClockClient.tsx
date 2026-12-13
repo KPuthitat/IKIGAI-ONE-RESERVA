@@ -1077,7 +1077,7 @@ function ClockAction({
       <div className="bg-rose-50 border-2 border-rose-200 rounded-2xl p-4 space-y-3 text-left">
         <div className="text-sm text-slate-800 leading-relaxed">
           <b>ท่านไม่มีรายชื่อขอทำงานล่วงเวลาในวันนี้</b>
-          <div className="mt-1 text-xs text-slate-600">ถ้าต้องการให้นับค่าล่วงเวลา กรุณาส่งคำขอพร้อมเหตุผล หรือออกจากงานโดยไม่ขอค่าล่วงเวลา</div>
+          <div className="mt-1 text-xs text-slate-600">ถ้าต้องการให้นับค่าล่วงเวลา กรุณาส่งคำขอพร้อมเหตุผล หรือออกจากงานโดยไม่ขอทำงานล่วงเวลา</div>
         </div>
         <textarea className="input w-full" rows={2} maxLength={500} value={otReason} onChange={(e) => setOtReason(e.target.value)} placeholder="เหตุผลที่ต้องทำงานล่วงเวลา (จำเป็นต้องกรอกถ้าส่งคำขอ)" />
         {otStep === "ask" ? (
@@ -1094,7 +1094,7 @@ function ClockAction({
                 disabled={otBusy}
                 className="py-3 rounded-xl bg-white border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50 active:scale-95 transition disabled:opacity-50"
               >
-                ออกจากงานโดยไม่ขอค่าล่วงเวลา
+                ออกจากงานโดยไม่ขอทำงานล่วงเวลา
               </button>
               <button
                 onClick={submitOt}
