@@ -1,3 +1,4 @@
+import { canFileOtBatch } from "@/lib/ot-batch";
 import { getMyQueue, getMyRounds, isRecorderEligible } from "@/lib/annual-checkup-db";
 import { getSessionUser, canModule, isAdminUnlocked, isAdminCapable } from "@/lib/auth";
 import { ADMIN_MODULES } from "@/lib/admin-modules";
@@ -162,7 +163,9 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
         { href: "/staff/persona/shift-swap", label: "สลับกะ" },
         { href: "/staff/persona/time-certification", label: t(lang, "staff.persona.nav.timeCert") },
         { href: "/staff/persona/late-excusal", label: "ขออนุโลมการมาสาย" },
-                { href: "/staff/persona/ot-request", label: "ขอทำงานล่วงเวลา (OT)" },
+        { href: "/staff/persona/ot-request", label: "ขอค่าล่วงเวลา" },
+        // supervisors file overtime for the whole team (owner 2026-12-13)
+        ...(canFileOtBatch(user, user.activeBranchId ?? null) ? [{ href: "/staff/persona/ot-batch", label: "ขอค่าล่วงเวลาให้ทีม" }] : []),
         {
           href: "/staff/persona/shift/edit-requests",
           label: t(lang, "staff.nav.editRequests"),
