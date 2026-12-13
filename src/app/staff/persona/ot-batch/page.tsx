@@ -10,7 +10,7 @@ import { departmentsOf } from "@/lib/pr-authority";
 import OtBatchClient, { type Person } from "./OtBatchClient";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "ขอค่าล่วงเวลาให้ทีม · PERSONA" };
+export const metadata: Metadata = { title: "แจ้งขอทำงานล่วงเวลา · PERSONA" };
 
 export default function OtBatchPage() {
   const user = requireUser();
@@ -18,7 +18,7 @@ export default function OtBatchPage() {
   const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
   const header = (
     <div className="flex items-center justify-between">
-      <h1 className="text-xl font-bold text-slate-800">ขอค่าล่วงเวลาให้ทีม</h1>
+      <h1 className="text-xl font-bold text-slate-800">แจ้งขอทำงานล่วงเวลา</h1>
       <Link href="/staff/persona" className="text-sm text-brand hover:underline">← ลงเวลา</Link>
     </div>
   );

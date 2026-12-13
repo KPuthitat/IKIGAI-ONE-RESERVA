@@ -68,7 +68,7 @@ export default function StaffOtRequestPage() {
       </p>
       {canFileOtBatch(user, branchId) && (
         <Link href="/staff/persona/ot-batch" className="card flex items-center justify-between text-sm font-medium text-brand">
-          <span>หัวหน้างาน: ขอค่าล่วงเวลาให้ทีม</span><span aria-hidden>→</span>
+          <span>หัวหน้างาน: แจ้งขอทำงานล่วงเวลา</span><span aria-hidden>→</span>
         </Link>
       )}
       <OtMissingList days={missing} />
