@@ -165,7 +165,7 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
         { href: "/staff/persona/late-excusal", label: "ขออนุโลมการมาสาย" },
         { href: "/staff/persona/ot-request", label: "ขอค่าล่วงเวลา" },
         // supervisors file overtime for the whole team (owner 2026-12-13)
-        ...(canFileOtBatch(user, user.activeBranchId ?? null) ? [{ href: "/staff/persona/ot-batch", label: "ขอค่าล่วงเวลาให้ทีม" }] : []),
+        ...(canFileOtBatch(user, user.activeBranchId ?? null) ? [{ href: "/staff/persona/ot-batch", label: "แจ้งขอทำงานล่วงเวลา" }] : []),
         {
           href: "/staff/persona/shift/edit-requests",
           label: t(lang, "staff.nav.editRequests"),

@@ -199,7 +199,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         ...(canModule(user, "quality.manage") ? [{ href: "/admin/persona/quality", label: "เอกสารคุณภาพ (WI/WP)" }] : []),
         { href: "/admin/persona/mealpass", label: "MEALPASS Portal" },
         { href: "/admin/persona/ot-approvals", label: "อนุมัติการทำงานล่วงเวลา" },
-        { href: "/staff/persona/ot-batch", label: "ขอค่าล่วงเวลาให้ทีม" },
+        { href: "/staff/persona/ot-batch", label: "แจ้งขอทำงานล่วงเวลา" },
         { href: "/admin/persona/shift-requests", label: "คำขอเปลี่ยนเวลางาน" },
         { href: "/admin/persona/manager-reports", label: "รายงานผู้จัดการ" },
         { href: "/admin/persona/service-eval", label: "ประเมินการบริการหน้าร้าน" },
