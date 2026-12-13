@@ -24,3 +24,11 @@ export function poPayLine(a: { terms: PayTerms | null | undefined; days?: number
   if (a.status === "paid") return `${terms}สถานะ: ชำระแล้ว${a.paidDate ? ` เมื่อ ${a.paidDate}` : ""}${a.payNote?.trim() ? ` (${a.payNote.trim()})` : ""}`.trim();
   return `${terms}สถานะ: รอชำระ`.trim();
 }
+
+const TERMS_EN: Record<PayTerms, string> = { advance: "Advance payment", cod: "Cash on delivery", credit: "Credit", cycle: "Supplier billing cycle" };
+/** English version of poPayLine for the purchasing LINE group cards. */
+export function poPayLineEn(a: { terms: PayTerms | null | undefined; days?: number | null; status: string | null | undefined; paidDate?: string | null; payNote?: string | null }): string {
+  const terms = a.terms == null ? "" : `Payment terms: ${a.terms === "credit" ? `Credit ${a.days ?? 0} days` : TERMS_EN[a.terms]} · `;
+  if (a.status === "paid") return `${terms}Status: Paid${a.paidDate ? ` on ${a.paidDate}` : ""}${a.payNote?.trim() ? ` (${a.payNote.trim()})` : ""}`.trim();
+  return `${terms}Status: Awaiting payment`.trim();
+}

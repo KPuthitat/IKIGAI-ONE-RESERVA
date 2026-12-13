@@ -1,7 +1,7 @@
 // The purchase order as a DOCUMENT (owner 2026-12-11: "เมื่ออนุมัติ PR แล้วก็จะออก PO … ลิงค์ส่งให้ผู้ขาย หรือลิงค์สร้าง PDF ควรจะอยู่ในหน้านี้เลย — ระบบเก่าทิ้งทั้งหมด").
 // Everything the old INVENTA order page offered for sending a PO to a vendor now hangs off the new purchase_orders row: a PDF (internal copy with prices,
 // vendor copy without), a public share link (random token, no login) and a LINE card to the vendor's LINE group. Pure server helpers.
-import { isPayTerms, poPayLine } from "@/lib/pay-terms";
+import { isPayTerms, poPayLine, poPayLineEn } from "@/lib/pay-terms";
 import { randomBytes } from "node:crypto";
 import { getDb } from "./db";
 import { sendLinePush } from "./line";
@@ -69,7 +69,13 @@ export async function sendPoToSupplier(prId: number): Promise<boolean> {
   const d = poPdfData(prId, true);
   if (!token || !g || !url || !d) return false;
   try {
-    const res = await sendLinePush(token, { to: g.groupId, messages: [noticeFlex({ title: `${(getDb().prepare("SELECT supplier_sent_at AS t FROM purchase_orders WHERE pr_id = ?").get(prId) as { t: string | null } | undefined)?.t ? "อัปเดตใบสั่งซื้อ" : "ใบสั่งซื้อใหม่"} · ${g.name}`, lines: [`${d.buyerName} · ${d.poNo ?? ""}`.trim(), ...d.lines.map((x) => `• ${x.item_name} × ${x.order_qty}${x.unit ? ` ${x.unit}` : ""}`), ...(d.note ? [d.note] : [])], url, button: "เปิดใบสั่งซื้อ (PDF)" })] });
+    const db = getDb();
+    const po = db.prepare("SELECT supplier_sent_at AS sent, expected_date, note, pay_status, paid_date, pay_note FROM purchase_orders WHERE pr_id = ?").get(prId) as { sent: string | null; expected_date: string | null; note: string; pay_status: string | null; paid_date: string | null; pay_note: string | null } | undefined;
+    const pr = db.prepare("SELECT pay_terms, credit_days, lump_sum, lump_note FROM purchase_requests WHERE id = ?").get(prId) as { pay_terms: string | null; credit_days: number | null; lump_sum: number | null; lump_note: string | null } | undefined;
+    const payLine = poPayLineEn({ terms: isPayTerms(pr?.pay_terms) ? pr!.pay_terms as never : null, days: pr?.credit_days, status: po?.pay_status, paidDate: po?.paid_date, payNote: po?.pay_note });
+    const lines = [`${d.buyerName} · ${d.poNo ?? ""}`.trim(), ...d.lines.map((x) => `• ${x.item_name} × ${x.order_qty}${x.unit ? ` ${x.unit}` : ""}`),
+      ...(pr?.lump_sum === 1 && pr.lump_note ? [pr.lump_note] : []), ...(po?.expected_date ? [`Delivery date: ${po.expected_date}`] : []), payLine, ...(po?.note ? [`Note: ${po.note}`] : [])];
+    const res = await sendLinePush(token, { to: g.groupId, messages: [noticeFlex({ title: `${po?.sent ? "Purchase order updated" : "New purchase order"} · ${g.name}`, lines, url, button: "OPEN PURCHASE ORDER (PDF)" })] });
     if (!res.ok) return false;
     getDb().prepare("UPDATE purchase_orders SET supplier_sent_at = datetime('now') WHERE pr_id = ?").run(prId);
     return true;

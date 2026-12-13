@@ -10,7 +10,7 @@ import { approvalState } from "./pr-authority";
 import { userLine, listItems, getPo } from "./purchasing";
 import type { PrRow } from "./purchasing";
 import { getDb } from "./db";
-import { poPayLine } from "./pay-terms";
+import { poPayLineEn } from "./pay-terms";
 
 const fmt = (n: number) => n.toLocaleString("th-TH", { maximumFractionDigits: 2 });
 
@@ -51,7 +51,7 @@ export function notifyApprovers(pr: PrRow): void {
 /** A PO was issued for an approved PR. Fire-and-forget. */
 export function notifyHodPoIssued(pr: PrRow, poNo: string): void {
   void notifyPoElsewhere(pr, poNo).catch((e) => console.error("po group notify", e));
-  notifyHodGroup(pr.branchId, { title: "ออกใบสั่งซื้อแล้ว", lines: [`${poNo} ← ${pr.prNo} · ${pr.branchName}`, pr.title, `ยอดรวม ฿${fmt(pr.total)}`, pr.vendorName ? `ผู้ขาย ${pr.vendorName}` : "ยังไม่ระบุผู้ขาย"], url: link(pr.id), button: "เปิดดูใบสั่งซื้อ" })
+  notifyHodGroup(pr.branchId, { title: "Purchase order issued", lines: [`${poNo} ← ${pr.prNo} · ${pr.branchName}`, pr.title, `Total ฿${fmt(pr.total)}`, pr.vendorName ? `Vendor: ${pr.vendorName}` : "Vendor not set"], url: link(pr.id), button: "OPEN PURCHASE ORDER" })
     .then((r) => { if (!r.ok && r.error) console.warn(`[hod-notify] PO ${poNo}: ${r.error}`); })
     .catch((e) => console.error("hod notify PO", e));
 }
@@ -74,13 +74,13 @@ export function supplierGroupForPo(pr: PrRow, poVendorName: string): { groupId: 
 /** Pure: the card the supplier sees — items and quantities only, never a price or an internal link. */
 export function supplierPoFlex(args: { poNo: string; branchName: string; vendorName: string; items: Array<{ description: string; qty: number; unit: string }>; expectedDate: string | null; note: string; payLine?: string }) {
   const rows = args.items.map((i) => `• ${i.description} × ${i.qty}${i.unit ? ` ${i.unit}` : ""}`);
-  const lines = [`${args.branchName} · ${args.poNo}`, ...rows, ...(args.expectedDate ? [`ต้องการรับของวันที่ ${args.expectedDate}`] : []), ...(args.payLine ? [args.payLine] : []), ...(args.note ? [`หมายเหตุ: ${args.note}`] : [])];
+  const lines = [`${args.branchName} · ${args.poNo}`, ...rows, ...(args.expectedDate ? [`Delivery date: ${args.expectedDate}`] : []), ...(args.payLine ? [args.payLine] : []), ...(args.note ? [`Note: ${args.note}`] : [])];
   return {
-    type: "flex" as const, altText: `ใบสั่งซื้อ ${args.poNo} · ${args.branchName}`,
+    type: "flex" as const, altText: `Purchase order ${args.poNo} · ${args.branchName}`,
     contents: {
       type: "bubble" as const, size: "giga" as const,
       header: { type: "box" as const, layout: "vertical" as const, backgroundColor: "#4C2FBF", paddingAll: "20px", contents: [
-        { type: "text" as const, text: "ใบสั่งซื้อใหม่", color: "#ffffff", size: "lg" as const, weight: "bold" as const },
+        { type: "text" as const, text: "New purchase order", color: "#ffffff", size: "lg" as const, weight: "bold" as const },
         { type: "text" as const, text: args.vendorName, color: "#C9BEF5", size: "sm" as const, wrap: true, margin: "sm" as const } ] },
       body: { type: "box" as const, layout: "vertical" as const, spacing: "sm" as const, paddingAll: "20px", contents: lines.map((t) => ({ type: "text" as const, text: t, size: "sm" as const, color: "#1a1a2e", wrap: true })) }
     }
@@ -93,7 +93,7 @@ async function notifyPoElsewhere(pr: PrRow, poNo: string): Promise<void> {
   const po = getPo(pr.id);
   const hod = getLineGroupId(pr.branchId);
   // the central purchasing group(s): internal card with the total and the link
-  const internal = noticeFlex({ title: "ออกใบสั่งซื้อแล้ว", lines: [`${poNo} ← ${pr.prNo} · ${pr.branchName}`, pr.title, `ผู้ขาย ${pr.vendorName || "-"} · ยอดรวม ฿${fmt(pr.total)}`, ...(po?.expectedDate ? [`ต้องการรับของ ${po.expectedDate}`] : [])], url: link(pr.id), button: "เปิดดูใบสั่งซื้อ" });
+  const internal = noticeFlex({ title: "Purchase order issued", lines: [`${poNo} ← ${pr.prNo} · ${pr.branchName}`, pr.title, `Vendor: ${pr.vendorName || "-"} · Total ฿${fmt(pr.total)}`, ...(po?.expectedDate ? [`Delivery date: ${po.expectedDate}`] : [])], url: link(pr.id), button: "OPEN PURCHASE ORDER" });
   for (const g of purchasingGroupsOfBranch(pr.branchId)) {
     if (g === hod) continue;   // the HOD group already got its own card
     const r = await sendLinePush(token, { to: g, messages: [internal] }).catch(() => null);
@@ -102,7 +102,7 @@ async function notifyPoElsewhere(pr: PrRow, poNo: string): Promise<void> {
   // the supplier's own group: no prices
   const sup = supplierGroupForPo(pr, po?.vendorName ?? pr.vendorName);
   if (sup) {
-    const r = await sendLinePush(token, { to: sup.groupId, messages: [supplierPoFlex({ poNo, branchName: pr.branchName, vendorName: sup.name, items: listItems(pr.id), expectedDate: po?.expectedDate ?? null, note: po?.note ?? "", payLine: poPayLine({ terms: pr.payTerms, days: pr.creditDays, status: "pending" }) })] }).catch(() => null);
+    const r = await sendLinePush(token, { to: sup.groupId, messages: [supplierPoFlex({ poNo, branchName: pr.branchName, vendorName: sup.name, items: listItems(pr.id), expectedDate: po?.expectedDate ?? null, note: po?.note ?? "", payLine: poPayLineEn({ terms: pr.payTerms, days: pr.creditDays, status: "pending" }) })] }).catch(() => null);
     if (r && !r.ok) console.warn(`[po-notify] supplier group ${poNo}: ${r.error ?? r.status}`);
   }
 }

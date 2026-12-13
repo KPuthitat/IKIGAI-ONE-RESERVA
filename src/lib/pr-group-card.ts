@@ -23,7 +23,7 @@ export function prGroupFlex(prs: PrRow[], baseUrl: string): { type: "flex"; altT
   ]);
   const buttons = prs.slice(0, MAX_PR_BUTTONS).map((p) => ({
     type: "button", style: "secondary", height: "sm",
-    action: { type: "uri", label: `${p.status === "submitted" ? "Approve" : "Open"} ${p.prNo}`.slice(0, 40), uri: `${baseUrl}/staff/inventa/purchasing/requests?pr=${p.id}` }
+    action: { type: "uri", label: `${p.status === "submitted" ? "APPROVE" : "OPEN"} ${p.prNo}`.slice(0, 40), uri: `${baseUrl}/staff/inventa/purchasing/requests?pr=${p.id}` }
   }));
   const rest = prs.length - buttons.length;
   return {
@@ -37,7 +37,7 @@ export function prGroupFlex(prs: PrRow[], baseUrl: string): { type: "flex"; altT
       body: { type: "box", layout: "vertical", spacing: "xs", paddingAll: "18px", contents: rows },
       footer: { type: "box", layout: "vertical", spacing: "sm", paddingAll: "12px", contents: [
         ...buttons,
-        { type: "button", style: "primary", color: "#0FA596", action: { type: "uri", label: rest > 0 ? `Open all (${rest} more)` : "Open all", uri: `${baseUrl}/staff/inventa/purchasing/requests` } }
+        { type: "button", style: "primary", color: "#0FA596", action: { type: "uri", label: rest > 0 ? `OPEN ALL (${rest} MORE)` : "OPEN ALL", uri: `${baseUrl}/staff/inventa/purchasing/requests` } }
       ] }
     }
   };
