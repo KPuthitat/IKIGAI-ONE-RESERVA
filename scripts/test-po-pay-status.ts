@@ -16,8 +16,10 @@ fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DATABASE_PATH 
   ok("a new PO says รอชำระ", T.poPayLine({ terms: "advance", status: "pending" }) === "เงื่อนไขชำระเงิน: ชำระล่วงหน้า · สถานะ: รอชำระ");
   ok("paid says when and how", T.poPayLine({ terms: "advance", status: "paid", paidDate: "2026-12-13", payNote: "โอนกสิกร" }) === "เงื่อนไขชำระเงิน: ชำระล่วงหน้า · สถานะ: ชำระแล้ว เมื่อ 2026-12-13 (โอนกสิกร)");
   ok("no terms still shows the status", T.poPayLine({ terms: null, status: undefined }) === "สถานะ: รอชำระ");
-  const card = JSON.stringify(N.supplierPoFlex({ poNo: "PO-1", branchName: "NAMA", vendorName: "v", items: [], expectedDate: null, note: "", payLine: "สถานะ: รอชำระ" }));
-  ok("the vendor card carries the payment line", card.includes("สถานะ: รอชำระ"));
+  ok("English line: awaiting payment", T.poPayLineEn({ terms: "advance", status: "pending" }) === "Payment terms: Advance payment · Status: Awaiting payment");
+  ok("English line: paid with date and note", T.poPayLineEn({ terms: "credit", days: 30, status: "paid", paidDate: "2026-12-13", payNote: "KBank transfer" }) === "Payment terms: Credit 30 days · Status: Paid on 2026-12-13 (KBank transfer)");
+  const card = JSON.stringify(N.supplierPoFlex({ poNo: "PO-1", branchName: "NAMA", vendorName: "v", items: [], expectedDate: null, note: "", payLine: "Status: Awaiting payment" }));
+  ok("the vendor card carries the payment line", card.includes("Status: Awaiting payment") && card.includes("New purchase order"));
   const co = Number(db.prepare("INSERT INTO companies (name_th) VALUES ('c')").run().lastInsertRowid);
   const b = Number(db.prepare("INSERT INTO branches (slug, name, company_id) VALUES ('n','N',?)").run(co).lastInsertRowid);
   const u = Number(db.prepare("INSERT INTO users (username,password_hash,display_name,role,status) VALUES ('m','x','M','admin','active')").run().lastInsertRowid);
