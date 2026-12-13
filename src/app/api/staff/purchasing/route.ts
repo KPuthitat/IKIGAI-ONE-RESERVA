@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionUser } from "@/lib/auth";
 import { getDb, logPersonaAction } from "@/lib/db";
-import { canActOnBranch, createPr, memoSkipDefault, getPr, listPrs, receiveWithInvoice, requesterMayReceive, submitPr, updatePr, viewerOf, type PrInput } from "@/lib/purchasing";
+import { canActOnBranch, createPr, memoSkipDefault, getPr, listPrs, receivePo, requesterMayReceive, submitPr, updatePr, viewerOf, type PrInput } from "@/lib/purchasing";
 import { PrBody, purchasingError } from "@/lib/purchasing-api";
 import { materialQuotaFor } from "@/lib/material-budget";
 import { ledgerDashboard } from "@/lib/accounta-db";
@@ -138,9 +138,10 @@ export async function POST(req: Request) {
         if (!d.id) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
         const pr0 = getPr(d.id);
         if (!pr0 || pr0.branchId !== branchId) return NextResponse.json({ error: "not_found", message: "ไม่พบใบขอซื้อ" }, { status: 404 });
-        const out = receiveWithInvoice(d.id, { invoiceDate: d.receive_date || todayBkk(), hasTaxInvoice: false, paymentStatus: "unpaid", dueMode: "on_receipt", lines: [], billPending: true, note: d.note }, viewer);
-        logPersonaAction(user.id, "purchasing.po.receive_check", d.id);
-        return NextResponse.json({ ok: true, total: out.total });
+        // Goods only (owner 2026-12-14): the stock goes up; an admin books the bill into ACCOUNTA when it arrives ("นำเข้า ACCOUNTA" on the receipts page).
+        const out = receivePo(d.id, [d.note ?? "", d.receive_date && d.receive_date !== todayBkk() ? `วันที่ได้รับ ${d.receive_date}` : ""].filter(Boolean).join(" · "), viewer);
+        logPersonaAction(user.id, "purchasing.po.receive", d.id);
+        return NextResponse.json({ ok: true, stockLines: out.stockLines });
       }
       case "send_line": {
         if (!d.ids?.length) return NextResponse.json({ error: "invalid_body", message: "เลือกใบขอซื้ออย่างน้อย 1 ใบ" }, { status: 400 });

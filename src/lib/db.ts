@@ -9620,6 +9620,8 @@ function runMigrations(db: Database.Database): void {
   // the break-even history is unchanged: everything EXCEPT known variable
   // (GD/FC) / excluded (CP/LN) categories and CapEx was "fixed" before — mark
   // those 1. (CP/LN/CapEx rows stay 0 but are excluded from break-even anyway.)
+  // The account a paid purchase bill was paid from (owner 2026-12-14): set when the goods receipt is imported to ACCOUNTA.
+  if (!expCols.some((c) => c.name === "cash_account_id")) db.exec("ALTER TABLE accounta_expenses ADD COLUMN cash_account_id INTEGER REFERENCES accounta_cash_accounts(id)");
   if (!expCols.some((c) => c.name === "is_fixed")) {
     db.exec("ALTER TABLE accounta_expenses ADD COLUMN is_fixed INTEGER NOT NULL DEFAULT 0");
     db.exec(`
