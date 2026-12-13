@@ -6,6 +6,7 @@ import { sendLinePush } from "@/lib/line";
 import { getPlatformChannel } from "@/lib/messaging-channels";
 import { getPr, type PrRow } from "@/lib/purchasing";
 import { purchasingGroupsOfBranch } from "@/lib/purchase-notify";
+import { routeFor } from "@/lib/line-routing";
 
 export const MAX_PR_BUTTONS = 5;
 const fmt = (n: number) => n.toLocaleString("th-TH", { maximumFractionDigits: 2 });
@@ -68,7 +69,7 @@ export async function sendPrsToGroup(ids: number[], opts: { allowed: (p: PrRow) 
   const noGroup: string[] = [];
   for (const branchId of [...new Set(prs.map((p) => p.branchId))]) {
     const mine = prs.filter((p) => p.branchId === branchId);
-    const groups = purchasingGroupsOfBranch(branchId).filter((g) => g.trim() !== "");   // only the purchasing group set for the branch (owner 2026-12-13)
+    const groups = routeFor("pr.combined", branchId, () => purchasingGroupsOfBranch(branchId)).ids;   // the LINE routing table, else the purchasing group set for the branch (owner 2026-12-13)
     if (!groups.length) { noGroup.push(mine[0].branchName); continue; }
     for (const g of new Set(groups)) byGroup.set(g, [...(byGroup.get(g) ?? []), ...mine]);
   }

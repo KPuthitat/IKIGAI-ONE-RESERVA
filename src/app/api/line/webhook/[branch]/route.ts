@@ -25,6 +25,7 @@ import { recordInbound } from "@/lib/inbox";
 import { ingestLineBill, handleBillVerifyPostback } from "@/lib/accounta-line-bill";
 import { getChannelByCode } from "@/lib/messaging-channels";
 import { handleOtBatchPostback } from "@/lib/ot-batch";
+import { fetchGroupName, noteGroupJoined, noteGroupLeft } from "@/lib/line-routing";
 import { handleConfirmPostback, handleGroupMessage, mentionsSelf, otherMentionIds, stripSelfMention } from "@/lib/owl-secretary";
 import { sendLineReply } from "@/lib/line";
 
@@ -138,6 +139,8 @@ export async function POST(req: Request, { params }: { params: { branch: string 
       const groupId = ev.source.groupId;
       if (!groupId) continue;
       console.log(`[line:${channel.scope}] OA joined group ${groupId} for ${channel.label}`);
+      // the platform OA's groups register themselves in the LINE destinations list (owner 2026-12-13) — nobody copies the ID by hand
+      if (channel.scope === "platform") { try { noteGroupJoined(groupId, await fetchGroupName(channel.channel_token, groupId)); } catch (e) { console.warn("[line] register group failed:", e); } }
       // Reply in the group with the ID so admin (who's in the group) can
       // copy it. Push to group (1 msg) — counts toward LINE quota but
       // happens once per group ever. Scope-aware: the NOKHOOK OS platform
@@ -164,6 +167,7 @@ export async function POST(req: Request, { params }: { params: { branch: string 
       // staff_group_id setting (admin should fix manually if intentional).
       const groupId = ev.source?.groupId;
       console.log(`[line:${channel.scope}] OA left group ${groupId} for ${channel.label}`);
+      if (channel.scope === "platform" && groupId) { try { noteGroupLeft(groupId); } catch { /* best effort */ } }
       continue;
     }
 

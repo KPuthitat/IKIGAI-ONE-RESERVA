@@ -858,6 +858,27 @@ function runMigrations(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_ot_batches_branch_date ON ot_batches(branch_id, work_date);
   `);
 
+  // LINE destinations + routing (owner 2026-12-13): ONE place that keeps every LINE group / person the system may message, and a table saying
+  // which notification goes to which destination (company-wide default, or per branch). A new feature only names its event; nobody pastes IDs again.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS line_destinations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      kind TEXT NOT NULL CHECK (kind IN ('group','user')),
+      line_id TEXT NOT NULL UNIQUE,            -- Cxxxx group id or Uxxxx user id
+      name TEXT NOT NULL DEFAULT '',
+      user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      bot_in INTEGER NOT NULL DEFAULT 1,       -- groups: 1 while the bot is a member, 0 after it left
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      last_seen_at TEXT
+    );
+    CREATE TABLE IF NOT EXISTS line_routes (
+      event_key TEXT NOT NULL,
+      branch_id INTEGER NOT NULL DEFAULT 0,    -- 0 = company-wide default
+      destination_id INTEGER NOT NULL REFERENCES line_destinations(id) ON DELETE CASCADE,
+      PRIMARY KEY (event_key, branch_id, destination_id)
+    );
+  `);
+
   // break_skip_requests (owner 2026-09-13) — a staffer who does NOT want to take
   // their scheduled break asks to work through it. They file BEFORE the break
   // starts (enforced at submit); a branch supervisor/admin approves (retroactive
