@@ -8,7 +8,7 @@ export type Person = { id: number; name: string; nickname: string | null; ends: 
 export type Row = { key: number; userId: number; minutes: string };
 type Dry = { people: number; estTotal: number; overBudget: boolean; overAmount: number; problems: Array<{ name: string; message: string }> };
 
-const QUICK = [30, 60, 90, 120];
+const STEPS = [15, 30, 45, 60, 75, 90, 105, 120];   // minutes the supervisor can ask for (owner 2026-12-13)
 const WEEK = ["อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์"];
 const MONTHS = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
 const thDate = (d: string, today: string) => {
@@ -80,7 +80,7 @@ export default function OtBatchClient({ people, dates, today, initialRows }: { p
             <h2 className="text-sm font-bold text-slate-800">พนักงานที่ขอทำงานล่วงเวลา</h2>
             <span className="text-xs text-slate-500">มีกะวันนั้น {onShift.length} คน</span>
           </div>
-          <p className="text-xs text-slate-500">เลือกพนักงานแล้วใส่จำนวนนาที ระบบนับต่อจากเวลาเลิกงานตามตาราง ถ้าทำจริงนานกว่านี้ จ่ายตามเวลาออกงานจริง</p>
+          <p className="text-xs text-slate-500">เลือกพนักงานแล้วเลือกจำนวนนาที (15 ถึง 120 นาที ทีละ 15) ระบบนับต่อจากเวลาเลิกงานตามตาราง ถ้าทำจริงนานกว่านี้ จ่ายตามเวลาออกงานจริง</p>
         </div>
 
         <div className="space-y-2">
@@ -97,14 +97,14 @@ export default function OtBatchClient({ people, dates, today, initialRows }: { p
                     <option value={0}>— เลือกพนักงาน —</option>
                     {onShift.filter((x) => !taken.has(x.id)).map((x) => <option key={x.id} value={x.id}>{personLabel(x)}</option>)}
                   </select>
-                  <input type="number" inputMode="numeric" min={15} max={600} step={15} className="input !w-[4.5rem] shrink-0 !px-1 text-center" placeholder="นาที" value={r.minutes} onChange={(e) => setRow(r.key, { minutes: e.target.value })} aria-label="จำนวนนาทีที่ขอ" />
+                  <select className="input !w-[6.5rem] shrink-0 !px-2" value={r.minutes} onChange={(e) => setRow(r.key, { minutes: e.target.value })} aria-label="จำนวนนาทีที่ขอ">
+                    <option value="">นาที</option>
+                    {STEPS.map((m) => <option key={m} value={m}>{m} นาที</option>)}
+                  </select>
                   <button type="button" onClick={() => removeRow(r.key)} className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-rose-50 hover:text-rose-600" aria-label="ลบแถวนี้">✕</button>
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-1">
-                  <div className="text-xs text-slate-500">{p ? (end ? `${p.areas?.[date] ? `${p.areas[date]} · ` : ""}เลิกงาน ${end} น.${until ? ` → ขอถึง ${until} น.` : mins >= 15 ? " → เลยเที่ยงคืน กรุณาแจ้งผู้ดูแลระบบ" : ""}` : "") : "เลือกพนักงาน แล้วใส่จำนวนนาที"}</div>
-                  <div className="flex gap-1">
-                    {QUICK.map((q) => <button key={q} type="button" onClick={() => setRow(r.key, { minutes: String(q) })} className={`rounded-full border px-2 py-0.5 text-xs ${Number(r.minutes) === q ? "border-violet-600 bg-violet-600 text-white" : "border-slate-200 text-slate-600"}`}>{q}</button>)}
-                  </div>
+                <div className="px-1">
+                  <div className="text-xs text-slate-500">{p ? (end ? `${p.areas?.[date] ? `${p.areas[date]} · ` : ""}เลิกงาน ${end} น.${until ? ` → ขอถึง ${until} น.` : mins >= 15 ? " → เลยเที่ยงคืน กรุณาแจ้งผู้ดูแลระบบ" : ""}` : "") : "เลือกพนักงาน แล้วเลือกจำนวนนาที"}</div>
                 </div>
               </div>
             );
