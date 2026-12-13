@@ -62,7 +62,7 @@ export default function OtRequestList({ rows, summary, isExec, onChanged }: { ro
   }, [rows, tab, area, asc]);
 
   const canApprove = (c: Card) => c.rows.every((r) => !r.over_quota || isExec);
-  const flagged = rows.filter((r) => tabOf(r) === "pending" && (r.over_budget || r.over_quota || r.source === "self" || r.is_backdated));
+  const flagged = rows.filter((r) => tabOf(r) === "pending" && (r.over_budget || r.over_quota || r.source === "self" || r.source === "retro" || r.is_backdated));
   const pendingRows = rows.filter((r) => tabOf(r) === "pending");
   const pendingCost = pendingRows.reduce((s, r) => s + (r.est_cost ?? 0), 0);
   const pendingCards = new Set(pendingRows.map((r) => (r.batch_id ? `b${r.batch_id}-${r.work_date}` : `s${r.id}`))).size;
@@ -163,11 +163,11 @@ export default function OtRequestList({ rows, summary, isExec, onChanged }: { ro
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {r.source === "self" && <Chip tone="amber">ไม่มีรายชื่อขอทำงานล่วงเวลา</Chip>}
-                  {!!r.is_backdated && <Chip tone="amber">ขอย้อนหลัง</Chip>}
+                  {(!!r.is_backdated || r.source === "retro") && <Chip tone="amber">ขอย้อนหลัง</Chip>}
                   {!!r.over_budget && <Chip tone="red">เกินงบประมาณ</Chip>}
                   {!!r.over_quota && <Chip tone="violet">ต้องให้ผู้บริหารอนุมัติ</Chip>}
                 </div>
-                {r.source === "self" && r.over_budget_reason == null && r.backdate_reason && <p className="text-xs text-amber-800">เหตุผล: {r.backdate_reason}</p>}
+                {r.source === "self" && (r.self_reason || r.backdate_reason) && <p className="text-xs text-amber-800">เหตุผลที่ขอเอง: {r.self_reason || r.backdate_reason}</p>}
                 {!!r.is_backdated && r.source !== "self" && r.backdate_reason && <p className="text-xs text-amber-800">เหตุผลที่ขอย้อนหลัง: {r.backdate_reason}</p>}
                 {!!r.over_budget && r.over_budget_reason && !c.batchReason && <p className="text-xs text-rose-800">เหตุผลที่เกินงบประมาณ: {r.over_budget_reason}</p>}
                 {tab === "rejected" && r.note && <p className="text-xs font-medium text-rose-700">เหตุผลที่ไม่อนุมัติ: {r.note}{r.decided_by_name ? ` (โดย ${r.decided_by_name})` : ""}</p>}

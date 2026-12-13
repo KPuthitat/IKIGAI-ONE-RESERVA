@@ -8,6 +8,8 @@ import { getDb } from "@/lib/db";
 import { breakWindowForUserDate, effectiveShiftStartForUserDate, scheduledShiftEndForUserDate } from "@/lib/roster";
 import { payCycleCheck, payCycleClosedMessage } from "@/lib/pay-cycle-lock";
 import { canFileOtBatch } from "@/lib/ot-batch";
+import { daysWithoutOtRequest } from "@/lib/ot-missing";
+import OtMissingList from "./OtMissingList";
 import OtRequestClient, { type DayInfo, type MyRow } from "./OtRequestClient";
 
 export const dynamic = "force-dynamic";
@@ -45,6 +47,7 @@ export default function StaffOtRequestPage() {
     `SELECT work_date, break_label, status, is_backdated, reason, from_time, until_time FROM break_skip_requests WHERE user_id = ? AND work_date >= ? ORDER BY work_date DESC LIMIT 40`
   ).all(user.id, since) as Array<{ work_date: string; break_label: string | null; status: string; is_backdated: number; reason: string | null; from_time: string | null; until_time: string | null }>;
 
+  const missing = branchId != null ? daysWithoutOtRequest(db, { userId: user.id, branchId, today }) : [];
   const mine: MyRow[] = [];
   for (const r of ot) {
     if (r.requested_from) mine.push({ key: `e${r.work_date}`, date: r.work_date, kind: "before", detail: `เข้า ${r.requested_from}`, status: r.early_status ?? "pending", backdated: !!r.is_backdated, reason: r.backdate_reason, cost: r.est_cost, rejectReason: r.note });
@@ -68,6 +71,7 @@ export default function StaffOtRequestPage() {
           <span>หัวหน้างาน: ขอค่าล่วงเวลาให้ทีม</span><span aria-hidden>→</span>
         </Link>
       )}
+      <OtMissingList days={missing} />
       <OtRequestClient days={days} mine={mine} today={today} hasActiveBranch={branchId != null} />
     </div>
   );

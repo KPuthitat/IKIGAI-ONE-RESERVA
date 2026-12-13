@@ -34,7 +34,7 @@ export default function OtApprovalsPage() {
     SELECT o.id, o.user_id, o.work_date, o.requested_until, o.requested_from,
            o.status, o.early_status,
            o.created_at, o.decided_at, o.est_cost, o.over_budget, o.over_budget_reason, o.is_backdated, o.backdate_reason, o.over_quota, o.over_quota_kind,
-           o.note, o.source, o.batch_id, o.req_minutes, ob.area, ob.reason, bu.display_name AS filed_by_name,
+           o.note, o.source, o.self_reason, o.batch_id, o.req_minutes, ob.area, ob.reason, bu.display_name AS filed_by_name,
            u.display_name, u.title_prefix,
            b.name AS branch_name,
            du.display_name AS decided_by_name

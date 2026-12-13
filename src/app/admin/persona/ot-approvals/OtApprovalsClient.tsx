@@ -35,6 +35,7 @@ export type OtRow = {
   note?: string | null;
   area?: string | null;
   source?: string | null;
+  self_reason?: string | null;
   batch_id?: number | null;
   req_minutes?: number | null;
   actual_out?: string | null;   // HH:MM the person really clocked out (BKK)
