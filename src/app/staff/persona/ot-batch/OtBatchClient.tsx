@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { apiUrl } from "@/lib/url";
 
 // ids + names: label = "ชื่อจริง (ชื่อเล่น)"; ends = the shift end of each day (YYYY-MM-DD → HH:MM)
-export type Person = { id: number; name: string; nickname: string | null; ends: Record<string, string> };
+export type Person = { id: number; name: string; nickname: string | null; ends: Record<string, string>; areas?: Record<string, string> };
 export type Row = { key: number; userId: number; minutes: string };
 type Dry = { people: number; estTotal: number; overBudget: boolean; overAmount: number; problems: Array<{ name: string; message: string }> };
 
@@ -22,9 +22,8 @@ const addMin = (hhmm: string, m: number): string | null => {
   return t >= 1440 ? null : `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
 };
 
-export default function OtBatchClient({ people, dates, areas, today, initialRows }: { people: Person[]; dates: string[]; areas: string[]; today: string; initialRows?: Row[] }) {
+export default function OtBatchClient({ people, dates, today, initialRows }: { people: Person[]; dates: string[]; today: string; initialRows?: Row[] }) {
   const [date, setDate] = useState(today);
-  const [area, setArea] = useState("");
   const [rows, setRows] = useState<Row[]>(initialRows ?? [{ key: 1, userId: 0, minutes: "" }]);
   const [reason, setReason] = useState("");
   const [dry, setDry] = useState<Dry | null>(null);
@@ -47,7 +46,7 @@ export default function OtBatchClient({ people, dates, areas, today, initialRows
   const removeRow = (key: number) => setRows((rs) => (rs.length > 1 ? rs.filter((r) => r.key !== key) : [{ key, userId: 0, minutes: "" }]));
 
   async function call(dryRun: boolean) {
-    const r = await fetch(apiUrl("/api/persona/ot-batch"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ work_date: date, area, groups, over_reason: reason || null, dry: dryRun }) });
+    const r = await fetch(apiUrl("/api/persona/ot-batch"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ work_date: date, groups, over_reason: reason || null, dry: dryRun }) });
     return { ok: r.ok, j: await r.json().catch(() => ({})) };
   }
   // measure the cost against the month's budget as the list changes
@@ -73,13 +72,8 @@ export default function OtBatchClient({ people, dates, areas, today, initialRows
   return (
     <div className="space-y-3">
       <div className="card space-y-3">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block text-sm"><span className="text-slate-600">วันที่ทำงานล่วงเวลา</span>
-            <select className="input mt-1" value={date} onChange={(e) => setDate(e.target.value)}>{dates.map((d) => <option key={d} value={d}>{thDate(d, today)}</option>)}</select></label>
-          <label className="block text-sm"><span className="text-slate-600">พื้นที่ทำงาน</span>
-            <input className="input mt-1" list="ot-areas" value={area} onChange={(e) => setArea(e.target.value)} placeholder="เช่น ครัว หน้าร้าน" maxLength={60} />
-            <datalist id="ot-areas">{areas.map((a) => <option key={a} value={a} />)}</datalist></label>
-        </div>
+        <label className="block text-sm"><span className="text-slate-600">วันที่ทำงานล่วงเวลา</span>
+          <select className="input mt-1" value={date} onChange={(e) => setDate(e.target.value)}>{dates.map((d) => <option key={d} value={d}>{thDate(d, today)}</option>)}</select></label>
 
         <div>
           <div className="flex items-baseline justify-between gap-2">
@@ -107,7 +101,7 @@ export default function OtBatchClient({ people, dates, areas, today, initialRows
                   <button type="button" onClick={() => removeRow(r.key)} className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-rose-50 hover:text-rose-600" aria-label="ลบแถวนี้">✕</button>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-1">
-                  <div className="text-xs text-slate-500">{p ? (end ? `เลิกงาน ${end} น.${until ? ` → ขอถึง ${until} น.` : mins >= 15 ? " → เลยเที่ยงคืน กรุณาแจ้งผู้ดูแลระบบ" : ""}` : "") : "เลือกพนักงาน แล้วใส่จำนวนนาที"}</div>
+                  <div className="text-xs text-slate-500">{p ? (end ? `${p.areas?.[date] ? `${p.areas[date]} · ` : ""}เลิกงาน ${end} น.${until ? ` → ขอถึง ${until} น.` : mins >= 15 ? " → เลยเที่ยงคืน กรุณาแจ้งผู้ดูแลระบบ" : ""}` : "") : "เลือกพนักงาน แล้วใส่จำนวนนาที"}</div>
                   <div className="flex gap-1">
                     {QUICK.map((q) => <button key={q} type="button" onClick={() => setRow(r.key, { minutes: String(q) })} className={`rounded-full border px-2 py-0.5 text-xs ${Number(r.minutes) === q ? "border-violet-600 bg-violet-600 text-white" : "border-slate-200 text-slate-600"}`}>{q}</button>)}
                   </div>

@@ -5,11 +5,10 @@ import { getDb, logPersonaAction } from "@/lib/db";
 import { canFileOtBatch, fileOtBatch, OT_BATCH_PROBLEM_TH } from "@/lib/ot-batch";
 import { sendOtBatchCard } from "@/lib/ot-batch-line";
 
-// POST /api/persona/ot-batch — the supervisor files an overtime request for a day + area (owner 2026-12-13).
+// POST /api/persona/ot-batch — the supervisor files an overtime request for a day (each person's area comes from the roster) (owner 2026-12-13).
 // dry:true only measures (people, cost, over the month's budget?) so the form can ask for the reason before sending.
 const Body = z.object({
   work_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  area: z.string().max(60).default(""),
   groups: z.array(z.object({ minutes: z.number().int().min(15).max(600), user_ids: z.array(z.number().int()).max(200) })).max(12),
   over_reason: z.string().max(500).nullish(),
   dry: z.boolean().optional()
@@ -32,7 +31,7 @@ export async function POST(req: Request) {
   const d = parsed.data;
   const db = getDb();
   const res = fileOtBatch(db, {
-    branchId, filedBy: user.id, workDate: d.work_date, area: d.area,
+    branchId, filedBy: user.id, workDate: d.work_date,
     groups: d.groups.map((g) => ({ minutes: g.minutes, userIds: g.user_ids })), overReason: d.over_reason ?? null, dry: d.dry
   });
   const problems = (res.ok ? res.problems : res.problems ?? []).map((p) => ({ ...p, message: OT_BATCH_PROBLEM_TH[p.error] }));

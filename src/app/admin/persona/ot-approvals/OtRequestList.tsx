@@ -54,8 +54,8 @@ export default function OtRequestList({ rows, summary, isExec, onChanged }: { ro
       if (tabOf(r) !== tab) continue;
       if (area && (r.area ?? "") !== area) continue;
       const key = r.batch_id ? `b${r.batch_id}-${r.work_date}` : `s${r.id}`;
-      const c = m.get(key) ?? { key, date: r.work_date, area: r.area ?? "", filedBy: r.filed_by_name ?? null, branch: r.branch_name, rows: [], batchReason: r.reason ?? null };
-      c.rows.push(r); m.set(key, c);
+      const c = m.get(key) ?? { key, date: r.work_date, area: "", filedBy: r.filed_by_name ?? null, branch: r.branch_name, rows: [], batchReason: r.reason ?? null };
+      c.rows.push(r); c.area = [...new Set(c.rows.map((x) => x.area?.trim()).filter(Boolean) as string[])].join(" · "); m.set(key, c);
     }
     // a person's own requests of one day are shown together
     const list = [...m.values()];

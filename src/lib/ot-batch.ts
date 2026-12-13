@@ -22,6 +22,11 @@ export const OT_BATCH_PROBLEM_TH: Record<OtBatchProblem["error"], string> = {
 };
 
 const todayBkk = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+/** The person's work area that day = the roster position they are assigned to (owner 2026-12-13: nobody types the area). */
+export function rosterAreaOf(db: Database.Database, branchId: number, userId: number, workDate: string): string {
+  const r = db.prepare("SELECT p.title FROM roster_assignments ra JOIN roster_positions p ON p.id = ra.position_id WHERE ra.branch_id = ? AND ra.user_id = ? AND ra.assignment_date = ? ORDER BY ra.id LIMIT 1").get(branchId, userId, workDate) as { title: string } | undefined;
+  return r?.title?.trim() ?? "";
+}
 const nameOf = (db: Database.Database, id: number) =>
   (db.prepare("SELECT COALESCE(NULLIF(nickname_th,''), display_name) n FROM users WHERE id = ?").get(id) as { n: string } | undefined)?.n ?? `#${id}`;
 
@@ -43,7 +48,7 @@ function addMinutes(hhmm: string, minutes: number): string | null {
 
 export function fileOtBatch(
   db: Database.Database,
-  a: { branchId: number; filedBy: number; workDate: string; area: string; groups: OtBatchGroup[]; overReason?: string | null; dry?: boolean }
+  a: { branchId: number; filedBy: number; workDate: string; groups: OtBatchGroup[]; overReason?: string | null; dry?: boolean }
 ): OtBatchResult {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(a.workDate)) return { ok: false, error: "bad_date" };
   const today = todayBkk();
@@ -57,7 +62,7 @@ export function fileOtBatch(
   if (!best.size) return { ok: false, error: "no_people" };
 
   const problems: OtBatchProblem[] = [];
-  const rows: Array<{ userId: number; minutes: number; until: string; cost: number; own: number }> = [];
+  const rows: Array<{ userId: number; minutes: number; until: string; cost: number; own: number; area: string }> = [];
   for (const [userId, minutes] of best) {
     const prob = (error: OtBatchProblem["error"]) => problems.push({ userId, name: nameOf(db, userId), error });
     const end = scheduledShiftEndForUserDate(userId, a.branchId, a.workDate);
@@ -69,7 +74,7 @@ export function fileOtBatch(
     const ex = db.prepare("SELECT status, COALESCE(est_cost,0) c FROM ot_requests WHERE user_id = ? AND work_date = ?").get(userId, a.workDate) as { status: string; c: number } | undefined;
     if (ex?.status === "approved") { prob("already_approved"); continue; }
     const cost = estimateOt(userId, a.branchId, a.workDate, null, until).cost;
-    rows.push({ userId, minutes, until, cost, own: ex?.status === "pending" ? ex.c : 0 });
+    rows.push({ userId, minutes, until, cost, own: ex?.status === "pending" ? ex.c : 0, area: rosterAreaOf(db, a.branchId, userId, a.workDate) });
   }
   if (!rows.length) return { ok: false, error: "all_failed", problems };
 
@@ -86,16 +91,16 @@ export function fileOtBatch(
   const nowIso = new Date().toISOString();
   const batchId = db.transaction(() => {
     const id = Number(db.prepare(`INSERT INTO ot_batches (branch_id, work_date, area, filed_by, reason, over_budget, over_amount, est_total, created_at) VALUES (?,?,?,?,?,?,?,?,?)`)
-      .run(a.branchId, a.workDate, a.area.trim(), a.filedBy, over ? reason : null, over ? 1 : 0, overAmount, estTotal, nowIso).lastInsertRowid);
+      .run(a.branchId, a.workDate, [...new Set(rows.map((r) => r.area).filter(Boolean))].join(" · "), a.filedBy, over ? reason : null, over ? 1 : 0, overAmount, estTotal, nowIso).lastInsertRowid);
     for (const r of rows) {
       db.prepare(`
-        INSERT INTO ot_requests (user_id, branch_id, work_date, requested_until, status, created_at, batch_id, req_minutes, source, est_cost, over_budget, over_budget_reason, over_quota, over_quota_kind)
-        VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, 'lead', ?, ?, ?, ?, ?)
+        INSERT INTO ot_requests (user_id, branch_id, work_date, requested_until, status, created_at, batch_id, req_minutes, source, est_cost, over_budget, over_budget_reason, over_quota, over_quota_kind, area)
+        VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, 'lead', ?, ?, ?, ?, ?, ?)
         ON CONFLICT (user_id, work_date) DO UPDATE SET
           requested_until = excluded.requested_until, branch_id = excluded.branch_id, status = 'pending', decided_by = NULL, decided_at = NULL, note = NULL,
           batch_id = excluded.batch_id, req_minutes = excluded.req_minutes, source = 'lead', est_cost = excluded.est_cost,
-          over_budget = excluded.over_budget, over_budget_reason = excluded.over_budget_reason, over_quota = excluded.over_quota, over_quota_kind = excluded.over_quota_kind
-      `).run(r.userId, a.branchId, a.workDate, r.until, nowIso, id, r.minutes, r.cost, over ? 1 : 0, over ? reason : null, over ? 1 : 0, over ? "month" : null);
+          over_budget = excluded.over_budget, over_budget_reason = excluded.over_budget_reason, over_quota = excluded.over_quota, over_quota_kind = excluded.over_quota_kind, area = excluded.area
+      `).run(r.userId, a.branchId, a.workDate, r.until, nowIso, id, r.minutes, r.cost, over ? 1 : 0, over ? reason : null, over ? 1 : 0, over ? "month" : null, r.area || null);
     }
     return id;
   })();

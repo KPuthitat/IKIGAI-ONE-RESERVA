@@ -1,12 +1,11 @@
-// /staff/persona/ot-batch — the supervisor files overtime for the team (owner 2026-12-13): pick the day and the area, give each person
+// /staff/persona/ot-batch — the supervisor files overtime for the team (owner 2026-12-13): pick the day, give each person
 // 30 minutes / 1 hour …, send. One LINE card goes to the staff group; the approval menu shows the same rows.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { scheduledShiftEndForUserDate } from "@/lib/roster";
-import { canFileOtBatch } from "@/lib/ot-batch";
-import { departmentsOf } from "@/lib/pr-authority";
+import { canFileOtBatch, rosterAreaOf } from "@/lib/ot-batch";
 import OtBatchClient, { type Person } from "./OtBatchClient";
 
 export const dynamic = "force-dynamic";
@@ -30,9 +29,9 @@ export default function OtBatchPage() {
   const rows = db.prepare(`SELECT u.id, u.display_name AS name, NULLIF(u.nickname_th,'') AS nickname FROM users u JOIN user_branches ub ON ub.user_id = u.id AND ub.branch_id = ?
     WHERE u.status NOT IN ('disabled','resigned','terminated') AND COALESCE(u.is_test_account,0) = 0 AND u.role IN ('staff','admin') AND u.employment_type IN ('ft','pt') ORDER BY u.display_name`).all(branchId) as Array<{ id: number; name: string; nickname: string | null }>;
   const people: Person[] = rows.map((r) => {
-    const ends: Record<string, string> = {};
-    for (const d of dates) { const e = scheduledShiftEndForUserDate(r.id, branchId, d); if (e) ends[d] = e; }
-    return { id: r.id, name: r.name, nickname: r.nickname, ends };
+    const ends: Record<string, string> = {}, areas: Record<string, string> = {};
+    for (const d of dates) { const e = scheduledShiftEndForUserDate(r.id, branchId, d); if (e) { ends[d] = e; const ar = rosterAreaOf(db, branchId, r.id, d); if (ar) areas[d] = ar; } }
+    return { id: r.id, name: r.name, nickname: r.nickname, ends, areas };
   });
   // the supervisor's own recent requests, with the result and the reason when one was not approved
   const mine = db.prepare(`SELECT b.id, b.work_date, b.area FROM ot_batches b WHERE b.filed_by = ? AND b.work_date >= date(?, '-14 days') ORDER BY b.work_date DESC, b.id DESC LIMIT 15`).all(user.id, today) as Array<{ id: number; work_date: string; area: string }>;
@@ -40,7 +39,7 @@ export default function OtBatchPage() {
   const ST: Record<string, string> = { pending: "รออนุมัติ", approved: "อนุมัติแล้ว", rejected: "ไม่อนุมัติ" };
   return (
     <div className="space-y-4">{header}
-      <OtBatchClient people={people} dates={dates} areas={departmentsOf(branchId)} today={today} />
+      <OtBatchClient people={people} dates={dates} today={today} />
       {mine.length > 0 && (
         <div className="card space-y-3">
           <h2 className="text-sm font-bold text-slate-800">คำขอล่าสุดของฉัน</h2>

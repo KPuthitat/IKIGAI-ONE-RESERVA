@@ -838,6 +838,7 @@ function runMigrations(db: Database.Database): void {
     if (!cols.some((c) => c.name === "batch_id")) db.exec("ALTER TABLE ot_requests ADD COLUMN batch_id INTEGER");
     if (!cols.some((c) => c.name === "req_minutes")) db.exec("ALTER TABLE ot_requests ADD COLUMN req_minutes INTEGER");
     if (!cols.some((c) => c.name === "source")) db.exec("ALTER TABLE ot_requests ADD COLUMN source TEXT");
+    if (!cols.some((c) => c.name === "area")) db.exec("ALTER TABLE ot_requests ADD COLUMN area TEXT");   // the person's roster position that day (ครัว, หน้าร้าน …)
     if (!cols.some((c) => c.name === "self_reason")) db.exec("ALTER TABLE ot_requests ADD COLUMN self_reason TEXT");
   }
   db.exec(`
