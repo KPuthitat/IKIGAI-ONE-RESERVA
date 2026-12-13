@@ -149,6 +149,17 @@ console.log("\nOT ต้องได้รับอนุมัติก่อ�
     approvedOtByDate: new Map<string, string>([[D, "21:00"]])
   });
   eq("FT ขอ OT ถึง 21:00 → ot_minutes 60", withReq.ot_minutes, 60);
+  // ทำจริงเกินที่ขอ (owner 2026-12-13): ขอถึง 21:00 กดออก 21:30 → จ่ายตามเวลาจริง 90 นาที ไม่ต้องขอใหม่; ทำน้อยกว่าที่ขอ จ่ายตามจริง
+  const moreThanAsked = computeLineForEmployee({
+    ...base, shifts: [{ startTs: iso("11:00"), endTs: iso("21:30"), durationMinutes: 630 }],
+    employee: { ...ftMonthly(30000), track_attendance: 1 }, approvedOtByDate: new Map<string, string>([[D, "21:00"]])
+  });
+  eq("ขอ OT ถึง 21:00 ทำจริงถึง 21:30 → ot_minutes 90 (จ่ายตามเวลาจริง)", moreThanAsked.ot_minutes, 90);
+  const lessThanAsked = computeLineForEmployee({
+    ...base, shifts: [{ startTs: iso("11:00"), endTs: iso("20:30"), durationMinutes: 570 }],
+    employee: { ...ftMonthly(30000), track_attendance: 1 }, approvedOtByDate: new Map<string, string>([[D, "21:00"]])
+  });
+  eq("ขอ OT ถึง 21:00 ทำจริงถึง 20:30 → ot_minutes 30", lessThanAsked.ot_minutes, 30);
   // PT ก็กติกาเดียวกัน — ไม่ขอ = 0
   const ptNoReq = computeLineForEmployee({ ...base, employee: ptHourly(50) });
   eq("PT เกินกะ ไม่ขอ OT → ot_minutes 0", ptNoReq.ot_minutes, 0);

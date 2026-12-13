@@ -1304,7 +1304,9 @@ export function computeLineForEmployee(args: {
     let otUntilTs: string | null = null;
     let otFromTs: string | null = null;
     if (sched && lateApproved) {
-      otUntilTs = new Date(`${shiftDate}T${reqUntil}:00+07:00`).toISOString();
+      // An approved request is permission to work late, not a cap (owner 2026-12-13): ask 30 minutes, work 45 → 45 are paid. Only a time the admin
+      // typed by hand in the day's breakdown (ov.ot_until) still limits the day.
+      otUntilTs = ov?.ot_until ? new Date(`${shiftDate}T${reqUntil}:00+07:00`).toISOString() : s.endTs;
     }
     if (sched && earlyApproved) {
       otFromTs = new Date(`${shiftDate}T${reqFrom}:00+07:00`).toISOString();
