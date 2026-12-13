@@ -8,7 +8,7 @@ import Mascot from "@/app/components/Mascot";
 import { otTiming, type OtKind } from "@/lib/ot-timing";
 
 export type DayInfo = { date: string; shiftStart: string | null; shiftEnd: string | null; breakStart: string | null; breakEnd: string | null; closedMessage?: string | null };
-export type MyRow = { key: string; date: string; kind: OtKind; detail: string; status: string; backdated: boolean; reason: string | null; cost: number | null };
+export type MyRow = { key: string; date: string; kind: OtKind; detail: string; status: string; backdated: boolean; reason: string | null; cost: number | null; rejectReason?: string | null };
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   pending: { label: "รออนุมัติ", cls: "tag-warn" },
@@ -184,6 +184,7 @@ export default function OtRequestClient({ days, mine, today, hasActiveBranch }: 
                   <span className={`tag ${STATUS[r.status]?.cls ?? ""}`}>{STATUS[r.status]?.label ?? r.status}</span>
                 </div>
                 {r.reason && <div className="text-[11px] text-slate-400">เหตุผล: {r.reason}</div>}
+                {r.status === "rejected" && r.rejectReason && <div className="text-[11px] font-medium text-rose-600">เหตุผลที่ไม่อนุมัติ: {r.rejectReason}</div>}
               </li>
             ))}
           </ul>

@@ -34,5 +34,27 @@ export default function OtBatchPage() {
     for (const d of dates) { const e = scheduledShiftEndForUserDate(r.id, branchId, d); if (e) ends[d] = e; }
     return { id: r.id, name: r.name, ends };
   });
-  return <div className="space-y-4">{header}<OtBatchClient people={people} dates={dates} areas={departmentsOf(branchId)} today={today} /></div>;
+  // the supervisor's own recent requests, with the result and the reason when one was not approved
+  const mine = db.prepare(`SELECT b.id, b.work_date, b.area FROM ot_batches b WHERE b.filed_by = ? AND b.work_date >= date(?, '-14 days') ORDER BY b.work_date DESC, b.id DESC LIMIT 15`).all(user.id, today) as Array<{ id: number; work_date: string; area: string }>;
+  const people2 = db.prepare(`SELECT o.batch_id, o.status, o.note, COALESCE(NULLIF(u.nickname_th,''), u.display_name) AS name, o.req_minutes FROM ot_requests o JOIN users u ON u.id = o.user_id WHERE o.batch_id IN (${mine.map(() => "?").join(",") || "NULL"})`).all(...mine.map((m) => m.id)) as Array<{ batch_id: number; status: string; note: string | null; name: string; req_minutes: number | null }>;
+  const ST: Record<string, string> = { pending: "รออนุมัติ", approved: "อนุมัติแล้ว", rejected: "ไม่อนุมัติ" };
+  return (
+    <div className="space-y-4">{header}
+      <OtBatchClient people={people} dates={dates} areas={departmentsOf(branchId)} today={today} />
+      {mine.length > 0 && (
+        <div className="card space-y-3">
+          <h2 className="text-sm font-bold text-slate-800">คำขอล่าสุดของฉัน</h2>
+          {mine.map((m) => (
+            <div key={m.id} className="space-y-1 text-sm">
+              <div className="font-medium text-slate-700">{m.work_date}{m.area ? ` · ${m.area}` : ""}</div>
+              {people2.filter((p) => p.batch_id === m.id).map((p, i) => (
+                <div key={i} className="text-slate-600">{p.name} · {p.req_minutes ? `${p.req_minutes} นาที` : ""} · <span className={p.status === "rejected" ? "font-semibold text-rose-600" : p.status === "approved" ? "text-emerald-700" : "text-amber-700"}>{ST[p.status] ?? p.status}</span>
+                  {p.status === "rejected" && p.note ? <span className="text-rose-600"> — เหตุผล: {p.note}</span> : null}</div>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
