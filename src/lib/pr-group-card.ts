@@ -4,40 +4,40 @@
 import { getDb } from "@/lib/db";
 import { sendLinePush } from "@/lib/line";
 import { getPlatformChannel } from "@/lib/messaging-channels";
-import { getLineGroupId } from "@/lib/salesa-db";
 import { getPr, type PrRow } from "@/lib/purchasing";
 import { purchasingGroupsOfBranch } from "@/lib/purchase-notify";
 
 export const MAX_PR_BUTTONS = 5;
 const fmt = (n: number) => n.toLocaleString("th-TH", { maximumFractionDigits: 2 });
-const STATUS_TH: Record<string, string> = { draft: "ร่าง ยังไม่ส่งอนุมัติ", submitted: "รออนุมัติ" };
+const STATUS_EN: Record<string, string> = { draft: "Draft", submitted: "Awaiting approval" };
 
 export function prGroupFlex(prs: PrRow[], baseUrl: string): { type: "flex"; altText: string; contents: unknown } {
   const total = prs.reduce((s, p) => s + p.total, 0);
   const text = (t: string, o: Record<string, unknown> = {}) => ({ type: "text", text: t, size: "sm", color: "#1a1a2e", wrap: true, ...o });
   const rows = prs.flatMap((p, i) => [
     { type: "separator", margin: i === 0 ? "none" : "md" },
-    text(`${p.prNo} · ฿${fmt(p.total)}${p.overBudget ? " · เกินงบ/เกินโควตา" : ""}`, { weight: "bold", margin: i === 0 ? "none" : "md" }),
+    text(`${p.prNo} · ฿${fmt(p.total)}${p.overBudget ? " · Over budget" : ""}`, { weight: "bold", margin: i === 0 ? "none" : "md" }),
+    text(`Branch: ${p.branchName}`, { weight: "bold", color: "#4C2FBF" }),
     text(p.title, { color: "#334155" }),
-    text(`${STATUS_TH[p.status] ?? p.status} · ผู้ขอ ${p.requestedByName}${p.vendorName ? ` · ${p.vendorName}` : ""}`, { size: "xs", color: "#64748b" })
+    text(`${STATUS_EN[p.status] ?? p.status} · Requested by ${p.requestedByName}${p.vendorName ? ` · ${p.vendorName}` : ""}`, { size: "xs", color: "#64748b" })
   ]);
   const buttons = prs.slice(0, MAX_PR_BUTTONS).map((p) => ({
     type: "button", style: "secondary", height: "sm",
-    action: { type: "uri", label: `${p.status === "submitted" ? "อนุมัติ" : "เปิดดู"} ${p.prNo}`.slice(0, 40), uri: `${baseUrl}/staff/inventa/purchasing/requests?pr=${p.id}` }
+    action: { type: "uri", label: `${p.status === "submitted" ? "Approve" : "Open"} ${p.prNo}`.slice(0, 40), uri: `${baseUrl}/staff/inventa/purchasing/requests?pr=${p.id}` }
   }));
   const rest = prs.length - buttons.length;
   return {
-    type: "flex", altText: `ใบขอซื้อ ${prs.length} ใบ รวม ฿${fmt(total)}`,
+    type: "flex", altText: `Purchase Request ${prs.length} · ฿${fmt(total)}`,
     contents: {
       type: "bubble", size: "giga",
       header: { type: "box", layout: "vertical", backgroundColor: "#4C2FBF", paddingAll: "18px", contents: [
-        { type: "text", text: "NOKHOOK OS", color: "#C9BEF5", size: "xxs", weight: "bold" },
-        { type: "text", text: `ใบขอซื้อ ${prs.length} ใบ · รวม ฿${fmt(total)}`, color: "#ffffff", size: "lg", weight: "bold", wrap: true, margin: "sm" }
+        { type: "text", text: `NOKHOOK OS · ${[...new Set(prs.map((p) => p.branchName))].join(", ")}`, color: "#C9BEF5", size: "xxs", weight: "bold", wrap: true },
+        { type: "text", text: `Purchase Request${prs.length > 1 ? "s" : ""}: ${prs.length} · Total ฿${fmt(total)}`, color: "#ffffff", size: "lg", weight: "bold", wrap: true, margin: "sm" }
       ] },
       body: { type: "box", layout: "vertical", spacing: "xs", paddingAll: "18px", contents: rows },
       footer: { type: "box", layout: "vertical", spacing: "sm", paddingAll: "12px", contents: [
         ...buttons,
-        { type: "button", style: "primary", color: "#0FA596", action: { type: "uri", label: rest > 0 ? `เปิดดูทั้งหมด (อีก ${rest} ใบ)` : "เปิดดูทั้งหมด", uri: `${baseUrl}/staff/inventa/purchasing/requests` } }
+        { type: "button", style: "primary", color: "#0FA596", action: { type: "uri", label: rest > 0 ? `Open all (${rest} more)` : "Open all", uri: `${baseUrl}/staff/inventa/purchasing/requests` } }
       ] }
     }
   };
@@ -48,7 +48,7 @@ export type SendPrResult =
   | { ok: false; error: "nothing_to_send" | "no_line" | "no_group" | "push_failed"; noGroup?: string[] };
 
 /** Sends the chosen PRs (drafts and PRs waiting for approval) as ONE card per LINE group. `allowed` filters the PRs the caller may send. */
-export async function sendPrsToGroup(ids: number[], opts: { toHod: boolean; allowed: (p: PrRow) => boolean }): Promise<SendPrResult> {
+export async function sendPrsToGroup(ids: number[], opts: { allowed: (p: PrRow) => boolean }): Promise<SendPrResult> {
   const skipped: Array<{ id: number; why: string }> = [];
   const prs: PrRow[] = [];
   for (const id of [...new Set(ids)]) {
@@ -68,7 +68,7 @@ export async function sendPrsToGroup(ids: number[], opts: { toHod: boolean; allo
   const noGroup: string[] = [];
   for (const branchId of [...new Set(prs.map((p) => p.branchId))]) {
     const mine = prs.filter((p) => p.branchId === branchId);
-    const groups = [...purchasingGroupsOfBranch(branchId), ...(opts.toHod ? [getLineGroupId(branchId)] : [])].filter((g): g is string => !!g && g.trim() !== "");
+    const groups = purchasingGroupsOfBranch(branchId).filter((g) => g.trim() !== "");   // only the purchasing group set for the branch (owner 2026-12-13)
     if (!groups.length) { noGroup.push(mine[0].branchName); continue; }
     for (const g of new Set(groups)) byGroup.set(g, [...(byGroup.get(g) ?? []), ...mine]);
   }

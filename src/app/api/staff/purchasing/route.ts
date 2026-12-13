@@ -144,7 +144,7 @@ export async function POST(req: Request) {
       }
       case "send_line": {
         if (!d.ids?.length) return NextResponse.json({ error: "invalid_body", message: "เลือกใบขอซื้ออย่างน้อย 1 ใบ" }, { status: 400 });
-        const res = await sendPrsToGroup(d.ids, { toHod: !!d.to_hod, allowed: (p) => p.branchId === branchId && p.requestedBy === user.id });
+        const res = await sendPrsToGroup(d.ids, { allowed: (p) => p.branchId === branchId && p.requestedBy === user.id });
         if (!res.ok) return NextResponse.json({ error: res.error, message: SEND_ERR[res.error] + (res.noGroup?.length ? ` (${res.noGroup.join(", ")})` : "") }, { status: 409 });
         logPersonaAction(user.id, "purchasing.pr.send_line", d.ids[0]);
         return NextResponse.json({ ok: true, sent: res.sent, groups: res.groups, skipped: res.skipped, noGroup: res.noGroup });
