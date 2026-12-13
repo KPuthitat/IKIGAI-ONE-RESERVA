@@ -12,6 +12,8 @@ import TrackLinkButton from "@/app/components/TrackLinkButton";
 import QuoteCompare from "@/app/components/QuoteCompare";
 import ReceiveModal from "./ReceiveModal";
 import ApproverAssign from "./ApproverAssign";
+import PayAccountPicker, { acctLabel, type PayAcct } from "./PayAccountPicker";
+import { PAY_TERMS, type PayTerms } from "@/lib/pay-terms";
 import { ApprovalCard, BudgetImpactCard } from "./PrInfographics";
 import { api, KIND_LABEL, STATUS, type Detail, type Overview, type View } from "./types";
 
@@ -136,7 +138,7 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
               {poRow.stockAppliedAt && items.some((i) => i.inventaItemId) && <div className="text-emerald-700 text-xs">เพิ่มเข้าคลัง INVENTA แล้ว ({poRow.stockAppliedAt}) · รายการที่ผูกกับสินค้าในคลัง</div>}
             </div>
           )}
-          {poRow && view === "po" && d.poShare && <PoDocActions prId={pr.id} poNo={poRow.poNo} share={d.poShare} canSend={canAct} busy={busy} act={act} />}
+          {poRow && view === "po" && d.poShare && <PoDocActions prId={pr.id} poNo={poRow.poNo} share={d.poShare} canSend={canAct} busy={busy} act={act} terms={pr.payTerms ?? null} creditDays={pr.creditDays ?? null} accounts={d.accounts ?? []} canAddAccount={me.isApprover} status={pr.status} />}
 
           {poRow && view === "gr" && (
             <div>
@@ -200,7 +202,7 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
             )}
             {view === "pr" && st === "submitted" && (
               <div className="space-y-2">
-                {canDecide && d.boxes && d.accounts && <ApproverAssign id={id} pr={pr} boxes={d.boxes} accounts={d.accounts} total={pr.total} isApprover={me.isApprover} onChanged={async () => { await load(); await onChanged(); }} />}
+                {canDecide && d.boxes && d.accounts && <ApproverAssign id={id} pr={pr} boxes={d.boxes} total={pr.total} onChanged={async () => { await load(); await onChanged(); }} />}
                 {canDecide && !rejecting && (
                   <>
                   {caps.length > 1 && (
@@ -210,7 +212,7 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
                     </div>
                   )}
                   <div className="flex flex-wrap gap-2">
-                    <button type="button" className="btn-success text-sm" disabled={busy || (caps.length > 1 && !capacity) || (d.accounts != null && d.accounts.length > 0 && !pr.payAccountId)} title={!pr.payAccountId ? "เลือกบัญชีที่ชำระก่อน" : undefined} onClick={() => setPin(true)}>อนุมัติ (ใส่ PIN)</button>
+                    <button type="button" className="btn-success text-sm" disabled={busy || (caps.length > 1 && !capacity)} onClick={() => setPin(true)}>อนุมัติ (ใส่ PIN)</button>
                     <button type="button" className="btn-danger text-sm" disabled={busy} onClick={() => setRejecting(true)}>ไม่อนุมัติ</button>
                   </div>
                   </>
@@ -270,11 +272,13 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
 }
 
 /** The PO as a document: open the PDF, the vendor's copy (no prices), copy the link, or push it to the vendor's LINE group (owner 2026-12-11 — what the old INVENTA order page did). */
-function PoDocActions({ prId, poNo, share, canSend, busy, act }: { prId: number; poNo: string; share: { url: string | null; hasGroup: boolean; sentAt: string | null; payStatus?: string; paidDate?: string | null; payNote?: string | null }; canSend: boolean; busy: boolean; act: (b: Record<string, unknown>) => Promise<boolean> }) {
+function PoDocActions({ prId, poNo, share, canSend, busy, act, terms, creditDays, accounts, canAddAccount, status }: { prId: number; poNo: string; share: { url: string | null; hasGroup: boolean; sentAt: string | null; payStatus?: string; paidDate?: string | null; payNote?: string | null; payAccountId?: number | null }; canSend: boolean; busy: boolean; act: (b: Record<string, unknown>) => Promise<boolean>; terms: PayTerms | null; creditDays: number | null; accounts: PayAcct[]; canAddAccount: boolean; status: string }) {
   const [copied, setCopied] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
   const [payDate, setPayDate] = useState(new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10));
   const [payNote, setPayNote] = useState("");
+  const [payAcct, setPayAcct] = useState(share.payAccountId ? String(share.payAccountId) : "");
+  const [days, setDays] = useState(String(creditDays ?? ""));
   const paid = share.payStatus === "paid";
   const lineShare = share.url ? `https://line.me/R/share?text=${encodeURIComponent(`ใบสั่งซื้อ ${poNo}\n${share.url}`)}` : null;
   async function copy() {
@@ -284,27 +288,45 @@ function PoDocActions({ prId, poNo, share, canSend, busy, act }: { prId: number;
   return (
     <div className="space-y-2 rounded-xl border border-slate-200 p-3">
       <div className="font-semibold text-slate-700">ส่งใบสั่งซื้อให้ผู้ขาย</div>
-      <div className={`space-y-2 rounded-lg border p-2.5 text-sm ${paid ? "border-emerald-200 bg-emerald-50" : "border-amber-200 bg-amber-50"}`}>
+      <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-sm">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-medium text-slate-700">สถานะการชำระเงิน:</span>
-          <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${paid ? "bg-emerald-600 text-white" : "bg-amber-500 text-white"}`}>{paid ? "ชำระแล้ว" : "รอชำระ"}</span>
-          {paid && <span className="text-xs text-slate-600">{share.paidDate ? `เมื่อ ${share.paidDate}` : ""}{share.payNote ? ` · ${share.payNote}` : ""}</span>}
-          {canSend && !payOpen && <button type="button" className="btn-secondary ml-auto text-xs" disabled={busy} onClick={() => setPayOpen(true)}>{paid ? "แก้ไขการชำระเงิน" : "บันทึกการชำระเงิน"}</button>}
+          <span className="font-medium text-slate-700">เงื่อนไขชำระเงิน:</span>
+          {canSend && status === "ordered" ? (
+            <>
+              <select className="input !w-auto !py-1 text-sm" value={terms ?? ""} disabled={busy} aria-label="เงื่อนไขชำระเงิน"
+                onChange={(e) => { const v = e.target.value as PayTerms | ""; if (v === "credit") { setDays(String(creditDays ?? "")); void act({ action: "po_terms", po_terms: "credit", po_credit_days: creditDays ?? 0 }); } else void act({ action: "po_terms", po_terms: v || null }); }}>
+                <option value="">ยังไม่ระบุ — เลือกก่อนส่งให้ผู้ขาย</option>{PAY_TERMS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+              </select>
+              {terms === "credit" && <label className="inline-flex items-center gap-1 text-sm text-slate-600">เครดิต <input className="input !w-20 !py-1 text-right" inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value.replace(/\D/g, ""))} onBlur={() => Number(days) !== (creditDays ?? 0) && void act({ action: "po_terms", po_terms: "credit", po_credit_days: Number(days) || 0 })} /> วัน</label>}
+            </>
+          ) : <b className="text-slate-800">{terms ? payTermsLabel(terms, creditDays) : "ยังไม่ระบุ"}</b>}
         </div>
-        {payOpen && (
-          <div className="space-y-2">
-            <div className="flex flex-wrap gap-2">
-              <label className="text-xs text-slate-600">วันที่ชำระ<input type="date" className="input mt-1" value={payDate} onChange={(e) => setPayDate(e.target.value)} /></label>
-              <label className="min-w-[12rem] flex-1 text-xs text-slate-600">ชำระอย่างไร (ถ้ามี)<input className="input mt-1" maxLength={200} placeholder="เช่น โอนผ่านบัญชีกสิกร" value={payNote} onChange={(e) => setPayNote(e.target.value)} /></label>
+        {terms === "advance" ? (
+          <div className={`space-y-2 rounded-lg border p-2.5 ${paid ? "border-emerald-200 bg-emerald-50" : "border-amber-200 bg-amber-50"}`}>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-medium text-slate-700">สถานะการชำระเงิน:</span>
+              <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${paid ? "bg-emerald-600 text-white" : "bg-amber-500 text-white"}`}>{paid ? "ชำระแล้ว" : "รอชำระ"}</span>
+              {paid && <span className="text-xs text-slate-600">{share.paidDate ? `เมื่อ ${share.paidDate}` : ""}{share.payNote ? ` · ${share.payNote}` : ""}</span>}
+              {canSend && !payOpen && status === "ordered" && <button type="button" className="btn-secondary ml-auto text-xs" disabled={busy} onClick={() => { setPayOpen(true); if (share.payAccountId) setPayAcct(String(share.payAccountId)); }}>{paid ? "แก้ไขการชำระเงิน" : "บันทึกการชำระเงิน"}</button>}
             </div>
-            <div className="flex flex-wrap justify-end gap-2">
-              {paid && <button type="button" className="btn-secondary text-xs" disabled={busy} onClick={async () => { if (await act({ action: "po_pay", po_paid: false })) setPayOpen(false); }}>กลับเป็นรอชำระ</button>}
-              <button type="button" className="btn-secondary text-xs" onClick={() => setPayOpen(false)}>ยกเลิก</button>
-              <button type="button" className="btn-primary text-xs" disabled={busy || !payDate} onClick={async () => { if (await act({ action: "po_pay", po_paid: true, po_paid_date: payDate, po_pay_note: payNote.trim() })) setPayOpen(false); }}>บันทึกว่าชำระแล้ว</button>
-            </div>
+            {paid && share.payAccountId && (() => { const a = accounts.find((x) => x.id === share.payAccountId); return a ? <div className="text-xs text-slate-600">ชำระจากบัญชี: {acctLabel(a)}</div> : null; })()}
+            {payOpen && (
+              <div className="space-y-2">
+                {accounts.length > 0 || canAddAccount ? <PayAccountPicker accounts={accounts} value={payAcct} onChange={setPayAcct} canAdd={canAddAccount} /> : null}
+                <div className="flex flex-wrap gap-2">
+                  <label className="text-xs text-slate-600">วันที่ชำระ<input type="date" className="input mt-1" value={payDate} onChange={(e) => setPayDate(e.target.value)} /></label>
+                  <label className="min-w-[12rem] flex-1 text-xs text-slate-600">หมายเหตุ (ถ้ามี)<input className="input mt-1" maxLength={200} placeholder="เช่น โอนมัดจำครบจำนวน" value={payNote} onChange={(e) => setPayNote(e.target.value)} /></label>
+                </div>
+                <div className="flex flex-wrap justify-end gap-2">
+                  {paid && <button type="button" className="btn-secondary text-xs" disabled={busy} onClick={async () => { if (await act({ action: "po_pay", po_paid: false })) setPayOpen(false); }}>กลับเป็นรอชำระ</button>}
+                  <button type="button" className="btn-secondary text-xs" onClick={() => setPayOpen(false)}>ยกเลิก</button>
+                  <button type="button" className="btn-primary text-xs" disabled={busy || !payDate || (accounts.length > 0 && !payAcct)} onClick={async () => { if (await act({ action: "po_pay", po_paid: true, po_paid_date: payDate, po_pay_note: payNote.trim(), ...(payAcct ? { po_pay_account: Number(payAcct) } : {}) })) setPayOpen(false); }}>บันทึกว่าชำระแล้ว</button>
+                </div>
+              </div>
+            )}
+            {paid && share.sentAt && <p className="text-[11px] text-slate-500">เมื่ออัปเดตสถานะแล้ว กด "ส่งเข้ากลุ่ม LINE ผู้ขาย" อีกครั้งเพื่อแจ้งผู้ขายด้วยสถานะล่าสุด</p>}
           </div>
-        )}
-        {paid && share.sentAt && <p className="text-[11px] text-slate-500">เมื่ออัปเดตสถานะแล้ว กด "ส่งเข้ากลุ่ม LINE ผู้ขาย" อีกครั้งเพื่อแจ้งผู้ขายด้วยสถานะล่าสุด</p>}
+        ) : terms ? <p className="text-[11px] text-slate-500">ชำระเงินตอนบันทึกรับสินค้า — ที่นั่นเลือกบัญชีและวิธีชำระ</p> : <p className="text-[11px] text-slate-500">เลือกเงื่อนไขชำระเงินให้ตรงกับที่ตกลงกับผู้ขาย</p>}
       </div>
       <div className="flex flex-wrap gap-2">
         <a className="btn-secondary text-sm" href={apiUrl(`/api/purchasing/po/${prId}/pdf`)} target="_blank" rel="noopener noreferrer">สร้าง/เปิด PDF (ภายใน มีราคา)</a>

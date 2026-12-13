@@ -4123,6 +4123,7 @@ function runMigrations(db: Database.Database): void {
     // Payment status of the PO (owner 2026-12-13): a PO goes to the vendor as "รอชำระ"; once it is paid the buyer records when and how, then sends the card again.
     if (!cols("purchase_orders").includes("pay_status")) db.exec("ALTER TABLE purchase_orders ADD COLUMN pay_status TEXT NOT NULL DEFAULT 'pending'");
     if (!cols("purchase_orders").includes("paid_date")) db.exec("ALTER TABLE purchase_orders ADD COLUMN paid_date TEXT");
+    if (!cols("purchase_orders").includes("pay_account_id")) db.exec("ALTER TABLE purchase_orders ADD COLUMN pay_account_id INTEGER REFERENCES accounta_cash_accounts(id)");   // the account a PO paid in advance was paid from
     if (!cols("purchase_orders").includes("pay_note")) db.exec("ALTER TABLE purchase_orders ADD COLUMN pay_note TEXT");
   }
   // Daily Service Charge leak alert (owner 2026-11-30): one LINE card per branch per day at most, when something would make people fall out of SVC.

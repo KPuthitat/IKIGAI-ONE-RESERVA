@@ -42,13 +42,16 @@ export const PrBody = z.object({
 });
 
 export const Body = z.object({
-  action: z.enum(["save_pr", "send_line", "po_pay", "submit", "decide", "reopen", "cancel", "issue_po", "receive", "link_bills", "unlink_bill", "set_budget", "set_memo_skip", "receive_check", "bill_received", "pair_bill", "po_send", "assign", "add_account"]),
+  action: z.enum(["save_pr", "send_line", "po_pay", "po_terms", "submit", "decide", "reopen", "cancel", "issue_po", "receive", "link_bills", "unlink_bill", "set_budget", "set_memo_skip", "receive_check", "bill_received", "pair_bill", "po_send", "assign", "add_account"]),
   pr: PrBody.optional(),
   id: z.number().int().positive().optional(),
   ids: z.array(z.number().int().positive()).max(30).optional(),
   po_paid: z.boolean().optional(),
   po_paid_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   po_pay_note: z.string().max(200).optional(),
+  po_pay_account: z.number().int().positive().optional(),
+  po_terms: z.enum(["advance", "cod", "credit", "cycle"]).nullable().optional(),
+  po_credit_days: z.number().int().min(0).max(365).optional(),
   to_hod: z.boolean().optional(),
   receive: z.object({
     note: z.string().max(500).optional(),

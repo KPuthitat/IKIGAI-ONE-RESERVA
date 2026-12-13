@@ -83,8 +83,8 @@ export async function sendPoToSupplier(prId: number): Promise<boolean> {
 }
 
 /** Record that the PO is paid (when, how) or back to "รอชำระ". The vendor card is sent again by the usual button. */
-export function setPoPayment(prId: number, a: { paid: boolean; paidDate?: string | null; payNote?: string | null }): boolean {
-  const r = getDb().prepare("UPDATE purchase_orders SET pay_status = ?, paid_date = ?, pay_note = ? WHERE pr_id = ?")
-    .run(a.paid ? "paid" : "pending", a.paid ? (a.paidDate ?? null) : null, a.paid ? ((a.payNote ?? "").trim().slice(0, 200) || null) : null, prId);
+export function setPoPayment(prId: number, a: { paid: boolean; paidDate?: string | null; payNote?: string | null; accountId?: number | null }): boolean {
+  const r = getDb().prepare("UPDATE purchase_orders SET pay_status = ?, paid_date = ?, pay_note = ?, pay_account_id = ? WHERE pr_id = ?")
+    .run(a.paid ? "paid" : "pending", a.paid ? (a.paidDate ?? null) : null, a.paid ? ((a.payNote ?? "").trim().slice(0, 200) || null) : null, a.paid ? (a.accountId ?? null) : null, prId);
   return r.changes > 0;
 }
