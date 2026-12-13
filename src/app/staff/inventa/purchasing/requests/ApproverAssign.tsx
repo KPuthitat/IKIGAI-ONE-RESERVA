@@ -6,6 +6,9 @@ import { apiUrl } from "@/lib/url";
 import { api, type Detail } from "./types";
 
 const URL_ = "/api/admin/accounta/purchasing";
+type Acct = NonNullable<Detail["accounts"]>[number];
+/** One line that tells the accounts apart: bank · type · last 4 digits — then the account's name (many accounts share the company name). */
+const acctLabel = (a: Acct) => `${[a.bank, a.type].filter(Boolean).join(" · ") || "บัญชีธนาคาร"} ····${a.last4 ?? "—"} — ${a.name}`;
 
 // Before approving (owner 2026-12-12): the requester may have keyed the wrong category or left the paying account empty, so the approver chooses the paying account
 // (and can add one that is missing) and the budget box the request is charged to, seeing what is left in each box. Saved straight away; approving needs an account.
@@ -51,8 +54,9 @@ export default function ApproverAssign({ id, pr, boxes, accounts, total, isAppro
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block text-xs font-medium text-slate-600">บัญชีที่ชำระ {!account && <span className="text-rose-600">* ต้องเลือก</span>}
           <select className="input mt-1 w-full" value={account} disabled={busy} onChange={(e) => { setAccount(e.target.value); void save({ account: e.target.value }); }}>
-            <option value="">ยังไม่ระบุ</option>{list.map((a) => <option key={a.id} value={a.id}>{a.name}{a.last4 ? ` ····${a.last4}` : ""}</option>)}
+            <option value="">ยังไม่ระบุ</option>{list.map((a) => <option key={a.id} value={a.id}>{acctLabel(a)}</option>)}
           </select>
+          {(() => { const a = list.find((x) => String(x.id) === account); return a ? <span className="mt-1 block rounded-lg bg-white px-2 py-1.5 text-[11px] leading-snug text-slate-600"><b className="text-slate-800">{[a.bank, a.type].filter(Boolean).join(" · ") || "บัญชีธนาคาร"}</b>{a.last4 ? ` · เลขท้าย ${a.last4}` : ""}<br />ชื่อบัญชี: {a.name}</span> : null; })()}
           {isApprover && !adding && <button type="button" className="mt-1 text-xs font-semibold text-brand hover:underline" onClick={() => setAdding(true)}>+ เพิ่มบัญชีที่ชำระ</button>}
         </label>
         <label className="block text-xs font-medium text-slate-600">ตัดงบจากกล่อง (หมวดค่าใช้จ่าย)

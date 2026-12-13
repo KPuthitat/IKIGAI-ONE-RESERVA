@@ -214,7 +214,7 @@ type PrDb = {
   pay_account_id: number | null; pay_account_name: string | null; memo_id: number | null;
   delegated_for: number | null; delegated_for_name: string | null; memo_skip_reason: string | null; department: string | null; lump_sum: number | null; lump_note: string | null; pay_terms: string | null; credit_days: number | null;
 };
-const PR_SELECT = `SELECT p.*, b.name AS branch_name, ru.display_name AS requested_by_name, du.display_name AS decided_by_name, po.po_no AS po_no, ca.name AS pay_account_name, dfu.display_name AS delegated_for_name
+const PR_SELECT = `SELECT p.*, b.name AS branch_name, ru.display_name AS requested_by_name, du.display_name AS decided_by_name, po.po_no AS po_no, TRIM(COALESCE(NULLIF(TRIM(COALESCE(ca.bank_name,'') || ' ' || COALESCE(ca.account_type,'') || CASE WHEN length(REPLACE(COALESCE(ca.account_no,''),'-','')) >= 4 THEN ' ····' || substr(REPLACE(ca.account_no,'-',''), -4) ELSE '' END), '') || ' · ', '') || ca.name) AS pay_account_name, dfu.display_name AS delegated_for_name
   FROM purchase_requests p JOIN branches b ON b.id = p.branch_id JOIN users ru ON ru.id = p.requested_by
   LEFT JOIN users du ON du.id = p.decided_by LEFT JOIN purchase_orders po ON po.pr_id = p.id LEFT JOIN accounta_cash_accounts ca ON ca.id = p.pay_account_id
   LEFT JOIN users dfu ON dfu.id = p.delegated_for`;

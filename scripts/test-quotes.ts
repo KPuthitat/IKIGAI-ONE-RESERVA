@@ -100,6 +100,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("the account type chosen / typed is kept on the account", (db.prepare("SELECT account_type t FROM accounta_cash_accounts WHERE id = ?").get(acc) as { t: string }).t === "ออมทรัพย์");
   ok("an executive can add a paying account; others cannot", acc > 0 && code(() => P.addPayAccount({ name: "x" }, V)) === "forbidden" && P.getPr(asg) !== null);
   const fixed = P.assignPr(asg, { category: other2, payAccountId: acc }, VE);
+  ok("the PR names its account with bank · type · last 4 digits, then the account name", /KBANK ออมทรัพย์ ····7890 · KBANK ออมทรัพย์/.test(fixed.payAccountName ?? ""));
   ok("the box and the account are changed (kind follows the box)", fixed.category === other2 && fixed.payAccountId === acc);
   ok("the budget boxes list every category with what is left", P.budgetBoxes(b1, "2026-12").some((b) => b.category === other2) && P.budgetBoxes(b1, "2026-12").length >= 2);
 
