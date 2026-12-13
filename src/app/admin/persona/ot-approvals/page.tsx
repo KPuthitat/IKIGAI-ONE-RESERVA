@@ -2,6 +2,7 @@ import { requireAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { otBranchClause } from "@/lib/ot-scope";
 import { canApproveOverQuota } from "@/lib/ot-quota";
+import { otBudget } from "@/lib/ot-budget";
 import OtApprovalsClient, { type OtRow, type OtStaff } from "./OtApprovalsClient";
 
 export const dynamic = "force-dynamic";
@@ -33,6 +34,7 @@ export default function OtApprovalsPage() {
     SELECT o.id, o.user_id, o.work_date, o.requested_until, o.requested_from,
            o.status, o.early_status,
            o.created_at, o.decided_at, o.est_cost, o.over_budget, o.over_budget_reason, o.is_backdated, o.backdate_reason, o.over_quota, o.over_quota_kind,
+           o.note, o.source, o.batch_id, o.req_minutes, ob.area, ob.reason, bu.display_name AS filed_by_name,
            u.display_name, u.title_prefix,
            b.name AS branch_name,
            du.display_name AS decided_by_name
@@ -40,6 +42,8 @@ export default function OtApprovalsPage() {
     JOIN users u ON u.id = o.user_id
     LEFT JOIN branches b ON b.id = o.branch_id
     LEFT JOIN users du ON du.id = o.decided_by
+    LEFT JOIN ot_batches ob ON ob.id = o.batch_id
+    LEFT JOIN users bu ON bu.id = ob.filed_by
     WHERE 1=1 ${scope?.sql ?? ""}
     ORDER BY CASE WHEN (o.status = 'pending' AND o.requested_until != '')
                     OR (o.early_status = 'pending' AND o.requested_from IS NOT NULL)
@@ -48,15 +52,23 @@ export default function OtApprovalsPage() {
     LIMIT 400
   `).all(...(scope?.params ?? [])) as OtRow[];
 
+  // the real clock-out of each request's day (BKK day = 17:00Z the day before … 17:00Z)
+  const lastOut = db.prepare("SELECT MAX(ts) t FROM time_entries WHERE user_id = ? AND type = 'out' AND ts >= ? AND ts < ?");
+  for (const r of rows) {
+    const t0 = new Date(`${r.work_date}T00:00:00+07:00`).getTime();
+    const t = (lastOut.get(r.user_id, new Date(t0).toISOString(), new Date(t0 + 86400_000).toISOString()) as { t: string | null }).t;
+    r.actual_out = t ? new Date(new Date(t).getTime() + 7 * 3600_000).toISOString().slice(11, 16) : null;
+  }
+  const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+  const bud = user.activeBranchId ? otBudget(user.activeBranchId, today.slice(0, 7), today) : null;
+  const summary = {
+    ym: today.slice(0, 7), approved: bud?.ot.approved ?? 0, pending: bud?.ot.pending ?? 0, headroom: bud?.headroom ?? null,
+    envelope: bud?.colBudget != null ? Math.max(0, bud.colBudget - bud.base.total) : null
+  };
+
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-800">อนุมัติการทำงานล่วงเวลา</h1>
-        <p className="text-sm text-slate-500">
-          คำขอ OT จากพนักงาน — อนุมัติแล้วระบบจะนำไปคิดในคอลัมน์ &quot;ทำงานล่วงเวลา&quot; ตอนคำนวณเงินเดือน
-        </p>
-      </div>
-      <OtApprovalsClient rows={rows} staff={staff} isExec={canApproveOverQuota(user.id, user.activeBranchId ?? null) || user.role === "super_admin"} />
+      <OtApprovalsClient rows={rows} staff={staff} summary={summary} isExec={canApproveOverQuota(user.id, user.activeBranchId ?? null) || user.role === "super_admin"} />
     </div>
   );
 }
