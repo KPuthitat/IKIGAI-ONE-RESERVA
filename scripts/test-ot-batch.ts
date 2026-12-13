@@ -26,12 +26,13 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("super admin may file", B.canFileOtBatch({ id: boss, role: "super_admin" }, branch));
   ok("plain staff may not", !B.canFileOtBatch({ id: a, role: "staff" }, branch));
 
-  const r = B.fileOtBatch(db, { branchId: branch, filedBy: boss, workDate: D, area: "ครัว", groups: [{ minutes: 60, userIds: [a] }, { minutes: 30, userIds: [b, c] }] });
+  const r = B.fileOtBatch(db, { branchId: branch, filedBy: boss, workDate: D, groups: [{ minutes: 60, userIds: [a] }, { minutes: 30, userIds: [b, c] }] });
   ok("filed", r.ok);
   if (!r.ok || r.batchId == null) { console.error(r); process.exit(1); }
   ok("2 people (c has no shift → skipped)", r.people === 2 && r.problems.length === 1 && r.problems[0].error === "no_shift");
   const ra = db.prepare("SELECT requested_until u, req_minutes m, status s, source FROM ot_requests WHERE user_id = ? AND work_date = ?").get(a, D) as { u: string; m: number; s: string; source: string };
   ok("requested_until = shift end + 60 min", ra.u === "19:00" && ra.m === 60 && ra.s === "pending" && ra.source === "lead");
+  ok("each row carries the roster position as its area", (db.prepare("SELECT area FROM ot_requests WHERE user_id = ? AND work_date = ?").get(a, D) as { area: string }).area === "ครัว" && (db.prepare("SELECT area FROM ot_batches WHERE id = ?").get(r.batchId) as { area: string }).area === "ครัว · หน้าร้าน");
   const rb = db.prepare("SELECT requested_until u FROM ot_requests WHERE user_id = ? AND work_date = ?").get(b, D) as { u: string };
   ok("30 min → 18:30", rb.u === "18:30");
 
@@ -40,8 +41,8 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   const flex = JSON.stringify(B.otBatchFlex(v, "sec", "https://x"));
   ok("card carries names, hours and the approve postback", flex.includes("1 ชั่วโมง") && flex.includes("30 นาที") && flex.includes("owl_otb:"));
 
-  ok("empty request refused", !B.fileOtBatch(db, { branchId: branch, filedBy: boss, workDate: D, area: "", groups: [] }).ok);
-  ok("past date refused", (B.fileOtBatch(db, { branchId: branch, filedBy: boss, workDate: "2020-01-01", area: "", groups: [{ minutes: 30, userIds: [a] }] }) as { error?: string }).error === "past_date");
+  ok("empty request refused", !B.fileOtBatch(db, { branchId: branch, filedBy: boss, workDate: D, groups: [] }).ok);
+  ok("past date refused", (B.fileOtBatch(db, { branchId: branch, filedBy: boss, workDate: "2020-01-01", groups: [{ minutes: 30, userIds: [a] }] }) as { error?: string }).error === "past_date");
 
   // postback
   const data = B.otBatchData(r.batchId, "sec");
@@ -51,12 +52,12 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   const res = B.handleOtBatchPostback(db, { data, lineUserId: "Uboss", secret: "sec" });
   ok("executive approves all pending", /2 คน/.test(res ?? "") && (db.prepare("SELECT COUNT(*) n FROM ot_requests WHERE batch_id = ? AND status = 'approved' AND decided_by = ?").get(r.batchId, boss) as { n: number }).n === 2);
   ok("second press is harmless", /มีผลการอนุมัติแล้ว/.test(B.handleOtBatchPostback(db, { data, lineUserId: "Uboss", secret: "sec" }) ?? ""));
-  ok("approved day cannot be re-filed", (B.fileOtBatch(db, { branchId: branch, filedBy: boss, workDate: D, area: "", groups: [{ minutes: 30, userIds: [a] }] }) as { error?: string }).error === "all_failed");
+  ok("approved day cannot be re-filed", (B.fileOtBatch(db, { branchId: branch, filedBy: boss, workDate: D, groups: [{ minutes: 30, userIds: [a] }] }) as { error?: string }).error === "all_failed");
 
   // reject keeps the reason
   const D2 = new Date(new Date(`${NOW}T00:00:00Z`).getTime() + 3 * 86400_000).toISOString().slice(0, 10);
   db.prepare("INSERT INTO roster_assignments (branch_id, assignment_date, position_id, user_id, shift_code_id) VALUES (?,?,?,?,?)").run(branch, D2, pa, a, shift);
-  const r2 = B.fileOtBatch(db, { branchId: branch, filedBy: boss, workDate: D2, area: "", groups: [{ minutes: 30, userIds: [a] }] });
+  const r2 = B.fileOtBatch(db, { branchId: branch, filedBy: boss, workDate: D2, groups: [{ minutes: 30, userIds: [a] }] });
   if (r2.ok && r2.batchId != null) {
     B.decideOtBatch(db, r2.batchId, boss, "rejected", "งบเดือนนี้ไม่พอ");
     const n = db.prepare("SELECT status, note FROM ot_requests WHERE batch_id = ?").get(r2.batchId) as { status: string; note: string };
