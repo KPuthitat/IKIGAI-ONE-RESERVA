@@ -1,7 +1,7 @@
 // The purchase order as a DOCUMENT (owner 2026-12-11: "เมื่ออนุมัติ PR แล้วก็จะออก PO … ลิงค์ส่งให้ผู้ขาย หรือลิงค์สร้าง PDF ควรจะอยู่ในหน้านี้เลย — ระบบเก่าทิ้งทั้งหมด").
 // Everything the old INVENTA order page offered for sending a PO to a vendor now hangs off the new purchase_orders row: a PDF (internal copy with prices,
 // vendor copy without), a public share link (random token, no login) and a LINE card to the vendor's LINE group. Pure server helpers.
-import { isPayTerms, payTermsLabel } from "@/lib/pay-terms";
+import { isPayTerms, poPayLine } from "@/lib/pay-terms";
 import { randomBytes } from "node:crypto";
 import { getDb } from "./db";
 import { sendLinePush } from "./line";
@@ -38,12 +38,12 @@ export function poPdfData(prId: number, hideCost: boolean): PoPdfData | null {
   const db = getDb();
   const pr = db.prepare(`SELECT p.*, b.name AS branch_name, b.reg_address, b.tax_branch_code, b.company_id, b.contact_phone, ru.display_name AS requester, ru.title_prefix AS requester_prefix, du.display_name AS decider, du.title_prefix AS decider_prefix
       FROM purchase_requests p JOIN branches b ON b.id = p.branch_id JOIN users ru ON ru.id = p.requested_by LEFT JOIN users du ON du.id = p.decided_by WHERE p.id = ?`).get(prId) as Record<string, unknown> | undefined;
-  const po = db.prepare("SELECT po_no, vendor_name, issued_at, expected_date, note FROM purchase_orders WHERE pr_id = ?").get(prId) as { po_no: string; vendor_name: string; issued_at: string; expected_date: string | null; note: string } | undefined;
+  const po = db.prepare("SELECT po_no, vendor_name, issued_at, expected_date, note, pay_status, paid_date, pay_note FROM purchase_orders WHERE pr_id = ?").get(prId) as { po_no: string; vendor_name: string; issued_at: string; expected_date: string | null; note: string; pay_status: string | null; paid_date: string | null; pay_note: string | null } | undefined;
   if (!pr || !po) return null;
   const company = pr.company_id ? db.prepare("SELECT name_th, tax_id, address, phone FROM companies WHERE id = ?").get(pr.company_id as number) as { name_th: string; tax_id: string | null; address: string | null; phone: string | null } | undefined : undefined;
   const lines = db.prepare(`SELECT l.description, l.qty, l.unit, l.unit_price, i.item_code FROM purchase_request_items l LEFT JOIN inventa_items i ON i.id = l.inventa_item_id WHERE l.pr_id = ? ORDER BY l.line_no`).all(prId) as Array<{ description: string; qty: number; unit: string; unit_price: number; item_code: string | null }>;
   const pre = (p: unknown, n: unknown) => `${(p as string | null) ?? ""}${(n as string | null) ?? ""}`.trim() || null;
-  const terms = isPayTerms(pr.pay_terms) ? `เงื่อนไขชำระเงิน: ${payTermsLabel(pr.pay_terms, pr.credit_days as number | null)}` : "";
+  const terms = poPayLine({ terms: isPayTerms(pr.pay_terms) ? pr.pay_terms : null, days: pr.credit_days as number | null, status: po.pay_status, paidDate: po.paid_date, payNote: po.pay_note });
   const notes = [pr.lump_sum === 1 ? (pr.lump_note as string) : "", terms, po.expected_date ? `กำหนดส่ง ${po.expected_date}` : "", po.note].filter((x) => x && String(x).trim()).join(" · ");
   return {
     orderId: 0, poNo: po.po_no, status: PR_STATUS_TH[pr.status as string] ?? String(pr.status), createdAtIso: po.issued_at.replace(" ", "T") + "Z", note: notes || null,
@@ -69,9 +69,16 @@ export async function sendPoToSupplier(prId: number): Promise<boolean> {
   const d = poPdfData(prId, true);
   if (!token || !g || !url || !d) return false;
   try {
-    const res = await sendLinePush(token, { to: g.groupId, messages: [noticeFlex({ title: `ใบสั่งซื้อใหม่ · ${g.name}`, lines: [`${d.buyerName} · ${d.poNo ?? ""}`.trim(), ...d.lines.map((x) => `• ${x.item_name} × ${x.order_qty}${x.unit ? ` ${x.unit}` : ""}`), ...(d.note ? [d.note] : [])], url, button: "เปิดใบสั่งซื้อ (PDF)" })] });
+    const res = await sendLinePush(token, { to: g.groupId, messages: [noticeFlex({ title: `${(getDb().prepare("SELECT supplier_sent_at AS t FROM purchase_orders WHERE pr_id = ?").get(prId) as { t: string | null } | undefined)?.t ? "อัปเดตใบสั่งซื้อ" : "ใบสั่งซื้อใหม่"} · ${g.name}`, lines: [`${d.buyerName} · ${d.poNo ?? ""}`.trim(), ...d.lines.map((x) => `• ${x.item_name} × ${x.order_qty}${x.unit ? ` ${x.unit}` : ""}`), ...(d.note ? [d.note] : [])], url, button: "เปิดใบสั่งซื้อ (PDF)" })] });
     if (!res.ok) return false;
     getDb().prepare("UPDATE purchase_orders SET supplier_sent_at = datetime('now') WHERE pr_id = ?").run(prId);
     return true;
   } catch (e) { console.warn("[po-doc] LINE push failed:", e); return false; }
+}
+
+/** Record that the PO is paid (when, how) or back to "รอชำระ". The vendor card is sent again by the usual button. */
+export function setPoPayment(prId: number, a: { paid: boolean; paidDate?: string | null; payNote?: string | null }): boolean {
+  const r = getDb().prepare("UPDATE purchase_orders SET pay_status = ?, paid_date = ?, pay_note = ? WHERE pr_id = ?")
+    .run(a.paid ? "paid" : "pending", a.paid ? (a.paidDate ?? null) : null, a.paid ? ((a.payNote ?? "").trim().slice(0, 200) || null) : null, prId);
+  return r.changes > 0;
 }

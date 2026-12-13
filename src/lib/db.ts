@@ -4095,6 +4095,10 @@ function runMigrations(db: Database.Database): void {
     // The PO is the document sent to the vendor (owner 2026-12-11): a public share token for its supplier-facing PDF (no login, no prices) and when it was sent to the vendor's LINE group.
     for (const [c, t] of [["public_token", "TEXT"], ["supplier_sent_at", "TEXT"]] as const)
       if (!cols("purchase_orders").includes(c)) db.exec(`ALTER TABLE purchase_orders ADD COLUMN ${c} ${t}`);
+    // Payment status of the PO (owner 2026-12-13): a PO goes to the vendor as "รอชำระ"; once it is paid the buyer records when and how, then sends the card again.
+    if (!cols("purchase_orders").includes("pay_status")) db.exec("ALTER TABLE purchase_orders ADD COLUMN pay_status TEXT NOT NULL DEFAULT 'pending'");
+    if (!cols("purchase_orders").includes("paid_date")) db.exec("ALTER TABLE purchase_orders ADD COLUMN paid_date TEXT");
+    if (!cols("purchase_orders").includes("pay_note")) db.exec("ALTER TABLE purchase_orders ADD COLUMN pay_note TEXT");
   }
   // Daily Service Charge leak alert (owner 2026-11-30): one LINE card per branch per day at most, when something would make people fall out of SVC.
   db.exec(`CREATE TABLE IF NOT EXISTS svc_leak_alert_log (branch_id INTEGER NOT NULL, sent_date TEXT NOT NULL, total INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (branch_id, sent_date));`);
