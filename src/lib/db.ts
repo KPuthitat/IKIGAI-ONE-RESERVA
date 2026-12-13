@@ -4070,6 +4070,8 @@ function runMigrations(db: Database.Database): void {
     // Why a PR was opened without a Memo (owner 2026-12-08): required to submit a PR that has no memo; the flow chart shows it on the skipped Memo step.
     if (!prCols.includes("memo_skip_reason")) db.exec("ALTER TABLE purchase_requests ADD COLUMN memo_skip_reason TEXT NOT NULL DEFAULT ''");
     // A lump-sum PR (owner 2026-12-11): a vendor + one amount + a typed description instead of itemised lines.
+    // When this PR went to the LINE group in a combined card (owner 2026-12-13); null = not sent yet.
+    if (!prCols.includes("line_sent_at")) db.exec("ALTER TABLE purchase_requests ADD COLUMN line_sent_at TEXT");
     if (!prCols.includes("lump_sum")) db.exec("ALTER TABLE purchase_requests ADD COLUMN lump_sum INTEGER NOT NULL DEFAULT 0");
     // How the purchase is paid (owner 2026-12-12): advance | cod | credit | cycle (+ credit days).
     if (!prCols.includes("pay_terms")) db.exec("ALTER TABLE purchase_requests ADD COLUMN pay_terms TEXT");

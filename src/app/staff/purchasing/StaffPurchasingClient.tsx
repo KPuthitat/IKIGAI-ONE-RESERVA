@@ -1,5 +1,6 @@
 "use client";
 
+import SendPrBar from "@/app/staff/inventa/purchasing/requests/SendPrBar";
 import { useCallback, useEffect, useState } from "react";
 import { apiUrl } from "@/lib/url";
 import ItemCodeAdd from "@/app/components/ItemCodeAdd";
@@ -7,7 +8,7 @@ import { humanizeApiError } from "@/lib/error-messages";
 
 type Delegation = { id: number; status: string; supervisorName: string | null; note: string; requestedAt: string; validDate: string | null };
 type Quota = { remaining: number; spent: number; suggestedToday: number; isPurchaseDay: boolean; weekdayLabel: string; windowFrom: string | null; windowTo: string | null } | null;
-type PrRow = { id: number; prNo: string; title: string; status: string; total: number; overBudget: boolean; delegatedForName: string | null; canReceive?: boolean; lumpSum?: boolean };
+type PrRow = { id: number; prNo: string; title: string; status: string; total: number; overBudget: boolean; delegatedForName: string | null; canReceive?: boolean; lineSentAt?: string | null; lumpSum?: boolean };
 type State = {
   branch: { id: number; name: string };
   access: { isAdmin: boolean; canKey: boolean; today: string };
@@ -47,6 +48,7 @@ export default function StaffPurchasingClient() {
   // pick-from-list ordering: the chosen vendor's items (link from the LINE purchasing group carries ?vendor=)
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [picks, setPicks] = useState<Record<number, string>>({});
+  const [sendPick, setSendPick] = useState<Set<number>>(new Set());
 
   const load = useCallback(async () => {
     try {
@@ -275,9 +277,12 @@ export default function StaffPurchasingClient() {
           {s.prs.length === 0 && <p className="text-sm text-slate-500">ยังไม่มี</p>}
           {s.prs.map((p) => (
             <div key={p.id} className="flex items-center justify-between gap-2 text-sm border-t border-slate-100 pt-2">
-              <div>
+              {(p.status === "draft" || p.status === "submitted") && (
+                <input type="checkbox" className="h-5 w-5 shrink-0" aria-label={`เลือก ${p.prNo} เพื่อส่งเข้ากลุ่ม`} checked={sendPick.has(p.id)} onChange={() => setSendPick((x) => { const n = new Set(x); if (n.has(p.id)) n.delete(p.id); else n.add(p.id); return n; })} />
+              )}
+              <div className="min-w-0 flex-1">
                 <div><b>{p.prNo}</b> · {p.title}</div>
-                <div className="text-[11px] text-slate-500">฿{baht(p.total)} · {STATUS_TH[p.status] ?? p.status}{p.overBudget ? " · เกินโควตา/งบ" : ""}{p.delegatedForName ? ` · คีย์แทน ${p.delegatedForName}` : ""}</div>
+                <div className="text-[11px] text-slate-500">฿{baht(p.total)} · {STATUS_TH[p.status] ?? p.status}{p.overBudget ? " · เกินโควตา/งบ" : ""}{(p.status === "draft" || p.status === "submitted") ? (p.lineSentAt ? " · ส่งเข้ากลุ่มแล้ว" : " · ยังไม่ส่งเข้ากลุ่ม") : ""}{p.delegatedForName ? ` · คีย์แทน ${p.delegatedForName}` : ""}</div>
               </div>
               {p.canReceive && <button className="btn btn-primary text-xs" disabled={busy} onClick={() => setRecv({ id: p.id, date: s.access.today, note: "" })}>รับของ · ตัดเข้าบัญชี</button>}
               {p.status === "draft" && (
@@ -285,6 +290,7 @@ export default function StaffPurchasingClient() {
               )}
             </div>
           ))}
+          <SendPrBar ids={[...sendPick]} endpoint="staff" onDone={async () => { setSendPick(new Set()); await load(); }} />
         </div>
       )}
     </div>

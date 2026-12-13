@@ -42,9 +42,11 @@ export const PrBody = z.object({
 });
 
 export const Body = z.object({
-  action: z.enum(["save_pr", "submit", "decide", "reopen", "cancel", "issue_po", "receive", "link_bills", "unlink_bill", "set_budget", "set_memo_skip", "receive_check", "bill_received", "pair_bill", "po_send", "assign", "add_account"]),
+  action: z.enum(["save_pr", "send_line", "submit", "decide", "reopen", "cancel", "issue_po", "receive", "link_bills", "unlink_bill", "set_budget", "set_memo_skip", "receive_check", "bill_received", "pair_bill", "po_send", "assign", "add_account"]),
   pr: PrBody.optional(),
   id: z.number().int().positive().optional(),
+  ids: z.array(z.number().int().positive()).max(30).optional(),
+  to_hod: z.boolean().optional(),
   receive: z.object({
     note: z.string().max(500).optional(),
     lines: z.array(z.object({ line_no: z.number().int().positive(), qty: z.number().min(0).max(1_000_000), unit_price: z.number().min(0).max(100_000_000) })).max(100),

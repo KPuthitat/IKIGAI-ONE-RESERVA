@@ -7,6 +7,7 @@ import { api, KIND_LABEL, STATUS, type Kind, type Overview, type Pr, type Usage,
 import PrFormModal from "./PrFormModal";
 import PrDetailModal from "./PrDetailModal";
 import BudgetModal from "./BudgetModal";
+import SendPrBar from "./SendPrBar";
 
 type Tab = "pending" | "active" | "done" | "all";
 type TabDef = { key: Tab; label: string; match: (p: Pr) => boolean };
@@ -54,6 +55,7 @@ export default function PurchasingClient({ openPrId, view = "pr" }: { openPrId: 
   const [form, setForm] = useState<{ edit: number | null } | null>(null);
   const [detailId, setDetailId] = useState<number | null>(openPrId);
   const [budgetOpen, setBudgetOpen] = useState(false);
+  const [picked, setPicked] = useState<Set<number>>(new Set());
 
   const load = useCallback(async () => {
     const r = await api<Overview>(apiUrl(`/api/admin/accounta/purchasing?year=${year}`));
@@ -118,12 +120,14 @@ export default function PurchasingClient({ openPrId, view = "pr" }: { openPrId: 
             <p className="mb-1 text-[11px] text-slate-400 md:hidden">เลื่อนซ้าย–ขวาเพื่อดูคอลัมน์อื่น →</p>
             <div className="overflow-x-auto -mx-1 px-1 pb-1">
             <table className="w-full min-w-[900px] text-sm">
-              <thead><tr className="text-left text-xs text-slate-500 border-b"><th className="py-2 pr-5 whitespace-nowrap">{view === "pr" ? "เลขที่" : "ใบสั่งซื้อ / ใบขอซื้อ"}</th><th className="pr-5 min-w-[16rem]">เรื่อง</th><th className="pr-5 whitespace-nowrap">สาขา</th><th className="pr-5 min-w-[12rem]">ประเภท/หมวด</th><th className="pr-5 text-right whitespace-nowrap">ยอดรวม</th><th className="pr-5 whitespace-nowrap">{view === "pr" ? "ผู้ขอ" : "ผู้ขาย"}</th><th className="whitespace-nowrap">สถานะ</th></tr></thead>
+              <thead><tr className="text-left text-xs text-slate-500 border-b">{view === "pr" && <th className="w-8 py-2" aria-label="เลือกส่งเข้ากลุ่ม" />}<th className="py-2 pr-5 whitespace-nowrap">{view === "pr" ? "เลขที่" : "ใบสั่งซื้อ / ใบขอซื้อ"}</th><th className="pr-5 min-w-[16rem]">เรื่อง</th><th className="pr-5 whitespace-nowrap">สาขา</th><th className="pr-5 min-w-[12rem]">ประเภท/หมวด</th><th className="pr-5 text-right whitespace-nowrap">ยอดรวม</th><th className="pr-5 whitespace-nowrap">{view === "pr" ? "ผู้ขอ" : "ผู้ขาย"}</th><th className="whitespace-nowrap">สถานะ</th></tr></thead>
               <tbody>
                 {prs.map((p) => (
                   <tr key={p.id} onClick={() => setDetailId(p.id)} className="border-b border-slate-100 last:border-0 hover:bg-slate-50 cursor-pointer">
+                    {view === "pr" && <td className="w-8" onClick={(e) => e.stopPropagation()}>{(p.status === "draft" || p.status === "submitted") && !data.me.positionOnly && (
+                      <input type="checkbox" className="h-5 w-5" aria-label={`เลือก ${p.prNo} เพื่อส่งเข้ากลุ่ม`} checked={picked.has(p.id)} onChange={() => setPicked((s) => { const n = new Set(s); if (n.has(p.id)) n.delete(p.id); else n.add(p.id); return n; })} />)}</td>}
                     <td className="py-3 pr-5 whitespace-nowrap font-medium text-brand">{view !== "pr" && p.poNo ? p.poNo : p.prNo}{view === "pr" ? (p.poNo && <span className="block text-[11px] text-slate-400">{p.poNo}</span>) : <span className="block text-[11px] text-slate-400">{p.prNo}</span>}</td>
-                    <td className="pr-5 min-w-[16rem]">{p.title}{p.overBudget && <span className="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-bold">เกินงบ</span>}</td>
+                    <td className="pr-5 min-w-[16rem]">{p.title}{view === "pr" && (p.status === "draft" || p.status === "submitted") && <span className={`ml-1 text-[10px] px-1.5 py-0.5 rounded font-bold ${p.lineSentAt ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-500"}`}>{p.lineSentAt ? "ส่งเข้ากลุ่มแล้ว" : "ยังไม่ส่งเข้ากลุ่ม"}</span>}{p.overBudget && <span className="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-bold">เกินงบ</span>}</td>
                     <td className="pr-5 whitespace-nowrap">{p.branchName}</td>
                     <td className="pr-5 text-xs min-w-[12rem]"><span className={`tag whitespace-nowrap ${p.kind === "capex" ? "tag-info" : "tag-mute"} mr-1`}>{KIND_LABEL[p.kind]}</span><span className="block mt-1 text-slate-600">{p.category}</span></td>
                     <td className="pr-5 text-right tabular-nums whitespace-nowrap">{fmtMoney(p.total)}</td>
@@ -138,6 +142,7 @@ export default function PurchasingClient({ openPrId, view = "pr" }: { openPrId: 
         )}
       </div>
 
+      {view === "pr" && <SendPrBar ids={[...picked]} endpoint="admin" onDone={async () => { setPicked(new Set()); await load(); }} />}
       {form && <PrFormModal data={data} editId={form.edit} defaultBranch={data.activeBranchId ?? (branchFilter === "all" ? (data.me.adminBranchIds[0] ?? data.branches[0]?.id) : branchFilter)}
         onClose={() => setForm(null)} onSaved={async (id) => { setForm(null); await load(); setDetailId(id); }} />}
       {detailId != null && <PrDetailModal id={detailId} view={view} me={data.me} memoSkipDefault={data.memoSkipDefault ?? ""} onClose={() => setDetailId(null)} onChanged={load} onEdit={(id) => { setDetailId(null); setForm({ edit: id }); }} />}

@@ -11,7 +11,6 @@ import { getDb } from "./db";
 import { verifyAdminPin } from "./admin-pin";
 import { createPr, getPr, submitPr, type PrInput, type Viewer, canActOnBranch, isApprover, PurchasingError } from "./purchasing";
 import { compareProblems, copyCompare } from "./quotes";
-import { notifyHodPrSubmitted } from "./purchase-notify";
 import { eligibleApprovers, rolesFor, ruleFor, type Rule } from "./pr-authority";
 import { isMet, ruleText } from "./approval-rule";
 
@@ -303,9 +302,6 @@ export function openPrFromMemo(id: number, viewer: Viewer, overBudgetReason?: st
       log(id, viewer.userId, "open_pr", getPr(prId)?.prNo ?? String(prId));
       return { memo: load(id), prId };
     })();
-    // Same HOD-group notice as a PR submitted directly (owner 2026-12-05), sent once the transaction has committed.
-    const opened_pr = getPr(opened.prId);
-    if (opened_pr) notifyHodPrSubmitted(opened_pr);
     return opened;
   } catch (e) {
     if (e instanceof PurchasingError) throw new MemoError("pr_failed", e.code);
