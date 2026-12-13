@@ -10,7 +10,8 @@ import {
   activeDelegation, cancelDelegation, DelegationError, listForDelegate, requestDelegation, todayBkk
 } from "@/lib/pr-delegation";
 import { noticeFlex, pushIndividually } from "@/lib/special-duty-notify";
-import { notifyApprovers, notifyHodPrSubmitted, notifyPurchasingDraft } from "@/lib/purchase-notify";
+import { sendPrsToGroup } from "@/lib/pr-group-card";
+import { notifyApprovers } from "@/lib/purchase-notify";
 
 // Staff purchasing (owner 2026-12-05). Everyone may OPEN this page; keying a purchase request needs a supervisor's
 // acknowledgement for today (or being a branch admin). The delegate keys / edits / submits PRs for the material category only
@@ -20,6 +21,7 @@ import { notifyApprovers, notifyHodPrSubmitted, notifyPurchasingDraft } from "@/
 
 export const dynamic = "force-dynamic";
 
+const SEND_ERR: Record<string, string> = { nothing_to_send: "ไม่มีใบขอซื้อที่ส่งได้ (ส่งได้เฉพาะใบร่างและใบที่รออนุมัติของตนเอง)", no_line: "ยังไม่ได้ตั้งค่าไลน์", no_group: "ยังไม่ได้ตั้งกลุ่มไลน์จัดซื้อของสาขา", push_failed: "ส่งเข้ากลุ่มไลน์ไม่สำเร็จ" };
 const baseUrl = () => (process.env.NEXT_PUBLIC_PUBLIC_BASE_URL || "").replace(/\/$/, "");
 
 function materialCategory(): string | null {
@@ -28,7 +30,9 @@ function materialCategory(): string | null {
 
 const Body = z.object({
   then_submit: z.boolean().optional(),
-  action: z.enum(["request", "cancel_request", "save_pr", "submit", "receive"]),
+  action: z.enum(["request", "cancel_request", "save_pr", "send_line", "submit", "receive"]),
+  ids: z.array(z.number().int().positive()).max(30).optional(),
+  to_hod: z.boolean().optional(),
   receive_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   note: z.string().max(300).optional(),
   id: z.number().int().positive().optional(),
@@ -127,7 +131,6 @@ export async function POST(req: Request) {
         const id = d.pr.id ? (updatePr(d.pr.id, i, viewer), d.pr.id) : createPr(i, viewer);
         logPersonaAction(user.id, d.pr.id ? "purchasing.pr.update" : "purchasing.pr.create", id);
         const pr = getPr(id)!;
-        if (!d.pr.id && !d.then_submit) notifyPurchasingDraft(pr);
         return NextResponse.json({ ok: true, id, total: pr.total, quota: quotaFor(branchId) });
       }
       case "receive": {
@@ -139,10 +142,17 @@ export async function POST(req: Request) {
         logPersonaAction(user.id, "purchasing.po.receive_check", d.id);
         return NextResponse.json({ ok: true, total: out.total });
       }
+      case "send_line": {
+        if (!d.ids?.length) return NextResponse.json({ error: "invalid_body", message: "เลือกใบขอซื้ออย่างน้อย 1 ใบ" }, { status: 400 });
+        const res = await sendPrsToGroup(d.ids, { toHod: !!d.to_hod, allowed: (p) => p.branchId === branchId && p.requestedBy === user.id });
+        if (!res.ok) return NextResponse.json({ error: res.error, message: SEND_ERR[res.error] + (res.noGroup?.length ? ` (${res.noGroup.join(", ")})` : "") }, { status: 409 });
+        logPersonaAction(user.id, "purchasing.pr.send_line", d.ids[0]);
+        return NextResponse.json({ ok: true, sent: res.sent, groups: res.groups, skipped: res.skipped, noGroup: res.noGroup });
+      }
       case "submit": {
         if (!d.id) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
         const pr = submitPr(d.id, viewer);
-        notifyApprovers(pr); notifyHodPrSubmitted(pr);
+        notifyApprovers(pr);
         logPersonaAction(user.id, "purchasing.pr.submit", d.id);
         return NextResponse.json({ ok: true, overBudget: pr.overBudget, quota: quotaFor(branchId) });
       }

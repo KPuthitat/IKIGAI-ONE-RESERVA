@@ -16,13 +16,15 @@ import {
 } from "@/lib/purchasing";
 import { awaitingOrDecidedBy, Body, purchasingError, purchasingGate, visibleBranches } from "@/lib/purchasing-api";
 import { sendPoToSupplier, supplierGroupOf, supplierPoUrl } from "@/lib/purchase-po-doc";
-import { notifyApprovers, notifyHodPrSubmitted, notifyHodPoIssued, notifyPurchasingDraft } from "@/lib/purchase-notify";
+import { sendPrsToGroup } from "@/lib/pr-group-card";
+import { notifyApprovers, notifyHodPoIssued } from "@/lib/purchase-notify";
 
 // Executive purchasing console (owner 2026-10-27): OPEX/CAPEX budgets and PR → approval → PO → receiving → ACCOUNTA bills.
 //   GET  ?year=YYYY            → budgets vs spend, PR list, who the viewer is
 //   GET  ?id=<prId>            → one PR with items, PO, linked bills, budget impact
 //   POST {action, ...}         → save_pr | submit | decide | reopen | cancel | issue_po | receive | link_bills | unlink_bill | set_budget
 
+const SEND_ERR: Record<string, string> = { nothing_to_send: "ไม่มีใบขอซื้อที่ส่งได้ (ส่งได้เฉพาะใบร่างและใบที่รออนุมัติ)", no_line: "ยังไม่ได้ตั้งค่าไลน์", no_group: "ยังไม่ได้ตั้งกลุ่มไลน์จัดซื้อของสาขา", push_failed: "ส่งเข้ากลุ่มไลน์ไม่สำเร็จ" };
 const baseUrl = () => (process.env.NEXT_PUBLIC_PUBLIC_BASE_URL || "").replace(/\/$/, "");
 const fmt = (n: number) => n.toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -105,12 +107,18 @@ export async function POST(req: Request) {
           vendorId: d.pr.vendor_id ?? null, vendorName: d.pr.vendor_name, vatRate: d.pr.vat_rate, vatAmount: d.pr.vat_amount ?? null, payTerms: d.pr.pay_terms ?? null, creditDays: d.pr.credit_days ?? null, overBudgetReason: d.pr.over_budget_reason, memoSkipReason: d.pr.memo_skip_reason, payAccountId: d.pr.pay_account_id ?? null, department: d.pr.department, items: d.pr.items, lumpSum: d.pr.lump_amount ? { amount: d.pr.lump_amount, note: d.pr.lump_note ?? "" } : null };
         const id = d.pr.id ? (updatePr(d.pr.id, i, v), d.pr.id) : createPr(i, v);
         logPersonaAction(g.user.id, d.pr.id ? "purchasing.pr.update" : "purchasing.pr.create", id);
-        if (!d.pr.id && !d.then_submit) { const created = getPr(id); if (created) notifyPurchasingDraft(created); }
         return NextResponse.json({ ok: true, id, impact: budgetImpact(getPr(id)!) });
+      }
+      case "send_line": {
+        if (!d.ids?.length) return NextResponse.json({ error: "invalid_body", message: "เลือกใบขอซื้ออย่างน้อย 1 ใบ" }, { status: 400 });
+        const res = await sendPrsToGroup(d.ids, { toHod: !!d.to_hod, allowed: (p) => visibleBranches(g.user, g.viewer).some((b) => b.id === p.branchId) && !g.positionOnly });
+        if (!res.ok) return NextResponse.json({ error: res.error, message: SEND_ERR[res.error] + (res.noGroup?.length ? ` (${res.noGroup.join(", ")})` : "") }, { status: 409 });
+        logPersonaAction(g.user.id, "purchasing.pr.send_line", d.ids[0]);
+        return NextResponse.json({ ok: true, sent: res.sent, groups: res.groups, skipped: res.skipped, noGroup: res.noGroup });
       }
       case "submit": {
         if (!d.id) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
-        const pr = submitPr(d.id, v); notifyApprovers(pr); notifyHodPrSubmitted(pr);
+        const pr = submitPr(d.id, v); notifyApprovers(pr);
         logPersonaAction(g.user.id, "purchasing.pr.submit", d.id);
         return NextResponse.json({ ok: true, overBudget: pr.overBudget });
       }

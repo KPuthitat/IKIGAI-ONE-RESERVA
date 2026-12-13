@@ -4,7 +4,7 @@ export type Usage = { branchId: number; category: string; kind: Kind; budget: nu
 export type Pr = {
   id: number; prNo: string; branchId: number; branchName: string; kind: Kind; category: string; title: string; reason: string; neededDate: string | null;
   status: PrStatus; vendorId: number | null; vendorName: string; vatRate: number; subtotal: number; vatAmount: number; total: number; payTerms?: "advance" | "cod" | "credit" | "cycle" | null; creditDays?: number | null;
-  overBudget: boolean; overBudgetReason: string; requestedBy: number; requestedByName: string; submittedAt: string | null;
+  lineSentAt?: string | null; overBudget: boolean; overBudgetReason: string; requestedBy: number; requestedByName: string; submittedAt: string | null;
   decidedBy: number | null; decidedByName: string | null; decidedAt: string | null; decisionNote: string; createdAt: string; poNo: string | null;
   payAccountId: number | null; payAccountName: string | null; memoId: number | null; delegatedFor?: number | null; delegatedForName?: string | null; memoSkipReason?: string; department?: string; lumpSum?: boolean; lumpNote?: string;
 };

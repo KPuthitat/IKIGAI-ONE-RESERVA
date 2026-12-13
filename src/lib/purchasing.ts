@@ -204,7 +204,7 @@ export type PrRow = {
   overBudget: boolean; overBudgetReason: string; requestedBy: number; requestedByName: string; submittedAt: string | null;
   decidedBy: number | null; decidedByName: string | null; decidedAt: string | null; decisionNote: string; createdAt: string; poNo: string | null;
   payAccountId: number | null; payAccountName: string | null; memoId: number | null;
-  delegatedFor: number | null; delegatedForName: string | null; memoSkipReason: string; department: string; lumpSum: boolean; lumpNote: string; payTerms: PayTerms | null; creditDays: number | null;
+  delegatedFor: number | null; delegatedForName: string | null; memoSkipReason: string; lineSentAt: string | null; department: string; lumpSum: boolean; lumpNote: string; payTerms: PayTerms | null; creditDays: number | null;
 };
 type PrDb = {
   id: number; pr_no: string; branch_id: number; branch_name: string; kind: Kind; category: string; title: string; reason: string; needed_date: string | null;
@@ -212,7 +212,7 @@ type PrDb = {
   over_budget: number; over_budget_reason: string; requested_by: number; requested_by_name: string; submitted_at: string | null;
   decided_by: number | null; decided_by_name: string | null; decided_at: string | null; decision_note: string; created_at: string; po_no: string | null;
   pay_account_id: number | null; pay_account_name: string | null; memo_id: number | null;
-  delegated_for: number | null; delegated_for_name: string | null; memo_skip_reason: string | null; department: string | null; lump_sum: number | null; lump_note: string | null; pay_terms: string | null; credit_days: number | null;
+  delegated_for: number | null; delegated_for_name: string | null; memo_skip_reason: string | null; line_sent_at: string | null; department: string | null; lump_sum: number | null; lump_note: string | null; pay_terms: string | null; credit_days: number | null;
 };
 const PR_SELECT = `SELECT p.*, b.name AS branch_name, ru.display_name AS requested_by_name, du.display_name AS decided_by_name, po.po_no AS po_no, TRIM(COALESCE(NULLIF(TRIM(COALESCE(ca.bank_name,'') || ' ' || COALESCE(ca.account_type,'') || CASE WHEN length(REPLACE(COALESCE(ca.account_no,''),'-','')) >= 4 THEN ' ····' || substr(REPLACE(ca.account_no,'-',''), -4) ELSE '' END), '') || ' · ', '') || ca.name) AS pay_account_name, dfu.display_name AS delegated_for_name
   FROM purchase_requests p JOIN branches b ON b.id = p.branch_id JOIN users ru ON ru.id = p.requested_by
@@ -224,7 +224,7 @@ const toRow = (r: PrDb): PrRow => ({
   overBudget: r.over_budget === 1, overBudgetReason: r.over_budget_reason, requestedBy: r.requested_by, requestedByName: r.requested_by_name, submittedAt: r.submitted_at,
   decidedBy: r.decided_by, decidedByName: r.decided_by_name, decidedAt: r.decided_at, decisionNote: r.decision_note, createdAt: r.created_at, poNo: r.po_no,
   payAccountId: r.pay_account_id, payAccountName: r.pay_account_name, memoId: r.memo_id,
-  delegatedFor: r.delegated_for, delegatedForName: r.delegated_for_name, memoSkipReason: r.memo_skip_reason ?? "", department: r.department ?? "", lumpSum: r.lump_sum === 1, lumpNote: r.lump_note ?? "", payTerms: isPayTerms(r.pay_terms) ? r.pay_terms : null, creditDays: r.credit_days
+  delegatedFor: r.delegated_for, delegatedForName: r.delegated_for_name, memoSkipReason: r.memo_skip_reason ?? "", lineSentAt: r.line_sent_at ?? null, department: r.department ?? "", lumpSum: r.lump_sum === 1, lumpNote: r.lump_note ?? "", payTerms: isPayTerms(r.pay_terms) ? r.pay_terms : null, creditDays: r.credit_days
 });
 
 export function getPr(id: number): PrRow | null {
