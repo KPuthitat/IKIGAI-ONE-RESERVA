@@ -73,6 +73,9 @@ function TestRow({ r, doctor, isApprover, entryHref, onDone }: { r: PersonRow; d
   const save = () => { if (isNum && value.trim() !== "" && !Number.isFinite(Number(value))) { onDone(false, `ค่าของ “${r.name_th}” ต้องเป็นตัวเลข`); return; } return run(() => post("result", { orderId: r.order_id, ...fields() }), `บันทึก “${r.name_th}” แล้ว`); };
   const attach = async (f: File | undefined) => { if (f) await run(() => upload(r.order_id, f), "แนบไฟล์แล้ว"); };
   const revise = async () => { if (await run(() => post("revise", { resultId: r.result_id, reason: why, ...fields() }), `ทำฉบับแก้ไขของ “${r.name_th}” แล้ว (กลับเป็นร่าง ต้องตรวจสอบใหม่)`)) setRevising(false); };
+  const [cancelling, setCancelling] = useState(false);
+  const waive = async () => { if (await run(() => post("waive", { orderId: r.order_id, waived: true, reason }), `ยกเลิกการตรวจ “${r.name_th}” แล้ว`)) setCancelling(false); };
+  const unwaive = () => run(() => post("waive", { orderId: r.order_id, waived: false }), `นำ “${r.name_th}” กลับมาเป็นรายการตรวจแล้ว`);
   const saveClinical = () => run(() => post("clinical", { orderId: r.order_id, waiveReason: r.order_status === "waived" ? reason : null, externalLabName: r.order_status === "external_lab" ? lab : null }), "บันทึกแล้ว");
 
   const badge = r.order_status === "waived" ? <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[11px] text-slate-700">งดตรวจ</span>
@@ -82,11 +85,28 @@ function TestRow({ r, doctor, isApprover, entryHref, onDone }: { r: PersonRow; d
   // This screen keeps what only it does: why a test is waived, the outside lab's name + file, and revising a verified result.
   if (!locked && r.order_status === "ordered") {
     const shown = r.value_num != null ? String(r.value_num) : r.value_text ?? (r.has_file ? "ไฟล์แนบ" : r.result_id ? "หลายรายการ" : "—");
-    return (
+    const line = (
       <div className="card !py-3 flex items-center gap-3">
         <div className="min-w-0 flex-1"><div className="font-medium text-slate-800 break-words">{glueParen(r.name_th)}</div><div className="text-xs text-slate-500">{r.result_status ? "ร่าง ยังไม่ตรวจสอบ" : "ยังไม่ลงผล"}</div></div>
         <div className="text-right shrink-0"><div className="font-bold text-slate-900 whitespace-pre-line">{shown}</div><div className="text-[11px] text-slate-500">{r.unit ?? r.test_unit ?? ""}</div></div>
         <Link href={entryHref} className="btn-secondary text-xs min-h-[44px] px-3 shrink-0 inline-flex items-center">{r.result_status ? "แก้ไข" : "กรอกผล"}</Link>
+        {!r.result_status && !cancelling && (
+          <button type="button" className="text-xs underline text-slate-500 min-h-[44px] px-1 shrink-0" onClick={() => setCancelling(true)}>ยกเลิกตรวจ</button>
+        )}
+      </div>
+    );
+    if (r.result_status || !cancelling) return line;
+    return (
+      <div className="space-y-2">
+        {line}
+        <div className="card !py-3 space-y-2 border border-amber-200">
+          <label className="block text-xs text-slate-600">เหตุผลที่ยกเลิกการตรวจ “{glueParen(r.name_th)}” (เห็นเฉพาะเจ้าหน้าที่คลินิก)</label>
+          <textarea className="input w-full" rows={2} placeholder="เช่น ลาออก งดตรวจ เก็บโควตาให้พนักงานที่ยังทำงานอยู่" value={reason} onChange={(e) => setReason(e.target.value)} />
+          <div className="flex gap-2">
+            <button type="button" className="btn-primary" disabled={busy || !reason.trim()} onClick={waive}>ยืนยันยกเลิกการตรวจ</button>
+            <button type="button" className="btn-secondary" disabled={busy} onClick={() => setCancelling(false)}>ไม่ยกเลิก</button>
+          </div>
+        </div>
       </div>
     );
   }
@@ -120,7 +140,10 @@ function TestRow({ r, doctor, isApprover, entryHref, onDone }: { r: PersonRow; d
         <div className="space-y-1">
           <label className="block text-xs text-slate-500">เหตุผลที่งดตรวจ (ข้อมูลทางการแพทย์ — เห็นเฉพาะเจ้าหน้าที่คลินิก ไม่แสดงให้ HR / ผู้จัดการ / พนักงาน)</label>
           <textarea className="input w-full" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
-          <button type="button" className="btn-secondary" disabled={busy} onClick={saveClinical}>บันทึกเหตุผล</button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn-secondary" disabled={busy} onClick={saveClinical}>บันทึกเหตุผล</button>
+            <button type="button" className="btn-secondary" disabled={busy} onClick={unwaive}>นำกลับมาตรวจ</button>
+          </div>
         </div>
       ) : (
         <>

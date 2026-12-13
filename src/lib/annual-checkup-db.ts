@@ -266,6 +266,36 @@ export function setOrderClinical(actor: AcActor, orderId: number, d: { waiveReas
   })());
 }
 
+/**
+ * Cancel one ordered test for one person (or undo that), e.g. someone leaving the company gives up a test so the quota goes to staff
+ * who stay. Only a test with no result can be cancelled (the database insists too); the reason is required and kept in the
+ * clinical-only table, and both directions are audited. Re-importing the order file leaves the order alone because it now has a reason.
+ */
+export function setOrderWaived(actor: AcActor, orderId: number, waived: boolean, reason?: string | null): void {
+  const a = requireRecorder(actor);
+  const db = getDb();
+  guard(() => db.transaction(() => {
+    const o = loadOrder(orderId);
+    if (waived) {
+      const why = clean(reason);
+      if (!why) throw new AnnualCheckupInvalid("reason_required");
+      if (o.status === "waived") throw new AnnualCheckupInvalid("order_waived");
+      if (db.prepare("SELECT 1 FROM annual_checkup_results WHERE order_id = ?").get(orderId)) throw new AnnualCheckupInvalid("order_has_result");
+      db.prepare("UPDATE annual_checkup_orders SET status = 'waived' WHERE id = ?").run(orderId);
+      db.prepare(`
+        INSERT INTO annual_checkup_order_clinical (order_id, waive_reason, set_by) VALUES (?, ?, ?)
+        ON CONFLICT(order_id) DO UPDATE SET waive_reason = excluded.waive_reason, set_by = excluded.set_by, set_at = CURRENT_TIMESTAMP
+      `).run(orderId, why, a.id);
+      audit(a.id, "order.waive", o, o.round_id, o.id, `from ${o.status}`);
+    } else {
+      if (o.status !== "waived") throw new AnnualCheckupInvalid("order_not_waived");
+      db.prepare("UPDATE annual_checkup_orders SET status = 'ordered' WHERE id = ?").run(orderId);
+      db.prepare("UPDATE annual_checkup_order_clinical SET waive_reason = NULL, set_by = ?, set_at = CURRENT_TIMESTAMP WHERE order_id = ?").run(a.id, orderId);
+      audit(a.id, "order.unwaive", o, o.round_id, o.id);
+    }
+  })());
+}
+
 export function getOrderClinical(actor: AcActor, orderId: number): { waive_reason: string | null; external_lab_name: string | null } | null {
   const a = requireRecorder(actor);
   const o = loadOrder(orderId);
