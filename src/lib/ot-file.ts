@@ -120,6 +120,7 @@ export function fileOtRequest(
         is_backdated = MAX(ot_requests.is_backdated, excluded.is_backdated),
         backdate_reason = COALESCE(excluded.backdate_reason, ot_requests.backdate_reason)
     `).run(a.userId, branchId, a.workDate, until, nowIso, back, backReason);
+    if (back) db.prepare("UPDATE ot_requests SET source = 'retro' WHERE user_id = ? AND work_date = ?").run(a.userId, a.workDate);
   } else {
     // early-only: requested_until '' = no late segment (same convention as admin add).
     db.prepare(`

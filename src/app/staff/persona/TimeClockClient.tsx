@@ -477,6 +477,7 @@ function ClockAction({
   const [otWorkedMin, setOtWorkedMin] = useState<number | null>(null); // actual worked minutes today
   const [otBusy, setOtBusy] = useState(false);
   const [otErr, setOtErr] = useState<string | null>(null);
+  const [otReason, setOtReason] = useState("");   // why the person worked late without being on the list (owner 2026-12-13)
 
   function finishOt() {
     setPhase("success");
@@ -487,6 +488,10 @@ function ClockAction({
       setOtErr(t("staff.persona.ot.needTime"));
       return;
     }
+    if (otReason.trim().length < 5) {
+      setOtErr("กรุณาระบุเหตุผลที่ต้องทำงานล่วงเวลา (อย่างน้อย 5 ตัวอักษร)");
+      return;
+    }
     const until = snapTo15(otUntil, "nearest");   // enforce the 15-min grid
     setOtBusy(true);
     setOtErr(null);
@@ -494,7 +499,7 @@ function ClockAction({
       const res = await fetch(apiUrl("/api/persona/ot-requests"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ work_date: todayBkk, requested_until: until })
+        body: JSON.stringify({ work_date: todayBkk, requested_until: until, reason: otReason.trim() })
       });
       const j = await res.json().catch(() => ({}));
       if (res.ok && j?.ok) setPhase("ot_done");
@@ -825,7 +830,7 @@ function ClockAction({
       // OT is approval-gated for everyone, so anyone who works late must be
       // able to file the OT request here. The pay engine pays it at the
       // regular rate up to 8h and the OT rate only beyond 8h.
-      if (data.action === "out" && scheduledEnd) {
+      if (data.action === "out" && scheduledEnd && !data.otCovered) {
         const bkkNow = new Date(Date.now() + 7 * 60 * 60 * 1000);
         const nowMins = bkkNow.getUTCHours() * 60 + bkkNow.getUTCMinutes();
         const [eh, em] = scheduledEnd.split(":").map(Number);
@@ -843,6 +848,7 @@ function ClockAction({
           setOtUntil(snapTo15(nowHHMM, "floor"));
           setOtWorkedMin(typeof data.workedMinutesToday === "number" ? data.workedMinutesToday : null);
           setOtErr(null);
+          setOtReason("");
           setPhase("ot_ask");
           return;
         }
@@ -1070,8 +1076,10 @@ function ClockAction({
     return (
       <div className="bg-rose-50 border-2 border-rose-200 rounded-2xl p-4 space-y-3 text-left">
         <div className="text-sm text-slate-800 leading-relaxed">
-          {t("staff.persona.ot.askBody")}
+          <b>ท่านไม่มีรายชื่อขอทำงานล่วงเวลาในวันนี้</b>
+          <div className="mt-1 text-xs text-slate-600">ถ้าต้องการให้นับค่าล่วงเวลา กรุณาส่งคำขอพร้อมเหตุผล หรือออกจากงานโดยไม่ขอค่าล่วงเวลา</div>
         </div>
+        <textarea className="input w-full" rows={2} maxLength={500} value={otReason} onChange={(e) => setOtReason(e.target.value)} placeholder="เหตุผลที่ต้องทำงานล่วงเวลา (จำเป็นต้องกรอกถ้าส่งคำขอ)" />
         {otStep === "ask" ? (
           <div className="space-y-2 pt-1">
             {otClockOut && (
@@ -1086,14 +1094,14 @@ function ClockAction({
                 disabled={otBusy}
                 className="py-3 rounded-xl bg-white border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50 active:scale-95 transition disabled:opacity-50"
               >
-                {t("staff.persona.ot.no")}
+                ออกจากงานโดยไม่ขอค่าล่วงเวลา
               </button>
               <button
                 onClick={submitOt}
                 disabled={otBusy}
                 className="py-3 rounded-xl bg-brand text-white text-sm font-bold active:scale-95 transition disabled:opacity-50"
               >
-                {otBusy ? t("common.submitting") : `ขอค่าล่วงเวลาถึง ${otUntil || scheduledEnd || ""} น.`}
+                {otBusy ? t("common.submitting") : "ส่งคำขอพร้อมเหตุผล"}
               </button>
             </div>
             {otErr && <p className="text-rose-600 text-sm text-center">{otErr}</p>}
@@ -2016,7 +2024,7 @@ function HolidayOtRequest({ todayBkk, onDone }: { todayBkk: string; onDone: () =
       const res = await fetch(apiUrl("/api/persona/ot-requests"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ work_date: todayBkk, requested_until: until })
+        body: JSON.stringify({ work_date: todayBkk, requested_until: until, reason: "ถูกเรียกเข้างานวันหยุด" })
       });
       const j = await res.json().catch(() => ({}));
       if (res.ok && j?.ok) onDone();
@@ -2035,7 +2043,7 @@ function HolidayOtRequest({ todayBkk, onDone }: { todayBkk: string; onDone: () =
         onClick={() => setOpen(true)}
         className="inline-block text-sm font-bold bg-amber-500 hover:bg-amber-600 text-white px-4 py-2 rounded-full active:scale-95 transition"
       >
-        โดนเรียกเข้างานวันหยุด — ขออนุมัติ OT
+        โดนเรียกเข้างานวันหยุด — ขออนุมัติค่าล่วงเวลา
       </button>
     );
   }
