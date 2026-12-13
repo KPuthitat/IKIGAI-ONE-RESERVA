@@ -32,7 +32,7 @@ export default function OtMissingList({ days }: { days: MissingOtDay[] }) {
   return (
     <div className="card space-y-2">
       <div>
-        <h2 className="text-sm font-bold text-slate-800">วันที่ทำงานเกินเวลาแต่ยังไม่มีคำขอค่าล่วงเวลา</h2>
+        <h2 className="text-sm font-bold text-slate-800">วันที่ทำงานเกินเวลาแต่ยังไม่มีคำขอทำงานล่วงเวลา</h2>
         <p className="text-xs text-slate-500">กดขออนุมัติย้อนหลังพร้อมเหตุผล หัวหน้างานจะเห็นว่าเป็นคำขอย้อนหลัง</p>
       </div>
       {days.map((d) => (

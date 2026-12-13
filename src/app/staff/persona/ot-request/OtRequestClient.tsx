@@ -166,7 +166,7 @@ export default function OtRequestClient({ days, mine, today, hasActiveBranch }: 
             </div>
           )}
           <ActionBar>
-            <button type="button" disabled={!canSubmit} onClick={submit} className="btn-primary">{busy ? "กำลังส่ง…" : "ส่งคำขอค่าล่วงเวลา"}</button>
+            <button type="button" disabled={!canSubmit} onClick={submit} className="btn-primary">{busy ? "กำลังส่ง…" : "ส่งคำขอทำงานล่วงเวลา"}</button>
           </ActionBar>
         </>)}
       </div>

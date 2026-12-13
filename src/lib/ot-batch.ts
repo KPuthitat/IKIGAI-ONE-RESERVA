@@ -164,11 +164,11 @@ export function otBatchFlex(v: OtBatchView, secret: string, appUrl: string): { t
   ];
   if (v.overBudget) body.push(text(`⚠ การขอค่าล่วงเวลาเกินงบประมาณ ฿${fmt(v.overAmount)}${v.reason ? ` · เหตุผล: ${v.reason}` : ""}`, { color: "#b42318", weight: "bold", margin: "md" }));
   return {
-    type: "flex", altText: `ขอค่าล่วงเวลา ${thDate(v.workDate)} ${people} คน`,
+    type: "flex", altText: `ขอทำงานล่วงเวลา ${thDate(v.workDate)} ${people} คน`,
     contents: {
       type: "bubble", size: "giga",
       header: { type: "box", layout: "vertical", backgroundColor: "#4C2FBF", paddingAll: "18px", contents: [
-        { type: "text", text: "ขอค่าล่วงเวลา · รออนุมัติ", color: "#C9BEF5", size: "xxs", weight: "bold" },
+        { type: "text", text: "ขอทำงานล่วงเวลา · รออนุมัติ", color: "#C9BEF5", size: "xxs", weight: "bold" },
         { type: "text", text: thDate(v.workDate), color: "#ffffff", size: "lg", weight: "bold", wrap: true, margin: "sm" }
       ] },
       body: { type: "box", layout: "vertical", spacing: "xs", paddingAll: "18px", contents: body },
