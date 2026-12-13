@@ -838,6 +838,9 @@ function runMigrations(db: Database.Database): void {
     if (!cols.some((c) => c.name === "batch_id")) db.exec("ALTER TABLE ot_requests ADD COLUMN batch_id INTEGER");
     if (!cols.some((c) => c.name === "req_minutes")) db.exec("ALTER TABLE ot_requests ADD COLUMN req_minutes INTEGER");
     if (!cols.some((c) => c.name === "source")) db.exec("ALTER TABLE ot_requests ADD COLUMN source TEXT");
+    // The person's own answer at clock-out when a request already covers the day ("did you work overtime?") — yes | no (owner 2026-12-13)
+    if (!cols.some((c) => c.name === "staff_answer")) db.exec("ALTER TABLE ot_requests ADD COLUMN staff_answer TEXT");
+    if (!cols.some((c) => c.name === "staff_answer_at")) db.exec("ALTER TABLE ot_requests ADD COLUMN staff_answer_at TEXT");
     if (!cols.some((c) => c.name === "area")) db.exec("ALTER TABLE ot_requests ADD COLUMN area TEXT");   // the person's roster position that day (ครัว, หน้าร้าน …)
     if (!cols.some((c) => c.name === "self_reason")) db.exec("ALTER TABLE ot_requests ADD COLUMN self_reason TEXT");
   }

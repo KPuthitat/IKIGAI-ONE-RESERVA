@@ -39,7 +39,7 @@ function haversineMetersClient(
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-type Phase = "idle" | "pin" | "saving" | "replace" | "success" | "error" | "ot_ask" | "ot_done" | "owl" | "swap" | "coupon" | "food_warn" | "break_skip_info" | "blocked";
+type Phase = "idle" | "pin" | "saving" | "replace" | "success" | "error" | "ot_ask" | "ot_confirm" | "ot_done" | "owl" | "swap" | "coupon" | "food_warn" | "break_skip_info" | "blocked";
 
 // Meal-coupon pop-up payload from the clock route (owner 2026-07-12).
 type CouponInfo = { food: boolean; drink: boolean; redeemBefore: string };
@@ -477,11 +477,20 @@ function ClockAction({
   const [otWorkedMin, setOtWorkedMin] = useState<number | null>(null); // actual worked minutes today
   const [otBusy, setOtBusy] = useState(false);
   const [otErr, setOtErr] = useState<string | null>(null);
+  const [otCovered, setOtCovered] = useState<string | null>(null);   // the request that already covers today (its end time) → ask "did you work overtime?"
   const [otReason, setOtReason] = useState("");   // why the person worked late without being on the list (owner 2026-12-13)
 
   function finishOt() {
     setPhase("success");
     setTimeout(onSuccess, 1500);
+  }
+  async function answerOt(worked: boolean) {
+    setOtBusy(true); setOtErr(null);
+    try {
+      const res = await fetch(apiUrl("/api/persona/ot-requests/confirm"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ work_date: todayBkk, worked }) });
+      const j = await res.json().catch(() => ({}));
+      if (res.ok && j?.ok) finishOt(); else setOtErr(humanizeApiError(j, t("common.error")));
+    } catch { setOtErr(t("common.error")); } finally { setOtBusy(false); }
   }
   async function submitOt() {
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(otUntil)) {
@@ -830,7 +839,7 @@ function ClockAction({
       // OT is approval-gated for everyone, so anyone who works late must be
       // able to file the OT request here. The pay engine pays it at the
       // regular rate up to 8h and the OT rate only beyond 8h.
-      if (data.action === "out" && scheduledEnd && !data.otCovered) {
+      if (data.action === "out" && scheduledEnd) {
         const bkkNow = new Date(Date.now() + 7 * 60 * 60 * 1000);
         const nowMins = bkkNow.getUTCHours() * 60 + bkkNow.getUTCMinutes();
         const [eh, em] = scheduledEnd.split(":").map(Number);
@@ -849,7 +858,8 @@ function ClockAction({
           setOtWorkedMin(typeof data.workedMinutesToday === "number" ? data.workedMinutesToday : null);
           setOtErr(null);
           setOtReason("");
-          setPhase("ot_ask");
+          setOtCovered(data.otCovered ? String(data.otCoveredUntil ?? "") : null);
+          setPhase(data.otCovered ? "ot_confirm" : "ot_ask");
           return;
         }
       }
@@ -1066,6 +1076,26 @@ function ClockAction({
           >
             {t("staff.persona.replace.use", { time: proposedHHMM })}
           </button>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Overtime already requested for today (by the supervisor or the person): still ask whether it was worked (owner 2026-12-13) ──
+  if (phase === "ot_confirm") {
+    return (
+      <div className="bg-rose-50 border-2 border-rose-200 rounded-2xl p-4 space-y-3 text-left">
+        <div className="text-sm text-slate-800 leading-relaxed">
+          <b>วันนี้ท่านออกงานเกินเวลาเลิกงาน — ท่านทำงานล่วงเวลาหรือไม่</b>
+          <div className="mt-1 text-xs text-slate-600">
+            {otClockOut && <>ออกงานเวลา <b className="text-slate-800">{otClockOut} น.</b>{scheduledEnd && <> · เลิกกะ {scheduledEnd} น.</>}<br /></>}
+            {otCovered ? <>มีคำขอทำงานล่วงเวลาของวันนี้ถึง {otCovered} น. ค่าล่วงเวลาจะจ่ายเมื่อได้รับอนุมัติ ตามเวลาที่ออกงานจริง</> : <>มีคำขอทำงานล่วงเวลาของวันนี้อยู่แล้ว</>}
+          </div>
+        </div>
+        {otErr && <p className="text-rose-600 text-sm text-center">{otErr}</p>}
+        <div className="grid grid-cols-2 gap-2">
+          <button onClick={() => answerOt(false)} disabled={otBusy} className="py-3 rounded-xl bg-white border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50 active:scale-95 transition disabled:opacity-50">ไม่ได้ทำงานล่วงเวลา</button>
+          <button onClick={() => answerOt(true)} disabled={otBusy} className="py-3 rounded-xl bg-brand text-white text-sm font-bold active:scale-95 transition disabled:opacity-50">{otBusy ? t("common.submitting") : "ทำงานล่วงเวลา"}</button>
         </div>
       </div>
     );
