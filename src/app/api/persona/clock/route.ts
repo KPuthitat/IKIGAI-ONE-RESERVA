@@ -547,12 +547,13 @@ export async function POST(req: Request) {
     }
   }
 
-  // Does today already have an overtime request (pending or approved, filed by the supervisor or the person)? Then the clock-out
-  // prompt is skipped; if not, the client asks "ท่านไม่มีรายชื่อขอทำงานล่วงเวลาในวันนี้" (owner 2026-12-13).
-  let otCovered = false;
+  // Does today already have an overtime request (pending or approved)? The client ALWAYS asks when someone leaves after the shift end (owner 2026-12-13):
+  // with a request → "did you work overtime?", without → "ท่านไม่มีรายชื่อขอทำงานล่วงเวลาในวันนี้".
+  let otCovered = false, otCoveredUntil: string | null = null;
   if (action === "out") {
     try {
-      otCovered = !!getDb().prepare("SELECT 1 FROM ot_requests WHERE user_id = ? AND work_date = ? AND requested_until != '' AND status IN ('pending','approved')").get(user.id, todayBkk);
+      const cov = getDb().prepare("SELECT requested_until AS u FROM ot_requests WHERE user_id = ? AND work_date = ? AND requested_until != '' AND status IN ('pending','approved')").get(user.id, todayBkk) as { u: string } | undefined;
+      otCovered = !!cov; otCoveredUntil = cov?.u ?? null;
     } catch (e) { console.warn("[clock] ot lookup failed:", e); }
   }
 
@@ -614,6 +615,6 @@ export async function POST(req: Request) {
     ...(foodWarning ? { foodWarning } : {}),
     ...(breakSkipInfo ? { breakSkipInfo } : {}),
     ...(workedMinutesToday != null ? { workedMinutesToday } : {}),
-    ...(action === "out" ? { otCovered } : {})
+    ...(action === "out" ? { otCovered, otCoveredUntil } : {})
   });
 }

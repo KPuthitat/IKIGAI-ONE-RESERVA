@@ -37,6 +37,7 @@ export type OtRow = {
   area?: string | null;
   source?: string | null;
   self_reason?: string | null;
+  staff_answer?: "yes" | "no" | null;   // the person's answer at clock-out: did you work overtime?
   batch_id?: number | null;
   req_minutes?: number | null;
   actual_out?: string | null;   // HH:MM the person really clocked out (BKK)

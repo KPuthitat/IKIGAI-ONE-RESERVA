@@ -64,7 +64,7 @@ export default function OtRequestList({ rows, summary, isExec, onChanged }: { ro
   }, [rows, tab, area, asc]);
 
   const canApprove = (c: Card) => c.rows.every((r) => !r.over_quota || isExec);
-  const flagged = rows.filter((r) => tabOf(r) === "pending" && (r.over_budget || r.over_quota || r.source === "self" || r.source === "retro" || r.is_backdated));
+  const flagged = rows.filter((r) => tabOf(r) === "pending" && (r.over_budget || r.over_quota || r.source === "self" || r.source === "retro" || r.is_backdated || r.staff_answer === "no"));
   const pendingRows = rows.filter((r) => tabOf(r) === "pending");
   const pendingCost = pendingRows.reduce((s, r) => s + (r.est_cost ?? 0), 0);
   const pendingCards = new Set(pendingRows.map((r) => (r.batch_id ? `b${r.batch_id}-${r.work_date}` : `s${r.id}`))).size;
@@ -177,6 +177,8 @@ export default function OtRequestList({ rows, summary, isExec, onChanged }: { ro
                     {(!!r.is_backdated || r.source === "retro") && <Chip tone="amber">ขอย้อนหลัง</Chip>}
                     {!!r.over_budget && <Chip tone="red">เกินงบประมาณ</Chip>}
                     {!!r.over_quota && <Chip tone="violet">ต้องให้ผู้บริหารอนุมัติ</Chip>}
+                    {r.staff_answer === "yes" && <Chip tone="slate">พนักงานยืนยันว่าทำ</Chip>}
+                    {r.staff_answer === "no" && <Chip tone="red">พนักงานแจ้งว่าไม่ได้ทำงานล่วงเวลา</Chip>}
                   </div>
                   {r.source === "self" && (r.self_reason || r.backdate_reason) && <p className="text-xs text-amber-800">เหตุผลที่ขอเอง: {r.self_reason || r.backdate_reason}</p>}
                   {!!r.is_backdated && r.source !== "self" && r.backdate_reason && <p className="text-xs text-amber-800">เหตุผลที่ขอย้อนหลัง: {r.backdate_reason}</p>}
