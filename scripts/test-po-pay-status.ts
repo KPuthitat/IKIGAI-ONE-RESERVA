@@ -29,7 +29,10 @@ fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DATABASE_PATH 
   ok("a PO starts pending", st().s === "pending");
   D.setPoPayment(pr, { paid: true, paidDate: "2026-12-14", payNote: " โอน " });
   ok("paid keeps date and note", st().s === "paid" && st().d === "2026-12-14" && st().n === "โอน");
+  const acct = Number(db.prepare("INSERT INTO accounta_cash_accounts (name, type) VALUES ('KBank', 'bank')").run().lastInsertRowid);
+  D.setPoPayment(pr, { paid: true, paidDate: "2026-12-14", accountId: acct });
+  ok("the paying account is kept with the payment", (db.prepare("SELECT pay_account_id a FROM purchase_orders WHERE pr_id = ?").get(pr) as { a: number }).a === acct);
   D.setPoPayment(pr, { paid: false });
-  ok("back to pending clears them", st().s === "pending" && st().d === null && st().n === null);
+  ok("back to pending clears them", st().s === "pending" && st().d === null && st().n === null && (db.prepare("SELECT pay_account_id a FROM purchase_orders WHERE pr_id = ?").get(pr) as { a: number | null }).a === null);
   if (failed) process.exit(1); console.log("all passed");
 })();

@@ -584,6 +584,11 @@ export function issuePo(prId: number, args: { expectedDate?: string | null; note
     db.prepare("INSERT INTO purchase_orders (po_no, pr_id, vendor_id, vendor_name, total, expected_date, note, issued_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
       .run(nextNo("PO", "purchase_orders", "po_no"), prId, cur.vendorId, vendorName, cur.total, args.expectedDate || null, (args.note ?? "").trim(), viewer.userId);
     db.prepare("UPDATE purchase_requests SET status = 'ordered', vendor_name = ?, updated_at = datetime('now') WHERE id = ?").run(vendorName, prId);
+    // payment terms are chosen on the PO (owner 2026-12-14); a vendor with credit days starts as credit, anything else the buyer picks on the PO page
+    if (!cur.payTerms && cur.vendorId != null) {
+      const cd = (db.prepare("SELECT v_credit_days AS d FROM inventa_suppliers WHERE id = ?").get(cur.vendorId) as { d: number | null } | undefined)?.d ?? 0;
+      if (cd > 0) db.prepare("UPDATE purchase_requests SET pay_terms = 'credit', credit_days = ? WHERE id = ?").run(cd, prId);
+    }
   })();
   return getPo(prId)!;
 }

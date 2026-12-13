@@ -54,7 +54,7 @@ export async function GET(req: Request) {
   if (prId) {
     const pr = getPr(prId);
     if (!pr || !ids.includes(pr.branchId) || (g.positionOnly && !awaitingOrDecidedBy(prId, g.user.id))) return NextResponse.json({ error: "not_found" }, { status: 404 });
-    return NextResponse.json({ ok: true, flow: buildFlow({ prId }), authority: { ...approvalState(prId), myCapacities: pr.status === "submitted" ? capacitiesFor(g.user.id, approvalState(prId).rule, pr.branchId, pr.total, pr.department || null) : [] }, fund: fundWarning({ id: prId, payAccountId: pr.payAccountId, total: pr.total }), pr, items: listItems(prId), po: getPo(prId), poShare: getPo(prId) ? { url: supplierPoUrl(prId), hasGroup: !!supplierGroupOf(prId), payStatus: ((getDb().prepare("SELECT pay_status AS s FROM purchase_orders WHERE pr_id = ?").get(prId) as { s: string | null } | undefined)?.s ?? "pending"), paidDate: ((getDb().prepare("SELECT paid_date AS s FROM purchase_orders WHERE pr_id = ?").get(prId) as { s: string | null } | undefined)?.s ?? null), payNote: ((getDb().prepare("SELECT pay_note AS s FROM purchase_orders WHERE pr_id = ?").get(prId) as { s: string | null } | undefined)?.s ?? null), sentAt: (getDb().prepare("SELECT supplier_sent_at AS t FROM purchase_orders WHERE pr_id = ?").get(prId) as { t: string | null } | undefined)?.t ?? null } : null, itemCosts: itemCostInfo(prId), boxes: budgetBoxes(pr.branchId, (pr.neededDate ?? pr.createdAt).slice(0, 7)), accounts: listBankAccounts().map((a) => ({ id: a.id, name: a.name, last4: a.accountLast4, purpose: a.purpose, bank: a.bankName, type: a.accountType ?? null })), bills: listLinkedBills(prId), matches: suggestBillMatches(prId), linkable: ["ordered", "received", "closed"].includes(pr.status) ? listLinkableBills(prId) : [], impact: budgetImpact(pr), paymentMethods: listPaymentMethods().map((m) => m.name) });
+    return NextResponse.json({ ok: true, flow: buildFlow({ prId }), authority: { ...approvalState(prId), myCapacities: pr.status === "submitted" ? capacitiesFor(g.user.id, approvalState(prId).rule, pr.branchId, pr.total, pr.department || null) : [] }, fund: fundWarning({ id: prId, payAccountId: pr.payAccountId, total: pr.total }), pr, items: listItems(prId), po: getPo(prId), poShare: getPo(prId) ? { url: supplierPoUrl(prId), hasGroup: !!supplierGroupOf(prId), payStatus: ((getDb().prepare("SELECT pay_status AS s FROM purchase_orders WHERE pr_id = ?").get(prId) as { s: string | null } | undefined)?.s ?? "pending"), paidDate: ((getDb().prepare("SELECT paid_date AS s FROM purchase_orders WHERE pr_id = ?").get(prId) as { s: string | null } | undefined)?.s ?? null), payNote: ((getDb().prepare("SELECT pay_note AS s FROM purchase_orders WHERE pr_id = ?").get(prId) as { s: string | null } | undefined)?.s ?? null), payAccountId: ((getDb().prepare("SELECT pay_account_id AS s FROM purchase_orders WHERE pr_id = ?").get(prId) as { s: number | null } | undefined)?.s ?? null), sentAt: (getDb().prepare("SELECT supplier_sent_at AS t FROM purchase_orders WHERE pr_id = ?").get(prId) as { t: string | null } | undefined)?.t ?? null } : null, itemCosts: itemCostInfo(prId), boxes: budgetBoxes(pr.branchId, (pr.neededDate ?? pr.createdAt).slice(0, 7)), accounts: listBankAccounts().map((a) => ({ id: a.id, name: a.name, last4: a.accountLast4, purpose: a.purpose, bank: a.bankName, type: a.accountType ?? null })), bills: listLinkedBills(prId), matches: suggestBillMatches(prId), linkable: ["ordered", "received", "closed"].includes(pr.status) ? listLinkableBills(prId) : [], impact: budgetImpact(pr), paymentMethods: listPaymentMethods().map((m) => m.name) });
   }
 
   const year = Number(q.get("year")) || new Date(Date.now() + 7 * 3600_000).getUTCFullYear();
@@ -169,13 +169,28 @@ export async function POST(req: Request) {
       case "link_bills": if (!d.id || !d.expense_ids?.length) return NextResponse.json({ error: "invalid_body" }, { status: 400 }); linkBills(d.id, d.expense_ids, v); logPersonaAction(g.user.id, "purchasing.po.link", d.id); return NextResponse.json({ ok: true });
       case "bill_received": if (!d.id || !d.expense_id) return NextResponse.json({ error: "invalid_body" }, { status: 400 }); markBillReceived(d.id, d.expense_id, v); logPersonaAction(g.user.id, "purchasing.po.bill_received", d.id); return NextResponse.json({ ok: true });
       case "pair_bill": if (!d.id || !d.expense_id || !d.real_expense_id) return NextResponse.json({ error: "invalid_body" }, { status: 400 }); pairBill(d.id, d.expense_id, d.real_expense_id, v); logPersonaAction(g.user.id, "purchasing.po.pair_bill", d.id); return NextResponse.json({ ok: true });
+      case "po_terms": {
+        // Payment terms are chosen on the PO, not on the request (owner 2026-12-14): the requester is not the one who pays.
+        if (!d.id || d.po_terms === undefined) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
+        const pr2 = getPr(d.id);
+        if (!pr2 || !getPo(d.id)) return NextResponse.json({ error: "not_found", message: "ยังไม่มีใบสั่งซื้อ" }, { status: 404 });
+        if (!(v.role === "super_admin" || v.isCLevel || v.adminBranchIds.includes(pr2.branchId))) return NextResponse.json({ error: "forbidden", message: "ไม่มีสิทธิ์แก้เงื่อนไขชำระเงิน" }, { status: 403 });
+        if (pr2.status !== "ordered") return NextResponse.json({ error: "bad_status", message: "แก้เงื่อนไขชำระเงินได้ก่อนรับสินค้าเท่านั้น" }, { status: 409 });
+        const terms = d.po_terms;
+        getDb().prepare("UPDATE purchase_requests SET pay_terms = ?, credit_days = ? WHERE id = ?").run(terms, terms === "credit" ? (d.po_credit_days ?? 0) : null, d.id);
+        if (terms !== "advance") getDb().prepare("UPDATE purchase_orders SET pay_status = 'pending', paid_date = NULL, pay_note = NULL, pay_account_id = NULL WHERE pr_id = ?").run(d.id);
+        logPersonaAction(g.user.id, "purchasing.po.terms", d.id);
+        return NextResponse.json({ ok: true });
+      }
       case "po_pay": {
         if (!d.id || d.po_paid === undefined) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
         const pr1 = getPr(d.id);
         if (!pr1 || !getPo(d.id)) return NextResponse.json({ error: "not_found", message: "ยังไม่มีใบสั่งซื้อ" }, { status: 404 });
         if (!(v.role === "super_admin" || v.isCLevel || v.adminBranchIds.includes(pr1.branchId))) return NextResponse.json({ error: "forbidden", message: "ไม่มีสิทธิ์บันทึกการชำระเงิน" }, { status: 403 });
         if (d.po_paid && !d.po_paid_date) return NextResponse.json({ error: "invalid_body", message: "ระบุวันที่ชำระเงิน" }, { status: 400 });
-        setPoPayment(d.id, { paid: d.po_paid, paidDate: d.po_paid_date ?? null, payNote: d.po_pay_note ?? null });
+        if (d.po_paid && !d.po_pay_account && listBankAccounts().length > 0) return NextResponse.json({ error: "invalid_body", message: "เลือกบัญชีที่ชำระ" }, { status: 400 });
+        if (d.po_paid && d.po_pay_account && !listBankAccounts().some((a) => a.id === d.po_pay_account)) return NextResponse.json({ error: "invalid_body", message: "ไม่พบบัญชีที่เลือก" }, { status: 400 });
+        setPoPayment(d.id, { paid: d.po_paid, paidDate: d.po_paid_date ?? null, payNote: d.po_pay_note ?? null, accountId: d.po_pay_account ?? null });
         logPersonaAction(g.user.id, d.po_paid ? "purchasing.po.paid" : "purchasing.po.unpaid", d.id);
         return NextResponse.json({ ok: true });
       }

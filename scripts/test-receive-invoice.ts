@@ -67,6 +67,13 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   const stock = Number(db.prepare("INSERT INTO inventa_items (branch_id, name, unit, unit_cost, cost_price, current_qty, supplier_id) VALUES (?,?,?,?,?,?,?)").run(nama, "หมูสามชั้น", "กก.", 100, 100, 10, supc).lastInsertRowid);   // 10 on hand, cost 100, average 100
   const costPr = (price: number, qty: number) => { const id = P.createPr({ branchId: nama, category: opex, title: "หมู", vendorId: supc, memoSkipReason: "ทดสอบ", overBudgetReason: "ไม่มีงบ", items: [{ description: "หมูสามชั้น", qty, unit: "กก.", unit_price: price, inventa_item_id: stock }] }, vMgr); db.prepare("UPDATE purchase_requests SET status = 'approved' WHERE id = ?").run(id); P.issuePo(id, { vendorName: "ร้านวัตถุดิบ" }, vMgr); return id; };
   const c1 = costPr(120, 10);   // ordered at 120
+  // payment terms live on the PO (owner 2026-12-14): a vendor with credit days starts as credit, a vendor without leaves it for the buyer
+  const terms = (id: number) => db.prepare("SELECT pay_terms t, credit_days d FROM purchase_requests WHERE id = ?").get(id) as { t: string | null; d: number | null };
+  ok("a PO of a vendor without credit days has no terms yet", terms(c1).t === null);
+  const supCredit = Number(db.prepare("INSERT INTO inventa_suppliers (branch_id, name, active, v_credit_days) VALUES (?, 'ร้านเครดิต', 1, 30)").run(nama).lastInsertRowid);
+  const cr = P.createPr({ branchId: nama, category: opex, title: "เครดิต", vendorId: supCredit, memoSkipReason: "ทดสอบ", overBudgetReason: "ไม่มีงบ", items: [{ description: "ของ", qty: 1, unit: "ชิ้น", unit_price: 10 }] } as never, vMgr);
+  db.prepare("UPDATE purchase_requests SET status = 'approved' WHERE id = ?").run(cr); P.issuePo(cr, { vendorName: "ร้านเครดิต" }, vMgr);
+  ok("a vendor with credit days → the PO starts as credit with those days", terms(cr).t === "credit" && terms(cr).d === 30);
   const info = P.itemCostInfo(c1)[stock];
   ok("the receipt can show the item's current cost, average and on-hand before saving", info.unitCost === 100 && info.avgCost === 100 && info.onHand === 10);
   P.receiveWithInvoice(c1, { invoiceDate: "2026-12-01", hasTaxInvoice: false, paymentStatus: "unpaid", lines: [{ lineNo: 1, qty: 10, unitPrice: 130 }], diffReason: "ราคาขึ้นตามใบกำกับ" }, vMgr);   // the invoice says 130, not 120
