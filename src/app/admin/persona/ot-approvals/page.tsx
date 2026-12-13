@@ -2,7 +2,7 @@ import { requireAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { otBranchClause } from "@/lib/ot-scope";
 import { canApproveOverQuota } from "@/lib/ot-quota";
-import { otBudget } from "@/lib/ot-budget";
+import { estimateOt, otBudget } from "@/lib/ot-budget";
 import OtApprovalsClient, { type OtRow, type OtStaff } from "./OtApprovalsClient";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +33,7 @@ export default function OtApprovalsPage() {
   const rows = db.prepare(`
     SELECT o.id, o.user_id, o.work_date, o.requested_until, o.requested_from,
            o.status, o.early_status,
-           o.created_at, o.decided_at, o.est_cost, o.over_budget, o.over_budget_reason, o.is_backdated, o.backdate_reason, o.over_quota, o.over_quota_kind,
+           o.branch_id, o.created_at, o.decided_at, o.est_cost, o.over_budget, o.over_budget_reason, o.is_backdated, o.backdate_reason, o.over_quota, o.over_quota_kind,
            o.note, o.source, o.self_reason, o.batch_id, o.req_minutes, ob.area, ob.reason, bu.display_name AS filed_by_name,
            u.display_name, u.title_prefix,
            b.name AS branch_name,
@@ -57,6 +57,10 @@ export default function OtApprovalsPage() {
   for (const r of rows) {
     const t0 = new Date(`${r.work_date}T00:00:00+07:00`).getTime();
     const t = (lastOut.get(r.user_id, new Date(t0).toISOString(), new Date(t0 + 86400_000).toISOString()) as { t: string | null }).t;
+    // requests keyed before the estimate existed (or at 0) are estimated now, so the card never says "0 baht" for real overtime
+    if (!(r.est_cost && r.est_cost > 0) && r.branch_id != null && (r.requested_until || r.requested_from)) {
+      try { r.est_cost = estimateOt(r.user_id, r.branch_id, r.work_date, r.requested_from, r.requested_until || null).cost; } catch { /* the estimate is a convenience */ }
+    }
     r.actual_out = t ? new Date(new Date(t).getTime() + 7 * 3600_000).toISOString().slice(11, 16) : null;
   }
   const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);

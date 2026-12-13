@@ -24,6 +24,8 @@ const baht = (n: number) => Math.round(n).toLocaleString("th-TH");
 const WEEK = ["อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์"];
 const MONTHS = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
 const thDate = (d: string) => { const dt = new Date(`${d}T00:00:00Z`); return `วัน${WEEK[dt.getUTCDay()]}ที่ ${dt.getUTCDate()} ${MONTHS[dt.getUTCMonth()]} ${dt.getUTCFullYear() + 543}`; };
+const MON = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+const thShort = (d: string) => { const dt = new Date(`${d}T00:00:00Z`); return `${WEEK[dt.getUTCDay()]} ${dt.getUTCDate()} ${MON[dt.getUTCMonth()]} ${dt.getUTCFullYear() + 543}`; };
 const minutesLabel = (m: number) => (m % 60 === 0 ? `${m / 60} ชั่วโมง` : m > 60 ? `${Math.floor(m / 60)} ชั่วโมง ${m % 60} นาที` : `${m} นาที`);
 
 type Card = { key: string; date: string; area: string; filedBy: string | null; branch: string | null; rows: OtRow[]; batchReason: string | null };
@@ -141,61 +143,62 @@ export default function OtRequestList({ rows, summary, isExec, onChanged }: { ro
       {msg && <div className={`rounded-xl px-3 py-2 text-sm ${msg.ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-700"}`}>{msg.text}</div>}
 
       {cards.length === 0 && <div className="card text-sm text-slate-400">ไม่มีรายการ</div>}
-      {cards.map((c) => (
-        <div key={c.key} className="card space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
-            {tab === "pending" && canApprove(c) && <input type="checkbox" className="h-5 w-5" checked={picked.has(c.key)} onChange={() => toggle(c.key)} aria-label="เลือกคำขอนี้" />}
-            <div className="min-w-0">
-              <div className="font-bold text-slate-800">{thDate(c.date)}</div>
-              <div className="text-xs text-slate-500">{[c.area, c.branch, c.filedBy ? `ผู้ขอ ${c.filedBy}` : null].filter(Boolean).join(" · ")}</div>
-            </div>
-            <div className="ml-auto text-sm font-semibold tabular-nums text-slate-700">{c.rows.length} คน · ประมาณ {baht(c.rows.reduce((s, r) => s + (r.est_cost ?? 0), 0))} บาท</div>
-          </div>
-          {c.batchReason && <p className="rounded-lg bg-rose-50 px-3 py-1.5 text-xs text-rose-800">การขอค่าล่วงเวลาเกินงบประมาณ — เหตุผล: {c.batchReason}</p>}
-          <div className="divide-y divide-slate-100">
-            {c.rows.map((r) => (
-              <div key={r.id} className="space-y-1 py-1.5">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                  <span className="font-medium text-slate-800">{nameWithPrefix(r.title_prefix, r.display_name)}</span>
-                  {hasEarly(r) && <span className="text-xs text-slate-600">เข้าก่อน {r.requested_from} น.</span>}
-                  {hasLate(r) && <span className="text-xs text-slate-600">{r.req_minutes ? `ขอ ${minutesLabel(r.req_minutes)} · ` : ""}ขอถึง {r.requested_until} น.</span>}
-                  <span className={`text-xs ${r.actual_out ? "font-semibold text-slate-800" : "text-slate-400"}`}>{r.actual_out ? `ออกงานจริง ${r.actual_out} น.` : "ยังไม่มีเวลาออกงานจริง"}</span>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {r.source === "self" && <Chip tone="amber">ไม่มีรายชื่อขอทำงานล่วงเวลา</Chip>}
-                  {(!!r.is_backdated || r.source === "retro") && <Chip tone="amber">ขอย้อนหลัง</Chip>}
-                  {!!r.over_budget && <Chip tone="red">เกินงบประมาณ</Chip>}
-                  {!!r.over_quota && <Chip tone="violet">ต้องให้ผู้บริหารอนุมัติ</Chip>}
-                </div>
-                {r.source === "self" && (r.self_reason || r.backdate_reason) && <p className="text-xs text-amber-800">เหตุผลที่ขอเอง: {r.self_reason || r.backdate_reason}</p>}
-                {!!r.is_backdated && r.source !== "self" && r.backdate_reason && <p className="text-xs text-amber-800">เหตุผลที่ขอย้อนหลัง: {r.backdate_reason}</p>}
-                {!!r.over_budget && r.over_budget_reason && !c.batchReason && <p className="text-xs text-rose-800">เหตุผลที่เกินงบประมาณ: {r.over_budget_reason}</p>}
-                {tab === "rejected" && r.note && <p className="text-xs font-medium text-rose-700">เหตุผลที่ไม่อนุมัติ: {r.note}{r.decided_by_name ? ` (โดย ${r.decided_by_name})` : ""}</p>}
-                {tab === "approved" && r.decided_by_name && <p className="text-[11px] text-slate-400">อนุมัติโดย {r.decided_by_name}</p>}
+      {cards.map((c) => {
+        const cost = c.rows.reduce((x, r) => x + (r.est_cost ?? 0), 0);
+        const rejectOpen = rejecting === c.key;
+        return (
+          <div key={c.key} className="card !p-3 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              {tab === "pending" && canApprove(c) && <input type="checkbox" className="h-5 w-5 shrink-0" checked={picked.has(c.key)} onChange={() => toggle(c.key)} aria-label="เลือกคำขอนี้" />}
+              <div className="min-w-0 flex-1">
+                <div className="font-bold text-slate-800">{thShort(c.date)} <span className="font-normal text-slate-500">· {[c.branch, c.area].filter(Boolean).join(" · ")}</span></div>
+                {c.filedBy && <div className="text-[11px] text-slate-500">ผู้ขอ {c.filedBy}</div>}
               </div>
-            ))}
-          </div>
-          {tab === "pending" && (
-            rejecting === c.key ? (
-              <div className="space-y-2 rounded-xl border border-rose-200 bg-rose-50 p-3">
+              <div className="text-xs tabular-nums text-slate-600">{c.rows.length > 1 ? `${c.rows.length} คน` : ""}{cost > 0 ? `${c.rows.length > 1 ? " · " : ""}ประมาณ ${baht(cost)} บาท` : ""}</div>
+              {tab === "pending" && !rejectOpen && (
+                <div className="flex items-center gap-1.5">
+                  <button type="button" disabled={busy} className="rounded-full border border-rose-300 px-3 py-1 text-xs text-rose-600 hover:bg-rose-50" onClick={() => { setRejecting(c.key); setReason(""); }}>ไม่อนุมัติ</button>
+                  {canApprove(c)
+                    ? <button type="button" disabled={busy} className="rounded-full bg-emerald-600 px-3.5 py-1 text-xs font-bold text-white disabled:opacity-50" onClick={() => decide(idsOf(c), "approve")}>อนุมัติ</button>
+                    : <span className="rounded-full bg-fuchsia-50 px-2.5 py-1 text-[11px] font-semibold text-fuchsia-700">รอผู้บริหารอนุมัติ</span>}
+                </div>
+              )}
+            </div>
+            {c.batchReason && <p className="rounded-lg bg-rose-50 px-2.5 py-1 text-xs text-rose-800">การขอค่าล่วงเวลาเกินงบประมาณ — เหตุผล: {c.batchReason}</p>}
+            <div className="space-y-1 border-t border-slate-100 pt-1.5">
+              {c.rows.map((r) => (
+                <div key={r.id} className="text-sm">
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                    <span className="font-medium text-slate-800">{nameWithPrefix(r.title_prefix, r.display_name)}</span>
+                    {hasEarly(r) && <span className="text-xs text-slate-600">เข้าก่อน {r.requested_from} น.</span>}
+                    {hasLate(r) && <span className="text-xs text-slate-600">ขอถึง {r.requested_until} น.{r.req_minutes ? ` (${minutesLabel(r.req_minutes)})` : ""}</span>}
+                    <span className={`text-xs ${r.actual_out ? "font-semibold text-slate-800" : "text-slate-400"}`}>{r.actual_out ? `ออกงานจริง ${r.actual_out} น.` : "ยังไม่มีเวลาออกงานจริง"}</span>
+                    {r.source === "self" && <Chip tone="amber">ไม่มีรายชื่อขอทำงานล่วงเวลา</Chip>}
+                    {(!!r.is_backdated || r.source === "retro") && <Chip tone="amber">ขอย้อนหลัง</Chip>}
+                    {!!r.over_budget && <Chip tone="red">เกินงบประมาณ</Chip>}
+                    {!!r.over_quota && <Chip tone="violet">ต้องให้ผู้บริหารอนุมัติ</Chip>}
+                  </div>
+                  {r.source === "self" && (r.self_reason || r.backdate_reason) && <p className="text-xs text-amber-800">เหตุผลที่ขอเอง: {r.self_reason || r.backdate_reason}</p>}
+                  {!!r.is_backdated && r.source !== "self" && r.backdate_reason && <p className="text-xs text-amber-800">เหตุผลที่ขอย้อนหลัง: {r.backdate_reason}</p>}
+                  {!!r.over_budget && r.over_budget_reason && !c.batchReason && <p className="text-xs text-rose-800">เหตุผลที่เกินงบประมาณ: {r.over_budget_reason}</p>}
+                  {tab === "rejected" && r.note && <p className="text-xs font-medium text-rose-700">เหตุผลที่ไม่อนุมัติ: {r.note}{r.decided_by_name ? ` (โดย ${r.decided_by_name})` : ""}</p>}
+                  {tab === "approved" && r.decided_by_name && <p className="text-[11px] text-slate-400">อนุมัติโดย {r.decided_by_name}</p>}
+                </div>
+              ))}
+            </div>
+            {tab === "pending" && rejectOpen && (
+              <div className="space-y-2 rounded-xl border border-rose-200 bg-rose-50 p-2.5">
                 <label className="block text-xs font-medium text-rose-800">เหตุผลที่ไม่อนุมัติ (หัวหน้างานและพนักงานจะเห็น)
                   <textarea className="input mt-1 w-full" rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
                 <div className="flex justify-end gap-2">
-                  <button type="button" className="btn-secondary min-h-[40px] px-3 text-sm" onClick={() => { setRejecting(null); setReason(""); }}>ยกเลิก</button>
-                  <button type="button" disabled={busy || reason.trim().length < 3} className="min-h-[40px] rounded-full bg-rose-600 px-4 text-sm font-bold text-white disabled:opacity-50" onClick={() => decide(idsOf(c), "reject", reason)}>ยืนยันไม่อนุมัติ</button>
+                  <button type="button" className="rounded-full border border-slate-300 px-3 py-1 text-xs" onClick={() => { setRejecting(null); setReason(""); }}>ยกเลิก</button>
+                  <button type="button" disabled={busy || reason.trim().length < 3} className="rounded-full bg-rose-600 px-3.5 py-1 text-xs font-bold text-white disabled:opacity-50" onClick={() => decide(idsOf(c), "reject", reason)}>ยืนยันไม่อนุมัติ</button>
                 </div>
               </div>
-            ) : (
-              <div className="flex flex-wrap items-center justify-end gap-2">
-                <button type="button" disabled={busy} className="min-h-[40px] rounded-full border border-rose-300 px-4 text-sm text-rose-600 hover:bg-rose-50" onClick={() => { setRejecting(c.key); setReason(""); }}>ไม่อนุมัติ</button>
-                {canApprove(c)
-                  ? <button type="button" disabled={busy} className="min-h-[40px] rounded-full bg-emerald-600 px-5 text-sm font-bold text-white disabled:opacity-50" onClick={() => decide(idsOf(c), "approve")}>อนุมัติ</button>
-                  : <span className="rounded-full bg-fuchsia-50 px-3 py-2 text-xs font-semibold text-fuchsia-700">เกินงบประมาณ — รอผู้บริหารอนุมัติ</span>}
-              </div>
-            )
-          )}
-        </div>
-      ))}
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
