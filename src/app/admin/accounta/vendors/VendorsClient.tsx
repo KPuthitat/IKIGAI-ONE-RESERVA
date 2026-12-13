@@ -307,10 +307,16 @@ export default function VendorsClient({ initialVendors, initialGroups, initialMe
                   <div className="min-w-0 flex-1">
                     <div className="font-medium text-slate-800 flex items-center gap-1.5 flex-wrap">
                       {v.name}
+                      {!!v.line_group_id && (
+                        <span title="ผูกกลุ่มไลน์แล้ว — ใบสั่งซื้อจะแจ้งเข้ากลุ่มของซัพพลายเออร์รายนี้" aria-label="ผูกกลุ่มไลน์แล้ว" className="inline-flex items-center gap-1 rounded-full bg-[#06C755] px-1.5 py-px text-[10px] font-semibold text-white">
+                          <svg viewBox="0 0 24 24" className="h-3 w-3" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 5.58 2 10c0 3.95 3.55 7.26 8.35 7.9.33.07.77.22.88.5.1.25.07.65.03.9l-.14.85c-.04.25-.2.98.86.53 1.06-.45 5.7-3.36 7.78-5.75C20.9 13.3 22 11.77 22 10c0-4.42-4.48-8-10-8z"/></svg>
+                          LINE
+                        </span>
+                      )}
                       {!!v.needs_review && <span className="text-[10px] font-normal bg-amber-50 text-amber-700 border border-amber-200 rounded-full px-1.5 py-px">รอตรวจ</span>}
                     </div>
                     <div className="text-[11px] text-slate-400">
-                      {v.tax_id ? `เลขภาษี ${v.tax_id}` : "ยังไม่มีเลขภาษี"}{v.category ? ` · ${v.category}` : ""}{v.line_group_id ? " · แจ้ง LINE กลุ่ม" : ""}
+                      {v.tax_id ? `เลขภาษี ${v.tax_id}` : "ยังไม่มีเลขภาษี"}{v.category ? ` · ${v.category}` : ""}
                     </div>
                   </div>
                   <div className="flex items-center gap-3 shrink-0">
