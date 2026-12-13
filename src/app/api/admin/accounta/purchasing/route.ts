@@ -129,7 +129,7 @@ export async function POST(req: Request) {
         return NextResponse.json({ ok: true, impact: budgetImpact(pr) });
       }
       case "add_account": {
-        const accountId = addPayAccount({ name: d.acct_name ?? "", bankName: d.acct_bank, accountNo: d.acct_no }, v);
+        const accountId = addPayAccount({ name: d.acct_name ?? "", bankName: d.acct_bank, accountNo: d.acct_no, accountType: d.acct_type }, v);
         logPersonaAction(g.user.id, "purchasing.account.add", accountId);
         return NextResponse.json({ ok: true, id: accountId, accounts: listBankAccounts().map((a) => ({ id: a.id, name: a.name, last4: a.accountLast4, purpose: a.purpose })) });
       }

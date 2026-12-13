@@ -365,11 +365,11 @@ export function assignPr(id: number, input: { category?: string | null; payAccou
 }
 
 /** An executive adds a paying (bank) account right where they approve. Company-wide so every branch can use it. */
-export function addPayAccount(input: { name: string; bankName?: string; accountNo?: string }, viewer: Viewer): number {
+export function addPayAccount(input: { name: string; bankName?: string; accountNo?: string; accountType?: string }, viewer: Viewer): number {
   if (!isApprover(viewer)) throw new PurchasingError("forbidden");
   const name = (input.name ?? "").trim().slice(0, 80);
   if (!name) throw new PurchasingError("invalid_account");
-  return createCashAccount({ branchId: null, name, type: "bank", bankName: (input.bankName ?? "").trim().slice(0, 80) || null, accountNo: (input.accountNo ?? "").trim().slice(0, 40) || null, createdBy: viewer.userId });
+  return createCashAccount({ branchId: null, name, type: "bank", bankName: (input.bankName ?? "").trim().slice(0, 80) || null, accountNo: (input.accountNo ?? "").trim().slice(0, 40) || null, accountType: (input.accountType ?? "").trim().slice(0, 40) || null, createdBy: viewer.userId });
 }
 
 /** Validate the payment terms of a request: none, or one of the four; credit needs 1-365 days. */
