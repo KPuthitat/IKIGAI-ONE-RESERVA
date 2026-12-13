@@ -833,7 +833,29 @@ function runMigrations(db: Database.Database): void {
     // Daily OT quota (owner 2026-12-10): a request beyond the day's quota (or the month's OT envelope) needs an EXECUTIVE to approve; over_quota_kind = day | month.
     if (!cols.some((c) => c.name === "over_quota")) db.exec("ALTER TABLE ot_requests ADD COLUMN over_quota INTEGER NOT NULL DEFAULT 0");
     if (!cols.some((c) => c.name === "over_quota_kind")) db.exec("ALTER TABLE ot_requests ADD COLUMN over_quota_kind TEXT");
+    // Supervisor-filed requests (owner 2026-12-13): a request = one day + one area + groups of people ("1 hour" / "30 minutes"); batch_id ties the rows to it.
+    // source: lead = filed by the supervisor in advance · self = the staffer asked at clock-out (not on the list) · retro = asked afterwards.
+    if (!cols.some((c) => c.name === "batch_id")) db.exec("ALTER TABLE ot_requests ADD COLUMN batch_id INTEGER");
+    if (!cols.some((c) => c.name === "req_minutes")) db.exec("ALTER TABLE ot_requests ADD COLUMN req_minutes INTEGER");
+    if (!cols.some((c) => c.name === "source")) db.exec("ALTER TABLE ot_requests ADD COLUMN source TEXT");
+    if (!cols.some((c) => c.name === "self_reason")) db.exec("ALTER TABLE ot_requests ADD COLUMN self_reason TEXT");
   }
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS ot_batches (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      branch_id INTEGER NOT NULL REFERENCES branches(id),
+      work_date TEXT NOT NULL,
+      area TEXT NOT NULL DEFAULT '',
+      filed_by INTEGER NOT NULL REFERENCES users(id),
+      reason TEXT,                       -- why, when the request goes over the month's budget
+      over_budget INTEGER NOT NULL DEFAULT 0,
+      over_amount REAL NOT NULL DEFAULT 0,
+      est_total REAL NOT NULL DEFAULT 0,
+      line_sent_at TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_ot_batches_branch_date ON ot_batches(branch_id, work_date);
+  `);
 
   // break_skip_requests (owner 2026-09-13) — a staffer who does NOT want to take
   // their scheduled break asks to work through it. They file BEFORE the break

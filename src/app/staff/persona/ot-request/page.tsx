@@ -1,4 +1,4 @@
-// /staff/persona/ot-request — ฟอร์มเดียวขอ OT (owner 2026-12-09): ก่อนเข้างาน / หลังเลิกงาน /
+// /staff/persona/ot-request — ฟอร์มเดียวขอค่าล่วงเวลา (owner 2026-12-09): ก่อนเข้างาน / หลังเลิกงาน /
 // ช่วงพัก. ระบบแยกเองว่าเป็น "ล่วงหน้า" หรือ "ย้อนหลัง" จากวันและเวลาที่กรอก. ทั้งสองแบบต้องอนุมัติ;
 // ย้อนหลังต้องใส่เหตุผล และห้ามเกินรอบจ่าย (บริษัทไม่จ่ายย้อนหลัง).
 import type { Metadata } from "next";
@@ -7,10 +7,11 @@ import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { breakWindowForUserDate, effectiveShiftStartForUserDate, scheduledShiftEndForUserDate } from "@/lib/roster";
 import { payCycleCheck, payCycleClosedMessage } from "@/lib/pay-cycle-lock";
+import { canFileOtBatch } from "@/lib/ot-batch";
 import OtRequestClient, { type DayInfo, type MyRow } from "./OtRequestClient";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "ขอ OT · PERSONA" };
+export const metadata: Metadata = { title: "ขอค่าล่วงเวลา · PERSONA" };
 
 export default function StaffOtRequestPage() {
   const user = requireUser();
@@ -55,13 +56,18 @@ export default function StaffOtRequestPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold text-slate-800">ขอทำงานล่วงเวลา (OT)</h1>
+        <h1 className="text-xl font-bold text-slate-800">ขอทำงานล่วงเวลา</h1>
         <Link href="/staff/persona" className="text-sm text-brand hover:underline">← ลงเวลา</Link>
       </div>
       <p className="text-sm text-slate-500 -mt-2">
-        ฟอร์มเดียวสำหรับ OT ก่อนเข้างาน หลังเลิกงาน และช่วงพัก — ขอล่วงหน้าได้ ขอย้อนหลังได้ <b>ตราบที่ยังไม่เกินรอบจ่าย</b> ของวันนั้น (บริษัทไม่จ่ายย้อนหลัง)
+        ฟอร์มเดียวสำหรับค่าล่วงเวลา ก่อนเข้างาน หลังเลิกงาน และช่วงพัก — ขอล่วงหน้าได้ ขอย้อนหลังได้ <b>ตราบที่ยังไม่เกินรอบจ่าย</b> ของวันนั้น (บริษัทไม่จ่ายย้อนหลัง)
         ทั้งสองแบบต้องให้หัวหน้าอนุมัติ ส่วนย้อนหลังต้องใส่เหตุผลด้วย
       </p>
+      {canFileOtBatch(user, branchId) && (
+        <Link href="/staff/persona/ot-batch" className="card flex items-center justify-between text-sm font-medium text-brand">
+          <span>หัวหน้างาน: ขอค่าล่วงเวลาให้ทีม</span><span aria-hidden>→</span>
+        </Link>
+      )}
       <OtRequestClient days={days} mine={mine} today={today} hasActiveBranch={branchId != null} />
     </div>
   );

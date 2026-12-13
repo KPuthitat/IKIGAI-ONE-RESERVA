@@ -24,6 +24,7 @@ import { sendLinePush, isReviewKeyword, notifyReviewInviteToLineUser, isMemberKe
 import { recordInbound } from "@/lib/inbox";
 import { ingestLineBill, handleBillVerifyPostback } from "@/lib/accounta-line-bill";
 import { getChannelByCode } from "@/lib/messaging-channels";
+import { handleOtBatchPostback } from "@/lib/ot-batch";
 import { handleConfirmPostback, handleGroupMessage, mentionsSelf, otherMentionIds, stripSelfMention } from "@/lib/owl-secretary";
 import { sendLineReply } from "@/lib/line";
 
@@ -218,6 +219,16 @@ export async function POST(req: Request, { params }: { params: { branch: string 
       // นกฮูกเลขา: the confirm / cancel button of a leave / OT / shift-change decision, pressed in the executive group
       if (channel.scope === "platform" && data.startsWith("owl_dec:") && ev.source?.type === "group" && ev.source.groupId) {
         const reply = handleConfirmPostback({ data, groupId: ev.source.groupId, lineUserId: userId, secret: channel.channel_secret });
+        if (reply) {
+          const msg = [{ type: "text" as const, text: reply }];
+          const r = ev.replyToken ? await sendLineReply(channel.channel_token, ev.replyToken, msg) : { ok: false };
+          if (!r.ok) await sendLinePush(channel.channel_token, { to: ev.source.groupId, messages: msg });
+        }
+        continue;
+      }
+      // Overtime request card (owner 2026-12-13): the approve button, pressed in the staff group
+      if (channel.scope === "platform" && data.startsWith("owl_otb:") && ev.source?.type === "group" && ev.source.groupId) {
+        const reply = handleOtBatchPostback(getDb(), { data, lineUserId: userId, secret: channel.channel_secret });
         if (reply) {
           const msg = [{ type: "text" as const, text: reply }];
           const r = ev.replyToken ? await sendLineReply(channel.channel_token, ev.replyToken, msg) : { ok: false };

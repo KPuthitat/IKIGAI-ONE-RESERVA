@@ -105,13 +105,13 @@ export default function OtRequestClient({ days, mine, today, hasActiveBranch }: 
           {rel && rel.state !== "none" && !closed && (
             <div className={`rounded-xl border px-3 py-2 text-sm ${rel.state === "open" ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-amber-300 bg-amber-50 text-amber-900"}`}>
               <div className="font-semibold">
-                {rel.state === "open" ? `ระบบแนะนำให้ OT วันนี้${rel.slots != null ? ` ได้ ${rel.slots} คน` : ""} · ว่างอีก ${rel.left ?? "—"} ที่`
-                  : rel.state === "full" ? `ระบบแนะนำให้ OT วันนี้${rel.slots != null ? ` ได้ ${rel.slots} คน` : ""} · ตอนนี้ครบแล้ว`
-                  : "ค่าตอบแทนใช้ครบตามงบประมาณประจำเดือนแล้ว — ระบบแนะนำให้ OT เท่าที่จำเป็น"}
+                {rel.state === "open" ? `ระบบแนะนำให้ทำงานล่วงเวลา วันนี้${rel.slots != null ? ` ได้ ${rel.slots} คน` : ""} · ว่างอีก ${rel.left ?? "—"} ที่`
+                  : rel.state === "full" ? `ระบบแนะนำให้ทำงานล่วงเวลา วันนี้${rel.slots != null ? ` ได้ ${rel.slots} คน` : ""} · ตอนนี้ครบแล้ว`
+                  : "ค่าตอบแทนใช้ครบตามงบประมาณประจำเดือนแล้ว — ระบบแนะนำให้ทำงานล่วงเวลา เท่าที่จำเป็น"}
               </div>
               <div className="text-xs opacity-90">
                 {rel.state === "open" ? `มีคนขอแล้ว ${rel.taken} คน · ขอก่อนได้ก่อน (ต้องให้หัวหน้าอนุมัติ)`
-                  : `เป็นคำแนะนำ ไม่ได้ห้าม — ถ้าจำเป็นต้องมี OT ขอได้เลย ผู้บริหารจะพิจารณาให้${rel.taken ? ` (มีคนขอแล้ว ${rel.taken} คน)` : ""}`}
+                  : `เป็นคำแนะนำ ไม่ได้ห้าม — ถ้าจำเป็นต้องทำงานล่วงเวลา ขอได้เลย ผู้บริหารจะพิจารณาให้${rel.taken ? ` (มีคนขอแล้ว ${rel.taken} คน)` : ""}`}
               </div>
             </div>
           )}
@@ -166,7 +166,7 @@ export default function OtRequestClient({ days, mine, today, hasActiveBranch }: 
             </div>
           )}
           <ActionBar>
-            <button type="button" disabled={!canSubmit} onClick={submit} className="btn-primary">{busy ? "กำลังส่ง…" : "ส่งคำขอ OT"}</button>
+            <button type="button" disabled={!canSubmit} onClick={submit} className="btn-primary">{busy ? "กำลังส่ง…" : "ส่งคำขอค่าล่วงเวลา"}</button>
           </ActionBar>
         </>)}
       </div>
