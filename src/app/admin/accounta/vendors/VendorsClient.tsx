@@ -310,7 +310,7 @@ export default function VendorsClient({ initialVendors, initialGroups, initialMe
                       {v.name}
                       {!!v.line_group_id && (
                         <span title="ผูกกลุ่มไลน์แล้ว — ใบสั่งซื้อจะแจ้งเข้ากลุ่มของซัพพลายเออร์รายนี้" aria-label="ผูกกลุ่มไลน์แล้ว" className="inline-flex items-center gap-1 rounded-full bg-[#06C755] px-1.5 py-px text-[10px] font-semibold text-white">
-                          <LineLogo size={14} className="bg-white/25" />
+                          <LineLogo size={14} onGreen />
                           LINE
                         </span>
                       )}
