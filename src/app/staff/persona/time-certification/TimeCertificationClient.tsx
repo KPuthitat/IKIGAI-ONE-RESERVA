@@ -283,10 +283,10 @@ export default function TimeCertificationClient({
       {/* ── Form modal (rendered inline) ── */}
       {form && (
         <div className="card space-y-3 border-l-4 border-amber-400">
-          <h2 className="font-bold text-slate-800 text-sm">
+          <h2 className="font-bold text-slate-800 text-lg">
             {t("staff.persona.timeCert.formTitle")}
           </h2>
-          <div className="text-xs text-slate-600">
+          <div className="text-sm text-slate-600">
             {t("staff.persona.timeCert.originalLabel")}:{" "}
             <span className="font-mono font-bold">{bkkDisplay(form.originalTs)}</span>
           </div>
@@ -302,7 +302,7 @@ export default function TimeCertificationClient({
           <div>
             <label className="label">{t("staff.persona.timeCert.reasonLabel")}</label>
             <textarea
-              className="input text-sm"
+              className="input text-base"
               rows={3}
               maxLength={500}
               placeholder={t("staff.persona.timeCert.reasonPlaceholder")}
@@ -315,7 +315,7 @@ export default function TimeCertificationClient({
               type="button"
               onClick={() => setForm(null)}
               disabled={busy}
-              className="btn-secondary flex-1 text-sm"
+              className="btn-secondary flex-1 text-base py-3"
             >
               {t("common.cancel")}
             </button>
@@ -323,7 +323,7 @@ export default function TimeCertificationClient({
               type="button"
               onClick={submit}
               disabled={busy}
-              className="btn-primary flex-1 text-sm"
+              className="btn-primary flex-1 text-base py-3"
             >
               {busy ? t("common.submitting") : t("staff.persona.timeCert.submit")}
             </button>
@@ -332,11 +332,24 @@ export default function TimeCertificationClient({
       )}
 
       {msg && (
-        <div className={`text-sm text-center ${
-          msg.kind === "ok" ? "text-emerald-700" : "text-rose-600"
-        }`}>
-          {msg.kind === "ok" ? "✓ " : "✗ "}
-          {msg.text}
+        <div
+          role="alert"
+          ref={(el) => { if (el) el.scrollIntoView({ block: "nearest", behavior: "smooth" }); }}
+          className={`flex items-start gap-3 rounded-2xl border px-4 py-3.5 shadow-sm ${
+            msg.kind === "ok"
+              ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+              : "bg-rose-50 border-rose-200 text-rose-800"
+          }`}
+        >
+          <span
+            className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-base font-bold text-white ${
+              msg.kind === "ok" ? "bg-emerald-500" : "bg-rose-500"
+            }`}
+            aria-hidden="true"
+          >
+            {msg.kind === "ok" ? "✓" : "!"}
+          </span>
+          <p className="min-w-0 flex-1 text-base font-semibold leading-relaxed">{msg.text}</p>
         </div>
       )}
 
@@ -361,7 +374,7 @@ export default function TimeCertificationClient({
       {/* ── Forgot to clock in/out — file a NEW punch (owner 2026-06-08) ── */}
       <div className="card space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="font-bold text-slate-800 text-sm">ลืมลงเวลาเข้า/ออก?</h2>
+          <h2 className="font-bold text-slate-800 text-lg">ลืมลงเวลาเข้า/ออก?</h2>
           {!missingForm && (
             <button
               type="button"
@@ -390,14 +403,14 @@ export default function TimeCertificationClient({
                   }`}>
                     {dayInfo.missing === "in" ? "ลืมลงเวลาเข้า" : "ลืมลงเวลาออก"}
                   </div>
-                  <p className="text-[11px] text-slate-500 leading-relaxed mt-1.5">
+                  <p className="text-sm text-slate-500 leading-relaxed mt-2">
                     {dayInfo.missing === "in"
                       ? "รับรองเวลาเข้าแล้วมีผลทันที กลับไปกดออกงานได้เลย — ระบบบันทึกไว้เป็นประวัติการลงเวลาที่ไม่เหมาะสม"
                       : "ใส่เวลาออกจริง เหตุผล แล้วรับทราบหนังสือเตือนด้านล่าง จึงจะกดเข้างานวันนี้ได้ — เมื่อแอดมินอนุมัติเวลาออก ระบบจะคำนวณเงินเดือนให้"}
                   </p>
                 </>
               ) : (
-                <div className="py-2 px-3 rounded-lg text-xs bg-amber-50 text-amber-800 border border-amber-200 leading-relaxed">
+                <div className="py-2.5 px-3 rounded-xl text-sm bg-amber-50 text-amber-800 border border-amber-200 leading-relaxed">
                   วันนี้ลงเวลาครบทั้งเข้า-ออกแล้ว — ถ้าเวลาผิด ให้ใช้ “แก้ไขเวลา” ที่รายการด้านล่าง
                 </div>
               )}
@@ -428,7 +441,7 @@ export default function TimeCertificationClient({
             <div>
               <label className="label">{t("staff.persona.timeCert.reasonLabel")}</label>
               <textarea
-                className="input text-sm"
+                className="input text-base"
                 rows={2}
                 maxLength={500}
                 placeholder={t("staff.persona.timeCert.reasonPlaceholder")}
@@ -460,7 +473,7 @@ export default function TimeCertificationClient({
                 type="button"
                 onClick={() => { setMissingForm(null); setAckChecked(false); setAckPin(""); }}
                 disabled={busy}
-                className="btn-secondary flex-1 text-sm"
+                className="btn-secondary flex-1 text-base py-3"
               >
                 {t("common.cancel")}
               </button>
@@ -468,7 +481,7 @@ export default function TimeCertificationClient({
                 type="button"
                 onClick={submitMissing}
                 disabled={busy || !dayInfo.missing}
-                className="btn-primary flex-1 text-sm disabled:opacity-50"
+                className="btn-primary flex-1 text-base py-3 disabled:opacity-50"
               >
                 {busy ? t("common.submitting") : t("staff.persona.timeCert.submit")}
               </button>
@@ -476,7 +489,7 @@ export default function TimeCertificationClient({
           </div>
           );
         })() : (
-          <p className="text-[11px] text-slate-400 leading-relaxed">
+          <p className="text-sm text-slate-500 leading-relaxed">
             ลืมกดเข้า? รับรองเวลาเข้าได้เลย ระบบบันทึกทันทีแล้วกลับไปกดออกงานต่อได้ —
             ส่วนการลืมกดออก ต้องรับทราบหนังสือเตือนด้วย PIN จึงจะกดเข้างานวันถัดไปได้ และแอดมินจะอนุมัติเวลาออก — ทุกครั้งจะถูกบันทึกเป็นประวัติการลงเวลาที่ไม่เหมาะสม
           </p>
