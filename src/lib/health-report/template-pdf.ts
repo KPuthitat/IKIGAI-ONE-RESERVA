@@ -91,7 +91,7 @@ export function templatePages(report: Report, images: TemplateImages = {}): Temp
       puts.push({ id: `exam${i}`, text: c?.text ?? "-", color: abnormal(c) ? RED : undefined });
     });
     puts.push({ id: "bmiValue", text: bmiVal != null ? bmiVal.toFixed(1) : "-" }, { id: "bmiText", text: bmiVal != null ? bmiCategory(bmiVal) : "-" });
-    puts.push({ id: "summary", text: bullets(...g.lines) });
+    puts.push({ id: "summary", text: bullets(...(g.note?.summary ? [g.note.summary] : g.lines)) });   // the doctor's wording when written, like every other section
     add(3, puts);
   }
   if (cbc) {

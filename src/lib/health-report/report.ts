@@ -102,9 +102,10 @@ export function buildReport(d: ReportData, allItems: DbItem[], texts: Texts, tod
     if (s.key === "audio" && lines[0] && /ลดลง/.test(lines[0])) abnormal.push({ section: s.th, name: "Audiometry", value: lines[0].replace(/การได้ยินของหู(ขวา|ซ้าย)ปกติ( \/ )?/g, "").replace(/ \/ $/, ""), word: "ลดลง" });
     if (s.key === "general") {
       const b = bmi(num(currentVals.get("WEIGHT")), num(currentVals.get("HEIGHT")));
-      if (b != null) lines.push(`ดัชนีมวลกาย ${b.toFixed(1)} กก./ตร.ม. — ${bmiCategory(b)}`);
       const pe = physicalExamSentence(items.filter((i) => i.code.startsWith("EX_")).map((i) => currentVals.get(i.code)), b, num(currentVals.get("BP_SYS")), num(currentVals.get("BP_DIA")), num(currentVals.get("PULSE")));
+      // the physical-exam sentence already states the BMI and its band — a second BMI line only when there is no sentence (owner 2026-12-14: "ซ้ำกัน")
       if (pe) lines.unshift(pe);
+      else if (b != null) lines.push(`ดัชนีมวลกาย ${b.toFixed(1)} กก./ตร.ม. — ${bmiCategory(b)}`);
     }
     if (s.key === "pft") {
       const sp = interpretSpirometry({ age, fvcPct: num(currentVals.get("FVC_PCT")), fev1Pct: num(currentVals.get("FEV1_PCT")), ratio: num(currentVals.get("FEV1FVC_MEAS")) });
