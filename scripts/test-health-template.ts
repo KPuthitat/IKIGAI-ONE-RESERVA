@@ -133,6 +133,10 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   if (process.env.SHOW_DRAFTS) console.log(JSON.stringify(drafts, null, 1));
   ok("a draft for every section with a result, both boxes filled", drafts.length > 0 && drafts.every((d) => d.summary.trim() && d.recommendation.trim()));
   ok("drafts are plain numbered lists, no dashes", drafts.every((d) => !/^- /m.test(d.summary) && !/^- /m.test(d.recommendation)));
+  const ov = AN.draftOverall(drafts);
+  if (process.env.SHOW_DRAFTS) console.log(JSON.stringify(ov, null, 1));
+  ok("the overall page lists the findings, the advice once each, ends with fitness for work, and sets a verdict", ov.summary.includes("อ้วน") && /ทำงานได้ตามปกติ$/.test(ov.recommendation) && ov.verdict === "follow_up");
+  ok("an all-normal person gets one plain overall line and the normal verdict", AN.draftOverall([{ section: "cbc", summary: "1. เม็ดเลือดแดง: ปกติ\n2. เม็ดเลือดขาว: ปกติ\n3. เกล็ดเลือด: ปกติ", recommendation: "ผลอยู่ในเกณฑ์ปกติ ดูแลสุขภาพต่อเนื่อง และตรวจสุขภาพประจำปีตามรอบ" }]).verdict === "normal");
   const anaemic = AN.draftSectionNotes({ ...rep, sections: [{ ...rep.sections.find((x) => x.key === "cbc")!, note: null, lines: AS.autoProblems("cbc", [rw("HB", "11.6", "low"), rw("MCV", "79.4", "low")], "F") }] });
   ok("anaemia with small cells gets iron and thalassaemia advice", anaemic.length === 1 && /ธาตุเหล็ก/.test(anaemic[0].recommendation) && /ธาลัสซีเมีย/.test(anaemic[0].recommendation));
 

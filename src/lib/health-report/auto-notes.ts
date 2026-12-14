@@ -115,3 +115,33 @@ export function draftSectionNotes(report: Report): DraftNote[] {
   }
   return out;
 }
+
+/** The doctor's overall page (หน้า 18) from the section drafts: every finding that is not normal, the advice once each,
+ *  and the verdict (owner 2026-12-14: "หน้าว่างนี้เอาไว้ลง ความเห็นแพทย์ภาพรวม สรุปทุกรายการตรวจ"). */
+export function draftOverall(notes: DraftNote[]): { summary: string; recommendation: string; verdict: "normal" | "follow_up" | "abnormal" } {
+  const finds: string[] = [];
+  const recs: string[] = [];
+  const isNormal = (l: string) => /:\s*ปกติ$|^ผลอยู่ในเกณฑ์ปกติ|อยู่ในเกณฑ์ปกติ$|^ผลตรวจ.*ปกติ$|ไม่พบพยาธิสภาพ|^ไม่พบเชื้อ|^มีภูมิคุ้มกัน|ไม่ได้มารับการตรวจ|ไม่ได้ตรวจ/.test(l);
+  for (const n of notes) {
+    for (const raw of n.summary.split("\n").map(strip).filter(Boolean)) {
+      let l = raw;
+      if (n.section === "general") {
+        const bmiM = l.match(/ดัชนีมวลกาย ([\d.]+) กิโลกรัมต่อตารางเมตร (น้ำหนักน้อยกว่าเกณฑ์|น้ำหนักเกินเกณฑ์|อยู่ในเกณฑ์อ้วนระดับ \d)/);
+        if (bmiM) finds.push(`${bmiM[2].replace("อยู่ในเกณฑ์", "")} ดัชนีมวลกาย ${bmiM[1]}`);
+        const bp = l.match(/ความดันโลหิต(ค่อนข้างสูง|สูงระดับ \d|สูงมาก)/); if (bp) finds.push(bp[0]);
+        const pr = l.match(/ชีพจร(เร็ว|ช้า)กว่าปกติ/); if (pr) finds.push(pr[0]);
+        if (/ผิดปกติบางระบบ/.test(l)) finds.push("ตรวจร่างกายพบความผิดปกติบางระบบ");
+        continue;
+      }
+      if (isNormal(l)) continue;
+      l = l.replace(/^(เม็ดเลือดแดง|เม็ดเลือดขาว|เกล็ดเลือด):\s*/, "$1 ").split(/ ควร| เสี่ยงต่อ/)[0].trim();
+      if (l && !finds.includes(l)) finds.push(l);
+    }
+    for (const r of n.recommendation.split("\n").map(strip).filter(Boolean)) if (!/^ผลอยู่ในเกณฑ์ปกติ|^ไม่ได้รับการตรวจ/.test(r) && !recs.includes(r)) recs.push(r);
+  }
+  const all = finds.join(" ") + " " + recs.join(" ");
+  const verdict = !finds.length ? "normal" : /พบแพทย์ภายใน|ระดับเบาหวาน|สูงมาก|สูงระดับ 2|พบเชื้อไวรัสตับอักเสบบี(?!.*ไม่)/.test(all) ? "abnormal" : "follow_up";
+  const summary = finds.length ? numbered(finds) : "ผลการตรวจสุขภาพโดยรวมอยู่ในเกณฑ์ปกติ";
+  recs.push(recs.length ? "ทำงานได้ตามปกติ" : "ดูแลสุขภาพต่อเนื่อง และตรวจสุขภาพประจำปีตามรอบ ทำงานได้ตามปกติ");
+  return { summary, recommendation: numbered(recs), verdict };
+}
