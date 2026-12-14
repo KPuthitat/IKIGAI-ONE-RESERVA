@@ -84,7 +84,7 @@ export function autoProblems(key: string, rows: RRow[], sex: "M" | "F" | null): 
     else if (lo(fbs)) out.push(`น้ำตาลในเลือดต่ำกว่าปกติเล็กน้อย (${fbs!.text}) อาจเกิดจากอดอาหารนาน`);
     if (hi(v.get("CHOL"))) out.push(`ไขมันในเลือดสูง (คอเลสเตอรอล ${val("CHOL")})`);
     const ldl = v.get("LDL");
-    if (hi(ldl)) out.push(ldl!.num != null && ldl!.num >= 160 ? `ไขมันไม่ดีในเลือดสูง (${ldl!.text})` : `ไขมันไม่ดีในเลือดสูงเล็กน้อย (${ldl!.text})`);
+    if (hi(ldl)) out.push(ldl!.num != null && ldl!.num >= 160 ? `ไขมันชนิดไม่ดีในเลือดสูง (${ldl!.text})` : `ไขมันชนิดไม่ดีในเลือดสูงเล็กน้อย (${ldl!.text})`);
     if (hi(v.get("TG"))) out.push(`ไตรกลีเซอไรด์ในเลือดสูง (${val("TG")}) ควรลดของหวาน ของทอด และเครื่องดื่มแอลกอฮอล์`);
     if (lo(v.get("HDL"))) out.push(`ไขมันดีในเลือดต่ำ (${val("HDL")}) ควรออกกำลังกายสม่ำเสมอ`);
     if (hi(v.get("URIC"))) out.push(`กรดยูริกในเลือดสูง (${val("URIC")}) เสี่ยงต่อโรคเกาต์ ควรลดเครื่องในสัตว์ ยอดผัก และดื่มน้ำมากขึ้น`);
