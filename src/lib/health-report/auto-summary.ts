@@ -69,8 +69,10 @@ export function autoProblems(key: string, rows: RRow[], sex: "M" | "F" | null): 
     if (grade("UA_PRO")) out.push(`พบโปรตีนในปัสสาวะ (${grade("UA_PRO")}) ควรตรวจซ้ำ`);
     if (grade("UA_GLU")) out.push(`พบน้ำตาลในปัสสาวะ (${grade("UA_GLU")}) ควรตรวจระดับน้ำตาลในเลือดเพิ่ม`);
     if (grade("UA_KET")) out.push(`พบสารคีโตนในปัสสาวะ (${grade("UA_KET")}) พบได้เมื่ออดอาหารนานหรือดื่มน้ำน้อย`);
-    if (grade("UA_BIL")) out.push(`พบสารบิลิรูบินในปัสสาวะ (${grade("UA_BIL")}) ควรตรวจการทำงานของตับเพิ่ม`);
-    if (off(v.get("UA_URO"))) out.push("สารยูโรบิลิโนเจนในปัสสาวะสูงกว่าปกติ ควรตรวจการทำงานของตับเพิ่ม");
+    if (grade("UA_BIL")) out.push(`พบสารบิลิรูบินในปัสสาวะเล็กน้อย (${grade("UA_BIL")}) อาจเป็นผลบวกปลอมจากแถบตรวจ`);   // owner 2026-12-14: often a false positive of the strip; advice, no repeat test
+    // urobilinogen up to 17 µmol/L (1 mg/dL) is normal — a "+1 (8.6 umol/L)" from the strip reader is not a finding (owner 2026-12-14)
+    const uro = v.get("UA_URO"); const uroUmol = uro ? Number((uro.text.match(/([\d.]+)\s*umo\s*l/i) ?? [])[1]) : NaN;
+    if (off(uro) && !(Number.isFinite(uroUmol) && uroUmol <= 17)) out.push(`สารยูโรบิลิโนเจนในปัสสาวะสูงกว่าปกติเล็กน้อย (${uro!.text})`);
     if (hi(v.get("UA_SG"))) out.push("ปัสสาวะเข้มข้นกว่าปกติ ควรดื่มน้ำมากขึ้น");
     return out.length ? numbered(out) : ["ผลตรวจปัสสาวะอยู่ในเกณฑ์ปกติ"];
   }
