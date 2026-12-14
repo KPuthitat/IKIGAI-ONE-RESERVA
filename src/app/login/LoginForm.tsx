@@ -4,6 +4,7 @@ import { startAuthentication } from "@simplewebauthn/browser";
 import { useRouter } from "next/navigation";
 import { apiUrl } from "@/lib/url";
 import { useLang } from "@/lib/LangProvider";
+import LineLogo from "@/app/components/LineLogo";
 
 export default function LoginForm({
   next,
@@ -240,7 +241,7 @@ export default function LoginForm({
             <div>
               <a href={lineStartUrl}
                 className="flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-full bg-[#06C755] px-4 py-3 text-sm font-bold text-white transition-opacity hover:opacity-90">
-                <span aria-hidden className="rounded-md bg-white/20 px-1.5 py-0.5 text-[11px] font-extrabold tracking-wide">LINE</span>
+                <LineLogo size={24} onGreen />
                 เข้าสู่ระบบด้วย LINE
               </a>
               <p className="mt-1 text-center text-[11px] leading-snug text-slate-400">บนคอมจะแสดง QR ให้สแกน · ไม่ต้องจำรหัส (บัญชีที่ผูก LINE ไว้แล้ว)</p>
