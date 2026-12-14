@@ -148,8 +148,8 @@ export function priorMissingOutDay(
   return prevDate;
 }
 
-/** EVERY earlier working day (any branch, the last `lookbackDays`) whose clock-in has no clock-out after it (owner 2026-12-14: no clock-in the next day "in every
- *  case" until the time is certified). Pairing is by order of the punches, not by the roster: an in followed by an out — even the next morning (a night shift) —
+/** The person's MOST RECENT earlier working day (any branch; days off have no punches and are skipped) when its clock-in has no clock-out after it (owner 2026-12-14:
+ *  no clock-in the next working day "in every case" until the time is certified; a day off in between does not matter). Older lapses are not re-opened. Pairing is by order of the punches, not by the roster: an in followed by an out — even the next morning (a night shift) —
  *  is paired; an in followed by another in, or by nothing, is not. Today's own punches are never a lapse. */
 export function priorUnpairedInDays(userId: number, todayBkk: string, lookbackDays = 60): Array<{ workDate: string; branchId: number }> {
   const db = getDb();
@@ -158,11 +158,13 @@ export function priorUnpairedInDays(userId: number, todayBkk: string, lookbackDa
   const rows = db.prepare("SELECT type, ts, branch_id FROM time_entries WHERE user_id = ? AND ts >= ? ORDER BY ts, id").all(userId, since) as Array<{ type: "in" | "out"; ts: string; branch_id: number | null }>;
   const out: Array<{ workDate: string; branchId: number }> = [];
   const seen = new Set<string>();
+  let latest = "";
+  for (const r of rows) if (r.type === "in" && bkkDate(r.ts) < todayBkk && bkkDate(r.ts) > latest) latest = bkkDate(r.ts);
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
     if (r.type !== "in" || r.branch_id == null) continue;
     const workDate = bkkDate(r.ts);
-    if (workDate >= todayBkk) continue;
+    if (workDate >= todayBkk || workDate !== latest) continue;
     const next = rows[i + 1];
     if (next && next.type === "out") continue;
     // a night shift still running (its clock-out is due tomorrow morning) is not a lapse
