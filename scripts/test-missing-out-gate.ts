@@ -125,6 +125,15 @@ process.env.DATABASE_PATH = TMP;
   punch(old, "in", "2026-10-20", "11:00");                                  // an old lapse …
   punch(old, "in", "2026-11-03", "11:00"); db.prepare("INSERT INTO time_entries (user_id, branch_id, type, ts) VALUES (?,?,'out',?)").run(old, br, new Date("2026-11-03T21:00:00+07:00").toISOString());   // … then a normal, paired working day
   ok("only the latest working day counts: an older lapse followed by a normal day does not re-block", M.missingOutClockInGate(old, br, "2026-11-05") === null);
+  // punches alternate across branches: an unclosed clock-in today at another branch blocks a clock-in here
+  const AF = await import("../src/lib/attendance-flags");
+  const rot = mkUser("rot", "โรเทต");
+  db.prepare("INSERT INTO time_entries (user_id, branch_id, type, ts) VALUES (?,?,'in',?)").run(rot, br2, new Date("2026-11-05T09:00:00+07:00").toISOString());
+  const els = AF.clockedInElsewhere(rot, br, "2026-11-05");
+  ok("clocked in at another branch today and not out → no clock-in here", !!els && els.branchId === br2 && els.branchName === "HYPO");
+  ok("the same branch is the 'already clocked in' case, not this rule", AF.clockedInElsewhere(rot, br2, "2026-11-05") === null);
+  db.prepare("INSERT INTO time_entries (user_id, branch_id, type, ts) VALUES (?,?,'out',?)").run(rot, br2, new Date("2026-11-05T12:00:00+07:00").toISOString());
+  ok("clocked out there → free to clock in at another branch", AF.clockedInElsewhere(rot, br, "2026-11-05") === null);
   console.log(`\n${failed === 0 ? "✓ ALL PASS" : "✗ FAILURES"} — ${passed} passed, ${failed} failed`);
   cleanup();
   process.exit(failed === 0 ? 0 : 1);

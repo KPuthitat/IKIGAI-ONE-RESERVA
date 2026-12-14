@@ -288,3 +288,14 @@ export function listAttendanceFlagsForUser(userId: number, limit = 20): Attendan
     ORDER BY created_at DESC LIMIT ?
   `).all(userId, limit) as AttendanceFlagRow[];
 }
+
+/** Punches alternate in → out → in across ALL branches (owner 2026-12-14): the branch (name) where the person's latest punch of this Bangkok day is a clock-IN that was never
+ *  closed, when that is NOT the branch they are clocking in at now — they must have a clock-out there (certify it) before clocking in anywhere else. Null = free to clock in. */
+export function clockedInElsewhere(userId: number, clockBranchId: number, todayBkk: string): { branchId: number; branchName: string | null } | null {
+  const [s, e] = dayRangeIso(todayBkk);
+  const last = getDb().prepare(`
+    SELECT e.type, e.branch_id, b.name AS branch_name FROM time_entries e LEFT JOIN branches b ON b.id = e.branch_id
+    WHERE e.user_id = ? AND e.ts >= ? AND e.ts <= ? ORDER BY e.ts DESC, e.id DESC LIMIT 1
+  `).get(userId, s, e) as { type: "in" | "out"; branch_id: number | null; branch_name: string | null } | undefined;
+  return last && last.type === "in" && last.branch_id != null && last.branch_id !== clockBranchId ? { branchId: last.branch_id, branchName: last.branch_name } : null;
+}
