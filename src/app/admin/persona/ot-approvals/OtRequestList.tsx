@@ -92,7 +92,7 @@ export default function OtRequestList({ rows, summary, isExec, onChanged }: { ro
     <div className="space-y-3">
       <div>
         <h1 className="text-2xl font-bold text-slate-800">อนุมัติการทำงานล่วงเวลา</h1>
-        <p className="text-sm text-slate-500">คำขอจากหัวหน้างานและพนักงาน — อนุมัติแล้วระบบนำไปคิดค่าล่วงเวลาตามเวลาที่ออกงานจริง</p>
+        <p className="text-sm text-slate-500">คำขอจากหัวหน้างานและพนักงาน — อนุมัติแล้วระบบคิดค่าล่วงเวลาถึงเวลาที่ขอเท่านั้น (ออกงานก่อนเวลาที่ขอ คิดตามเวลาจริง)</p>
       </div>
 
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">

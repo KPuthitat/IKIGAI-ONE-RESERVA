@@ -682,9 +682,9 @@ function computeSvcClampedMinutesByDay(
       for (const sh of shifts) {
         const sched = candidates.length ? pickScheduled(candidates, sh) : null;
         // OT extends the cap past the scheduled end only when rostered + approved.
-        // an approved request is permission, not a cap (owner 2026-12-13): the window follows the real clock-out, like payroll
+        // the window extends only up to the time ordered, like payroll (owner 2026-12-14)
         const otUntilTs = (sched && reqUntil && /^\d{2}:\d{2}$/.test(reqUntil))
-          ? sh.endTs
+          ? new Date(`${date}T${reqUntil}:00+07:00`).toISOString()
           : null;
         const g = applyPtGrace(
           { startTs: sh.startTs, endTs: sh.endTs }, sched, otUntilTs, null,

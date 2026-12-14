@@ -1304,9 +1304,9 @@ export function computeLineForEmployee(args: {
     let otUntilTs: string | null = null;
     let otFromTs: string | null = null;
     if (sched && lateApproved) {
-      // An approved request is permission to work late, not a cap (owner 2026-12-13): ask 30 minutes, work 45 → 45 are paid. Only a time the admin
-      // typed by hand in the day's breakdown (ov.ot_until) still limits the day.
-      otUntilTs = ov?.ot_until ? new Date(`${shiftDate}T${reqUntil}:00+07:00`).toISOString() : s.endTs;
+      // Overtime is paid only up to the time the employer ordered (owner 2026-12-14: asked until 21:30, clocked out 21:45 → 30 minutes; the 15 minutes
+      // beyond the request are not overtime). Clocking out earlier than the request pays the real time.
+      otUntilTs = new Date(`${shiftDate}T${reqUntil}:00+07:00`).toISOString();
     }
     if (sched && earlyApproved) {
       otFromTs = new Date(`${shiftDate}T${reqFrom}:00+07:00`).toISOString();
