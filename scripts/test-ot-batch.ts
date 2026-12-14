@@ -25,6 +25,15 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
 
   ok("super admin may file", B.canFileOtBatch({ id: boss, role: "super_admin" }, branch));
   ok("plain staff may not", !B.canFileOtBatch({ id: a, role: "staff" }, branch));
+  // a deputy files in the supervisor's place for the days they are appointed
+  const T = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10), plus = (n: number) => new Date(Date.parse(`${T}T00:00:00Z`) + n * 86400_000).toISOString().slice(0, 10);
+  db.prepare("INSERT INTO ot_filers (branch_id, user_id, from_date, to_date, added_by) VALUES (?,?,?,?,?)").run(branch, a, plus(1), plus(2), boss);
+  ok("a deputy appointed for tomorrow cannot file today", !B.canFileOtBatch({ id: a, role: "staff" }, branch));
+  db.prepare("UPDATE ot_filers SET from_date = ?, to_date = ? WHERE user_id = ?").run(T, plus(1), a);
+  ok("…but can on an appointed day", B.canFileOtBatch({ id: a, role: "staff" }, branch) && !B.isPrimaryOtFiler({ id: a, role: "staff" }, branch));
+  ok("a deputy is not a primary filer (cannot appoint others)", !B.isPrimaryOtFiler({ id: a, role: "staff" }, branch) && B.listOtDeputies(branch).length === 1);
+  db.prepare("UPDATE ot_filers SET to_date = ? WHERE user_id = ?").run(plus(-1), a);
+  ok("an expired appointment no longer lets them file", !B.canFileOtBatch({ id: a, role: "staff" }, branch) && B.listOtDeputies(branch).length === 0);
 
   const r = B.fileOtBatch(db, { branchId: branch, filedBy: boss, workDate: D, groups: [{ minutes: 60, userIds: [a] }, { minutes: 30, userIds: [b, c] }] });
   ok("filed", r.ok);
