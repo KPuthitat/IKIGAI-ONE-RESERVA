@@ -579,8 +579,8 @@ export default function ShiftCloseForm({
             sales / channels — show what the drawer should hold so the cash count can be checked. */}
         {filesOwnIncome && (
           <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 space-y-1 text-sm">
-            <div className="font-bold text-sky-800">ยอดขายและช่องทางรับเงิน ระบบดึงจากไฟล์ HIS ให้อัตโนมัติ</div>
-            <p className="text-[11px] text-sky-700">ไม่ต้องกรอกยอดขายหรือแยกช่องทาง — กรอกเฉพาะเงินสดที่นับได้ในลิ้นชักและเช็กลิสต์</p>
+            <div className="font-bold text-sky-800">เทียบเงินสดกับใบเสร็จจากไฟล์ HIS</div>
+            <p className="text-[11px] text-sky-700">กรอกยอดขายและแยกช่องทางตามปกติ ถ้านำเข้าไฟล์ HIS ของวันนั้นแล้ว ระบบใช้ยอดจากไฟล์แทนให้เอง ไม่นับซ้ำ</p>
             {clinicCash && clinicCash.receipts > 0 ? (
               <div className="flex justify-between border-t border-sky-200 pt-1 mt-1">
                 <span className="text-slate-700">เงินสดที่ควรมีตามใบเสร็จวันนี้ ({clinicCash.receipts} ใบ)</span>
