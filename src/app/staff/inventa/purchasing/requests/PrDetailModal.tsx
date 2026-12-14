@@ -11,6 +11,7 @@ import PurchaseFlowChart from "@/app/components/PurchaseFlowChart";
 import TrackLinkButton from "@/app/components/TrackLinkButton";
 import QuoteCompare from "@/app/components/QuoteCompare";
 import ImportModal from "./ImportModal";
+import NextStepBar from "./NextStepBar";
 import ApproverAssign from "./ApproverAssign";
 import PayAccountPicker, { acctLabel, type PayAcct } from "./PayAccountPicker";
 import { PAY_TERMS, type PayTerms } from "@/lib/pay-terms";
@@ -82,6 +83,7 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
         </div>
 
         <div className="px-6 py-4 space-y-4 text-sm">
+          <NextStepBar prId={pr.id} status={st} view={view} />
           {d.flow && <PurchaseFlowChart flow={d.flow} />}
           {d.flow && <TrackLinkButton prId={pr.id} />}
           {view === "pr" && <QuoteCompare key={pr.id} scope="pr" refId={pr.id} onChanged={load} />}
@@ -280,7 +282,7 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
 }
 
 /** The PO as a document: open the PDF, the vendor's copy (no prices), copy the link, or push it to the vendor's LINE group (owner 2026-12-11 — what the old INVENTA order page did). */
-function PoDocActions({ prId, poNo, share, canSend, busy, act, terms, creditDays, accounts, canAddAccount, status }: { prId: number; poNo: string; share: { url: string | null; hasGroup: boolean; sentAt: string | null; payStatus?: string; paidDate?: string | null; payNote?: string | null; payAccountId?: number | null }; canSend: boolean; busy: boolean; act: (b: Record<string, unknown>) => Promise<boolean>; terms: PayTerms | null; creditDays: number | null; accounts: PayAcct[]; canAddAccount: boolean; status: string }) {
+export function PoDocActions({ prId, poNo, share, canSend, busy, act, terms, creditDays, accounts, canAddAccount, status }: { prId: number; poNo: string; share: { url: string | null; hasGroup: boolean; sentAt: string | null; payStatus?: string; paidDate?: string | null; payNote?: string | null; payAccountId?: number | null }; canSend: boolean; busy: boolean; act: (b: Record<string, unknown>) => Promise<boolean>; terms: PayTerms | null; creditDays: number | null; accounts: PayAcct[]; canAddAccount: boolean; status: string }) {
   const [copied, setCopied] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
   const [payDate, setPayDate] = useState(new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10));
@@ -336,14 +338,37 @@ function PoDocActions({ prId, poNo, share, canSend, busy, act, terms, creditDays
           </div>
         ) : terms ? <p className="text-[11px] text-slate-500">ชำระเงินตอนบันทึกรับสินค้า — ที่นั่นเลือกบัญชีและวิธีชำระ</p> : <p className="text-[11px] text-slate-500">เลือกเงื่อนไขชำระเงินให้ตรงกับที่ตกลงกับผู้ขาย</p>}
       </div>
-      <div className="flex flex-wrap gap-2">
-        <a className="btn-secondary text-sm" href={apiUrl(`/api/purchasing/po/${prId}/pdf`)} target="_blank" rel="noopener noreferrer">สร้าง/เปิด PDF (ภายใน มีราคา)</a>
-        {share.url && <a className="btn-secondary text-sm" href={share.url} target="_blank" rel="noopener noreferrer">ดู PDF ฉบับผู้ขาย (ไม่มีราคา)</a>}
-        {share.url && <button type="button" className="btn-secondary text-sm" onClick={copy}>{copied ? "คัดลอกแล้ว ✓" : "คัดลอกลิงก์ส่งผู้ขาย"}</button>}
-        {lineShare && <a className="btn-secondary text-sm" href={lineShare} target="_blank" rel="noopener noreferrer">ส่งต่อทาง LINE</a>}
-        {canSend && share.hasGroup && <button type="button" className="btn-primary text-sm" disabled={busy} onClick={() => window.confirm("ส่งใบสั่งซื้อเข้ากลุ่ม LINE ของผู้ขาย?") && act({ action: "po_send" })}>ส่งเข้ากลุ่ม LINE ผู้ขาย</button>}
+      <div className="grid gap-3 md:grid-cols-2">
+        <section className="space-y-2 rounded-xl border border-slate-200 bg-white p-3" aria-label="เอกสารใบสั่งซื้อ">
+          <h3 className="text-sm font-semibold text-slate-800">เอกสารใบสั่งซื้อ</h3>
+          <a className="flex min-h-[52px] items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2 hover:border-brand hover:bg-slate-50" href={apiUrl(`/api/purchasing/po/${prId}/pdf`)} target="_blank" rel="noopener noreferrer">
+            <span className="min-w-0"><span className="block text-sm font-semibold text-slate-800">ฉบับภายใน</span><span className="block text-xs text-slate-500">แสดงราคา ใช้ภายในองค์กร</span></span>
+            <span className="shrink-0 text-xs font-semibold text-brand">เปิดเอกสาร ›</span>
+          </a>
+          {share.url && (
+            <a className="flex min-h-[52px] items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2 hover:border-brand hover:bg-slate-50" href={share.url} target="_blank" rel="noopener noreferrer">
+              <span className="min-w-0"><span className="block text-sm font-semibold text-slate-800">ฉบับผู้ขาย</span><span className="block text-xs text-slate-500">ไม่แสดงราคา เปิดได้โดยไม่ต้องเข้าสู่ระบบ</span></span>
+              <span className="shrink-0 text-xs font-semibold text-brand">เปิดเอกสาร ›</span>
+            </a>
+          )}
+        </section>
+        <section className="space-y-2 rounded-xl border border-slate-200 bg-white p-3" aria-label="ส่งให้ผู้ขาย">
+          <h3 className="text-sm font-semibold text-slate-800">ส่งให้ผู้ขาย</h3>
+          {canSend && share.hasGroup ? (
+            <button type="button" className="btn-primary min-h-[48px] w-full text-sm" disabled={busy} onClick={() => window.confirm("ยืนยันส่งใบสั่งซื้อเข้ากลุ่ม LINE ของผู้ขาย?") && act({ action: "po_send" })}>
+              {share.sentAt ? "ส่งเข้ากลุ่ม LINE ของผู้ขายอีกครั้ง" : "ส่งเข้ากลุ่ม LINE ของผู้ขาย"}
+            </button>
+          ) : <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">ผู้ขายรายนี้ยังไม่ได้ตั้งกลุ่ม LINE — คัดลอกลิงก์แล้วส่งให้ผู้ขายแทน</p>}
+          {share.url && (
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" className="btn-secondary min-h-[44px] text-sm" onClick={copy}>{copied ? "คัดลอกแล้ว ✓" : "คัดลอกลิงก์"}</button>
+              {lineShare && <a className="btn-secondary flex min-h-[44px] items-center justify-center text-sm" href={lineShare} target="_blank" rel="noopener noreferrer">ส่งต่อทาง LINE</a>}
+            </div>
+          )}
+          {share.sentAt ? <p className="text-xs font-medium text-emerald-700">✓ ส่งเข้ากลุ่ม LINE ของผู้ขายแล้วเมื่อ {share.sentAt}</p> : <p className="text-xs text-slate-500">ยังไม่เคยส่งเข้ากลุ่ม LINE ของผู้ขาย</p>}
+        </section>
       </div>
-      <p className="text-[11px] text-slate-500">ฉบับผู้ขายแสดงเฉพาะรายการ จำนวน และหน่วย ไม่มีราคา เปิดได้โดยไม่ต้องล็อกอิน{share.sentAt ? ` · ส่งเข้ากลุ่ม LINE ผู้ขายแล้วเมื่อ ${share.sentAt}` : ""}{!share.hasGroup ? " · ผู้ขายรายนี้ยังไม่ได้ตั้งกลุ่ม LINE (ตั้งได้ที่ตั้งค่าผู้จำหน่ายใน INVENTA)" : ""}</p>
+      <p className="text-[11px] text-slate-500">ฉบับผู้ขายแสดงเฉพาะรายการ จำนวน และหน่วย ไม่แสดงราคา</p>
     </div>
   );
 }
