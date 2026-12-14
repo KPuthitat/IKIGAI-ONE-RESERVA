@@ -121,7 +121,7 @@ export function draftSectionNotes(report: Report): DraftNote[] {
 export function draftOverall(notes: DraftNote[]): { summary: string; recommendation: string; verdict: "normal" | "follow_up" | "abnormal" } {
   const finds: string[] = [];
   const recs: string[] = [];
-  const isNormal = (l: string) => /:\s*ปกติ$|^ผลอยู่ในเกณฑ์ปกติ|อยู่ในเกณฑ์ปกติ$|^ผลตรวจ.*ปกติ$|ไม่พบพยาธิสภาพ|^ไม่พบเชื้อ|^มีภูมิคุ้มกัน|ไม่ได้มารับการตรวจ|ไม่ได้ตรวจ/.test(l);
+  const isNormal = (l: string) => /:\s*ปกติ$|^ผลอยู่ในเกณฑ์ปกติ|อยู่ในเกณฑ์ปกติ$|^ผลตรวจ.*ปกติ$|ไม่พบพยาธิสภาพ|^ไม่พบเชื้อ|^มีภูมิคุ้มกัน|ไม่ได้มารับการตรวจ|ไม่ได้ตรวจ|ไม่พบเชื้อก่อโรค|no enteropathogenic|ไม่น่ากังวล/i.test(l);
   for (const n of notes) {
     for (const raw of n.summary.split("\n").map(strip).filter(Boolean)) {
       let l = raw;
