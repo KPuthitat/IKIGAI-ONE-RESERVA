@@ -1089,7 +1089,7 @@ function ClockAction({
           <b>วันนี้ท่านออกงานเกินเวลาเลิกงาน — ท่านทำงานล่วงเวลาหรือไม่</b>
           <div className="mt-1 text-xs text-slate-600">
             {otClockOut && <>ออกงานเวลา <b className="text-slate-800">{otClockOut} น.</b>{scheduledEnd && <> · เลิกกะ {scheduledEnd} น.</>}<br /></>}
-            {otCovered ? <>มีคำขอทำงานล่วงเวลาของวันนี้ถึง {otCovered} น. ค่าล่วงเวลาจะจ่ายเมื่อได้รับอนุมัติ ตามเวลาที่ออกงานจริง</> : <>มีคำขอทำงานล่วงเวลาของวันนี้อยู่แล้ว</>}
+            {otCovered ? <>มีคำขอทำงานล่วงเวลาของวันนี้ถึง {otCovered} น. ค่าล่วงเวลาจะจ่ายเมื่อได้รับอนุมัติ โดยนับถึงเวลาที่ขอเท่านั้น</> : <>มีคำขอทำงานล่วงเวลาของวันนี้อยู่แล้ว</>}
           </div>
         </div>
         {otErr && <p className="text-rose-600 text-sm text-center">{otErr}</p>}

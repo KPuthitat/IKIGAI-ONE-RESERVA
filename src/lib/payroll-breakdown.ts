@@ -307,7 +307,7 @@ export function buildLineBreakdown(
     let otUntilTs: string | null = null;
     let otFromTs: string | null = null;
     if (sched && outTs && lateApproved) {
-      otUntilTs = ov?.ot_until ? new Date(`${date}T${reqUntil}:00+07:00`).toISOString() : outTs;   // permission, not a cap (owner 2026-12-13)
+      otUntilTs = new Date(`${date}T${reqUntil}:00+07:00`).toISOString();   // paid only up to the time ordered (owner 2026-12-14)
     }
     if (sched && outTs && earlyApproved) {
       otFromTs = new Date(`${date}T${reqFrom}:00+07:00`).toISOString();

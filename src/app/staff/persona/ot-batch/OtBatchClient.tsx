@@ -81,7 +81,7 @@ export default function OtBatchClient({ people, dates, today, initialRows }: { p
             <h2 className="text-sm font-bold text-slate-800">พนักงานที่ขอทำงานล่วงเวลา</h2>
             <span className="text-xs text-slate-500">มีกะวันนั้น {onShift.length} คน</span>
           </div>
-          <p className="text-xs text-slate-500">เลือกพนักงานแล้วเลือกจำนวนนาที (15 ถึง 120 นาที ทีละ 15) ระบบนับต่อจากเวลาเลิกงานตามตาราง ถ้าทำจริงนานกว่านี้ จ่ายตามเวลาออกงานจริง</p>
+          <p className="text-xs text-slate-500">เลือกพนักงานแล้วเลือกจำนวนนาที (15 ถึง 120 นาที ทีละ 15) ระบบนับต่อจากเวลาเลิกงานตามตาราง ค่าล่วงเวลานับถึงเวลาที่ขอเท่านั้น ถ้าต้องทำเกินให้ขอเพิ่ม</p>
         </div>
 
         <div className="space-y-2">
