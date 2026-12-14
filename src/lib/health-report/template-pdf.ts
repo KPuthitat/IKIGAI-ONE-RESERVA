@@ -17,6 +17,10 @@ const FIELDS = fieldsJson as unknown as Record<string, { fields: Field[] }>;
 export const fieldIds = (page: string): Set<string> | null => (FIELDS[page] ? new Set(FIELDS[page].fields.map((f) => f.id)) : null);
 const ROOT = process.cwd();
 const TPL = (page: string) => path.join(ROOT, "public", "health-report", "template", `${page}.pdf`);
+// The same master pages as 250-dpi pictures (owner 2026-12-14: the vector master — 1.4 MB of paths a page — drew half-finished with odd
+// colours in Safari / Preview). The picture is used when present; the vector page stays as the fallback. Regenerate after a master change:
+// pdftoppm -r 250 -jpeg -jpegopt quality=85 -singlefile public/health-report/template/pNN.pdf public/health-report/template-img/pNN
+const TPL_IMG = (page: string) => path.join(ROOT, "public", "health-report", "template-img", `${page}.jpg`);
 const FONT_REG = path.join(ROOT, "public", "fonts", "LINESeedSansTH-Regular.ttf");
 const FONT_BOLD = path.join(ROOT, "public", "fonts", "LINESeedSansTH-Bold.ttf");
 const INK = "#0A2342", RED = "#B42318";
@@ -100,11 +104,11 @@ export function templatePages(report: Report, images: TemplateImages = {}): Temp
   }
   if (ua) {
     add(6, [...years(), ...cells(ua, ["UA_COLOR", "UA_APPEAR", "UA_SG", "UA_PH", "UA_URO", "UA_BIL", "UA_NIT", "UA_LE", "UA_ERY", "UA_PRO", "UA_GLU", "UA_KET", "UA_RBC", "UA_WBC", "UA_EPI", "UA_CAST", "UA_CRYSTAL", "UA_MUCOUS", "UA_BACT"])]);
-    add(7, [{ id: "summary", text: bullets(ua.note?.summary, ...ua.lines) }]);
+    add(7, [{ id: "summary", text: bullets(...(ua.note?.summary ? [ua.note.summary] : ua.lines)) }]);
   }
   if (chem) {
     add(8, [...years(), ...cells(chem, ["FBS", "HBA1C", "CHOL", "TG", "HDL", "LDL", "BUN", "CREAT", "EGFR", "URIC", "AST", "ALT", "ALP", "TP", "ALB", "GLOB", "TBIL", "DBIL", "IBIL"])]);
-    add(9, [{ id: "summary", text: bullets(chem.note?.summary, ...chem.lines) }]);
+    add(9, [{ id: "summary", text: bullets(...(chem.note?.summary ? [chem.note.summary] : chem.lines)) }]);
   }
   if (audio) {
     // the report keeps right / left of one frequency in one cell ("20 / 25"); the master has a column for each ear
@@ -117,16 +121,16 @@ export function templatePages(report: Report, images: TemplateImages = {}): Temp
         puts.push({ id: `AUD_${f}_${i * 2}`, text: rt || "-", color: bad ? RED : undefined, bold: bad }, { id: `AUD_${f}_${i * 2 + 1}`, text: lt || "-", color: bad ? RED : undefined, bold: bad });
       });
     }
-    puts.push({ id: "summary", text: bullets(audio.note?.summary, ...audio.lines) }, { id: "recommend", text: bullets(audio.note?.recommendation) });
+    puts.push({ id: "summary", text: bullets(...(audio.note?.summary ? [audio.note.summary] : audio.lines)) }, { id: "recommend", text: bullets(audio.note?.recommendation) });
     add(10, puts);
   }
   if (vision) {
     add(11, [...years(), ...cells(vision, ["BINOC", "FAR_BOTH", "FAR_R", "FAR_L", "STEREO", "COLOR", "FAR_VPH", "FAR_LPH", "NEAR_BOTH", "NEAR_R", "NEAR_L", "NEAR_LPH", "VFIELD"].map((k) => `EYE_${k}`)),
-      { id: "summary", text: bullets(vision.note?.summary, ...vision.lines) }, { id: "recommend", text: bullets(vision.note?.recommendation) }]);
+      { id: "summary", text: bullets(...(vision.note?.summary ? [vision.note.summary] : vision.lines)) }, { id: "recommend", text: bullets(vision.note?.recommendation) }]);
   }
   if (pft) {
     add(12, [...years(), ...cells(pft, ["FVC", "FEV1", "FEV1FVC", "FEF"].flatMap((k) => ["MEAS", "PRED", "PCT"].map((m) => `${k}_${m}`))),
-      { id: "summary", text: bullets(pft.note?.summary, ...pft.lines) }, { id: "recommend", text: bullets(pft.note?.recommendation) }]);
+      { id: "summary", text: bullets(...(pft.note?.summary ? [pft.note.summary] : pft.lines)) }, { id: "recommend", text: bullets(pft.note?.recommendation) }]);
   }
   if (vision || pft) add(13, []);                 // "understanding the vision / lung-function results" — the master's own text
   if (cxr || ecg) {
@@ -146,7 +150,7 @@ export function templatePages(report: Report, images: TemplateImages = {}): Temp
   }
   // owner 2026-12-11: master pages 15 and 16 are in every booklet, as in the master (never left out, never changed)
   {
-    add(17, [...(drug ? current(drug, ["DRUG_AMPH"]) : [{ id: "DRUG_AMPH_0", text: "-" }]), { id: "otherSummary", text: bullets(other?.note?.summary, ...(other?.lines ?? []), other?.note?.recommendation ? `คำแนะนำโดยแพทย์: ${other.note.recommendation}` : null) }]);
+    add(17, [...(drug ? current(drug, ["DRUG_AMPH"]) : [{ id: "DRUG_AMPH_0", text: "-" }]), { id: "otherSummary", text: bullets(...(other?.note?.summary ? [other.note.summary] : (other?.lines ?? [])), other?.note?.recommendation ? `คำแนะนำโดยแพทย์: ${other.note.recommendation}` : null) }]);
   }
   // page 16 of the master (an empty box): the doctor's interpretation and the occupational-medicine advice go here (owner 2026-12-09: no other page has room)
   const ov = report.summary.overall;
@@ -242,11 +246,14 @@ export async function generateTemplateReportPdf(report: Report, o: { draft?: boo
   const out = await PdfLib.create();
   const ov = await PdfLib.load(overlay);
   for (let i = 0; i < pages.length; i++) {
-    const tplDoc = await PdfLib.load(fs.readFileSync(TPL(pages[i].page)));
-    const [tpl] = await out.embedPdf(tplDoc, [0]);
     const [top] = await out.embedPdf(ov, [i]);
     const pgOut = out.addPage([PAGE_W, PAGE_H]);
-    pgOut.drawPage(tpl, { x: 0, y: 0, width: PAGE_W, height: PAGE_H });
+    const img = TPL_IMG(pages[i].page);
+    if (fs.existsSync(img)) pgOut.drawImage(await out.embedJpg(fs.readFileSync(img)), { x: 0, y: 0, width: PAGE_W, height: PAGE_H });
+    else {
+      const [tpl] = await out.embedPdf(await PdfLib.load(fs.readFileSync(TPL(pages[i].page))), [0]);
+      pgOut.drawPage(tpl, { x: 0, y: 0, width: PAGE_W, height: PAGE_H });
+    }
     pgOut.drawPage(top, { x: 0, y: 0, width: PAGE_W, height: PAGE_H });
   }
   out.setTitle("Health Check up report"); out.setAuthor("AT HOME CLINIC · OMNIA HEALTH");

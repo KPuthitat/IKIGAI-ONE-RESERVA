@@ -127,6 +127,15 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   const withNote = RP.buildReport(rd, items, texts, "2026-11-25");
   ok("the doctor's own section summary replaces the draft (the fixture's chemistry has a note, so no draft line there)", withNote.sections.filter((x) => x.note?.summary).every((x) => !x.lines.some((l) => /^1\. |อยู่ในเกณฑ์ปกติ$/.test(l))));
 
+  // system drafts of the doctor's two boxes per section (owner 2026-12-14)
+  const AN = await import("../src/lib/health-report/auto-notes");
+  const drafts = AN.draftSectionNotes(rep);
+  if (process.env.SHOW_DRAFTS) console.log(JSON.stringify(drafts, null, 1));
+  ok("a draft for every section with a result, both boxes filled", drafts.length > 0 && drafts.every((d) => d.summary.trim() && d.recommendation.trim()));
+  ok("drafts are plain numbered lists, no dashes", drafts.every((d) => !/^- /m.test(d.summary) && !/^- /m.test(d.recommendation)));
+  const anaemic = AN.draftSectionNotes({ ...rep, sections: [{ ...rep.sections.find((x) => x.key === "cbc")!, note: null, lines: AS.autoProblems("cbc", [rw("HB", "11.6", "low"), rw("MCV", "79.4", "low")], "F") }] });
+  ok("anaemia with small cells gets iron and thalassaemia advice", anaemic.length === 1 && /ธาตุเหล็ก/.test(anaemic[0].recommendation) && /ธาลัสซีเมีย/.test(anaemic[0].recommendation));
+
   console.log("\nthe field map:");
   const F = JSON.parse(fs.readFileSync(path.join(process.cwd(), "src/lib/health-report/template-fields.json"), "utf8")) as Record<string, { fields: Array<{ id: string; rect: number[]; x: number; base: number; size: number; maxW: number }> }>;
   ok("every value has a field on its page", pages.every((p) => p.puts.every((x) => F[p.page].fields.some((f) => f.id === x.id))));

@@ -23,6 +23,12 @@ function Explain({ text }: { text: string }) {
   );
 }
 
+/** The reference range with its unit (owner 2026-12-14: unit on both the value and the reference). Words such as "Normal (ปกติ)" take no unit. */
+function refWithUnit(r: RSection["rows"][number]): string {
+  if (!r.ref) return "—";
+  return r.unit && /\d/.test(r.ref) ? `${r.ref} ${r.unit}` : r.ref;
+}
+
 function Section({ s, years, fileHref }: { s: RSection; years: number[]; fileHref: (id: number) => string }) {
   const yearsShown = years.length ? years : [0];
   return (
@@ -44,7 +50,7 @@ function Section({ s, years, fileHref }: { s: RSection; years: number[]; fileHre
                   <tr key={r.code} className={`align-top ${i % 2 === 0 ? "bg-slate-100" : "bg-slate-50"}`}>
                     <td className="py-2 px-3 rounded-l-lg"><div className="font-bold text-slate-900">{r.en}</div><div className="text-[11px] text-slate-500">{r.th}</div>{r.explain && <Explain text={r.explain} />}</td>
                     {r.cells.map((c, k) => <td key={k} className={`py-2 px-2 text-center ${k === r.cells.length - 1 ? `font-bold ${flagCls(r.flagWord)}` : "text-slate-500"}`}>{c.text}{k === r.cells.length - 1 && r.flagWord ? <div className="text-xs">{withArrow(r.flagWord)}</div> : null}</td>)}
-                    <td className="py-2 px-2 text-center text-xs text-slate-600 whitespace-pre-line">{r.ref || "—"}</td>
+                    <td className="py-2 px-2 text-center text-xs text-slate-600 whitespace-pre-line">{refWithUnit(r)}</td>
                     <td className="py-2 px-2 text-center text-xs text-slate-600 rounded-r-lg">{r.unit || "—"}</td>
                   </tr>
                 ))}
@@ -59,7 +65,7 @@ function Section({ s, years, fileHref }: { s: RSection; years: number[]; fileHre
                   <div className="min-w-0"><div className="font-bold text-slate-900 break-words">{r.en}</div><div className="text-[11px] text-slate-500">{r.th}</div></div>
                   <div className={`text-right shrink-0 ${flagCls(r.flagWord)}`}><div className="text-lg font-bold leading-tight">{r.cells[r.cells.length - 1]?.text}</div><div className="text-xs">{r.unit}{r.flagWord ? ` · ${withArrow(r.flagWord)}` : ""}</div></div>
                 </div>
-                {r.ref && <div className="mt-1 text-[11px] text-slate-500 whitespace-pre-line">อ้างอิง {r.ref}</div>}
+                <div className="mt-1 text-[11px] text-slate-500 whitespace-pre-line">ค่าอ้างอิง {refWithUnit(r)}</div>
                 {r.cells.length > 1 && r.cells.slice(0, -1).some((c) => c.text !== "-") && <div className="mt-1 text-[11px] text-slate-500">ปีก่อน: {r.cells.slice(0, -1).map((c) => `${c.year} = ${c.text}`).join(" · ")}</div>}
                 {r.explain && <Explain text={r.explain} />}
               </div>
@@ -67,7 +73,7 @@ function Section({ s, years, fileHref }: { s: RSection; years: number[]; fileHre
           </div>
         </>
       )}
-      {s.lines.length > 0 && <div className="rounded-xl bg-white border border-slate-200 shadow-card px-4 py-3 text-sm text-slate-800 space-y-1"><div className="font-bold">สรุปผลจากระบบ</div>{s.lines.map((l, i) => <div key={i} className="pl-3 -indent-3">- {l}</div>)}</div>}
+      {s.lines.length > 0 && !s.note?.summary && <div className="rounded-xl bg-white border border-slate-200 shadow-card px-4 py-3 text-sm text-slate-800 space-y-1"><div className="font-bold">สรุปผลจากระบบ</div>{s.lines.map((l, i) => <div key={i} className="pl-3 -indent-3">- {l}</div>)}</div>}
       {s.file && <a href={fileHref(s.file.resultId)} target="_blank" rel="noopener" className="inline-flex items-center min-h-[44px] px-4 rounded-lg border border-slate-300 text-sm text-brand underline">เปิดภาพ/ไฟล์ผลตรวจ</a>}
       {s.note && (
         <div className="rounded-xl bg-white border border-slate-200 shadow-card px-4 py-3 text-sm text-slate-800 space-y-2">
@@ -116,7 +122,10 @@ export default function HealthReportView({ report, fileHref, consultUrl, pdfHref
               ))}</ul>
             )}
           </div>
-          {sm.recommendations.length > 0 && <div><div className="font-bold text-slate-900">คำแนะนำของแพทย์</div><ul className="text-sm text-slate-800 space-y-1 whitespace-pre-line mt-1">{sm.recommendations.map((r, i) => <li key={i} className="pl-3 -indent-3">- {r}</li>)}</ul></div>}
+          {sm.overall.summary && <div><div className="font-bold text-slate-900">แปลผลโดยแพทย์</div><div className="text-sm text-slate-800 whitespace-pre-line mt-1">{sm.overall.summary}</div></div>}
+          {sm.overall.recommendation
+            ? <div><div className="font-bold text-slate-900">คำแนะนำทางอาชีวเวชศาสตร์</div><div className="text-sm text-slate-800 whitespace-pre-line mt-1">{sm.overall.recommendation}</div></div>
+            : (sm.recommendations.length > 0 && <div><div className="font-bold text-slate-900">คำแนะนำของแพทย์</div><ul className="text-sm text-slate-800 space-y-1 whitespace-pre-line mt-1">{sm.recommendations.map((r, i) => <li key={i} className="pl-3 -indent-3">- {r}</li>)}</ul></div>)}
           <div className="flex flex-wrap gap-2">
             {consultUrl && <a href={consultUrl} target="_blank" rel="noopener" className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-xl nk-gradient text-white font-semibold text-sm flex-1 sm:flex-none">ปรึกษาแพทย์</a>}
             {pdfHref && <a href={pdfHref} target="_blank" rel="noopener" className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-xl border border-brand bg-white text-brand font-semibold text-sm flex-1 sm:flex-none">ดาวน์โหลดเล่มผล PDF</a>}
