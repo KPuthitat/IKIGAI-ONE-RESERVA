@@ -91,7 +91,7 @@ export function bmi(weightKg: number | null | undefined, heightCm: number | null
 }
 /** Asia-Pacific cut-offs (to be confirmed by the doctor). */
 export function bmiCategory(v: number): string {
-  return v < 18.5 ? "น้ำหนักต่ำกว่าเกณฑ์" : v < 23 ? "น้ำหนักปกติ" : v < 25 ? "น้ำหนักเกิน" : v < 30 ? "อ้วนระดับ 1" : "อ้วนระดับ 2";
+  return v < 18.5 ? "น้ำหนักต่ำกว่าเกณฑ์" : v < 23 ? "น้ำหนักปกติ" : v < 25 ? "น้ำหนักเกิน" : v < 30 ? "ภาวะอ้วนระดับ 1" : "ภาวะอ้วนระดับ 2";
 }
 /** Friedewald: LDL = total cholesterol − HDL − triglyceride / 5 (mg/dL). Not valid with triglyceride ≥ 400 or a non-positive result → null (measure it directly). */
 export const LDL_AUTO_NOTE = "คำนวณอัตโนมัติ (TC − HDL − TG/5)";

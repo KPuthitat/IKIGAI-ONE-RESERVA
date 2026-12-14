@@ -106,7 +106,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   const dn = String(get("p18", "doctorNotes") ?? "");
   ok("the doctor's interpretation and the occupational-medicine advice are written on master page 16 under their own headings", dn.includes("\u0001แปลผลโดยแพทย์") && dn.includes("\u0001คำแนะนำทางอาชีวเวชศาสตร์") && dn.indexOf("แปลผลโดยแพทย์") < dn.indexOf("คำแนะนำทางอาชีวเวชศาสตร์"));
   ok("header: date, name, age, company, position, employee code", get("p03", "examDate") !== "-" && String(get("p03", "name")).includes("emp") && get("p03", "age") === "51" && get("p03", "company") === "บริษัท ทดสอบ จำกัด" && get("p03", "employeeCode") === "IKG-W47");
-  ok("weight, height, blood group, BMI and its words", get("p03", "weight") === "70.0" && get("p03", "height") === "160.0" && get("p03", "bloodGroup") === "O Rh+" && get("p03", "bmiValue") === "27.3" && get("p03", "bmiText") === "อ้วนระดับ 1");
+  ok("weight, height, blood group, BMI and its words", get("p03", "weight") === "70.0" && get("p03", "height") === "160.0" && get("p03", "bloodGroup") === "O Rh+" && get("p03", "bmiValue") === "27.3" && get("p03", "bmiText") === "ภาวะอ้วนระดับ 1");
   ok("an exam not recorded prints '-' (not the template's sample 'ปกติ')", get("p03", "exam0") === "-" && get("p03", "exam4") === "ปกติ");
   ok("the sample values of the master never leak into the output", pages.every((p) => p.puts.every((x) => x.text == null || !/^x+$/i.test(x.text))));
   ok("year columns come from the round (2567 / 2568 / 2569)", get("p04", "year0") === "2567" && get("p04", "year1") === "2568" && get("p04", "year2") === "2569");
@@ -118,7 +118,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   const AS = await import("../src/lib/health-report/auto-summary");
   const rw = (code: string, text: string, flag: string | null, ref = "") => ({ code, en: code, th: code, unit: "", ref, flagWord: "", explain: null, cells: [{ year: 2569, text, flag }] }) as unknown as import("../src/lib/health-report/report").RRow;
   const c1 = AS.autoProblems("cbc", [rw("HB", "11.6", "low"), rw("MCV", "79.4", "low"), rw("WBC", "6.2", "normal")], "F");
-  ok("CBC reads as three lines: red cells, white cells, platelets (anaemia with small red cells)", c1.length === 1 && c1[0].startsWith("1. เม็ดเลือดแดง: เลือดจางเล็กน้อย (ฮีโมโกลบิน 11.6)") && c1[0].includes("ธาลัสซีเมีย") && c1[0].includes("2. เม็ดเลือดขาว: ปกติ") && c1[0].includes("3. เกล็ดเลือด: ปกติ"));
+  ok("CBC reads as three lines: red cells, white cells, platelets (anaemia with small red cells)", c1.length === 1 && c1[0].startsWith("1. เม็ดเลือดแดง: โลหิตจางเล็กน้อย (ฮีโมโกลบิน 11.6)") && c1[0].includes("ธาลัสซีเมีย") && c1[0].includes("2. เม็ดเลือดขาว: ปกติ") && c1[0].includes("3. เกล็ดเลือด: ปกติ"));
   ok("all normal: one plain sentence, no number", AS.autoProblems("chem", [rw("FBS", "88", "normal")], "M").join() === "ผลตรวจเคมีในเลือดอยู่ในเกณฑ์ปกติ");
   const ch = AS.autoProblems("chem", [rw("FBS", "159", "high"), rw("AST", "136", "high", "8 – 40"), rw("ALT", "219", "high", "7 – 56")], "F");
   ok("sugar 126 or more reads as the diabetes range; liver over 3 times the upper limit says see a doctor", ch[0].includes("ระดับเบาหวาน") && ch[1].startsWith("2. ค่าตับสูงกว่าปกติมาก"));

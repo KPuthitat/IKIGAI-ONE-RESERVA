@@ -17,9 +17,9 @@ const FIELDS = fieldsJson as unknown as Record<string, { fields: Field[] }>;
 export const fieldIds = (page: string): Set<string> | null => (FIELDS[page] ? new Set(FIELDS[page].fields.map((f) => f.id)) : null);
 const ROOT = process.cwd();
 const TPL = (page: string) => path.join(ROOT, "public", "health-report", "template", `${page}.pdf`);
-// The same master pages as 250-dpi pictures (owner 2026-12-14: the vector master — 1.4 MB of paths a page — drew half-finished with odd
+// The same master pages as 400-dpi pictures (owner 2026-12-14: the vector master — 1.4 MB of paths a page — drew half-finished with odd
 // colours in Safari / Preview). The picture is used when present; the vector page stays as the fallback. Regenerate after a master change:
-// pdftoppm -r 250 -jpeg -jpegopt quality=85 -singlefile public/health-report/template/pNN.pdf public/health-report/template-img/pNN
+// pdftoppm -r 400 -jpeg -jpegopt quality=90 -singlefile public/health-report/template/pNN.pdf public/health-report/template-img/pNN
 const TPL_IMG = (page: string) => path.join(ROOT, "public", "health-report", "template-img", `${page}.jpg`);
 const FONT_REG = path.join(ROOT, "public", "fonts", "LINESeedSansTH-Regular.ttf");
 const FONT_BOLD = path.join(ROOT, "public", "fonts", "LINESeedSansTH-Bold.ttf");

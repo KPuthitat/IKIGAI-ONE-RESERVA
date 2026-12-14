@@ -29,7 +29,7 @@ export default function OverviewPage({ params }: { params: { roundId: string } }
         {STATE_TH.map((s) => <div key={s.k} className="card p-3"><span className={`inline-block px-2 py-0.5 rounded-full text-xs ${s.cls}`}>{s.th}</span><div className="text-2xl font-bold tabular-nums mt-1">{d.states[s.k]}</div></div>)}
       </div>
       <div className="card overflow-x-auto">
-        <div className="px-4 py-3 border-b border-slate-100 font-semibold text-slate-800">แยกตามบริษัทผู้จ่าย</div>
+        <div className="px-4 py-3 border-b border-slate-100 font-semibold text-slate-800">แยกตามสังกัด</div>
         <table className="w-full text-sm min-w-[480px]"><thead className="text-left text-slate-500"><tr><th className="px-4 py-2">บริษัท</th><th className="px-4 py-2 text-right">คน</th><th className="px-4 py-2 text-right">รอแพทย์</th><th className="px-4 py-2 text-right">เปิดผลแล้ว</th></tr></thead>
           <tbody>{d.byPayer.map((p) => <tr key={p.payer} className="border-t border-slate-100"><td className="px-4 py-2">{p.payer}</td><td className="px-4 py-2 text-right tabular-nums">{p.total}</td><td className="px-4 py-2 text-right tabular-nums">{p.awaiting_doctor}</td><td className="px-4 py-2 text-right tabular-nums">{p.released}</td></tr>)}</tbody></table>
       </div>

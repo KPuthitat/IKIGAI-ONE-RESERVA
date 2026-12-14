@@ -43,9 +43,9 @@ export default function CheckupStatusPage({ searchParams }: { searchParams: { ro
             {STATES.map((s) => <div key={s.k} className="card p-3"><div className={`inline-block px-2 py-0.5 rounded-full text-xs ${s.cls}`}>{s.th}</div><div className="text-2xl font-bold text-slate-800 mt-1">{progress!.byState[s.k]}</div></div>)}
           </div>
           <div className="card overflow-x-auto">
-            <div className="px-4 py-3 border-b border-slate-100 font-semibold text-slate-800">แยกตามบริษัทผู้จ่าย</div>
+            <div className="px-4 py-3 border-b border-slate-100 font-semibold text-slate-800">แยกตามสังกัด</div>
             <table className="w-full text-sm min-w-[560px]">
-              <thead className="text-left text-slate-500"><tr><th className="px-4 py-2">บริษัทผู้จ่าย</th><th className="px-4 py-2 text-right">ทั้งหมด</th>{STATES.map((s) => <th key={s.k} className="px-4 py-2 text-right">{s.th}</th>)}</tr></thead>
+              <thead className="text-left text-slate-500"><tr><th className="px-4 py-2">สังกัด</th><th className="px-4 py-2 text-right">ทั้งหมด</th>{STATES.map((s) => <th key={s.k} className="px-4 py-2 text-right">{s.th}</th>)}</tr></thead>
               <tbody>
                 {progress.byPayer.map((p) => (
                   <tr key={p.payer} className="border-t border-slate-100"><td className="px-4 py-2 text-slate-800">{p.payer}</td><td className="px-4 py-2 text-right">{p.total}</td>{STATES.map((s) => <td key={s.k} className="px-4 py-2 text-right">{p.byState[s.k]}</td>)}</tr>
@@ -56,7 +56,7 @@ export default function CheckupStatusPage({ searchParams }: { searchParams: { ro
           <div className="card overflow-x-auto">
             <div className="px-4 py-3 border-b border-slate-100 font-semibold text-slate-800">รายชื่อที่ต้องติดตาม (เฉพาะผู้ที่ยินยอมให้ฝ่ายบุคคลเห็น)</div>
             <p className="px-4 pt-2 text-xs text-slate-500">แสดงเฉพาะชื่อและภาพรวม ไม่แสดงค่าผลตรวจ พนักงานเลือกเองได้ที่หน้าผลตรวจของตน คนที่ไม่ได้ยินยอมจะไม่อยู่ในรายการนี้ แต่ยังนับรวมในจำนวนด้านบน</p>
-            <table className="w-full text-sm min-w-[480px]"><thead className="text-left text-slate-500"><tr><th className="px-4 py-2">ชื่อ</th><th className="px-4 py-2">บริษัทผู้จ่าย</th><th className="px-4 py-2">ภาพรวม</th><th className="px-4 py-2" /></tr></thead>
+            <table className="w-full text-sm min-w-[480px]"><thead className="text-left text-slate-500"><tr><th className="px-4 py-2">ชื่อ</th><th className="px-4 py-2">สังกัด</th><th className="px-4 py-2">ภาพรวม</th><th className="px-4 py-2" /></tr></thead>
               <tbody>{followUp.map((f) => <tr key={f.user_id} className="border-t border-slate-100"><td className="px-4 py-2">{f.name}</td><td className="px-4 py-2">{f.payer}</td><td className="px-4 py-2">{f.verdict}</td><td className="px-4 py-2 text-right"><Link className="text-brand underline text-xs" href={`/admin/annual-checkup-status/person/${chosen.id}/${f.user_id}`}>ดูผล (ถ้าได้รับอนุญาต)</Link></td></tr>)}
                 {followUp.length === 0 && <tr><td colSpan={4} className="px-4 py-3 text-slate-500">ไม่มีรายชื่อที่ยินยอมให้แสดง</td></tr>}</tbody></table>
           </div>

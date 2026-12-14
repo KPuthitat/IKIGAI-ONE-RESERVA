@@ -34,7 +34,7 @@ export default function ReviewPage({ params }: { params: { roundId: string; key:
       <Link href={`/staff/health/annual-checkup/${roundId}/person/${params.key}`} className="text-sm text-slate-500 hover:text-brand">← กลับหน้าผู้เข้ารับการตรวจ</Link>
       <div>
         <h1 className="text-xl font-bold text-slate-800">{header.label}</h1>
-        <p className="text-sm text-slate-500">{header.code ?? "ผู้เข้าตรวจภายนอก"} · ผู้จ่าย {header.payer ?? "—"} · เพศ {header.sex === "M" ? "ชาย" : header.sex === "F" ? "หญิง" : "ไม่ระบุ"}{ageOn(dob, today) != null ? ` · อายุ ${ageOn(dob, today)} ปี` : ""}</p>
+        <p className="text-sm text-slate-500">{header.code ?? "ผู้เข้าตรวจภายนอก"} · สังกัด {header.payer ?? "—"} · เพศ {header.sex === "M" ? "ชาย" : header.sex === "F" ? "หญิง" : "ไม่ระบุ"}{ageOn(dob, today) != null ? ` · อายุ ${ageOn(dob, today)} ปี` : ""}</p>
       </div>
       {open && <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"><b>แพทย์ส่งกลับให้แก้ไข ({open.by_name}):</b> {open.note}</div>}
       {approver && <UnlockPanel unlockedUntil={unlockExpiry(user)} />}
