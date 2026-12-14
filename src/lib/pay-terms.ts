@@ -3,7 +3,7 @@
 export type PayTerms = "advance" | "cod" | "credit" | "cycle";
 export const PAY_TERMS: Array<{ key: PayTerms; label: string; hint: string }> = [
   { key: "advance", label: "ชำระล่วงหน้า", hint: "โอน/ชำระก่อนของมาถึง" },
-  { key: "cod", label: "ชำระเมื่อรับของ (COD)", hint: "ชำระวันที่รับของ" },
+  { key: "cod", label: "ชำระเมื่อรับสินค้า (COD)", hint: "ชำระวันที่รับของ" },
   { key: "credit", label: "เครดิต (กี่วัน)", hint: "ครบกำหนดนับจากวันที่ในบิล" },
   { key: "cycle", label: "ชำระตามรอบของผู้ขาย", hint: "รวมชำระในรอบชำระถัดไป" }
 ];

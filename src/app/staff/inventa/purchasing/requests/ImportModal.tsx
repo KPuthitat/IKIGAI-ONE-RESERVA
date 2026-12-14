@@ -17,7 +17,7 @@ const today = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 1
 type Kind = "prepaid" | "cod" | "petty_cash" | "credit" | "deposit" | "staff_advance";
 const KIND_LABEL: Record<Kind, { label: string; hint: string }> = {
   prepaid: { label: "ชำระล่วงหน้าแล้ว (ตามใบสั่งซื้อ)", hint: "ดึงบัญชีและวันที่ชำระจากใบสั่งซื้อ ไม่ต้องกรอกซ้ำ" },
-  cod: { label: "ชำระเมื่อรับของ", hint: "จ่ายวันที่รับของ เลือกบัญชีที่ชำระ" },
+  cod: { label: "ชำระเมื่อรับสินค้า (COD)", hint: "ชำระวันที่รับสินค้า เลือกบัญชีที่ชำระ" },
   petty_cash: { label: "เงินสดย่อย", hint: "จ่ายจากบัญชีเงินสดย่อย" },
   credit: { label: "เครดิต / ตามรอบผู้ขาย", hint: "ยังไม่ชำระ ค้างชำระถึงวันครบกำหนด" },
   deposit: { label: "มัดจำ / จ่ายบางส่วน", hint: "จ่ายแล้วบางส่วน ที่เหลือค้างชำระ" },
