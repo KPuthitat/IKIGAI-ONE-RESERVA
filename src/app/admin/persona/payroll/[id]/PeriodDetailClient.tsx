@@ -443,7 +443,7 @@ export default function PeriodDetailClient({
       {/* Header */}
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800 whitespace-nowrap">
+          <h1 className="text-[26px] font-bold tracking-tight text-slate-800 whitespace-nowrap">
             {period.cycle === "monthly"
               ? t(lang, "admin.persona.payroll.hub.cat.ftMonthly")
               : period.target === "pt"
@@ -570,22 +570,14 @@ export default function PeriodDetailClient({
 
       {/* Status badge + warnings */}
       <div className="flex items-center gap-2 flex-wrap">
-        <span className={`text-xs px-2 py-1 rounded font-medium ${
-          isPaid ? "bg-sky-100 text-sky-700" :
-          isFinalized ? "bg-emerald-100 text-emerald-700" :
-          "bg-amber-100 text-amber-700"
-        }`}>
+        <span className={`pill !px-3 !py-1 !text-xs ${isPaid ? "pill-sky" : isFinalized ? "pill-emerald" : "pill-amber"}`}>
           {isPaid
             ? t(lang, "admin.persona.payroll.status.paid")
             : isFinalized
             ? t(lang, "admin.persona.payroll.status.finalized")
             : t(lang, "admin.persona.payroll.status.draft")}
         </span>
-        <span className={`text-xs px-2 py-1 rounded font-medium ${
-          period.data_source === "auto"
-            ? "bg-violet-50 text-violet-700 border border-violet-200"
-            : "bg-amber-50 text-amber-700 border border-amber-200"
-        }`}>
+        <span className={`pill !px-3 !py-1 !text-xs ${period.data_source === "auto" ? "pill-violet" : "pill-amber"}`}>
           {period.data_source === "auto"
             ? t(lang, "admin.persona.payroll.detail.dataSourceAuto")
             : t(lang, "admin.persona.payroll.detail.dataSourceManual")}
@@ -691,15 +683,18 @@ export default function PeriodDetailClient({
         {isDraft && (
           <div className="mb-3 flex justify-between items-center gap-2 flex-wrap">
             {lines.length > 0 && (
-              <span className={`text-sm font-medium ${reviewedCount === lines.length ? "text-emerald-600" : "text-slate-500"}`}>
-                {reviewedCount === lines.length ? "✓ " : ""}ตรวจแล้ว {reviewedCount}/{lines.length} คน
-              </span>
+              <div className="min-w-[10rem] flex-1 sm:max-w-xs">
+                <div className={`text-sm font-semibold ${reviewedCount === lines.length ? "text-emerald-600" : "text-slate-600"}`}>
+                  {reviewedCount === lines.length ? "✓ " : ""}ตรวจแล้ว {reviewedCount}/{lines.length} คน
+                </div>
+                <div className="progress mt-1" role="progressbar" aria-valuenow={reviewedCount} aria-valuemin={0} aria-valuemax={lines.length}><i style={{ width: `${lines.length ? (reviewedCount / lines.length) * 100 : 0}%` }} /></div>
+              </div>
             )}
             <button
               type="button"
               onClick={() => setAddStaffOpen(true)}
               disabled={busy !== null}
-              className="text-sm px-3 py-1.5 rounded-md bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 whitespace-nowrap disabled:opacity-50 ml-auto"
+              className="btn-sm ml-auto whitespace-nowrap"
             >
               + {t(lang, "admin.persona.payroll.action.addEmployee")}
             </button>
@@ -710,9 +705,9 @@ export default function PeriodDetailClient({
             {t(lang, "admin.persona.payroll.detail.noLines")}
           </p>
         ) : (
-          <table className="w-full text-sm">
+          <table className="data-table">
             <thead>
-              <tr className="text-left text-xs text-slate-500 border-b border-slate-200">
+              <tr>
                 <th className="py-2 pr-3">{t(lang, "admin.persona.payroll.col.staff")}</th>
                 <th className="py-2 pr-3 text-right">{t(lang, "admin.persona.payroll.col.regularHrs")}</th>
                 <th className="py-2 pr-3 text-right">{t(lang, "admin.persona.payroll.col.otHrs")}</th>
@@ -728,36 +723,36 @@ export default function PeriodDetailClient({
             <tbody>
               {lines.map((l) => (
                 <tr key={l.id} className={`border-b border-slate-100 last:border-0 ${l.overridden ? "bg-sky-50/40" : ""}`}>
-                  <td className="py-2 pr-3">
+                  <td className="min-w-[15rem] py-2 pr-3">
                     <div className="font-medium text-slate-800 flex items-center gap-1.5 flex-wrap">
                       <span>{nameWithPrefix(l.title_prefix, l.display_name)}</span>
                       {/* Cross-company/branch helper (owner 2026-08-18) — shown instead
                           of the pt/ft badge; this branch's round pays a helper fee
                           (รายวัน=1 flat/day, รายชั่วโมง=2 like PT), not their own salary. */}
                       {l.is_helper === 1 && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-orange-100 text-orange-700"
+                        <span className="pill pill-orange"
                           title="ทำงานข้ามบริษัท — จ่ายรายวัน หัก ณ ที่จ่าย 3% ไม่หักประกันสังคม">
                           ข้ามบริษัท (รายวัน)
                         </span>
                       )}
                       {l.is_helper === 2 && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-orange-100 text-orange-700"
+                        <span className="pill pill-orange"
                           title="ทำงานข้ามบริษัท — จ่ายรายชั่วโมง (มี OT/วันพิเศษ) หัก ณ ที่จ่าย 3% ไม่หักประกันสังคม">
                           ข้ามบริษัท (รายชั่วโมง)
                         </span>
                       )}
                       {(l.is_helper ?? 0) === 0 && l.employment_type === "pt" && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-violet-100 text-violet-700">
+                        <span className="pill pill-violet">
                           {t(lang, "admin.persona.employees.employment.pt")}
                         </span>
                       )}
                       {(l.is_helper ?? 0) === 0 && l.employment_type === "ft" && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">
+                        <span className="pill pill-emerald">
                           {t(lang, "admin.persona.employees.employment.ft")}
                         </span>
                       )}
                       {l.salary_tax_mode_snapshot === "wht" && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700"
+                        <span className="pill pill-amber"
                           title={t(lang, "admin.persona.employees.taxMode.wht")}>
                           {t(lang, "admin.persona.employees.taxMode.whtTag")}
                         </span>
@@ -812,26 +807,27 @@ export default function PeriodDetailClient({
                       )}
                     </div>
                   </td>
-                  <td className="py-2 pr-3 text-right text-slate-600">{fmtMin(l.regular_minutes)}</td>
-                  <td className="py-2 pr-3 text-right text-amber-700">{l.ot_minutes > 0 ? fmtMin(l.ot_minutes) : "—"}</td>
-                  <td className="py-2 pr-3 text-right">{fmtMoney(l.base_pay)}</td>
-                  <td className="py-2 pr-3 text-right text-amber-700">{l.ot_pay > 0 ? fmtMoney(l.ot_pay) : "—"}</td>
-                  <td className="py-2 pr-3 text-right font-medium">{fmtMoney(l.gross_pay)}</td>
-                  <td className="py-2 pr-3 text-right text-slate-500">{fmtMoney(l.sso_amount)}</td>
-                  <td className="py-2 pr-3 text-right text-slate-500">{fmtMoney(l.tax_amount)}</td>
-                  <td className="py-2 pr-3 text-right font-bold text-emerald-700">{fmtMoney(l.net_pay)}</td>
-                  <td className="py-2 pr-3 text-right whitespace-nowrap">
+                  <td className="num py-2 pr-3 text-slate-600">{fmtMin(l.regular_minutes)}</td>
+                  <td className="num py-2 pr-3 text-amber-700">{l.ot_minutes > 0 ? fmtMin(l.ot_minutes) : "—"}</td>
+                  <td className="num py-2 pr-3">{fmtMoney(l.base_pay)}</td>
+                  <td className="num py-2 pr-3 text-amber-700">{l.ot_pay > 0 ? fmtMoney(l.ot_pay) : "—"}</td>
+                  <td className="num py-2 pr-3 font-medium">{fmtMoney(l.gross_pay)}</td>
+                  <td className="num py-2 pr-3 text-slate-500">{fmtMoney(l.sso_amount)}</td>
+                  <td className="num py-2 pr-3 text-slate-500">{fmtMoney(l.tax_amount)}</td>
+                  <td className="num py-2 pr-3 font-bold text-emerald-700">{fmtMoney(l.net_pay)}</td>
+                  <td className="py-2 pr-3"><div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
                     <Link
                       href={`/admin/persona/payroll/${period.id}/payslip/${l.user_id}`}
                       target="_blank"
                       rel="noopener"
-                      className="inline-block text-xs px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium"
+                      className="btn-sm"
+                      title={t(lang, "admin.persona.payroll.detail.viewPayslip")}
                     >
-                      {t(lang, "admin.persona.payroll.detail.viewPayslip")} ↗
+                      สลิป ↗
                     </Link>
                     {isDraft && (
                       <button type="button" onClick={() => setEditLine(l)}
-                        className="ml-1 text-xs px-2 py-1 rounded text-brand hover:bg-rose-50">
+                        className="btn-sm is-ghost">
                         {t(lang, "common.edit")}
                       </button>
                     )}
@@ -839,22 +835,18 @@ export default function PeriodDetailClient({
                         per-day calculation view so the breakdown stays visible. */}
                     {!isDraft && (
                       <button type="button" onClick={() => setViewCalcLine(l)}
-                        className="ml-1 text-xs px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium">
+                        className="btn-sm">
                         ดูการคำนวณ
                       </button>
                     )}
                     {isDraft && (
                       <button type="button" onClick={() => toggleReview(l)}
                         disabled={reviewBusy === l.user_id}
-                        className={`ml-1 text-xs px-2 py-1 rounded font-medium disabled:opacity-50 ${
-                          l.reviewed_at != null
-                            ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200"
-                            : "bg-white border border-slate-300 text-slate-600 hover:bg-slate-50"
-                        }`}>
+                        className={`btn-sm ${l.reviewed_at != null ? "is-ok" : ""}`}>
                         {l.reviewed_at != null ? "✓ ตรวจแล้ว" : "ตรวจแล้ว"}
                       </button>
                     )}
-                  </td>
+                  </div></td>
                 </tr>
               ))}
             </tbody>
@@ -862,10 +854,10 @@ export default function PeriodDetailClient({
               <tr className="border-t-2 border-slate-300 font-medium">
                 <td className="py-2 pr-3">{t(lang, "admin.persona.payroll.detail.total")}</td>
                 <td colSpan={4}></td>
-                <td className="py-2 pr-3 text-right">{fmtMoney(totals.gross)}</td>
-                <td className="py-2 pr-3 text-right text-slate-500">{fmtMoney(totals.sso)}</td>
-                <td className="py-2 pr-3 text-right text-slate-500">{fmtMoney(totals.tax)}</td>
-                <td className="py-2 pr-3 text-right text-emerald-700">{fmtMoney(totals.net)}</td>
+                <td className="num py-2 pr-3">{fmtMoney(totals.gross)}</td>
+                <td className="num py-2 pr-3 text-slate-500">{fmtMoney(totals.sso)}</td>
+                <td className="num py-2 pr-3 text-slate-500">{fmtMoney(totals.tax)}</td>
+                <td className="num py-2 pr-3 text-emerald-700">{fmtMoney(totals.net)}</td>
                 <td></td>
               </tr>
             </tfoot>
@@ -1209,16 +1201,11 @@ function SummaryCard({ label, value, sub, accent }: {
   label: string; value: string; sub?: string;
   accent?: "amber" | "rose" | "emerald";
 }) {
-  const valueCls =
-    accent === "amber" ? "text-amber-600" :
-    accent === "rose" ? "text-rose-600" :
-    accent === "emerald" ? "text-emerald-700" :
-    "text-slate-800";
   return (
-    <div className="card">
-      <div className="text-xs text-slate-500">{label}</div>
-      <div className={`text-2xl font-bold mt-1 ${valueCls}`}>{value}</div>
-      {sub && <div className="text-xs text-slate-400 mt-1">{sub}</div>}
+    <div className={`stat-tile ${accent ? `is-${accent}` : ""}`}>
+      <div className="stat-label">{label}</div>
+      <div className="stat-value">{value}</div>
+      {sub && <div className="stat-sub">{sub}</div>}
     </div>
   );
 }
