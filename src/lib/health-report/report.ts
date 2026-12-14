@@ -152,7 +152,7 @@ export function physicalExamSentence(exam: Array<number | string | null | undefi
   const parts: string[] = [];
   const done = exam.filter((v) => v != null && v !== "");
   if (done.length) parts.push(done.every((v) => v === "ปกติ" || v === "Normal") ? "ตรวจร่างกายอยู่ในเกณฑ์ปกติ" : "ตรวจร่างกายพบความผิดปกติบางระบบ ตามตารางด้านบน");
-  if (bmiVal != null) parts.push(`ดัชนีมวลกาย ${bmiVal.toFixed(1)} กิโลกรัมต่อตารางเมตร ${bmiVal < 18.5 ? "น้ำหนักน้อยกว่าเกณฑ์" : bmiVal < 23 ? "อยู่ในเกณฑ์ปกติ" : bmiVal < 25 ? "น้ำหนักเกินเกณฑ์" : bmiVal < 30 ? "อยู่ในเกณฑ์อ้วนระดับ 1" : "อยู่ในเกณฑ์อ้วนระดับ 2"}`);
+  if (bmiVal != null) parts.push(`ดัชนีมวลกาย ${bmiVal.toFixed(1)} กิโลกรัมต่อตารางเมตร ${bmiVal < 18.5 ? "น้ำหนักน้อยกว่าเกณฑ์" : bmiVal < 23 ? "อยู่ในเกณฑ์ปกติ" : bmiVal < 25 ? "น้ำหนักเกินเกณฑ์" : bmiVal < 30 ? "อยู่ในเกณฑ์ภาวะอ้วนระดับ 1" : "อยู่ในเกณฑ์ภาวะอ้วนระดับ 2"}`);
   let bp: string | null = null;
   if (sys != null && dia != null) {
     bp = sys >= 180 || dia >= 110 ? "ความดันโลหิตสูงมาก" : sys >= 160 || dia >= 100 ? "ความดันโลหิตสูงระดับ 2" : sys >= 140 || dia >= 90 ? "ความดันโลหิตสูงระดับ 1" : sys >= 130 || dia >= 85 ? "ความดันโลหิตค่อนข้างสูง" : "ok";

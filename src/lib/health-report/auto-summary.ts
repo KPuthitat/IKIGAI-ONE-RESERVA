@@ -41,8 +41,8 @@ export function autoProblems(key: string, rows: RRow[], sex: "M" | "F" | null): 
     const morphOff = off(morph) && !/normal|normocytic\s*normochromic|normochromic\s*normocytic/i.test(morph!.text);
     let red = "ปกติ";
     if (lo(v.get("HB")) || lo(v.get("HCT"))) red = smallCells
-      ? `เลือดจางเล็กน้อย (ฮีโมโกลบิน ${val("HB")}) ขนาดเล็กกว่าปกติ อาจเป็นพาหะธาลัสซีเมียหรือขาดธาตุเหล็ก`
-      : `เลือดจางเล็กน้อย (ฮีโมโกลบิน ${val("HB")})`;
+      ? `โลหิตจางเล็กน้อย (ฮีโมโกลบิน ${val("HB")}) ขนาดเล็กกว่าปกติ อาจเป็นพาหะธาลัสซีเมียหรือขาดธาตุเหล็ก`
+      : `โลหิตจางเล็กน้อย (ฮีโมโกลบิน ${val("HB")})`;
     else if (smallCells) red = hi(v.get("RBC")) ? "ขนาดเล็กกว่าปกติแต่จำนวนมาก อาจเป็นพาหะธาลัสซีเมีย" : "ขนาดเล็กกว่าปกติ อาจเป็นพาหะธาลัสซีเมียหรือขาดธาตุเหล็ก";
     else if (hi(v.get("HB")) || hi(v.get("HCT"))) red = `ความเข้มข้นสูงกว่าปกติ (ฮีโมโกลบิน ${val("HB")}) ควรดื่มน้ำให้พอ`;
     else if (morphOff) red = "ขนาดและจำนวนปกติ รูปร่างหรือสีผิดปกติเล็กน้อย";
@@ -69,7 +69,7 @@ export function autoProblems(key: string, rows: RRow[], sex: "M" | "F" | null): 
     if (grade("UA_PRO")) out.push(`พบโปรตีนในปัสสาวะ (${grade("UA_PRO")}) ควรตรวจซ้ำ`);
     if (grade("UA_GLU")) out.push(`พบน้ำตาลในปัสสาวะ (${grade("UA_GLU")}) ควรตรวจระดับน้ำตาลในเลือดเพิ่ม`);
     if (grade("UA_KET")) out.push(`พบสารคีโตนในปัสสาวะ (${grade("UA_KET")}) พบได้เมื่ออดอาหารนานหรือดื่มน้ำน้อย`);
-    if (grade("UA_BIL")) out.push(`พบสารบิลิรูบินในปัสสาวะเล็กน้อย (${grade("UA_BIL")}) อาจเป็นผลบวกปลอมจากแถบตรวจ`);   // owner 2026-12-14: often a false positive of the strip; advice, no repeat test
+    if (grade("UA_BIL")) out.push(`พบสารบิลิรูบินในปัสสาวะเล็กน้อย (${grade("UA_BIL")})`);   // owner 2026-12-14: often a false positive of the strip; advice, no repeat test
     // urobilinogen up to 17 µmol/L (1 mg/dL) is normal — a "+1 (8.6 umol/L)" from the strip reader is not a finding (owner 2026-12-14)
     const uro = v.get("UA_URO"); const uroUmol = uro ? Number((uro.text.match(/([\d.]+)\s*umo\s*l/i) ?? [])[1]) : NaN;
     if (off(uro) && !(Number.isFinite(uroUmol) && uroUmol <= 17)) out.push(`สารยูโรบิลิโนเจนในปัสสาวะสูงกว่าปกติเล็กน้อย (${uro!.text})`);
@@ -86,7 +86,7 @@ export function autoProblems(key: string, rows: RRow[], sex: "M" | "F" | null): 
     const ldl = v.get("LDL");
     if (hi(ldl)) out.push(ldl!.num != null && ldl!.num >= 160 ? `ไขมันชนิดไม่ดีในเลือดสูง (${ldl!.text})` : `ไขมันชนิดไม่ดีในเลือดสูงเล็กน้อย (${ldl!.text})`);
     if (hi(v.get("TG"))) out.push(`ไตรกลีเซอไรด์ในเลือดสูง (${val("TG")}) ควรลดของหวาน ของทอด และเครื่องดื่มแอลกอฮอล์`);
-    if (lo(v.get("HDL"))) out.push(`ไขมันดีในเลือดต่ำ (${val("HDL")}) ควรออกกำลังกายสม่ำเสมอ`);
+    if (lo(v.get("HDL"))) out.push(`ไขมันชนิดดีในเลือดต่ำ (${val("HDL")}) ควรออกกำลังกายสม่ำเสมอ`);
     if (hi(v.get("URIC"))) out.push(`กรดยูริกในเลือดสูง (${val("URIC")}) เสี่ยงต่อโรคเกาต์ ควรลดเครื่องในสัตว์ ยอดผัก และดื่มน้ำมากขึ้น`);
     const liver = ["AST", "ALT"].filter((c) => hi(v.get(c)));
     if (liver.length) {

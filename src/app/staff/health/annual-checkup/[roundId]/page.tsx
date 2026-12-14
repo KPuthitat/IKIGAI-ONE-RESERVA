@@ -139,7 +139,7 @@ export default function RoundOverviewPage({ params, searchParams }: { params: { 
       {approver && payers.length > 0 && <ReleaseCompany roundId={roundId} payers={payers} unlocked={isUnlocked(user)} />}
       {externalPayers.length > 0 && (
         <div className="card flex flex-wrap items-center gap-2 text-sm">
-          <span className="font-semibold text-slate-800 w-full">สรุปสถานะสำหรับบริษัทผู้จ่าย (ไม่มีค่าผลตรวจรายคน)</span>
+          <span className="font-semibold text-slate-800 w-full">สรุปสถานะสำหรับบริษัทต้นสังกัด (ไม่มีค่าผลตรวจรายคน)</span>
           {externalPayers.map((p) => <Link key={p.id} href={`/staff/health/annual-checkup/${roundId}/sponsor/${p.id}`} className="btn-secondary min-h-[44px] inline-flex items-center px-4">{glueCompany(p.name)}</Link>)}
         </div>
       )}

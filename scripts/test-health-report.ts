@@ -64,7 +64,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("the printed text wins when the booklet has one", I.refLabel(item("UA_COLOR")) === "Yellow");
 
   // ── computed values ──
-  ok("BMI 70 kg / 175 cm = 22.9 → normal weight; 85 kg / 170 cm = 29.4 → obese 1", I.bmi(70, 175) === 22.9 && I.bmiCategory(22.9) === "น้ำหนักปกติ" && I.bmi(85, 170) === 29.4 && I.bmiCategory(29.4) === "อ้วนระดับ 1");
+  ok("BMI 70 kg / 175 cm = 22.9 → normal weight; 85 kg / 170 cm = 29.4 → obese 1", I.bmi(70, 175) === 22.9 && I.bmiCategory(22.9) === "น้ำหนักปกติ" && I.bmi(85, 170) === 29.4 && I.bmiCategory(29.4) === "ภาวะอ้วนระดับ 1");
   ok("BMI needs both numbers", I.bmi(null, 170) === null && I.bmi(70, 0) === null);
   ok("globulin = total protein − albumin; indirect bilirubin = total − direct", I.globulin(7.4, 4.5) === 2.9 && I.indirectBilirubin(1.0, 0.3) === 0.7);
 

@@ -32,7 +32,7 @@ export default function AddExternal({ roundId, payers }: { roundId: number; paye
       <button type="button" className="btn-secondary text-sm min-h-[44px] px-4" onClick={() => setOpen(!open)}>{open ? "ปิด" : "เพิ่มผู้รับการตรวจภายนอก"}</button>
       {open && (
         <div className="grid gap-3 sm:grid-cols-2 text-sm">
-          <label className="block sm:col-span-2"><span className="label">บริษัทผู้จ่าย</span>
+          <label className="block sm:col-span-2"><span className="label">สังกัด</span>
             <select className="input w-full min-h-[44px]" value={v.payerId} onChange={(e) => set("payerId", Number(e.target.value))}>{payers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
           <label className="block"><span className="label">คำนำหน้า</span><input className="input w-full min-h-[44px]" value={v.title} onChange={(e) => set("title", e.target.value)} placeholder="นาย / นาง / นางสาว" /></label>
           <label className="block"><span className="label">วันเกิด</span><input type="date" className="input w-full min-h-[44px]" value={v.dob} onChange={(e) => set("dob", e.target.value)} /></label>
