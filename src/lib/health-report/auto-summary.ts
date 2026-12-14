@@ -49,7 +49,7 @@ export function autoProblems(key: string, rows: RRow[], sex: "M" | "F" | null): 
     let white = "ปกติ";
     if (hi(v.get("WBC"))) white = `สูงกว่าปกติ (${val("WBC")}) อาจมีการติดเชื้อหรือการอักเสบ`;
     else if (lo(v.get("WBC"))) white = `ต่ำกว่าปกติ (${val("WBC")})`;
-    else if (hi(v.get("EOS"))) white = `จำนวนปกติ ชนิดที่เกี่ยวกับภูมิแพ้สูง (ร้อยละ ${val("EOS")}) พบในคนที่เป็นภูมิแพ้หรือมีพยาธิ`;
+    else if (hi(v.get("EOS"))) white = `จำนวนปกติ ชนิดที่เกี่ยวกับภูมิแพ้สูง (ร้อยละ ${val("EOS")}) พบในคนที่เป็นภูมิแพ้หรือติดเชื้อพยาธิ`;
     else if (["NEUT", "LYMPH", "MONO", "BASO"].some((c) => off(v.get(c)))) white = "จำนวนปกติ สัดส่วนบางชนิดผิดไปเล็กน้อย ไม่น่ากังวล";
     let plt = "ปกติ";
     if (lo(v.get("PLT"))) plt = `ต่ำกว่าปกติ (${val("PLT")})`;
@@ -79,7 +79,7 @@ export function autoProblems(key: string, rows: RRow[], sex: "M" | "F" | null): 
 
   if (key === "chem") {
     const fbs = v.get("FBS");
-    if (hi(fbs) && fbs!.num != null && fbs!.num >= 126) out.push(`น้ำตาลในเลือดสูง (${fbs!.text}) อยู่ในระดับเบาหวาน ควรพบแพทย์เพื่อตรวจยืนยัน`);
+    if (hi(fbs) && fbs!.num != null && fbs!.num >= 126) out.push(`น้ำตาลในเลือดสูง (${fbs!.text}) เข้าเกณฑ์เบาหวาน ควรพบแพทย์เพื่อตรวจยืนยัน`);
     else if (hi(fbs)) out.push(`น้ำตาลในเลือดสูงเล็กน้อย (${fbs!.text}) เริ่มเสี่ยงต่อเบาหวาน ควรลดของหวานและแป้ง`);
     else if (lo(fbs)) out.push(`น้ำตาลในเลือดต่ำกว่าปกติเล็กน้อย (${fbs!.text}) อาจเกิดจากอดอาหารนาน`);
     if (hi(v.get("CHOL"))) out.push(`ไขมันในเลือดสูง (คอเลสเตอรอล ${val("CHOL")})`);

@@ -121,7 +121,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("CBC reads as three lines: red cells, white cells, platelets (anaemia with small red cells)", c1.length === 1 && c1[0].startsWith("1. เม็ดเลือดแดง: โลหิตจางเล็กน้อย (ฮีโมโกลบิน 11.6)") && c1[0].includes("ธาลัสซีเมีย") && c1[0].includes("2. เม็ดเลือดขาว: ปกติ") && c1[0].includes("3. เกล็ดเลือด: ปกติ"));
   ok("all normal: one plain sentence, no number", AS.autoProblems("chem", [rw("FBS", "88", "normal")], "M").join() === "ผลตรวจเคมีในเลือดอยู่ในเกณฑ์ปกติ");
   const ch = AS.autoProblems("chem", [rw("FBS", "159", "high"), rw("AST", "136", "high", "8 – 40"), rw("ALT", "219", "high", "7 – 56")], "F");
-  ok("sugar 126 or more reads as the diabetes range; liver over 3 times the upper limit says see a doctor", ch[0].includes("ระดับเบาหวาน") && ch[1].startsWith("2. ค่าตับสูงกว่าปกติมาก"));
+  ok("sugar 126 or more reads as the diabetes range; liver over 3 times the upper limit says see a doctor", ch[0].includes("เกณฑ์เบาหวาน") && ch[1].startsWith("2. ค่าตับสูงกว่าปกติมาก"));
   ok("an old bare number left in a microscopic row is not read as a finding", AS.autoProblems("ua", [rw("UA_LE", "Negative", "normal"), rw("UA_WBC", "0", "abnormal")], "F").join() === "ผลตรวจปัสสาวะอยู่ในเกณฑ์ปกติ");
   ok("a urine strip grade is quoted as it is", AS.autoProblems("ua", [rw("UA_LE", "Trace", "abnormal")], "F")[0].includes("(Trace)"));
   const withNote = RP.buildReport(rd, items, texts, "2026-11-25");
