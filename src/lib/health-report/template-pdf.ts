@@ -100,11 +100,11 @@ export function templatePages(report: Report, images: TemplateImages = {}): Temp
   }
   if (ua) {
     add(6, [...years(), ...cells(ua, ["UA_COLOR", "UA_APPEAR", "UA_SG", "UA_PH", "UA_URO", "UA_BIL", "UA_NIT", "UA_LE", "UA_ERY", "UA_PRO", "UA_GLU", "UA_KET", "UA_RBC", "UA_WBC", "UA_EPI", "UA_CAST", "UA_CRYSTAL", "UA_MUCOUS", "UA_BACT"])]);
-    add(7, [{ id: "summary", text: bullets(ua.note?.summary, ...ua.lines) }]);
+    add(7, [{ id: "summary", text: bullets(...(ua.note?.summary ? [ua.note.summary] : ua.lines)) }]);
   }
   if (chem) {
     add(8, [...years(), ...cells(chem, ["FBS", "HBA1C", "CHOL", "TG", "HDL", "LDL", "BUN", "CREAT", "EGFR", "URIC", "AST", "ALT", "ALP", "TP", "ALB", "GLOB", "TBIL", "DBIL", "IBIL"])]);
-    add(9, [{ id: "summary", text: bullets(chem.note?.summary, ...chem.lines) }]);
+    add(9, [{ id: "summary", text: bullets(...(chem.note?.summary ? [chem.note.summary] : chem.lines)) }]);
   }
   if (audio) {
     // the report keeps right / left of one frequency in one cell ("20 / 25"); the master has a column for each ear
@@ -117,16 +117,16 @@ export function templatePages(report: Report, images: TemplateImages = {}): Temp
         puts.push({ id: `AUD_${f}_${i * 2}`, text: rt || "-", color: bad ? RED : undefined, bold: bad }, { id: `AUD_${f}_${i * 2 + 1}`, text: lt || "-", color: bad ? RED : undefined, bold: bad });
       });
     }
-    puts.push({ id: "summary", text: bullets(audio.note?.summary, ...audio.lines) }, { id: "recommend", text: bullets(audio.note?.recommendation) });
+    puts.push({ id: "summary", text: bullets(...(audio.note?.summary ? [audio.note.summary] : audio.lines)) }, { id: "recommend", text: bullets(audio.note?.recommendation) });
     add(10, puts);
   }
   if (vision) {
     add(11, [...years(), ...cells(vision, ["BINOC", "FAR_BOTH", "FAR_R", "FAR_L", "STEREO", "COLOR", "FAR_VPH", "FAR_LPH", "NEAR_BOTH", "NEAR_R", "NEAR_L", "NEAR_LPH", "VFIELD"].map((k) => `EYE_${k}`)),
-      { id: "summary", text: bullets(vision.note?.summary, ...vision.lines) }, { id: "recommend", text: bullets(vision.note?.recommendation) }]);
+      { id: "summary", text: bullets(...(vision.note?.summary ? [vision.note.summary] : vision.lines)) }, { id: "recommend", text: bullets(vision.note?.recommendation) }]);
   }
   if (pft) {
     add(12, [...years(), ...cells(pft, ["FVC", "FEV1", "FEV1FVC", "FEF"].flatMap((k) => ["MEAS", "PRED", "PCT"].map((m) => `${k}_${m}`))),
-      { id: "summary", text: bullets(pft.note?.summary, ...pft.lines) }, { id: "recommend", text: bullets(pft.note?.recommendation) }]);
+      { id: "summary", text: bullets(...(pft.note?.summary ? [pft.note.summary] : pft.lines)) }, { id: "recommend", text: bullets(pft.note?.recommendation) }]);
   }
   if (vision || pft) add(13, []);                 // "understanding the vision / lung-function results" — the master's own text
   if (cxr || ecg) {
@@ -146,7 +146,7 @@ export function templatePages(report: Report, images: TemplateImages = {}): Temp
   }
   // owner 2026-12-11: master pages 15 and 16 are in every booklet, as in the master (never left out, never changed)
   {
-    add(17, [...(drug ? current(drug, ["DRUG_AMPH"]) : [{ id: "DRUG_AMPH_0", text: "-" }]), { id: "otherSummary", text: bullets(other?.note?.summary, ...(other?.lines ?? []), other?.note?.recommendation ? `คำแนะนำโดยแพทย์: ${other.note.recommendation}` : null) }]);
+    add(17, [...(drug ? current(drug, ["DRUG_AMPH"]) : [{ id: "DRUG_AMPH_0", text: "-" }]), { id: "otherSummary", text: bullets(...(other?.note?.summary ? [other.note.summary] : (other?.lines ?? [])), other?.note?.recommendation ? `คำแนะนำโดยแพทย์: ${other.note.recommendation}` : null) }]);
   }
   // page 16 of the master (an empty box): the doctor's interpretation and the occupational-medicine advice go here (owner 2026-12-09: no other page has room)
   const ov = report.summary.overall;

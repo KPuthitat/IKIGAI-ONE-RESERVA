@@ -1323,6 +1323,13 @@ export function getSectionNotes(actor: AcActor, roundId: number, subject: AcSubj
     .all(roundId, subject.userId ?? subject.externalId) as SectionNote[];
 }
 
+/** People of a round already sent to the doctor (subject keys "u12" / "e5"), for drafting their notes in one go. */
+export function listSubmittedSubjects(actor: AcActor, roundId: number): string[] {
+  requireRecorder(actor);
+  return (getDb().prepare("SELECT user_id, external_id FROM annual_checkup_submissions WHERE round_id = ? ORDER BY id").all(roundId) as Array<{ user_id: number | null; external_id: number | null }>)
+    .map((r) => (r.user_id != null ? `u${r.user_id}` : `e${r.external_id}`));
+}
+
 /** Write one section's wording ("overall" = the closing summary). Doctors only. Editing after release records a notice so the person is told. */
 export function saveSectionNote(actor: AcActor, roundId: number, subject: AcSubject, section: string, d: { summary?: string | null; recommendation?: string | null }, opts: { licenseUnlocked: boolean }): void {
   const a = requireApprover(actor, opts.licenseUnlocked);

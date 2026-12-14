@@ -67,7 +67,7 @@ function Section({ s, years, fileHref }: { s: RSection; years: number[]; fileHre
           </div>
         </>
       )}
-      {s.lines.length > 0 && <div className="rounded-xl bg-white border border-slate-200 shadow-card px-4 py-3 text-sm text-slate-800 space-y-1"><div className="font-bold">สรุปผลจากระบบ</div>{s.lines.map((l, i) => <div key={i} className="pl-3 -indent-3">- {l}</div>)}</div>}
+      {s.lines.length > 0 && !s.note?.summary && <div className="rounded-xl bg-white border border-slate-200 shadow-card px-4 py-3 text-sm text-slate-800 space-y-1"><div className="font-bold">สรุปผลจากระบบ</div>{s.lines.map((l, i) => <div key={i} className="pl-3 -indent-3">- {l}</div>)}</div>}
       {s.file && <a href={fileHref(s.file.resultId)} target="_blank" rel="noopener" className="inline-flex items-center min-h-[44px] px-4 rounded-lg border border-slate-300 text-sm text-brand underline">เปิดภาพ/ไฟล์ผลตรวจ</a>}
       {s.note && (
         <div className="rounded-xl bg-white border border-slate-200 shadow-card px-4 py-3 text-sm text-slate-800 space-y-2">
