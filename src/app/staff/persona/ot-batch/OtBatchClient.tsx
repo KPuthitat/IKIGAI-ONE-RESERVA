@@ -124,7 +124,7 @@ export default function OtBatchClient({ people, dates, today, initialRows }: { p
               <textarea className="input" rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="เหตุผลความจำเป็น (จำเป็นต้องกรอก)" />
             </div>
           )}
-          <button type="button" className="btn-primary w-full" disabled={!canSend} onClick={send}><span className="inline-flex items-center justify-center gap-2"><LineLogo size={20} className="bg-white" />{busy ? "กำลังส่ง…" : "ส่งคำขอเข้ากลุ่ม"}</span></button>
+          <button type="button" className="btn-primary w-full" disabled={!canSend} onClick={send}><span className="inline-flex items-center justify-center gap-2"><LineLogo size={22} onGreen />{busy ? "กำลังส่ง…" : "ส่งคำขอเข้ากลุ่ม"}</span></button>
         </div>
       )}
       {msg && <div className={`card text-sm ${msg.ok ? "text-emerald-700" : "text-red-700"}`}>{msg.text}</div>}

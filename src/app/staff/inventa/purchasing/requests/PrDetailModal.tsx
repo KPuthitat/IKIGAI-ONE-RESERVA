@@ -357,13 +357,13 @@ export function PoDocActions({ prId, poNo, share, canSend, busy, act, terms, cre
           <h3 className="text-sm font-semibold text-slate-800">ส่งให้ผู้ขาย</h3>
           {canSend && share.hasGroup ? (
             <button type="button" className="btn-primary min-h-[48px] w-full text-sm" disabled={busy} onClick={() => window.confirm("ยืนยันส่งใบสั่งซื้อเข้ากลุ่ม LINE ของผู้ขาย?") && act({ action: "po_send" })}>
-              <span className="inline-flex items-center justify-center gap-2"><LineLogo size={20} className="bg-white" /><span>{share.sentAt ? "ส่งเข้ากลุ่ม LINE ของผู้ขายอีกครั้ง" : "ส่งเข้ากลุ่ม LINE ของผู้ขาย"}</span></span>
+              <span className="inline-flex items-center justify-center gap-2"><LineLogo size={22} onGreen /><span>{share.sentAt ? "ส่งเข้ากลุ่ม LINE ของผู้ขายอีกครั้ง" : "ส่งเข้ากลุ่ม LINE ของผู้ขาย"}</span></span>
             </button>
           ) : <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">ผู้ขายรายนี้ยังไม่ได้ตั้งกลุ่ม LINE — คัดลอกลิงก์แล้วส่งให้ผู้ขายแทน</p>}
           {share.url && (
             <div className="grid grid-cols-2 gap-2">
-              <button type="button" className="btn-secondary min-h-[44px] text-sm" onClick={copy}>{copied ? "คัดลอกแล้ว ✓" : "คัดลอกลิงก์"}</button>
-              {lineShare && <a className="btn-secondary flex min-h-[44px] items-center justify-center text-sm" href={lineShare} target="_blank" rel="noopener noreferrer"><span className="inline-flex items-center gap-1.5"><LineLogo size={18} />ส่งต่อทาง LINE</span></a>}
+              <button type="button" className="btn-secondary min-h-[44px] whitespace-nowrap !px-2 text-sm" onClick={copy}>{copied ? "คัดลอกแล้ว ✓" : "คัดลอกลิงก์"}</button>
+              {lineShare && <a className="btn-secondary flex min-h-[44px] items-center justify-center whitespace-nowrap !px-2 text-sm" href={lineShare} target="_blank" rel="noopener noreferrer"><span className="inline-flex items-center gap-1.5 whitespace-nowrap"><LineLogo size={18} />ส่งต่อทาง LINE</span></a>}
             </div>
           )}
           {share.sentAt ? <p className="flex items-center gap-1.5 text-xs font-medium text-emerald-700"><LineLogo size={16} />ส่งเข้ากลุ่ม LINE ของผู้ขายแล้วเมื่อ {share.sentAt}</p> : <p className="text-xs text-slate-500">ยังไม่เคยส่งเข้ากลุ่ม LINE ของผู้ขาย</p>}
