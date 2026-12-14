@@ -1,87 +1,127 @@
 import type { Report, RSection } from "@/lib/health-report/report";
 import { glueCompany } from "@/lib/text";
 import { withArrow } from "@/lib/health-report/interpret";
+import HealthFontsReady from "./HealthFontsReady";
 
-// The health check-up report on screen (mobile first): navy section bars, grey striped rows, cream boxes, the three years side by side.
+// The health check-up report on screen (mobile first), in the booklet's own colours (navy bars, grey rows, cream doctor boxes) whatever the app theme.
 // A flag is always a WORD (สูง / ต่ำ / ผิดปกติ) next to the colour, never colour alone. Server component: nothing here fetches.
+// Owner 2026-12-15: layout only; every value and every word the doctor wrote is shown exactly as before.
 
 const TH_MONTHS = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
-export const thaiLongDate = (iso: string | null | undefined) => { if (!iso) return "—"; const [y, m, d] = iso.slice(0, 10).split("-").map(Number); return `${d}\u00A0${TH_MONTHS[m - 1]}\u00A0${y + 543}`; };
-const NAVY = "nk-gradient";
+export const thaiLongDate = (iso: string | null | undefined) => { if (!iso) return "—"; const [y, m, d] = iso.slice(0, 10).split("-").map(Number); return `${d} ${TH_MONTHS[m - 1]} ${y + 543}`; };
 
-function Bar({ children }: { children: React.ReactNode }) {
-  return <h2 className={`${NAVY} text-white font-bold text-base sm:text-lg rounded-xl px-4 py-2.5 text-center`}>{children}</h2>;
+type Row = RSection["rows"][number];
+
+function Bar({ th, en }: { th: string; en?: string }) {
+  return (
+    <h2 className="hr-bar rounded-xl px-4 py-2.5">
+      <span className="block text-[17px] font-bold leading-snug">{th}</span>
+      {en && <span className="block text-[12px] leading-snug opacity-80">{en}</span>}
+    </h2>
+  );
 }
-const flagCls = (w: string) => (w ? "text-rose-700 font-semibold" : "text-slate-800");
+
+/** Text the doctor wrote: kept line for line. */
+const Para = ({ text, className = "" }: { text: string; className?: string }) => <p className={`whitespace-pre-line break-words ${className}`}>{text}</p>;
+
+function DashList({ items }: { items: string[] }) {
+  return <ul className="space-y-1">{items.map((l, i) => <li key={i} className="flex gap-2"><span aria-hidden className="shrink-0">-</span><span className="min-w-0 whitespace-pre-line break-words">{l}</span></li>)}</ul>;
+}
 
 function Explain({ text }: { text: string }) {
   return (
-    <details className="mt-1 group">
-      <summary className="inline-flex items-center min-h-[44px] px-3 rounded-lg border border-slate-300 text-xs text-slate-700 cursor-pointer select-none list-none">รายการนี้คืออะไร</summary>
-      <p className="mt-1 rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-700 whitespace-pre-line">{text}</p>
+    <details className="mt-2">
+      <summary className="inline-flex items-center min-h-[40px] px-3 rounded-lg border border-slate-300 bg-white text-[13px] text-slate-700 cursor-pointer select-none list-none">รายการนี้คืออะไร</summary>
+      <p className="mt-2 rounded-lg bg-white border border-slate-200 px-3 py-2 text-[13px] text-slate-700 whitespace-pre-line">{text}</p>
     </details>
   );
 }
 
 /** The reference range with its unit (owner 2026-12-14: unit on both the value and the reference). Words such as "Normal (ปกติ)" take no unit. */
-function refWithUnit(r: RSection["rows"][number]): string {
+function refWithUnit(r: Row): string {
   if (!r.ref) return "—";
   return r.unit && /\d/.test(r.ref) ? `${r.ref} ${r.unit}` : r.ref;
+}
+const valueCls = (r: Row) => (r.flagWord ? "hr-red" : "text-slate-900");
+
+function DoctorBox({ title, en, children }: { title: string; en?: string; children: React.ReactNode }) {
+  return (
+    <div className="hr-cream rounded-xl px-4 py-3 text-[15px] text-slate-800">
+      <div className="font-bold hr-navy leading-snug">{title}{en && <span className="block text-[12px] font-normal text-slate-500">{en}</span>}</div>
+      <div className="mt-1.5">{children}</div>
+    </div>
+  );
 }
 
 function Section({ s, years, fileHref }: { s: RSection; years: number[]; fileHref: (id: number) => string }) {
   const yearsShown = years.length ? years : [0];
   return (
-    <section className="space-y-3 scroll-mt-16" id={`sec-${s.key}`}>
-      <Bar>{s.th} <span className="font-normal opacity-90">· {s.en}</span></Bar>
-      {s.intro && <p className="text-sm text-slate-700 px-1 whitespace-pre-line">{s.intro.body}</p>}
+    <section className="space-y-3 scroll-mt-20" id={`sec-${s.key}`}>
+      <Bar th={s.th} en={s.en} />
+      {s.intro && <Para text={s.intro.body} className="text-[15px] text-slate-700 px-1" />}
       {s.rows.length > 0 && (
         <>
           {/* wide screens: the table of the booklet */}
           <div className="hidden sm:block overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead><tr className="text-slate-600">
-                <th className="text-left py-1.5 px-3 font-semibold">ค่าที่ตรวจได้</th>
-                {yearsShown.map((y, i) => <th key={y} className={`py-1.5 px-2 text-center underline ${i === yearsShown.length - 1 ? "font-bold text-slate-900" : "font-normal"}`}>{y || "ผล"}</th>)}
-                <th className="py-1.5 px-2 text-center font-semibold">ค่าอ้างอิง</th><th className="py-1.5 px-2 text-center font-semibold">หน่วย</th>
+            <table className="w-full text-[14px] border-separate border-spacing-y-1">
+              <thead><tr className="text-slate-600 text-[13px]">
+                <th className="text-left py-1.5 px-3 font-bold">ค่าที่ตรวจได้</th>
+                {yearsShown.map((y, i) => <th key={y} className={`py-1.5 px-2 text-center hr-num ${i === yearsShown.length - 1 ? "font-bold hr-navy" : "font-normal"}`}>{y || "ผล"}</th>)}
+                <th className="py-1.5 px-2 text-center font-bold">ค่าอ้างอิง</th>
               </tr></thead>
               <tbody>
-                {s.rows.map((r, i) => (
-                  <tr key={r.code} className={`align-top ${i % 2 === 0 ? "bg-slate-100" : "bg-slate-50"}`}>
-                    <td className="py-2 px-3 rounded-l-lg"><div className="font-bold text-slate-900">{r.en}</div><div className="text-[11px] text-slate-500">{r.th}</div>{r.explain && <Explain text={r.explain} />}</td>
-                    {r.cells.map((c, k) => <td key={k} className={`py-2 px-2 text-center ${k === r.cells.length - 1 ? `font-bold ${flagCls(r.flagWord)}` : "text-slate-500"}`}>{c.text}{k === r.cells.length - 1 && r.flagWord ? <div className="text-xs">{withArrow(r.flagWord)}</div> : null}</td>)}
-                    <td className="py-2 px-2 text-center text-xs text-slate-600 whitespace-pre-line">{refWithUnit(r)}</td>
-                    <td className="py-2 px-2 text-center text-xs text-slate-600 rounded-r-lg">{r.unit || "—"}</td>
+                {s.rows.map((r) => (
+                  <tr key={r.code} className="align-top">
+                    <td className="hr-row py-2.5 px-3 rounded-l-lg"><div className="font-bold text-slate-900">{r.en}</div><div className="text-[12px] text-slate-500">{r.th}</div>{r.explain && <Explain text={r.explain} />}</td>
+                    {r.cells.map((c, k) => {
+                      const cur = k === r.cells.length - 1;
+                      return (
+                        <td key={k} className={`hr-row py-2.5 px-2 text-center hr-num ${cur ? `font-bold ${valueCls(r)}` : "text-slate-500"}`}>
+                          {c.text}{cur && c.text !== "-" && r.unit ? <span className="block text-[11px] font-normal text-slate-500">{r.unit}</span> : null}
+                          {cur && r.flagWord ? <span className="block text-[12px] font-bold">{withArrow(r.flagWord)}</span> : null}
+                        </td>
+                      );
+                    })}
+                    <td className="hr-row py-2.5 px-2 text-center text-[12px] text-slate-600 whitespace-pre-line rounded-r-lg">{refWithUnit(r)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
           {/* phones: one card per item */}
-          <div className="sm:hidden space-y-2">
-            {s.rows.map((r, i) => (
-              <div key={r.code} className={`rounded-xl px-3 py-2.5 ${i % 2 === 0 ? "bg-slate-100" : "bg-slate-50"}`}>
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0"><div className="font-bold text-slate-900 break-words">{r.en}</div><div className="text-[11px] text-slate-500">{r.th}</div></div>
-                  <div className={`text-right shrink-0 ${flagCls(r.flagWord)}`}><div className="text-lg font-bold leading-tight">{r.cells[r.cells.length - 1]?.text}</div><div className="text-xs">{r.unit}{r.flagWord ? ` · ${withArrow(r.flagWord)}` : ""}</div></div>
-                </div>
-                <div className="mt-1 text-[11px] text-slate-500 whitespace-pre-line">ค่าอ้างอิง {refWithUnit(r)}</div>
-                {r.cells.length > 1 && r.cells.slice(0, -1).some((c) => c.text !== "-") && <div className="mt-1 text-[11px] text-slate-500">ปีก่อน: {r.cells.slice(0, -1).map((c) => `${c.year} = ${c.text}`).join(" · ")}</div>}
-                {r.explain && <Explain text={r.explain} />}
-              </div>
-            ))}
-          </div>
+          <ul className="sm:hidden space-y-2">
+            {s.rows.map((r) => {
+              const cur = r.cells[r.cells.length - 1];
+              const before = r.cells.slice(0, -1).filter((c) => c.text !== "-");
+              return (
+                <li key={r.code} className="hr-row rounded-xl px-3.5 py-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0"><div className="font-bold text-slate-900 break-words leading-snug">{r.en}</div><div className="text-[12px] text-slate-500 leading-snug">{r.th}</div></div>
+                    <div className={`text-right shrink-0 max-w-[50%] ${valueCls(r)}`}>
+                      <div className="text-[18px] font-bold leading-snug hr-num break-words">{cur?.text}</div>
+                      {r.unit && cur?.text !== "-" && <div className="text-[12px] text-slate-500 leading-snug">{r.unit}</div>}
+                      {r.flagWord && <div className="text-[13px] font-bold leading-snug">{withArrow(r.flagWord)}</div>}
+                    </div>
+                  </div>
+                  {r.ref && <div className="mt-1.5 text-[12px] text-slate-600 whitespace-pre-line">ค่าอ้างอิง {refWithUnit(r)}</div>}
+                  {before.length > 0 && <div className="mt-0.5 text-[12px] text-slate-500 hr-num">ผลปีก่อน {before.map((c) => `ปี ${c.year}: ${c.text}`).join(", ")}</div>}
+                  {r.explain && <Explain text={r.explain} />}
+                </li>
+              );
+            })}
+          </ul>
         </>
       )}
-      {s.lines.length > 0 && !s.note?.summary && <div className="rounded-xl bg-white border border-slate-200 shadow-card px-4 py-3 text-sm text-slate-800 space-y-1"><div className="font-bold">สรุปผลจากระบบ</div>{s.lines.map((l, i) => <div key={i} className="pl-3 -indent-3">- {l}</div>)}</div>}
-      {s.file && <a href={fileHref(s.file.resultId)} target="_blank" rel="noopener" className="inline-flex items-center min-h-[44px] px-4 rounded-lg border border-slate-300 text-sm text-brand underline">เปิดภาพ/ไฟล์ผลตรวจ</a>}
-      {s.note && (
-        <div className="rounded-xl bg-white border border-slate-200 shadow-card px-4 py-3 text-sm text-slate-800 space-y-2">
-          {s.note.summary && <div><div className="font-bold">สรุปผล · Summary</div><div className="whitespace-pre-line">{s.note.summary}</div></div>}
-          {s.note.recommendation && <div><div className="font-bold">คำแนะนำโดยแพทย์ · Doctor&apos;s recommendation</div><div className="whitespace-pre-line">{s.note.recommendation}</div></div>}
-        </div>
+      {s.lines.length > 0 && !s.note?.summary && <DoctorBox title="สรุปผลจากระบบ"><DashList items={s.lines} /></DoctorBox>}
+      {s.file && <a href={fileHref(s.file.resultId)} target="_blank" rel="noopener" className="hr-btn hr-btn-line w-full sm:w-auto">เปิดภาพหรือไฟล์ผลตรวจ</a>}
+      {s.note?.summary && <DoctorBox title="สรุปผล" en="Summary"><Para text={s.note.summary} /></DoctorBox>}
+      {s.note?.recommendation && <DoctorBox title="คำแนะนำโดยแพทย์" en="Doctor's recommendation"><Para text={s.note.recommendation} /></DoctorBox>}
+      {s.edu && (
+        <details>
+          <summary className="inline-flex items-center min-h-[44px] px-3.5 rounded-lg border border-slate-300 bg-white text-[14px] text-slate-700 cursor-pointer select-none list-none">ความรู้เพิ่มเติม: {s.edu.title.split("·")[0].trim()}</summary>
+          <Para text={s.edu.body} className="mt-2 rounded-xl bg-white border border-slate-200 px-4 py-3 text-[14px] text-slate-700" />
+        </details>
       )}
-      {s.edu && <details><summary className="inline-flex items-center min-h-[44px] px-3 rounded-lg border border-slate-300 text-sm text-slate-700 cursor-pointer select-none list-none">ความรู้เพิ่มเติม: {s.edu.title.split("·")[0].trim()}</summary><p className="mt-1 rounded-xl bg-slate-50 border border-slate-200 px-4 py-3 text-sm text-slate-700 whitespace-pre-line">{s.edu.body}</p></details>}
     </section>
   );
 }
@@ -89,47 +129,59 @@ function Section({ s, years, fileHref }: { s: RSection; years: number[]; fileHre
 export default function HealthReportView({ report, fileHref, consultUrl, pdfHref }: { report: Report; fileHref: (resultId: number) => string; consultUrl: string | null; pdfHref?: string }) {
   const h = report.header, sm = report.summary;
   const totalRows = report.sections.reduce((n, x) => n + x.rows.length, 0);
+  const normalVerdict = sm.overall.verdict === "ปกติ";
   return (
-    <article className="space-y-6">
-      <header className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-        <div>
-          <div className="text-brand font-extrabold text-3xl leading-none whitespace-nowrap">Health <span className="text-base font-bold">Check up report</span></div>
-          <div className="text-brand text-base">รายงานผลการตรวจสุขภาพ</div>
+    <article className="hr hr-wait space-y-6 text-[15px]">
+      <HealthFontsReady />
+
+      {/* title strip, as on the booklet cover */}
+      <header className="rounded-2xl bg-white border border-slate-200 px-4 py-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <div className="min-w-0">
+          <div className="hr-navy font-extrabold text-[26px] leading-tight whitespace-nowrap">Health <span className="text-[15px] font-bold">Check up report</span></div>
+          <div className="hr-navy text-[15px] leading-snug">รายงานผลการตรวจสุขภาพ</div>
         </div>
-        {consultUrl && <a href={consultUrl} target="_blank" rel="noopener" className="shrink-0 sm:text-right rounded-xl nk-gradient text-white px-3 py-2 min-h-[44px] self-start"><div className="font-bold text-sm">ปรึกษาแพทย์ได้ที่นี่</div><div className="text-[10px] opacity-80">Medical consultation available here</div></a>}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/health-report/logos.png" alt="AT HOME CLINIC และ OMNIA HEALTH" width={160} height={40} className="h-9 w-auto shrink-0" />
       </header>
 
       {/* summary card on top */}
-      <section className="rounded-2xl border border-slate-200 bg-white shadow-card overflow-hidden">
-        <div className="px-4 py-3 text-white nk-gradient">
-          <div className="text-xs opacity-90">{report.roundName} · วันที่ตรวจ {thaiLongDate(h.examDate)}</div>
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5"><div className="text-xl font-extrabold leading-tight">{h.name}</div>{sm.overall.verdict && <div className={`rounded-full px-3 py-0.5 text-sm font-bold ${sm.overall.verdict === "ปกติ" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-900"}`}>ภาพรวม: {sm.overall.verdict}</div>}</div>
+      <section className="rounded-2xl bg-white border border-slate-200 shadow-card overflow-hidden">
+        <div className="hr-bar px-4 py-3.5">
+          <div className="text-[13px] opacity-85 leading-snug">{report.roundName}</div>
+          <div className="text-[13px] opacity-85 leading-snug">วันที่ตรวจ {thaiLongDate(h.examDate)}</div>
+          <div className="mt-1 text-[21px] font-bold leading-snug break-words">{h.name}</div>
+          {sm.overall.verdict && <div className={`mt-2 inline-block rounded-full px-3 py-1 text-[14px] font-bold leading-snug ${normalVerdict ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>ผลการตรวจสุขภาพโดยรวม: {sm.overall.verdict}</div>}
         </div>
-        <div className="p-4 space-y-3">
+        <div className="p-4 space-y-4">
           <div className="grid grid-cols-3 gap-2 text-center">
-            <div className="rounded-xl bg-white border border-slate-200 py-2"><div className="text-2xl font-extrabold text-brand tabular-nums">{totalRows}</div><div className="text-[11px] text-slate-600">รายการที่ตรวจ</div></div>
-            <div className="rounded-xl bg-white border border-slate-200 py-2"><div className="text-2xl font-extrabold text-emerald-700 tabular-nums">{Math.max(0, totalRows - sm.abnormal.length)}</div><div className="text-[11px] text-slate-600">อยู่ในเกณฑ์</div></div>
-            <div className="rounded-xl bg-white border border-slate-200 py-2"><div className={`text-2xl font-extrabold tabular-nums ${sm.abnormal.length ? "text-rose-700" : "text-slate-400"}`}>{sm.abnormal.length}</div><div className="text-[11px] text-slate-600">นอกเกณฑ์อ้างอิง</div></div>
+            <div className="hr-row rounded-xl py-2.5"><div className="text-[24px] font-extrabold hr-navy hr-num leading-snug">{totalRows}</div><div className="text-[12px] text-slate-600 leading-snug">รายการที่ตรวจ</div></div>
+            <div className="hr-row rounded-xl py-2.5"><div className="text-[24px] font-extrabold hr-green hr-num leading-snug">{Math.max(0, totalRows - sm.abnormal.length)}</div><div className="text-[12px] text-slate-600 leading-snug">อยู่ในเกณฑ์</div></div>
+            <div className="hr-row rounded-xl py-2.5"><div className={`text-[24px] font-extrabold hr-num leading-snug ${sm.abnormal.length ? "hr-red" : "text-slate-400"}`}>{sm.abnormal.length}</div><div className="text-[12px] text-slate-600 leading-snug">นอกเกณฑ์อ้างอิง</div></div>
           </div>
+
           <div>
-            <div className="font-bold text-slate-900 mb-1">รายการที่ต้องใส่ใจ</div>
-            {sm.abnormal.length === 0 ? <div className="text-sm text-emerald-800">ไม่พบรายการที่นอกเกณฑ์อ้างอิง</div> : (
+            <h3 className="font-bold hr-navy text-[16px] mb-2">รายการที่ต้องใส่ใจ</h3>
+            {sm.abnormal.length === 0 ? <p className="text-[15px] hr-green">ไม่พบรายการที่นอกเกณฑ์อ้างอิง</p> : (
               <ul className="space-y-1.5">{sm.abnormal.map((a, i) => (
-                <li key={i} className="flex items-center justify-between gap-3 rounded-xl bg-white border border-rose-200 px-3 py-2 min-h-[44px]">
-                  <div className="min-w-0"><div className="font-semibold text-sm text-slate-900 break-words">{a.name}</div><div className="text-[11px] text-slate-500">{a.section}</div></div>
-                  <div className="text-right shrink-0"><div className="font-bold text-slate-900">{a.value}</div><div className="text-xs font-semibold text-rose-700">{withArrow(a.word)}</div></div>
+                <li key={i} className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 rounded-xl bg-white border border-rose-200 px-3.5 py-2.5 min-h-[48px]">
+                  <div className="min-w-[45%] flex-1"><div className="font-bold text-[14px] text-slate-900 break-words leading-snug">{a.name}</div><div className="text-[12px] text-slate-500 leading-snug">{a.section}</div></div>
+                  <div className={`text-right ${a.value.length > 16 ? "basis-full" : "shrink-0"}`}><div className="font-bold text-slate-900 hr-num leading-snug break-words">{a.value}</div><div className="text-[13px] font-bold hr-red leading-snug">{withArrow(a.word)}</div></div>
                 </li>
               ))}</ul>
             )}
           </div>
-          {sm.overall.summary && <div><div className="font-bold text-slate-900">แปลผลโดยแพทย์</div><div className="text-sm text-slate-800 whitespace-pre-line mt-1">{sm.overall.summary}</div></div>}
+
+          {sm.overall.summary && <DoctorBox title="แปลผลโดยแพทย์"><Para text={sm.overall.summary} /></DoctorBox>}
           {sm.overall.recommendation
-            ? <div><div className="font-bold text-slate-900">คำแนะนำทางอาชีวเวชศาสตร์</div><div className="text-sm text-slate-800 whitespace-pre-line mt-1">{sm.overall.recommendation}</div></div>
-            : (sm.recommendations.length > 0 && <div><div className="font-bold text-slate-900">คำแนะนำของแพทย์</div><ul className="text-sm text-slate-800 space-y-1 whitespace-pre-line mt-1">{sm.recommendations.map((r, i) => <li key={i} className="pl-3 -indent-3">- {r}</li>)}</ul></div>)}
-          <div className="flex flex-wrap gap-2">
-            {consultUrl && <a href={consultUrl} target="_blank" rel="noopener" className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-xl nk-gradient text-white font-semibold text-sm flex-1 sm:flex-none">ปรึกษาแพทย์</a>}
-            {pdfHref && <a href={pdfHref} target="_blank" rel="noopener" className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-xl border border-brand bg-white text-brand font-semibold text-sm flex-1 sm:flex-none">ดาวน์โหลดเล่มผล PDF</a>}
-          </div>
+            ? <DoctorBox title="คำแนะนำทางอาชีวเวชศาสตร์"><Para text={sm.overall.recommendation} /></DoctorBox>
+            : (sm.recommendations.length > 0 && <DoctorBox title="คำแนะนำของแพทย์"><DashList items={sm.recommendations} /></DoctorBox>)}
+
+          {(consultUrl || pdfHref) && (
+            <div className="grid gap-2 sm:grid-cols-2">
+              {pdfHref && <a href={pdfHref} target="_blank" rel="noopener" className="hr-btn hr-btn-solid">ดาวน์โหลดเล่มผลตรวจ (PDF)</a>}
+              {consultUrl && <a href={consultUrl} target="_blank" rel="noopener" className="hr-btn hr-btn-line">ปรึกษาแพทย์</a>}
+            </div>
+          )}
         </div>
       </section>
 
@@ -137,27 +189,27 @@ export default function HealthReportView({ report, fileHref, consultUrl, pdfHref
       {report.sections.length > 1 && (
         <nav aria-label="ไปยังหมวด" className="sticky top-0 z-10 -mx-4 px-4 py-2 bg-white/95 backdrop-blur border-b border-slate-200 print:hidden">
           <ul className="flex gap-2 overflow-x-auto no-scrollbar">
-            {report.sections.map((x) => <li key={x.key} className="shrink-0"><a href={`#sec-${x.key}`} className="inline-flex items-center min-h-[44px] px-3 rounded-full border border-slate-300 bg-white text-sm text-brand whitespace-nowrap">{x.th}</a></li>)}
+            {report.sections.map((x) => <li key={x.key} className="shrink-0"><a href={`#sec-${x.key}`} className="inline-flex items-center min-h-[40px] px-3.5 rounded-full border border-slate-300 bg-white text-[14px] hr-navy whitespace-nowrap">{x.th}</a></li>)}
           </ul>
         </nav>
       )}
 
       {/* general information */}
       <section className="space-y-3">
-        <Bar>รายงานผลการตรวจสุขภาพ <span className="font-normal opacity-90">· Health check up report</span></Bar>
-        <dl className="rounded-xl bg-white border border-slate-200 shadow-card px-4 py-3 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 text-sm">
+        <Bar th="ข้อมูลทั่วไป" en="General information" />
+        <dl className="rounded-xl bg-white border border-slate-200 px-4 py-2 divide-y divide-slate-100">
           {[["วันที่ตรวจสุขภาพ", thaiLongDate(h.examDate)], ["ชื่อ - นามสกุล", h.name], ["อายุ", h.age != null ? `${h.age} ปี` : "—"], ["ชื่อบริษัท", h.company ? glueCompany(h.company) : "—"], ["รหัสพนักงาน", h.employeeCode ?? "—"], ["ตำแหน่ง", h.position ?? "—"], ["แผนก", h.department ?? "—"]].map(([k, v]) => (
-            <div key={k} className="flex gap-2"><dt className="text-slate-500 shrink-0">{k}:</dt><dd className="font-semibold text-slate-900 break-words">{v}</dd></div>
+            <div key={k} className="grid grid-cols-[7.5rem_1fr] gap-3 py-2 text-[15px]"><dt className="text-slate-500">{k}</dt><dd className="font-bold text-slate-900 break-words">{v}</dd></div>
           ))}
         </dl>
       </section>
 
       {report.sections.map((s) => <Section key={s.key} s={s} years={report.years} fileHref={fileHref} />)}
 
-      <footer className="border-t border-slate-200 pt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
+      <footer className="border-t-2 hr-gold-line pt-4 flex flex-wrap items-center justify-between gap-3 text-[12px] text-slate-600">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/health-report/logos.png" alt="AT HOME CLINIC · OMNIA HEALTH" className="h-10 w-auto" />
-        <div className="text-right"><div className="font-semibold text-brand">@athomeclinic.bowin</div><div>Every moment matters</div><div>Precision Health • Less Waiting</div></div>
+        <img src="/health-report/logos.png" alt="AT HOME CLINIC และ OMNIA HEALTH" width={160} height={40} className="h-9 w-auto" />
+        <div className="text-right leading-snug"><div className="font-bold hr-navy">@athomeclinic.bowin</div><div>Every moment matters</div><div>Precision Health, Less Waiting</div></div>
       </footer>
     </article>
   );

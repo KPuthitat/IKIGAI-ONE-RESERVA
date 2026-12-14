@@ -97,12 +97,13 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("the full booklet is a valid PDF of 20 A5 pages", (await PDFDocument.load(fbuf)).getPageCount() === 20);
   const noUa = { ...full, sections: full.sections.filter((x) => x.key !== "ua" && x.key !== "pft" && x.key !== "vision") };
   const nu = T.templatePages(noUa);
-  ok("a section the person has no result for leaves its pages out", !nu.some((p) => ["p06", "p07", "p12", "p13"].includes(p.page)));
-  ok("whatever the sections, the page count (with the back cover) is a multiple of 4 and the cover opens / the back cover closes", nu.length % 4 === 0 && nu[0].page === "p01" && nu[nu.length - 1].page === "p20" && T.templatePages(full).length % 4 === 0 && T.templatePages(rep).length % 4 === 0);
+  ok("a section the person has no result for keeps its pages, with no value written in them", nu.map((p) => p.page).join() === "p01,p02,p03,p04,p05,p06,p07,p08,p09,p10,p11,p12,p13,p14,p15,p16,p17,p18,p19,p20" && ["p06", "p07", "p12"].every((pg) => nu.find((p) => p.page === pg)!.puts.every((x) => /^(year\d|pageNo|footRight)$/.test(x.id))));
+  ok("whatever the sections, every booklet is the master's 20 pages: one blank inside each cover", T.templatePages(full).map((p) => p.page).join() === "p01,p02,p03,p04,p05,p06,p07,p08,p09,p10,p11,p12,p13,p14,p15,p16,p17,p18,p19,p20" && T.templatePages(rep).map((p) => p.page).join() === "p01,p02,p03,p04,p05,p06,p07,p08,p09,p10,p11,p12,p13,p14,p15,p16,p17,p18,p19,p20");
   if (process.env.FULL_OUT) fs.writeFileSync(process.env.FULL_OUT, fbuf);
 
   console.log("\nthe values:");
-  ok("the pages follow the sections this person has: cover, blank, general, CBC (+ its explanation), chemistry (+ explanation), audiometry, master pages 15 and 16 (always there), blank filler to a multiple of 4, back cover", pages.map((p) => p.page).join() === "p01,p02,p03,p04,p05,p08,p09,p10,p17,p18,p19,p20");
+  ok("no HIV value is ever written, and page 15 has no HIV box (the master's note stays whole)", pages.every((p) => p.puts.every((x) => !x.id.startsWith("ANTI_HIV"))) && !(T.fieldIds("p15") ?? new Set()).has("ANTI_HIV_0"));
+  ok("every page of the master is there, whatever this person was tested for", pages.map((p) => p.page).join() === "p01,p02,p03,p04,p05,p06,p07,p08,p09,p10,p11,p12,p13,p14,p15,p16,p17,p18,p19,p20");
   const dn = String(get("p18", "doctorNotes") ?? "");
   ok("the doctor's interpretation and the occupational-medicine advice are written on master page 16 under their own headings", dn.includes("\u0001แปลผลโดยแพทย์") && dn.includes("\u0001คำแนะนำทางอาชีวเวชศาสตร์") && dn.indexOf("แปลผลโดยแพทย์") < dn.indexOf("คำแนะนำทางอาชีวเวชศาสตร์"));
   ok("header: date, name, age, company, position, employee code", get("p03", "examDate") !== "-" && String(get("p03", "name")).includes("emp") && get("p03", "age") === "51" && get("p03", "company") === "บริษัท ทดสอบ จำกัด" && get("p03", "employeeCode") === "IKG-W47");
@@ -150,8 +151,9 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   console.log("\nthe PDF:");
   const buf = await T.generateTemplateReportPdf(rep);
   const out = await PDFDocument.load(buf);
-  ok("a valid PDF with the pilot pages at A5", out.getPageCount() === 12 && Math.abs(out.getPage(0).getWidth() - 419.25) < 0.01 && Math.abs(out.getPage(0).getHeight() - 595.5) < 0.01);
-  ok("a draft carries the stamp (still 12 pages, bigger file)", (await PDFDocument.load(await T.generateTemplateReportPdf(rep, { draft: true }))).getPageCount() === 12);
+  if (process.env.SPARSE_OUT) fs.writeFileSync(process.env.SPARSE_OUT, buf);
+  ok("a valid PDF with all 20 pages at A5", out.getPageCount() === 20 && Math.abs(out.getPage(0).getWidth() - 419.25) < 0.01 && Math.abs(out.getPage(0).getHeight() - 595.5) < 0.01);
+  ok("a draft carries the stamp (still 20 pages, bigger file)", (await PDFDocument.load(await T.generateTemplateReportPdf(rep, { draft: true }))).getPageCount() === 20);
   if (process.env.PILOT_OUT) fs.writeFileSync(process.env.PILOT_OUT, buf);   // look at the result: pdftoppm -png
 
   console.log(failed ? `\n${failed} FAILED` : "\nall health template checks passed");

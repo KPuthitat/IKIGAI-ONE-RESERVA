@@ -102,23 +102,23 @@ export function templatePages(report: Report, images: TemplateImages = {}): Temp
     puts.push({ id: "bmiValue", text: bmiVal != null ? bmiVal.toFixed(1) : "-" }, { id: "bmiText", text: bmiVal != null ? bmiCategory(bmiVal) : "-" });
     puts.push({ id: "summary", text: bullets(...(g.note?.summary ? [g.note.summary] : g.lines)) });   // the doctor's wording when written, like every other section
     add(3, puts);
-  }
+  } else add(3, []);
   if (cbc) {
     const puts: Put[] = [...years(), ...cells(cbc, ["WBC", "NEUT", "LYMPH", "MONO", "EOS", "BASO", "RBC", "HB", "HCT", "MCV", "MCH", "MCHC", "RDW", "PLT", "ESR"])];
     const m = last(cbc.rows.find((r) => r.code === "RBC_MORPH"));
     puts.push({ id: "RBC_MORPH", text: m?.text ?? "-", color: abnormal(m) ? RED : undefined });
     puts.push({ id: "summary", text: bullets(cbc.note?.summary || cbc.lines.join("\n")) });
     add(4, puts);
-    add(5, []);                                   // "what is each CBC item" — the master's own text
-  }
+  } else add(4, years());
+  add(5, []);                                     // "what is each CBC item" — the master's own text
   if (ua) {
     add(6, [...years(), ...cells(ua, ["UA_COLOR", "UA_APPEAR", "UA_SG", "UA_PH", "UA_URO", "UA_BIL", "UA_NIT", "UA_LE", "UA_ERY", "UA_PRO", "UA_GLU", "UA_KET", "UA_RBC", "UA_WBC", "UA_EPI", "UA_CAST", "UA_CRYSTAL", "UA_MUCOUS", "UA_BACT"])]);
     add(7, [{ id: "summary", text: bullets(...(ua.note?.summary ? [ua.note.summary] : ua.lines)) }]);
-  }
+  } else { add(6, years()); add(7, []); }
   if (chem) {
     add(8, [...years(), ...cells(chem, ["FBS", "HBA1C", "CHOL", "TG", "HDL", "LDL", "BUN", "CREAT", "EGFR", "URIC", "AST", "ALT", "ALP", "TP", "ALB", "GLOB", "TBIL", "DBIL", "IBIL"])]);
     add(9, [{ id: "summary", text: bullets(...(chem.note?.summary ? [chem.note.summary] : chem.lines)) }]);
-  }
+  } else { add(8, years()); add(9, []); }
   if (audio) {
     // the report keeps right / left of one frequency in one cell ("20 / 25"); the master has a column for each ear
     const puts: Put[] = [...years()];
@@ -132,17 +132,17 @@ export function templatePages(report: Report, images: TemplateImages = {}): Temp
     }
     puts.push({ id: "summary", text: bullets(...(audio.note?.summary ? [audio.note.summary] : audio.lines)) }, { id: "recommend", text: bullets(audio.note?.recommendation) });
     add(10, puts);
-  }
+  } else add(10, years());
   if (vision) {
     add(11, [...years(), ...cells(vision, ["BINOC", "FAR_BOTH", "FAR_R", "FAR_L", "STEREO", "COLOR", "FAR_VPH", "FAR_LPH", "NEAR_BOTH", "NEAR_R", "NEAR_L", "NEAR_LPH", "VFIELD"].map((k) => `EYE_${k}`)),
       { id: "summary", text: bullets(...(vision.note?.summary ? [vision.note.summary] : vision.lines)) }, { id: "recommend", text: bullets(vision.note?.recommendation) }]);
-  }
+  } else add(11, years());
   if (pft) {
     add(12, [...years(), ...cells(pft, ["FVC", "FEV1", "FEV1FVC", "FEF"].flatMap((k) => ["MEAS", "PRED", "PCT"].map((m) => `${k}_${m}`))),
       { id: "summary", text: bullets(...(pft.note?.summary ? [pft.note.summary] : pft.lines)) }, { id: "recommend", text: bullets(pft.note?.recommendation) }]);
-  }
-  if (vision || pft) add(13, []);                 // "understanding the vision / lung-function results" — the master's own text
-  if (cxr || ecg) {
+  } else add(12, years());
+  add(13, []);                                    // "understanding the vision / lung-function results" — the master's own text
+  {
     add(14, [
       { id: "cxrImage", text: null, image: cxr ? images.cxr ?? undefined : undefined },
       { id: "cxrSummary", text: bullets(cxr?.note?.summary || textOf(cxr, "CXR_RESULT"), adviceIfAny(cxr?.note?.recommendation)) },
@@ -150,16 +150,19 @@ export function templatePages(report: Report, images: TemplateImages = {}): Temp
       { id: "ecgSummary", text: bullets(ecg?.note?.summary || textOf(ecg, "ECG_RESULT"), adviceIfAny(ecg?.note?.recommendation)) }
     ]);
   }
-  if (other) add(15, current(other, ["HAV_IGM", "HAV_IGG", "HAV_TOTAL", "HBSAG", "ANTI_HBS", "ANTI_HBC", "ANTI_HCV", "ANTI_HIV", "VDRL", "TSH", "FT3", "FT4", "CORTISOL", "AFP", "CEA", "PSA", "CA125", "CA153", "CA199"]));
-  if (stool || cervical) {
+  // HIV is never printed: its row keeps the master's own note "( รายงานผลการตรวจ ออกไว้ให้ในเอกสารอีกฉบับหนึ่ง … )" (owner 2026-12-15: the field map no longer
+  // has a value box there, so the template build keeps the note whole)
+  add(15, current(other, ["HAV_IGM", "HAV_IGG", "HAV_TOTAL", "HBSAG", "ANTI_HBS", "ANTI_HBC", "ANTI_HCV", "VDRL", "TSH", "FT3", "FT4", "CORTISOL", "AFP", "CEA", "PSA", "CA125", "CA153", "CA199"]));
+  {
     add(16, [...current(stool, ["ST_COLOR", "ST_APPEAR", "ST_WBC", "ST_RBC", "ST_PARASITE", "ST_FUNGUS", "ST_FOB"]),
       { id: "culture", text: bullets(plainCulture(stool?.note?.summary || textOf(stool, "ST_CULTURE"))) }, { id: "stoolRecommend", text: bullets(stool?.note?.recommendation) },
       { id: "lbc", text: bullets(textOf(cervical, "PAP_LBC"), cervical?.note?.summary) }, { id: "hpv", text: bullets(textOf(cervical, "PAP_HPV")) },
       { id: "cervRecommend", text: bullets(cervical?.note?.recommendation) }]);
   }
+  // owner 2026-12-15: every page of the SVG master is in every booklet, in the master's order; a test not done keeps its page with the value cells left empty
   // owner 2026-12-11: master pages 15 and 16 are in every booklet, as in the master (never left out, never changed)
   {
-    add(17, [...(drug ? current(drug, ["DRUG_AMPH"]) : [{ id: "DRUG_AMPH_0", text: "-" }]), { id: "otherSummary", text: bullets(...(other?.note?.summary ? [other.note.summary] : (other?.lines ?? [])), other?.note?.recommendation ? `คำแนะนำโดยแพทย์: ${other.note.recommendation}` : null) }]);
+    add(17, [...current(drug, ["DRUG_AMPH"]), { id: "otherSummary", text: bullets(...(other?.note?.summary ? [other.note.summary] : (other?.lines ?? [])), other?.note?.recommendation ? `คำแนะนำโดยแพทย์: ${other.note.recommendation}` : null) }]);
   }
   // page 16 of the master (an empty box): the doctor's interpretation and the occupational-medicine advice go here (owner 2026-12-09: no other page has room)
   const ov = report.summary.overall;
@@ -167,8 +170,8 @@ export function templatePages(report: Report, images: TemplateImages = {}): Temp
     ? [HEAD + "แปลผลโดยแพทย์", ov.verdict ? `ผลการตรวจสุขภาพโดยรวม: ${ov.verdict}` : null, ov.summary, HEAD + "คำแนะนำทางอาชีวเวชศาสตร์", ov.recommendation.trim() || "-"]
     : null;
   add(18, doctorNotes ? [{ id: "doctorNotes", text: bullets(...doctorNotes) }] : []);
-  // the booklet is printed on A5 sheets folded into a book: pad with the master's blank page so the page count (with the back cover) is a multiple of 4
-  while ((pages.length + 1) % 4 !== 0) pages.push({ page: "p19", puts: [] });
+  // owner 2026-12-15: one blank page inside the front cover (p02) and one inside the back cover (p19), no more: cover + blank + 16 + blank + back = 20 pages
+  pages.push({ page: "p19", puts: [] });
   pages.push({ page: "p20", puts: [] });
   return pages;
 }

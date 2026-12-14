@@ -414,3 +414,26 @@ h1, h2, h3, h4, summary, th, label, button, .btn, .btn-primary, .btn-secondary, 
 
 .progress { @apply h-1.5 w-full overflow-hidden rounded-full bg-slate-100; }
 .progress > i { @apply block h-full rounded-full bg-emerald-500 transition-[width]; }
+
+/* ── Health check-up report on screen (owner 2026-12-15): the booklet's own colours, whatever the app theme ──
+   navy #021B51 (section bars), cream #FAF6EA (doctor boxes), grey #F2F3F7 (rows), gold #B8963E (the logos' dot).
+   LINE Seed Sans TH ships 400 / 700 / 800 only: no 600 here, or the browser fakes a bold and the letters shift.
+   Thai needs room above and below the line for vowels and tone marks: never line-height 1 on Thai text. */
+.hr { --hr-navy: 2 27 81; --hr-navy-2: 16 39 89; --hr-cream: 250 246 234; --hr-row: 242 243 247; --hr-gold: 184 150 62; --hr-red: 190 18 60; --hr-green: 4 120 87;
+  color: #1f2937; line-height: 1.6; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; font-synthesis: none; }
+.hr .hr-navy { color: rgb(var(--hr-navy)); }
+.hr .hr-bar { background: rgb(var(--hr-navy)); color: #fff; }
+.hr .hr-cream { background: rgb(var(--hr-cream)); }
+.hr .hr-row { background: rgb(var(--hr-row)); }
+.hr .hr-red { color: rgb(var(--hr-red)); }
+.hr .hr-green { color: rgb(var(--hr-green)); }
+.hr .hr-gold-line { border-color: rgb(var(--hr-gold)); }
+.hr .hr-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 1.25rem; border-radius: 12px; font-weight: 700; font-size: 15px; }
+.hr .hr-btn-solid { background: rgb(var(--hr-navy)); color: #fff; }
+.hr .hr-btn-line { background: #fff; color: rgb(var(--hr-navy)); border: 1.5px solid rgb(var(--hr-navy)); }
+.hr .hr-num { font-variant-numeric: tabular-nums; }
+.hr summary::-webkit-details-marker { display: none; }
+/* text appears once the brand font is in, so nothing jumps when it swaps in (at most 1.2 s, then shown anyway) */
+.hr-wait { opacity: 0; animation: hr-reveal 0.2s ease-out 1.2s forwards; }
+.hr-ready .hr-wait { opacity: 1; animation: none; transition: opacity 0.15s ease-out; }
+@keyframes hr-reveal { to { opacity: 1; } }
