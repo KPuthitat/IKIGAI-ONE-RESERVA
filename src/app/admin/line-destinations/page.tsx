@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { requireSuperAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { allRoutes, EVENTS, listDestinations } from "@/lib/line-routing";
+import LineLogo from "@/app/components/LineLogo";
 import LineDestinationsClient from "./LineDestinationsClient";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +17,7 @@ export default function LineDestinationsPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-2xl font-bold text-slate-800">ปลายทางไลน์</h1>
+        <h1 className="flex items-center gap-2.5 text-2xl font-bold text-slate-800"><LineLogo size={30} />ปลายทางไลน์</h1>
         <p className="max-w-3xl text-sm text-slate-500">เก็บกลุ่มและบุคคลที่ระบบส่งไลน์ไปหาไว้ที่เดียว แล้วเลือกว่าการแจ้งเตือนแต่ละอย่างไปที่ไหน กลุ่มที่เชิญบอทเข้าไปจะขึ้นในรายการเอง ไม่ต้องคัดลอก ID</p>
       </div>
       <LineDestinationsClient destinations={listDestinations()} routes={allRoutes()} events={EVENTS} branches={branches} people={people} />
