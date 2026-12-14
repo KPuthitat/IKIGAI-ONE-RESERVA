@@ -1030,7 +1030,7 @@ export default function ApplyClient({
                 <DateInput value={row.ended}
                   onChange={(v) => setExp(i, { ended: v })} />
               </Field>
-              <Field label={tr("เงินเดือน/ค่าจ้าง", "Salary / wage")}><input className="input" value={row.salary}
+              <Field label={tr("เงินเดือน/ค่าจ้าง", "Salary / wage")}><input inputMode="decimal" className="input" value={row.salary}
                 onChange={(e) => setExp(i, { salary: e.target.value })} /></Field>
               <Field label={tr("สาเหตุที่ออก", "Reason for leaving")}><input className="input" value={row.reason_left}
                 onChange={(e) => setExp(i, { reason_left: e.target.value })} /></Field>

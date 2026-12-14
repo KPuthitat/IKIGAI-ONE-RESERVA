@@ -450,7 +450,7 @@ function BranchForm({
         )}
         <div>
           <label className="label text-[11px]">รหัสสาขาภาษี</label>
-          <input className="input text-sm" value={taxCode}
+          <input inputMode="numeric" className="input text-sm" value={taxCode}
             placeholder="00000 = สำนักงานใหญ่"
             onChange={(e) => setTaxCode(e.target.value)} maxLength={10} />
         </div>
@@ -516,12 +516,12 @@ function CompanyForm({
         </div>
         <div>
           <label className="label text-[11px]">{t("admin.companies.field.taxId")}</label>
-          <input className="input text-sm" value={taxId}
+          <input inputMode="numeric" className="input text-sm" value={taxId}
             onChange={(e) => setTaxId(e.target.value)} maxLength={20} />
         </div>
         <div>
           <label className="label text-[11px]">{t("admin.companies.field.phone")}</label>
-          <input className="input text-sm" value={phone}
+          <input inputMode="tel" className="input text-sm" value={phone}
             onChange={(e) => setPhone(e.target.value)} maxLength={40} />
         </div>
         <div className="md:col-span-2">

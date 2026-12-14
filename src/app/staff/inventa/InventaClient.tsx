@@ -752,7 +752,7 @@ function ItemModal({
           <div>
             <label className="label">{t("inv.f.barcode")}</label>
             <div className="flex gap-2">
-              <input className="input flex-1" value={f.barcode}
+              <input inputMode="numeric" className="input flex-1" value={f.barcode}
                 onChange={(e) => up("barcode", e.target.value)}
                 placeholder={t("inv.f.barcodePh")} />
               <button type="button" onClick={() => setScanField(true)}

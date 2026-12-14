@@ -421,7 +421,7 @@ function IntakeModal({ pending, onClose }: { pending: PendingRow[]; onClose: () 
               </div>
               <div>
                 <label className={labelCls}>เบอร์โทร</label>
-                <input className={inputCls + " mt-1"} value={phone} onChange={(e) => setPhone(e.target.value)} />
+                <input inputMode="tel" className={inputCls + " mt-1"} value={phone} onChange={(e) => setPhone(e.target.value)} />
               </div>
               <div>
                 <label className={labelCls}>วันที่เริ่มยา <span className="text-[#B91C1C]">*</span></label>

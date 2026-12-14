@@ -925,7 +925,7 @@ function PatientEditModal(props: {
           <div><label className={labelCls}>HN <span className="text-[#B91C1C]">*</span></label><input className={inputCls + " mt-1"} value={hn} onChange={(e) => setHn(e.target.value)} /></div>
           <div><label className={labelCls}>อายุ (ปี)</label><input type="number" className={inputCls + " mt-1"} value={age} onChange={(e) => setAge(e.target.value)} /></div>
           <div><label className={labelCls}>เพศ</label><select className={inputCls + " mt-1"} value={sex} onChange={(e) => setSex(e.target.value)}><option value="หญิง">หญิง</option><option value="ชาย">ชาย</option><option value="อื่นๆ">อื่นๆ</option></select></div>
-          <div><label className={labelCls}>เบอร์โทร</label><input className={inputCls + " mt-1"} value={phone} onChange={(e) => setPhone(e.target.value)} /></div>
+          <div><label className={labelCls}>เบอร์โทร</label><input inputMode="tel" className={inputCls + " mt-1"} value={phone} onChange={(e) => setPhone(e.target.value)} /></div>
           <div><label className={labelCls}>วันที่เริ่มยา</label><input type="date" className={inputCls + " mt-1"} value={start} onChange={(e) => setStart(e.target.value)} /></div>
         </div>
       </Section>

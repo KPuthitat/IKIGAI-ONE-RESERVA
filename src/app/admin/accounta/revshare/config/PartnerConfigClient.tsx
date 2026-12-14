@@ -134,8 +134,8 @@ export default function PartnerConfigClient({ partner, tiers, floors, branches }
       <div className="card space-y-3">
         <div className="text-sm font-bold text-slate-800">ข้อมูลออกใบกำกับภาษี (ของคู่ค้า/ผู้ซื้อ)</div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div><label className="label">เลขประจำตัวผู้เสียภาษี</label><input className="input font-mono" value={taxId} maxLength={20} placeholder="เช่น 0105560000000" onChange={(e) => setTaxId(e.target.value)} /></div>
-          <div><label className="label">รหัสสาขา</label><input className="input font-mono" value={branchCode} maxLength={20} placeholder="เช่น 00000 (สำนักงานใหญ่)" onChange={(e) => setBranchCode(e.target.value)} /></div>
+          <div><label className="label">เลขประจำตัวผู้เสียภาษี</label><input inputMode="numeric" className="input font-mono" value={taxId} maxLength={20} placeholder="เช่น 0105560000000" onChange={(e) => setTaxId(e.target.value)} /></div>
+          <div><label className="label">รหัสสาขา</label><input inputMode="numeric" className="input font-mono" value={branchCode} maxLength={20} placeholder="เช่น 00000 (สำนักงานใหญ่)" onChange={(e) => setBranchCode(e.target.value)} /></div>
           <div className="sm:col-span-2"><label className="label">ที่อยู่สำหรับออกเอกสาร</label><input className="input" value={addr} maxLength={300} placeholder="ที่อยู่ตามทะเบียน" onChange={(e) => setAddr(e.target.value)} /></div>
         </div>
         <p className="text-[11px] text-slate-400">ใช้แสดงในใบสรุป/PDF เป็นบล็อก “ผู้ซื้อ” · ฝั่งผู้ขายดึงจากสาขา/บริษัทอัตโนมัติ</p>
