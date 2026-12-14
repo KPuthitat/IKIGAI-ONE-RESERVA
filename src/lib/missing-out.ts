@@ -11,7 +11,7 @@
 
 import { getDb } from "./db";
 import { blockingMissingOutLetter, issueMissingOutLetter } from "./discipline";
-import { hasMissingOutCert, priorMissingOutDay } from "./attendance-flags";
+import { hasMissingOutCert, priorMissingOutDay, priorUnpairedInDays } from "./attendance-flags";
 import { userHasWorkShiftOn } from "./roster";
 import { hasApprovedShiftRequestOn } from "./shift-requests";
 import { nameWithPrefix } from "./name";
@@ -32,18 +32,24 @@ export type ClockInGate = {
   needsCert: boolean;
 };
 
-/** Called on a fresh clock-in. Notices a dangling prior-day clock-out (issuing the letter now if it
- *  does not exist yet) and answers whether an unacknowledged missing-out letter blocks this clock-in. */
-export function missingOutClockInGate(userId: number, branchId: number, todayBkk: string): ClockInGate | null {
-  const dangling = priorMissingOutDay(userId, branchId, todayBkk);
-  if (dangling) issueMissingOutLetter({ branchId, userId, workDate: dangling, via: "clock_in" });
+/** Called on a fresh clock-in. Looks at EVERY earlier day whose clock-in was never paired with a clock-out (any branch), issues the letter for each (if not issued yet)
+ *  and blocks the clock-in until, for each of them, the time is certified (a certification filed) AND the letter is acknowledged (owner 2026-12-14: no clock-in "in every
+ *  case" before the certification; the warning letter is still issued as before). A day an admin excused (voided letter) never blocks. */
+export function missingOutClockInGate(userId: number, _branchId: number, todayBkk: string): ClockInGate | null {
+  const days = priorUnpairedInDays(userId, todayBkk);
+  const uncertified: Array<{ workDate: string; warningId: number }> = [];
+  for (const d of days) {
+    const letter = issueMissingOutLetter({ branchId: d.branchId, userId, workDate: d.workDate, via: "clock_in" });
+    if (letter.excused) continue;
+    if (!hasMissingOutCert(userId, d.workDate)) uncertified.push({ workDate: d.workDate, warningId: letter.id });
+  }
   const w = blockingMissingOutLetter(userId);
-  if (!w) return null;
-  getDb().prepare(
-    "UPDATE missing_out_lapses SET blocked_attempts = blocked_attempts + 1, last_blocked_at = CURRENT_TIMESTAMP WHERE warning_id = ?"
-  ).run(w.id);
-  const open = dangling === w.workDate;
-  return { warningId: w.id, workDate: w.workDate, needsCert: open && !hasMissingOutCert(userId, w.workDate) };
+  if (!w && uncertified.length === 0) return null;
+  const first = w ?? uncertified[0];
+  const warningId = "id" in first ? first.id : first.warningId;
+  if (w) getDb().prepare("UPDATE missing_out_lapses SET blocked_attempts = blocked_attempts + 1, last_blocked_at = CURRENT_TIMESTAMP WHERE warning_id = ?").run(w.id);
+  else getDb().prepare("UPDATE missing_out_lapses SET blocked_attempts = blocked_attempts + 1, last_blocked_at = CURRENT_TIMESTAMP WHERE warning_id = ?").run(warningId);
+  return { warningId, workDate: first.workDate, needsCert: uncertified.length > 0 };
 }
 
 export type RepeatedBlock = {

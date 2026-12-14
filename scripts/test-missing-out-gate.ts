@@ -54,7 +54,7 @@ process.env.DATABASE_PATH = TMP;
 
   // PIN-acknowledged → unblocked, ledger updated.
   ok("acknowledging the letter works", D.acknowledgeWarning(g1!.warningId, "pin_explicit") === true);
-  ok("clock-in is open after the letter is acknowledged", M.missingOutClockInGate(a, br, "2026-11-05") === null);
+  ok("acknowledged and certified (A filed its certification above) → open", M.missingOutClockInGate(a, br, "2026-11-05") === null);
   ok("the ledger shows it acknowledged", (db.prepare("SELECT acknowledged_at a FROM missing_out_lapses WHERE user_id=?").get(a) as { a: string | null }).a !== null);
 
   // ── Person B: the certification form acknowledges the system's letter (no second letter) ──
@@ -62,6 +62,8 @@ process.env.DATABASE_PATH = TMP;
   punch(b, "in", "2026-11-04", "11:00"); roster(b, "2026-11-05");
   const gb = M.missingOutClockInGate(b, br, "2026-11-05");
   const viaCert = D.createMissingOutWarning({ branchId: br, userId: b, workDate: "2026-11-04" });
+  db.prepare("INSERT INTO time_certifications (entry_id, requested_by, reason, proposed_ts, kind, entry_type, work_date, branch_id, status, created_at) VALUES (NULL,?,?,?,'missing','out','2026-11-04',?,'pending',?)")
+    .run(b, "ลืม", new Date("2026-11-04T21:00:00+07:00").toISOString(), br, new Date().toISOString());
   ok("certification reuses the pending letter and acknowledges it", viaCert.reused && viaCert.id === gb!.warningId && M.missingOutClockInGate(b, br, "2026-11-05") === null);
   ok("the ladder count for that day ignores the letter itself", D.recentMissingOutWarnings(b, "2026-11-04") === 0 && D.recentMissingOutWarnings(b) === 1);
 
@@ -91,7 +93,11 @@ process.env.DATABASE_PATH = TMP;
   const run2 = await M.sendMissingOutLetters({ today: "2026-11-05", hhmm: "13:05" });
   ok("the next 5-minute tick does not send it again", run2.sent === 0);
   D.acknowledgeWarning(D.blockingMissingOutLetter(e)!.id, "pin_explicit");
-  ok("acknowledged in the afternoon → the next working day's clock-in is open", M.missingOutClockInGate(e, br, "2026-11-07") === null);
+  const ge = M.missingOutClockInGate(e, br, "2026-11-07");
+  ok("acknowledged in the afternoon but NOT certified → the next working day's clock-in is still blocked (owner 2026-12-14)", !!ge && ge.needsCert === true);
+  db.prepare("INSERT INTO time_certifications (entry_id, requested_by, reason, proposed_ts, kind, entry_type, work_date, branch_id, status, created_at) VALUES (NULL,?,?,?,'missing','out','2026-11-04',?,'pending',?)")
+    .run(e, "ลืม", new Date("2026-11-04T21:00:00+07:00").toISOString(), br, new Date().toISOString());
+  ok("acknowledged AND certified → the clock-in is open", M.missingOutClockInGate(e, br, "2026-11-07") === null);
   ok("an old lapse (beyond the 3-day window) is not sent by the afternoon run", (await M.sendMissingOutLetters({ today: "2026-11-20", hhmm: "14:00" })).sent === 0);
 
   // ── Statistics ──
@@ -101,6 +107,24 @@ process.env.DATABASE_PATH = TMP;
   ok("stats: blocked attempts and monthly bucket", st.blockedAttempts >= 3 && st.byMonth.length === 6 && st.byMonth[5].month === "2026-11" && st.byMonth[5].count === 3);
   ok("stats: per person list sorted, with the average hours to acknowledge", st.byPerson.length === 3 && st.avgHoursToAck !== null);
 
+  // ── Person G: the lapse was two working days back and a day off sat in between; person H: a lapse at ANOTHER branch ──
+  const g = mkUser("g", "จี");
+  punch(g, "in", "2026-11-02", "11:00");                                    // forgot to clock out; 03 Nov was a day off, 04 Nov nothing at all
+  const gg = M.missingOutClockInGate(g, br, "2026-11-05");
+  ok("a lapse on the latest working day still blocks across days off", !!gg && gg.workDate === "2026-11-02" && gg.needsCert);
+  const br2 = Number(db.prepare("INSERT INTO branches (slug,name) VALUES ('b','HYPO')").run().lastInsertRowid);
+  const h = mkUser("h", "เอช");
+  db.prepare("INSERT INTO time_entries (user_id, branch_id, type, ts) VALUES (?,?,'in',?)").run(h, br2, new Date("2026-11-04T11:00:00+07:00").toISOString());
+  const gh = M.missingOutClockInGate(h, br, "2026-11-05");
+  ok("a lapse at another branch blocks the clock-in here too (every case)", !!gh && gh.workDate === "2026-11-04");
+  const pairedLate = mkUser("p", "พี");
+  punch(pairedLate, "in", "2026-11-03", "22:00"); db.prepare("INSERT INTO time_entries (user_id, branch_id, type, ts) VALUES (?,?,'out',?)").run(pairedLate, br, new Date("2026-11-04T06:00:00+07:00").toISOString());
+  ok("an in paired with an out the next morning (night shift) is not a lapse", M.missingOutClockInGate(pairedLate, br, "2026-11-05") === null);
+
+  const old = mkUser("old", "โอ");
+  punch(old, "in", "2026-10-20", "11:00");                                  // an old lapse …
+  punch(old, "in", "2026-11-03", "11:00"); db.prepare("INSERT INTO time_entries (user_id, branch_id, type, ts) VALUES (?,?,'out',?)").run(old, br, new Date("2026-11-03T21:00:00+07:00").toISOString());   // … then a normal, paired working day
+  ok("only the latest working day counts: an older lapse followed by a normal day does not re-block", M.missingOutClockInGate(old, br, "2026-11-05") === null);
   console.log(`\n${failed === 0 ? "✓ ALL PASS" : "✗ FAILURES"} — ${passed} passed, ${failed} failed`);
   cleanup();
   process.exit(failed === 0 ? 0 : 1);

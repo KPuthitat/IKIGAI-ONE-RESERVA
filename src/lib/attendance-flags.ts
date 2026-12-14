@@ -148,6 +148,35 @@ export function priorMissingOutDay(
   return prevDate;
 }
 
+/** The person's MOST RECENT earlier working day (any branch; days off have no punches and are skipped) when its clock-in has no clock-out after it (owner 2026-12-14:
+ *  no clock-in the next working day "in every case" until the time is certified; a day off in between does not matter). Older lapses are not re-opened. Pairing is by order of the punches, not by the roster: an in followed by an out — even the next morning (a night shift) —
+ *  is paired; an in followed by another in, or by nothing, is not. Today's own punches are never a lapse. */
+export function priorUnpairedInDays(userId: number, todayBkk: string, lookbackDays = 60): Array<{ workDate: string; branchId: number }> {
+  const db = getDb();
+  const [todayStart] = dayRangeIso(todayBkk);
+  const since = new Date(new Date(todayStart).getTime() - lookbackDays * 86400_000).toISOString();
+  const rows = db.prepare("SELECT type, ts, branch_id FROM time_entries WHERE user_id = ? AND ts >= ? ORDER BY ts, id").all(userId, since) as Array<{ type: "in" | "out"; ts: string; branch_id: number | null }>;
+  const out: Array<{ workDate: string; branchId: number }> = [];
+  const seen = new Set<string>();
+  let latest = "";
+  for (const r of rows) if (r.type === "in" && bkkDate(r.ts) < todayBkk && bkkDate(r.ts) > latest) latest = bkkDate(r.ts);
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    if (r.type !== "in" || r.branch_id == null) continue;
+    const workDate = bkkDate(r.ts);
+    if (workDate >= todayBkk || workDate !== latest) continue;
+    const next = rows[i + 1];
+    if (next && next.type === "out") continue;
+    // a night shift still running (its clock-out is due tomorrow morning) is not a lapse
+    if (!next && Date.now() - new Date(r.ts).getTime() < 16 * 3600_000) continue;
+    if (db.prepare(`SELECT 1 FROM roster_assignments a JOIN shift_codes s ON s.id = a.shift_code_id WHERE a.user_id = ? AND a.assignment_date = ? AND s.end_time < s.start_time LIMIT 1`).get(userId, workDate) && !next) continue;
+    if (seen.has(workDate)) continue;
+    seen.add(workDate);
+    out.push({ workDate, branchId: r.branch_id });
+  }
+  return out;
+}
+
 /** Whether the person has filed a certification (pending or approved) for a missing
  *  clock-out on that day. */
 export function hasMissingOutCert(userId: number, workDate: string): boolean {
