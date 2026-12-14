@@ -5,7 +5,8 @@ import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { scheduledShiftEndForUserDate } from "@/lib/roster";
-import { canFileOtBatch, rosterAreaOf } from "@/lib/ot-batch";
+import { canFileOtBatch, isPrimaryOtFiler, listOtDeputies, rosterAreaOf } from "@/lib/ot-batch";
+import OtDeputies from "./OtDeputies";
 import OtBatchClient, { type Person } from "./OtBatchClient";
 
 export const dynamic = "force-dynamic";
@@ -40,6 +41,7 @@ export default function OtBatchPage() {
   return (
     <div className="space-y-4">{header}
       <OtBatchClient people={people} dates={dates} today={today} />
+      {isPrimaryOtFiler(user, branchId) && <OtDeputies deputies={listOtDeputies(branchId)} today={today} candidates={people.map((p) => ({ id: p.id, label: p.nickname && p.nickname !== p.name ? `${p.name} (${p.nickname})` : p.name }))} />}
       {mine.length > 0 && (
         <div className="card space-y-3">
           <h2 className="text-sm font-bold text-slate-800">คำขอล่าสุดของฉัน</h2>

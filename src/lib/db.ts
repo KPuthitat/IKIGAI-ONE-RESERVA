@@ -861,6 +861,19 @@ function runMigrations(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_ot_batches_branch_date ON ot_batches(branch_id, work_date);
   `);
 
+  // Deputies who may file team overtime requests when the supervisor is off (owner 2026-12-14): per branch, optionally for a date range.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS ot_filers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      branch_id INTEGER NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      from_date TEXT NOT NULL,
+      to_date TEXT,                              -- NULL = until removed
+      added_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_ot_filers_user ON ot_filers(user_id, branch_id);
+  `);
   // LINE destinations + routing (owner 2026-12-13): ONE place that keeps every LINE group / person the system may message, and a table saying
   // which notification goes to which destination (company-wide default, or per branch). A new feature only names its event; nobody pastes IDs again.
   db.exec(`

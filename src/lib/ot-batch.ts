@@ -4,6 +4,7 @@
 
 import crypto from "node:crypto";
 import type Database from "better-sqlite3";
+import { getDb } from "@/lib/db";
 import { scheduledShiftEndForUserDate } from "@/lib/roster";
 import { isWorkDateInPaidPeriod } from "@/lib/paid-period-lock";
 import { payCycleCheck } from "@/lib/pay-cycle-lock";
@@ -30,13 +31,33 @@ export function rosterAreaOf(db: Database.Database, branchId: number, userId: nu
 const nameOf = (db: Database.Database, id: number) =>
   (db.prepare("SELECT COALESCE(NULLIF(nickname_th,''), display_name) n FROM users WHERE id = ?").get(id) as { n: string } | undefined)?.n ?? `#${id}`;
 
-/** Who may file for a branch: its admins, the owner, and the people named as branch / department heads or supervisors there. */
-export function canFileOtBatch(user: { id: number; role: string }, branchId: number | null): boolean {
+/** The people named as the branch's own filers: the owner, its admins, and the branch / department heads and supervisors set there. They may also appoint deputies. */
+export function isPrimaryOtFiler(user: { id: number; role: string }, branchId: number | null): boolean {
   if (branchId == null) return false;
   if (user.role === "super_admin") return true;
   const pos = branchPositions(branchId, null);
   if ([...pos.bh, ...pos.dh, ...pos.sup].includes(user.id)) return true;
   return user.role === "admin";
+}
+
+/** A deputy appointed for today (owner 2026-12-14: when the supervisor is off, somebody else can file in their place). */
+export function isOtDeputy(userId: number, branchId: number, today = todayBkk()): boolean {
+  return !!getDb().prepare("SELECT 1 FROM ot_filers WHERE branch_id = ? AND user_id = ? AND from_date <= ? AND (to_date IS NULL OR to_date >= ?) LIMIT 1").get(branchId, userId, today, today);
+}
+
+/** Who may file for a branch: the primary filers and today's deputies. */
+export function canFileOtBatch(user: { id: number; role: string }, branchId: number | null): boolean {
+  if (branchId == null) return false;
+  return isPrimaryOtFiler(user, branchId) || isOtDeputy(user.id, branchId);
+}
+
+export type OtDeputy = { id: number; userId: number; name: string; fromDate: string; toDate: string | null; addedByName: string | null };
+export function listOtDeputies(branchId: number): OtDeputy[] {
+  return (getDb().prepare(`SELECT f.id, f.user_id, COALESCE(NULLIF(u.nickname_th,''), u.display_name) AS name, f.from_date, f.to_date, ab.display_name AS added_by
+      FROM ot_filers f JOIN users u ON u.id = f.user_id LEFT JOIN users ab ON ab.id = f.added_by
+      WHERE f.branch_id = ? AND (f.to_date IS NULL OR f.to_date >= date('now', '+7 hours')) ORDER BY f.from_date, f.id`).all(branchId) as
+    Array<{ id: number; user_id: number; name: string; from_date: string; to_date: string | null; added_by: string | null }>)
+    .map((r) => ({ id: r.id, userId: r.user_id, name: r.name, fromDate: r.from_date, toDate: r.to_date, addedByName: r.added_by }));
 }
 
 function addMinutes(hhmm: string, minutes: number): string | null {
