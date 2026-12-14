@@ -33,6 +33,15 @@ const san = (t: string): string => t.replace(/³/g, "^3").replace(/⁶/g, "^6").
 export type Put = { id: string; text: string | null; bold?: boolean; color?: string; image?: Buffer };
 export type TemplatePage = { page: string; puts: Put[]; draft?: boolean };
 /** Pictures attached to the results (chest x-ray / ECG), already read from disk (PNG or JPEG). */
+/** A section's advice is printed only when it says something — the stock "all normal" line would just repeat the result (owner 2026-12-14: "ซ้ำเกิน"). */
+/** The lab's long English culture sentence shrank to a tiny font on one line (owner 2026-12-14: "ให้ขนาดฟอนท์เท่ากัน"): keep the Thai meaning only. */
+const plainCulture = (t: string | null | undefined): string | null => {
+  if (!t) return null;
+  const th = t.match(/\((ไม่พบเชื้อก่อโรค[^)]*)\)/);
+  return th ? th[1] : t;
+};
+const adviceIfAny = (rec: string | null | undefined) => (rec && !/^ผลอยู่ในเกณฑ์ปกติ ดูแลสุขภาพต่อเนื่อง/.test(rec.trim()) ? rec : null);
+
 export type TemplateImages = { cxr?: Buffer | null; ecg?: Buffer | null };
 
 const abnormal = (c: { flag: string | null } | null | undefined) => !!(c && c.flag && c.flag !== "normal" && c.flag !== "info");
@@ -136,15 +145,15 @@ export function templatePages(report: Report, images: TemplateImages = {}): Temp
   if (cxr || ecg) {
     add(14, [
       { id: "cxrImage", text: null, image: cxr ? images.cxr ?? undefined : undefined },
-      { id: "cxrSummary", text: bullets(cxr?.note?.summary, textOf(cxr, "CXR_RESULT"), cxr?.note?.recommendation) },
+      { id: "cxrSummary", text: bullets(cxr?.note?.summary || textOf(cxr, "CXR_RESULT"), adviceIfAny(cxr?.note?.recommendation)) },
       { id: "ecgImage", text: null, image: ecg ? images.ecg ?? undefined : undefined },
-      { id: "ecgSummary", text: bullets(ecg?.note?.summary, textOf(ecg, "ECG_RESULT"), ecg?.note?.recommendation) }
+      { id: "ecgSummary", text: bullets(ecg?.note?.summary || textOf(ecg, "ECG_RESULT"), adviceIfAny(ecg?.note?.recommendation)) }
     ]);
   }
   if (other) add(15, current(other, ["HAV_IGM", "HAV_IGG", "HAV_TOTAL", "HBSAG", "ANTI_HBS", "ANTI_HBC", "ANTI_HCV", "ANTI_HIV", "VDRL", "TSH", "FT3", "FT4", "CORTISOL", "AFP", "CEA", "PSA", "CA125", "CA153", "CA199"]));
   if (stool || cervical) {
     add(16, [...current(stool, ["ST_COLOR", "ST_APPEAR", "ST_WBC", "ST_RBC", "ST_PARASITE", "ST_FUNGUS", "ST_FOB"]),
-      { id: "culture", text: bullets(textOf(stool, "ST_CULTURE"), stool?.note?.summary) }, { id: "stoolRecommend", text: bullets(stool?.note?.recommendation) },
+      { id: "culture", text: bullets(plainCulture(stool?.note?.summary || textOf(stool, "ST_CULTURE"))) }, { id: "stoolRecommend", text: bullets(stool?.note?.recommendation) },
       { id: "lbc", text: bullets(textOf(cervical, "PAP_LBC"), cervical?.note?.summary) }, { id: "hpv", text: bullets(textOf(cervical, "PAP_HPV")) },
       { id: "cervRecommend", text: bullets(cervical?.note?.recommendation) }]);
   }

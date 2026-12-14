@@ -17,12 +17,28 @@ function problemsOf(s: RSection): string[] {
   // the physical-exam sentence already states the BMI; drop the bare BMI line then
   if (s.key === "general" && lines.some((l) => /^ตรวจร่างกาย.*ดัชนีมวลกาย/.test(l))) return lines.filter((l) => !/^ดัชนีมวลกาย [\d.]+ กก\./.test(l));
   if (lines.length) return lines;
+  if (s.key === "other") return otherFindings(s);
   const flagged = s.rows.filter((r) => r.flagWord).map((r) => `${r.th || r.en} ${last(r)}${r.unit ? ` ${r.unit}` : ""} ${r.flagWord === "ผิดปกติ" ? "ผิดปกติ" : `${r.flagWord}กว่าเกณฑ์`}`.replace(/\s+/g, " ").trim());
   if (flagged.length) return flagged;
   const texts = s.rows.filter((r) => last(r) !== "-" && /[ก-๙a-z]/i.test(last(r)));
   if (texts.length === 1 && last(texts[0]).length > 12) return [last(texts[0])];   // one sentence result (chest X-ray, ECG, culture)
-  if (s.key === "other") return texts.map((r) => `${r.th || r.en}: ${last(r)}`);   // e.g. the hepatitis tests, named one by one
+  if (s.key === "other") return otherFindings(s);
   return ["ผลอยู่ในเกณฑ์ปกติ"];
+}
+
+/** The other-lab section in words, not the values again (owner 2026-12-14: "มีในช่องอยู่แล้ว ลงมาทำไม"). */
+function otherFindings(s: RSection): string[] {
+  const v = (c: string) => s.rows.filter((r) => r.code === c).map(last).join(" ");
+  const has = (c: string) => s.rows.some((r) => r.code === c && last(r) !== "-");
+  const pos = (c: string) => /pos|reactive|บวก/i.test(v(c)) && !/non-?reactive|neg/i.test(v(c));
+  const out: string[] = [];
+  if (has("HAV_IGM") && pos("HAV_IGM")) out.push("อาจมีการติดเชื้อไวรัสตับอักเสบเอระยะเฉียบพลัน");
+  if (has("HAV_IGG") || has("HAV_TOTAL")) out.push(pos("HAV_IGG") || pos("HAV_TOTAL") ? "มีภูมิคุ้มกันไวรัสตับอักเสบเอแล้ว" : "ยังไม่มีภูมิคุ้มกันไวรัสตับอักเสบเอ");
+  if (has("HBSAG")) out.push(pos("HBSAG") ? "พบเชื้อไวรัสตับอักเสบบี" : "ไม่พบเชื้อไวรัสตับอักเสบบี");
+  if (has("ANTI_HBS")) out.push(pos("ANTI_HBS") ? "มีภูมิคุ้มกันไวรัสตับอักเสบบีแล้ว" : "ยังไม่มีภูมิคุ้มกันไวรัสตับอักเสบบี");
+  const named = new Set(["HAV_IGM", "HAV_IGG", "HAV_TOTAL", "HBSAG", "ANTI_HBS"]);
+  for (const r of s.rows) if (!named.has(r.code) && r.flagWord) out.push(`${r.th || r.en} ${r.flagWord === "ผิดปกติ" ? "ผิดปกติ" : `${r.flagWord}กว่าเกณฑ์`}`);
+  return out.length ? out : ["ผลอยู่ในเกณฑ์ปกติ"];
 }
 
 /** Is the section's own wording a plain "all normal"? */
@@ -42,11 +58,13 @@ function adviceFor(s: RSection, probs: string[]): string[] {
     if (/ชีพจร(เร็ว|ช้า)กว่าปกติ/.test(text)) out.push("วัดชีพจรซ้ำหลังนั่งพัก ถ้าใจสั่น เหนื่อยง่าย หน้ามืด หรือเจ็บหน้าอก ให้พบแพทย์");
     if (/ผิดปกติบางระบบ/.test(text)) out.push("ปรึกษาแพทย์เรื่องความผิดปกติที่ตรวจพบ");
   } else if (key === "cbc") {
-    if (/ธาลัสซีเมีย|ขนาดเล็ก|ตัวเล็ก|ซีด|โลหิตจาง|เลือดจาง|ธาตุเหล็ก/.test(text)) {
+    const t = probs.filter((p) => !/:\s*ปกติ$/.test(p)).join(" ");   // the three-line summary: only the lines that are not "ปกติ"
+    if (/ธาลัสซีเมีย|ขนาดเล็ก|ตัวเล็ก|ซีด|โลหิตจาง|เลือดจาง|ธาตุเหล็ก/.test(t)) {
       out.push("กินอาหารที่มีธาตุเหล็ก เช่น เนื้อแดง ตับ ผักใบเขียว แล้วตรวจความสมบูรณ์ของเม็ดเลือดซ้ำใน 3 เดือน");
       out.push("ถ้าวางแผนมีบุตร ควรตรวจหาพาหะธาลัสซีเมีย");
     }
-    if (/เม็ดเลือดขาว|เกล็ดเลือด|อีโอซิโนฟิล|สัดส่วน/.test(text)) out.push("ตรวจความสมบูรณ์ของเม็ดเลือดซ้ำใน 1 ถึง 3 เดือน ถ้ามีไข้ เลือดออกง่าย หรือมีจ้ำเลือด ให้พบแพทย์");
+    if (/^(เม็ดเลือดขาว|เกล็ดเลือด):\s*(สูง|ต่ำ)/m.test(probs.join("\n"))) out.push("ตรวจความสมบูรณ์ของเม็ดเลือดซ้ำใน 1 ถึง 3 เดือน ถ้ามีไข้ เลือดออกง่าย หรือมีจ้ำเลือด ให้พบแพทย์");
+    else if (/ภูมิแพ้/.test(t)) out.push("ถ้ามีอาการภูมิแพ้ เช่น จาม คัน ผื่น ปรึกษาแพทย์ ล้างมือก่อนกินอาหาร และกินอาหารที่ปรุงสุก");
   } else if (key === "ua") {
     if (/เม็ดเลือดขาว|ไนไตรท์/.test(text)) out.push("ถ้ามีปัสสาวะแสบขัด ปัสสาวะบ่อย ปวดท้องน้อย ให้พบแพทย์ ถ้าไม่มีอาการ ตรวจปัสสาวะซ้ำใน 2 ถึง 4 สัปดาห์ เก็บปัสสาวะช่วงกลาง และไม่ตรงกับช่วงมีประจำเดือน");
     if (/เลือดในปัสสาวะ|เม็ดเลือดแดง/.test(text)) out.push("ตรวจปัสสาวะซ้ำ ถ้ายังพบเลือดอยู่ ให้พบแพทย์เพื่อหาสาเหตุ");
@@ -74,15 +92,11 @@ function adviceFor(s: RSection, probs: string[]): string[] {
   } else if (key === "pft") {
     if (/ผิดปกติ|จำกัด|อุดกั้น|ลดลง/.test(text)) out.push("งดสูบบุหรี่ ใส่หน้ากากป้องกันฝุ่นหรือสารเคมีขณะทำงาน พบแพทย์เพื่อตรวจเพิ่มเติม");
   } else if (key === "other") {
-    const val = (c: string) => s.rows.filter((r) => r.code === c).map(last).join(" ");
-    const pos = (c: string) => /pos|reactive|บวก/i.test(val(c)) && !/non-?reactive|neg/i.test(val(c));
-    const neg = (c: string) => /neg|non-?reactive|ลบ/i.test(val(c));
-    if (pos("HBSAG")) out.push("พบเชื้อไวรัสตับอักเสบบี ควรพบแพทย์เพื่อตรวจการทำงานของตับและติดตามต่อเนื่อง");
-    if (pos("HAV_IGM")) out.push("อาจมีการติดเชื้อไวรัสตับอักเสบเอระยะเฉียบพลัน ควรพบแพทย์");
-    if (neg("ANTI_HBS") || neg("HBSAB")) out.push("ยังไม่มีภูมิคุ้มกันไวรัสตับอักเสบบี แนะนำฉีดวัคซีน");
-    if ((neg("HAV_IGG") || neg("HAV_TOTAL")) && !pos("HAV_IGG") && !pos("HAV_TOTAL")) out.push("ยังไม่มีภูมิคุ้มกันไวรัสตับอักเสบเอ โดยเฉพาะผู้ที่ทำงานสัมผัสอาหาร แนะนำฉีดวัคซีน");
-    if (pos("HAV_IGG") || pos("HAV_TOTAL")) out.push("มีภูมิคุ้มกันไวรัสตับอักเสบเอแล้ว ไม่ต้องฉีดวัคซีน");
-    if (!out.length && s.rows.some((r) => r.flagWord)) out.push("ปรึกษาแพทย์เพื่อตรวจเพิ่มเติม");
+    if (/ระยะเฉียบพลัน/.test(text)) out.push("ควรพบแพทย์เพื่อตรวจการทำงานของตับ");
+    if (/พบเชื้อไวรัสตับอักเสบบี/.test(text) && !/ไม่พบเชื้อไวรัสตับอักเสบบี/.test(text)) out.push("ควรพบแพทย์เพื่อตรวจการทำงานของตับและติดตามต่อเนื่อง");
+    if (/ยังไม่มีภูมิคุ้มกันไวรัสตับอักเสบเอ/.test(text)) out.push("แนะนำฉีดวัคซีนไวรัสตับอักเสบเอ โดยเฉพาะผู้ที่ทำงานสัมผัสอาหาร");
+    if (/ยังไม่มีภูมิคุ้มกันไวรัสตับอักเสบบี/.test(text)) out.push("แนะนำฉีดวัคซีนไวรัสตับอักเสบบี");
+    if (!out.length && /ผิดปกติ|กว่าเกณฑ์/.test(text)) out.push("ปรึกษาแพทย์เพื่อตรวจเพิ่มเติม");
   } else {
     if (!/ปกติ|ไม่พบ|negative/i.test(text)) out.push("พบแพทย์เพื่อตรวจเพิ่มเติม");
   }

@@ -35,26 +35,26 @@ export function autoProblems(key: string, rows: RRow[], sex: "M" | "F" | null): 
   const val = (code: string) => v.get(code)?.text ?? "";
 
   if (key === "cbc") {
+    // owner 2026-12-14: the CBC summary is three lines only — red cells, white cells, platelets
     const smallCells = lo(v.get("MCV"));
-    if (lo(v.get("HB")) || lo(v.get("HCT"))) {
-      out.push(smallCells
-        ? `มีภาวะเลือดจางเล็กน้อย (ฮีโมโกลบิน ${val("HB")}) เม็ดเลือดแดงขนาดเล็กกว่าปกติ อาจเป็นพาหะธาลัสซีเมีย หรือร่างกายขาดธาตุเหล็ก ควรตรวจเลือดเพิ่ม`
-        : `มีภาวะเลือดจางเล็กน้อย (ฮีโมโกลบิน ${val("HB")}) ควรตรวจหาสาเหตุเพิ่ม`);
-    } else if (smallCells) {
-      out.push(hi(v.get("RBC"))
-        ? "เม็ดเลือดแดงขนาดเล็กกว่าปกติแต่จำนวนมาก อาจเป็นพาหะธาลัสซีเมีย ควรตรวจเลือดเพิ่ม"
-        : "เม็ดเลือดแดงขนาดเล็กกว่าปกติ อาจเป็นพาหะธาลัสซีเมีย ควรตรวจเลือดเพิ่ม");
-    } else if (hi(v.get("HB")) || hi(v.get("HCT"))) {
-      out.push(`ความเข้มข้นของเลือดสูงกว่าปกติ (ฮีโมโกลบิน ${val("HB")}) ควรดื่มน้ำให้เพียงพอ และตรวจซ้ำ`);
-    }
-    if (hi(v.get("WBC"))) out.push(`เม็ดเลือดขาวสูงกว่าปกติ (${val("WBC")}) อาจมีการติดเชื้อหรือการอักเสบในร่างกาย`);
-    else if (lo(v.get("WBC"))) out.push(`เม็ดเลือดขาวต่ำกว่าปกติ (${val("WBC")}) ควรตรวจซ้ำ`);
-    if (hi(v.get("EOS"))) out.push(`เม็ดเลือดขาวชนิดที่เกี่ยวกับภูมิแพ้สูง (ร้อยละ ${val("EOS")}) พบได้ในคนที่เป็นภูมิแพ้หรือมีพยาธิ`);
-    if (!off(v.get("WBC")) && ["NEUT", "LYMPH", "MONO", "BASO"].some((c) => off(v.get(c))))
-      out.push("สัดส่วนเม็ดเลือดขาวบางชนิดผิดไปเล็กน้อย มักพบหลังเป็นหวัดหรือติดเชื้อ ไม่น่ากังวล");
-    if (lo(v.get("PLT"))) out.push(`เกล็ดเลือดต่ำกว่าปกติ (${val("PLT")}) ควรตรวจซ้ำ`);
-    else if (hi(v.get("PLT"))) out.push(`เกล็ดเลือดสูงกว่าปกติ (${val("PLT")}) ควรตรวจซ้ำ`);
-    return out.length ? numbered(out) : ["ความสมบูรณ์ของเม็ดเลือดอยู่ในเกณฑ์ปกติ"];
+    const morph = v.get("RBC_MORPH");
+    const morphOff = off(morph) && !/normal|normocytic\s*normochromic|normochromic\s*normocytic/i.test(morph!.text);
+    let red = "ปกติ";
+    if (lo(v.get("HB")) || lo(v.get("HCT"))) red = smallCells
+      ? `เลือดจางเล็กน้อย (ฮีโมโกลบิน ${val("HB")}) ขนาดเล็กกว่าปกติ อาจเป็นพาหะธาลัสซีเมียหรือขาดธาตุเหล็ก`
+      : `เลือดจางเล็กน้อย (ฮีโมโกลบิน ${val("HB")})`;
+    else if (smallCells) red = hi(v.get("RBC")) ? "ขนาดเล็กกว่าปกติแต่จำนวนมาก อาจเป็นพาหะธาลัสซีเมีย" : "ขนาดเล็กกว่าปกติ อาจเป็นพาหะธาลัสซีเมียหรือขาดธาตุเหล็ก";
+    else if (hi(v.get("HB")) || hi(v.get("HCT"))) red = `ความเข้มข้นสูงกว่าปกติ (ฮีโมโกลบิน ${val("HB")}) ควรดื่มน้ำให้พอ`;
+    else if (morphOff) red = "ขนาดและจำนวนปกติ รูปร่างหรือสีผิดปกติเล็กน้อย";
+    let white = "ปกติ";
+    if (hi(v.get("WBC"))) white = `สูงกว่าปกติ (${val("WBC")}) อาจมีการติดเชื้อหรือการอักเสบ`;
+    else if (lo(v.get("WBC"))) white = `ต่ำกว่าปกติ (${val("WBC")})`;
+    else if (hi(v.get("EOS"))) white = `จำนวนปกติ ชนิดที่เกี่ยวกับภูมิแพ้สูง (ร้อยละ ${val("EOS")}) พบในคนที่เป็นภูมิแพ้หรือมีพยาธิ`;
+    else if (["NEUT", "LYMPH", "MONO", "BASO"].some((c) => off(v.get(c)))) white = "จำนวนปกติ สัดส่วนบางชนิดผิดไปเล็กน้อย ไม่น่ากังวล";
+    let plt = "ปกติ";
+    if (lo(v.get("PLT"))) plt = `ต่ำกว่าปกติ (${val("PLT")})`;
+    else if (hi(v.get("PLT"))) plt = `สูงกว่าปกติ (${val("PLT")})`;
+    return [`1. เม็ดเลือดแดง: ${red}\n2. เม็ดเลือดขาว: ${white}\n3. เกล็ดเลือด: ${plt}`];
   }
 
   if (key === "ua") {

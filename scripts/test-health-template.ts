@@ -118,7 +118,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   const AS = await import("../src/lib/health-report/auto-summary");
   const rw = (code: string, text: string, flag: string | null, ref = "") => ({ code, en: code, th: code, unit: "", ref, flagWord: "", explain: null, cells: [{ year: 2569, text, flag }] }) as unknown as import("../src/lib/health-report/report").RRow;
   const c1 = AS.autoProblems("cbc", [rw("HB", "11.6", "low"), rw("MCV", "79.4", "low"), rw("WBC", "6.2", "normal")], "F");
-  ok("a numbered problem list in plain words, the value in brackets (anaemia with small red cells)", c1.length === 1 && c1[0].startsWith("1. มีภาวะเลือดจางเล็กน้อย (ฮีโมโกลบิน 11.6)") && c1[0].includes("ธาลัสซีเมีย"));
+  ok("CBC reads as three lines: red cells, white cells, platelets (anaemia with small red cells)", c1.length === 1 && c1[0].startsWith("1. เม็ดเลือดแดง: เลือดจางเล็กน้อย (ฮีโมโกลบิน 11.6)") && c1[0].includes("ธาลัสซีเมีย") && c1[0].includes("2. เม็ดเลือดขาว: ปกติ") && c1[0].includes("3. เกล็ดเลือด: ปกติ"));
   ok("all normal: one plain sentence, no number", AS.autoProblems("chem", [rw("FBS", "88", "normal")], "M").join() === "ผลตรวจเคมีในเลือดอยู่ในเกณฑ์ปกติ");
   const ch = AS.autoProblems("chem", [rw("FBS", "159", "high"), rw("AST", "136", "high", "8 – 40"), rw("ALT", "219", "high", "7 – 56")], "F");
   ok("sugar 126 or more reads as the diabetes range; liver over 3 times the upper limit says see a doctor", ch[0].includes("ระดับเบาหวาน") && ch[1].startsWith("2. ค่าตับสูงกว่าปกติมาก"));
