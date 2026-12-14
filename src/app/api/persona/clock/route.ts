@@ -11,7 +11,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { pushClockInCard } from "@/lib/line";
 import { getPlatformChannel, isChannelReady } from "@/lib/messaging-channels";
 import {
-  detectPunchAnomaly, detectScheduleDeviation,
+  clockedInElsewhere, detectPunchAnomaly, detectScheduleDeviation,
   type OwlPrompt, type DeviationPrompt
 } from "@/lib/attendance-flags";
 import { userHasWorkShiftOn, effectiveShiftStartForUserDate, scheduledShiftMinutesForUserDate, actualWorkedMinutesForUserDate, resolveClockBranchId, openClockInBranchForUserOn, workShiftLastEndIso, isPastShiftEnd } from "@/lib/roster";
@@ -339,6 +339,13 @@ export async function POST(req: Request) {
   // Only gates a brand-new clock-in — clock-out and the 5-min self-correction
   // (existing != null) pass through so someone already at work can finish.
   if (action === "in" && !existing) {
+    // Punches must alternate in → out → in … across ALL branches (owner 2026-12-14): a person whose latest punch today, at another branch, is a clock-IN has not
+    // clocked out there — no second clock-in until that is fixed (certify the missing clock-out). An earlier day's missing clock-out is the gate below.
+    const elsewhere = clockedInElsewhere(user.id, clockBranchId, todayBkk);
+    if (elsewhere) {
+      return NextResponse.json({ error: "clocked_in_elsewhere", branchName: elsewhere.branchName }, { status: 409 });
+    }
+
     // Working a day off / holiday (owner 2026-10-04): the person must have been
     // APPROVED first — an approved shift request (ขอเพิ่มกะ / สลับวันหยุด) for today.
     // Approving it normally also puts the shift on the roster; this covers an

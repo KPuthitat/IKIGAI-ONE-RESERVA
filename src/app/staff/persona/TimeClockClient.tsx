@@ -740,6 +740,7 @@ function ClockAction({
         else if (data.error === "rate_limited") setErrorMsg(t("staff.persona.tooManyAttempts", { n: data.retryAfterSec ?? 60 }));
         else if (data.error === "already_done_today") setErrorMsg(t("staff.persona.alreadyDoneToday"));
         else if (data.error === "no_clock_in_today") setErrorMsg("ยังไม่ได้ลงเวลาเข้างานวันนี้ — กรุณาไปรับรองเวลาเข้าก่อนครับ");
+        else if (data.error === "clocked_in_elsewhere") setErrorMsg(`ลงเวลาเข้างานที่${data.branchName ? ` ${data.branchName}` : "สาขาอื่น"}ไว้แล้วแต่ยังไม่ได้ลงเวลาออก — ต้องมีเวลาออกก่อนจึงเข้างานใหม่ได้ กรุณายื่นรับรองเวลาออกงานก่อนครับ`);
         else if (data.error === "already_clocked_in") setErrorMsg("วันนี้ลงเวลาเข้างานไปแล้วครับ");
         else if (data.error === "no_shift_today") setErrorMsg(
           data.supervisorName
