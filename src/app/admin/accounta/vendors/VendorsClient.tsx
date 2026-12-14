@@ -1,5 +1,6 @@
 "use client";
 
+import LineLogo from "@/app/components/LineLogo";
 import { useState } from "react";
 import { apiUrl } from "@/lib/url";
 import { humanizeApiError } from "@/lib/error-messages";
@@ -309,7 +310,7 @@ export default function VendorsClient({ initialVendors, initialGroups, initialMe
                       {v.name}
                       {!!v.line_group_id && (
                         <span title="ผูกกลุ่มไลน์แล้ว — ใบสั่งซื้อจะแจ้งเข้ากลุ่มของซัพพลายเออร์รายนี้" aria-label="ผูกกลุ่มไลน์แล้ว" className="inline-flex items-center gap-1 rounded-full bg-[#06C755] px-1.5 py-px text-[10px] font-semibold text-white">
-                          <svg viewBox="0 0 24 24" className="h-3 w-3" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 5.58 2 10c0 3.95 3.55 7.26 8.35 7.9.33.07.77.22.88.5.1.25.07.65.03.9l-.14.85c-.04.25-.2.98.86.53 1.06-.45 5.7-3.36 7.78-5.75C20.9 13.3 22 11.77 22 10c0-4.42-4.48-8-10-8z"/></svg>
+                          <LineLogo size={14} className="bg-white/25" />
                           LINE
                         </span>
                       )}

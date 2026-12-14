@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { apiUrl } from "@/lib/url";
+import LineLogo from "@/app/components/LineLogo";
 
 // "ส่งเข้ากลุ่ม" (owner 2026-12-13): the ticked purchase requests go to the LINE group as ONE card — nothing is pushed when a PR is saved or submitted.
 export default function SendPrBar({ ids, endpoint, onDone }: { ids: number[]; endpoint: "admin" | "staff"; onDone: () => void }) {
@@ -26,7 +27,7 @@ export default function SendPrBar({ ids, endpoint, onDone }: { ids: number[]; en
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-violet-200 bg-violet-50 px-3 py-2 text-sm shadow">
           <span className="font-medium text-slate-700">เลือกแล้ว {ids.length} ใบ</span>
           <span className="text-xs text-slate-500">ส่งเข้ากลุ่มจัดซื้อที่ตั้งไว้ของสาขาเท่านั้น</span>
-          <button type="button" disabled={busy} onClick={send} className="btn-primary ml-auto min-h-[40px] px-4 text-sm">{busy ? "กำลังส่ง…" : "ส่งเข้ากลุ่ม"}</button>
+          <button type="button" disabled={busy} onClick={send} className="btn-primary ml-auto min-h-[40px] px-4 text-sm"><span className="inline-flex items-center gap-2"><LineLogo size={18} className="bg-white" />{busy ? "กำลังส่ง…" : "ส่งเข้ากลุ่ม"}</span></button>
         </div>
       )}
       {msg && <div className={`rounded-xl px-3 py-2 text-sm ${msg.ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-700"}`}>{msg.text}</div>}
