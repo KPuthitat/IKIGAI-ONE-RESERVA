@@ -17,6 +17,10 @@ const FIELDS = fieldsJson as unknown as Record<string, { fields: Field[] }>;
 export const fieldIds = (page: string): Set<string> | null => (FIELDS[page] ? new Set(FIELDS[page].fields.map((f) => f.id)) : null);
 const ROOT = process.cwd();
 const TPL = (page: string) => path.join(ROOT, "public", "health-report", "template", `${page}.pdf`);
+// The same master pages as 250-dpi pictures (owner 2026-12-14: the vector master — 1.4 MB of paths a page — drew half-finished with odd
+// colours in Safari / Preview). The picture is used when present; the vector page stays as the fallback. Regenerate after a master change:
+// pdftoppm -r 250 -jpeg -jpegopt quality=85 -singlefile public/health-report/template/pNN.pdf public/health-report/template-img/pNN
+const TPL_IMG = (page: string) => path.join(ROOT, "public", "health-report", "template-img", `${page}.jpg`);
 const FONT_REG = path.join(ROOT, "public", "fonts", "LINESeedSansTH-Regular.ttf");
 const FONT_BOLD = path.join(ROOT, "public", "fonts", "LINESeedSansTH-Bold.ttf");
 const INK = "#0A2342", RED = "#B42318";
@@ -242,11 +246,14 @@ export async function generateTemplateReportPdf(report: Report, o: { draft?: boo
   const out = await PdfLib.create();
   const ov = await PdfLib.load(overlay);
   for (let i = 0; i < pages.length; i++) {
-    const tplDoc = await PdfLib.load(fs.readFileSync(TPL(pages[i].page)));
-    const [tpl] = await out.embedPdf(tplDoc, [0]);
     const [top] = await out.embedPdf(ov, [i]);
     const pgOut = out.addPage([PAGE_W, PAGE_H]);
-    pgOut.drawPage(tpl, { x: 0, y: 0, width: PAGE_W, height: PAGE_H });
+    const img = TPL_IMG(pages[i].page);
+    if (fs.existsSync(img)) pgOut.drawImage(await out.embedJpg(fs.readFileSync(img)), { x: 0, y: 0, width: PAGE_W, height: PAGE_H });
+    else {
+      const [tpl] = await out.embedPdf(await PdfLib.load(fs.readFileSync(TPL(pages[i].page))), [0]);
+      pgOut.drawPage(tpl, { x: 0, y: 0, width: PAGE_W, height: PAGE_H });
+    }
     pgOut.drawPage(top, { x: 0, y: 0, width: PAGE_W, height: PAGE_H });
   }
   out.setTitle("Health Check up report"); out.setAuthor("AT HOME CLINIC · OMNIA HEALTH");
