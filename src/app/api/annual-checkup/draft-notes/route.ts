@@ -31,7 +31,9 @@ export async function POST(req: Request) {
       if (!d) continue;
       const have = new Map(getSectionNotes(user, roundId, subject).map((n) => [n.section, n]));
       let wrote = false;
-      for (const dn of draftSectionNotes(reportFor(d).report)) {
+      // draft from the report as the system alone would write it: without the section notes, so every section carries its own
+      // automatic wording (the CBC / urine / chemistry sentences are only produced when no note is there yet)
+      for (const dn of draftSectionNotes(reportFor({ ...d, notes: d.notes.filter((n) => n.section === "overall") }).report)) {
         const cur = have.get(dn.section);
         let sum = (cur?.summary_text ?? "").trim(), rec = (cur?.recommendation_text ?? "").trim();
         const was = p.data.redraftIfUnchanged?.[k]?.[dn.section];

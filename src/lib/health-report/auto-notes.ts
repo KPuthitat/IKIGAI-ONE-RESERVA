@@ -17,11 +17,12 @@ function problemsOf(s: RSection): string[] {
   // the physical-exam sentence already states the BMI; drop the bare BMI line then
   if (s.key === "general" && lines.some((l) => /^ตรวจร่างกาย.*ดัชนีมวลกาย/.test(l))) return lines.filter((l) => !/^ดัชนีมวลกาย [\d.]+ กก\./.test(l));
   if (lines.length) return lines;
-  const flagged = s.rows.filter((r) => r.flagWord).map((r) => `${r.th || r.en} ${last(r)}${r.unit ? ` ${r.unit}` : ""} ${r.flagWord}กว่าเกณฑ์`.replace(/\s+/g, " ").trim());
+  const flagged = s.rows.filter((r) => r.flagWord).map((r) => `${r.th || r.en} ${last(r)}${r.unit ? ` ${r.unit}` : ""} ${r.flagWord === "ผิดปกติ" ? "ผิดปกติ" : `${r.flagWord}กว่าเกณฑ์`}`.replace(/\s+/g, " ").trim());
   if (flagged.length) return flagged;
   const texts = s.rows.filter((r) => last(r) !== "-" && /[ก-๙a-z]/i.test(last(r)));
   if (texts.length === 1 && last(texts[0]).length > 12) return [last(texts[0])];   // one sentence result (chest X-ray, ECG, culture)
-  return texts.map((r) => `${r.th || r.en}: ${last(r)}`);
+  if (s.key === "other") return texts.map((r) => `${r.th || r.en}: ${last(r)}`);   // e.g. the hepatitis tests, named one by one
+  return ["ผลอยู่ในเกณฑ์ปกติ"];
 }
 
 /** Is the section's own wording a plain "all normal"? */
