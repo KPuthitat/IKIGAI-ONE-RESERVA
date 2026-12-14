@@ -349,7 +349,7 @@ export async function POST(req: Request) {
     // not take sales / channels from the close form — the files own them, and writing
     // here too would double the day. The close keeps only the cash count + checklist.
     const filesOwnIncome = isClinicaAutopost(branch.id);
-    if (d.daily_revenue != null && !filesOwnIncome) {
+    if (d.daily_revenue != null) {
       try {
         const rev = upsertBranchDailyRevenue({
           branchId: branch.id,
@@ -376,8 +376,9 @@ export async function POST(req: Request) {
       const chans = (d.channel_amounts ?? [])
         .filter((c) => c.amount > 0)
         .map((c) => ({ channel: c.channel, amount: c.amount, isOutstanding: !!c.is_credit }));
-      if (filesOwnIncome) {
-        // income comes from the imported files — nothing to mirror from the close
+      const filesCoverDay = filesOwnIncome && !!db.prepare("SELECT 1 FROM accounta_income WHERE branch_id = ? AND source = 'clinic' AND income_date = ? LIMIT 1").get(branch.id, report_date);
+      if (filesCoverDay) {
+        // the HIS files already posted this day — a second copy from the close would double it
       } else if (chans.length > 0) {
         replaceShiftCloseIncome(branch.id, report_date, user.id, chans);
       } else if (d.daily_revenue != null) {

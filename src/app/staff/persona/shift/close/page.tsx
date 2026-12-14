@@ -89,9 +89,11 @@ export default function ShiftClosePage({
     return `${dd}/${m}`;
   };
 
-  // Clinic whose income is posted from the imported HIS files (owner 2026-10-04): the
-  // close asks only for the cash count (+ checklist); sales and channels are not keyed.
+  // Clinic whose income can be posted from the imported HIS files: the close asks for sales and channels again, like every branch (owner 2026-12-14 —
+  // the staff could not close the shift without them). A day the HIS files cover is simply replaced by the files (clinica-accounta supersedes the
+  // shift-close rows), and a close sent after the files are in does not add a second copy (daily-report route).
   const filesOwnIncome = isClinicaAutopost(branch.id);
+  const keysSales = branch.require_daily_revenue === 1 || filesOwnIncome;
   const clinicCash = filesOwnIncome ? clinicaCashExpected(branch.id, selectedDate) : null;
 
   return (
@@ -134,14 +136,14 @@ export default function ShiftClosePage({
         closerName={nameWithPrefix(user.title_prefix, user.display_name)}
         requireServiceCharge={branch.require_service_charge === 1}
         requireTodayClosing={branch.require_today_closing === 1}
-        requireDailyRevenue={!filesOwnIncome && branch.require_daily_revenue === 1}
+        requireDailyRevenue={keysSales}
         filesOwnIncome={filesOwnIncome}
         clinicCash={clinicCash}
         // Master income channels — staff fill a mandatory per-channel
         // breakdown that must reconcile to ยอดขายวันนี้ before they can
         // submit (owner 2026-06-21). Only relevant when the branch records
         // daily revenue; the form gates the panel on requireDailyRevenue.
-        incomeChannels={!filesOwnIncome && branch.require_daily_revenue === 1 ? listShiftCloseChannels(branch.id) : []}
+        incomeChannels={keysSales ? listShiftCloseChannels(branch.id) : []}
         // Material-purchase quota for today (owner 2026-06-21). null when the
         // branch hasn't enabled it. The form shows today's quota + records how
         // much was ordered, flagging over-quota on the report.
