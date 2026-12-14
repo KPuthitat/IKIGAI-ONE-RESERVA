@@ -88,8 +88,8 @@ export default function ReferralsPage() {
           <p className="text-sm text-slate-400">— ไม่มี —</p>
         ) : (
           <div className="card overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead><tr className="text-left text-xs text-slate-500 border-b border-slate-200">
+            <table className="data-table">
+              <thead><tr>
                 <th className="py-2 pr-3">ผู้แนะนำ</th><th className="py-2 pr-3">ผู้ถูกแนะนำ</th>
                 <th className="py-2 pr-3">เข้างาน</th><th className="py-2 pr-3">ครบกำหนด</th>
                 <th className="py-2 pr-3">แนวโน้ม</th>
@@ -124,8 +124,8 @@ export default function ReferralsPage() {
         <section className="space-y-2">
           <h2 className="font-semibold text-slate-500">ประวัติ</h2>
           <div className="card overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead><tr className="text-left text-xs text-slate-500 border-b border-slate-200">
+            <table className="data-table">
+              <thead><tr>
                 <th className="py-2 pr-3">ผู้แนะนำ</th><th className="py-2 pr-3">ผู้ถูกแนะนำ</th>
                 <th className="py-2 pr-3">สถานะ</th><th className="py-2 pr-3">รายละเอียด</th>
               </tr></thead>

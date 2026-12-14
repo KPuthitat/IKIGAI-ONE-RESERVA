@@ -210,8 +210,8 @@ function MemoView({ m, flow, onChanged, data, busy, act, onEdit, onNeedSignature
         <li className="flex justify-between px-1 font-bold"><span>ยอดรวม</span><span className="tabular-nums">฿{baht(m.total)}</span></li>
       </ul>
       <div className="hidden sm:block overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead><tr className="text-left text-xs text-slate-500 border-b border-slate-200"><th className="py-1 pr-2 w-8">#</th><th className="py-1 pr-2">รายการ</th><th className="py-1 pr-2 text-right">จำนวน</th><th className="py-1 pr-2 text-right">ราคา/หน่วย</th><th className="py-1 text-right">รวม</th></tr></thead>
+        <table className="data-table">
+          <thead><tr><th className="py-1 pr-2 w-8">#</th><th className="py-1 pr-2">รายการ</th><th className="py-1 pr-2 text-right">จำนวน</th><th className="py-1 pr-2 text-right">ราคา/หน่วย</th><th className="py-1 text-right">รวม</th></tr></thead>
           <tbody>
             {m.items.map((i) => <tr key={i.lineNo} className="border-b border-slate-100"><td className="py-1 pr-2 tabular-nums">{i.lineNo}</td><td className="py-1 pr-2">{i.description}</td><td className="py-1 pr-2 text-right tabular-nums">{i.qty} {i.unit}</td><td className="py-1 pr-2 text-right tabular-nums">{baht(i.unitPrice)}</td><td className="py-1 text-right tabular-nums">{baht(i.amount)}</td></tr>)}
             {m.vatRate > 0 && <tr><td colSpan={4} className="py-1 text-right text-slate-500">VAT {m.vatRate}%</td><td className="py-1 text-right tabular-nums">{baht(m.vatAmount)}</td></tr>}

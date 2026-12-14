@@ -107,9 +107,9 @@ export default function SvcManualEntry({
         <p className="text-sm text-slate-400 py-6 text-center">ไม่มีพนักงานที่รับเซอร์วิสชาร์จในสาขานี้</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="data-table">
             <thead>
-              <tr className="text-left text-xs text-slate-500 border-b border-slate-200">
+              <tr>
                 <th className="py-2 pr-3">พนักงาน</th>
                 <th className="py-2 pr-3 text-right">ยอดก่อนหักภาษี</th>
                 <th className="py-2 pr-3 text-right">หัก ณ ที่จ่าย 3%</th>

@@ -6,6 +6,7 @@ import { apiUrl } from "@/lib/url";
 import { humanizeApiError } from "@/lib/error-messages";
 import type { BranchComparison, CompareGroup, CompareMetric } from "@/lib/branch-compare";
 import type { CompareNote } from "@/lib/branch-compare-notes";
+import LineLogo from "@/app/components/LineLogo";
 
 const thb = (n: number) => n.toLocaleString("th-TH", { maximumFractionDigits: 0 });
 
@@ -230,7 +231,7 @@ export default function CompareClient({
             <h2 className="text-base font-bold text-slate-800">Points to discuss ความต่างที่ควรคุยกัน</h2>
             <p className="text-xs text-slate-500">ระบบเลือกเฉพาะเรื่องที่ต่างกันมากพอ เรียงจากต่างมากไปน้อย</p>
           </div>
-          <button className="btn btn-secondary text-sm" onClick={() => setShowSend((s) => !s)}>ส่งสรุปเข้ากลุ่ม LINE HOD</button>
+          <button className="btn btn-secondary text-sm" onClick={() => setShowSend((s) => !s)}><span className="inline-flex items-center gap-2"><LineLogo size={18} />ส่งสรุปเข้ากลุ่ม LINE HOD</span></button>
         </div>
         {showSend && (
           <div className="flex items-center gap-2 flex-wrap">

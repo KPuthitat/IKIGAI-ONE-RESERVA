@@ -128,9 +128,9 @@ export default function SvcAttendancePanel({
       {err && <p className="text-xs text-rose-600">{err}</p>}
 
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="data-table">
           <thead>
-            <tr className="text-left text-xs text-slate-500 border-b border-slate-200">
+            <tr>
               <th className="py-2 pr-3">ชื่อ</th>
               <th className="py-2 pr-3 text-right">วันตามตาราง</th>
               <th className="py-2 pr-3 text-right">ขาด</th>

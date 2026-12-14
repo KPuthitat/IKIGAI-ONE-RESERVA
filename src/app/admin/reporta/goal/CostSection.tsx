@@ -38,8 +38,8 @@ export default function CostSection({ items, busy, onSave }: Props) {
           </div>
           {r.revenue <= 0 ? <p className="text-sm text-slate-500">ยังไม่มีรายได้ลงบัญชีเดือนนี้</p> : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead><tr className="text-left text-xs text-slate-500 border-b border-slate-200"><th className="py-1 pr-2">หมวด</th><th className="py-1 pr-2 text-right">ยอด (บาท)</th><th className="py-1 pr-2 text-right">% ของรายได้</th><th className="py-1">เกณฑ์</th></tr></thead>
+              <table className="data-table">
+                <thead><tr><th className="py-1 pr-2">หมวด</th><th className="py-1 pr-2 text-right">ยอด (บาท)</th><th className="py-1 pr-2 text-right">% ของรายได้</th><th className="py-1">เกณฑ์</th></tr></thead>
                 <tbody>
                   {r.rows.map((x) => (
                     <tr key={x.name} className="border-b border-slate-100">

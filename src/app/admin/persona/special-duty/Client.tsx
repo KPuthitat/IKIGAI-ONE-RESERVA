@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { apiUrl } from "@/lib/url";
 import EmptyState from "@/app/components/EmptyState";
+import LineLogo from "@/app/components/LineLogo";
 
 type Position = { id: number; slotNo: number; name: string; dailyRate: number; startDate?: string | null };
 type Row = { id: number; positionId: number; date: string; userId: number; name: string; source: "booked" | "assigned"; status: string; performerName: string | null; reviewNote: string | null; evidenceCount: number; presentAtWork: boolean; replacement: { fromName: string; toName: string; reasonText: string; at: string } | null };
@@ -147,7 +148,7 @@ export default function Client({ month }: { month: string }) {
                   const { recipients = 0, sent = 0, noLine = 0 } = r.j as { recipients?: number; sent?: number; noLine?: number };
                   setMissed({ list: (r.j.missed ?? []) as Array<{ userId: number; name: string; reasonText: string }>, sentNote: `ส่ง LINE สำเร็จ ${sent}/${recipients} คน` });
                   done(`เปิดให้เลือกวันแล้ว · ส่ง LINE ${sent}/${recipients} คน${noLine ? ` (ไม่มี LINE ${noLine} คน — เข้าเลือกได้เองในระบบ)` : ""}`);
-                }}>เปิดให้พนักงานสาขานี้เลือกวัน และส่ง LINE</button>
+                }}><span className="inline-flex items-center gap-1.5"><LineLogo size={16} />เปิดให้พนักงานสาขานี้เลือกวัน และส่ง LINE</span></button>
               </>
             )}
             {st === "booking_open" && (

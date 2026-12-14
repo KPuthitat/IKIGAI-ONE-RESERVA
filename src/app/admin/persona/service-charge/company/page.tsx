@@ -418,9 +418,9 @@ export default function CompanyServiceChargePage({
         <CollapsibleCard storageKey="svcDutyFeeCardCollapsed" title="ค่าตอบแทนตำแหน่งงานพิเศษ · จ่ายวันเดียวกับเซอร์วิสชาร์จ"
           aside={dutyReview.totalGross > 0 ? `รวม ฿${fmtMoney(dutyReview.totalGross)} ก่อนภาษี` : undefined}>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="data-table">
               <thead>
-                <tr className="text-left text-xs text-slate-500 border-b border-slate-200">
+                <tr>
                   <th className="py-1.5 pr-3">ชื่อ</th>
                   <th className="py-1.5 pr-3 text-right">วันที่ตรวจรับแล้ว</th>
                   <th className="py-1.5 pr-3 text-right">ยังรอตรวจรับ</th>
@@ -483,9 +483,9 @@ export default function CompanyServiceChargePage({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="data-table">
               <thead>
-                <tr className="text-left text-xs text-slate-500 border-b border-slate-200">
+                <tr>
                   <th className="py-2 pr-3">ชื่อ</th>
                   <th className="py-2 pr-3">ได้จากสาขา</th>
                   <th className="py-2 pr-3 text-right">ชั่วโมง</th>

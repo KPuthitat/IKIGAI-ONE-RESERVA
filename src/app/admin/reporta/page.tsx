@@ -6,6 +6,7 @@ import { isSalesaBranch, getCardColor, SALESA_DEFAULT_CARD_COLOR } from "@/lib/s
 import { isDfBranch } from "@/lib/df-db";
 import { clinicaImportedRange } from "@/lib/clinica-db";
 import ReportaClient from "./ReportaClient";
+import LineLogo from "@/app/components/LineLogo";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "ANALYTICA · วิเคราะห์ยอดขายรายวัน" };
@@ -41,7 +42,7 @@ export default function ReportaPage() {
               : "นำเข้าไฟล์ยอดขายจาก POS ทุกวัน · ระบบวิเคราะห์ยอดขาย/เมนูทำรายได้สูงสุด · ส่งรายงานสรุปเข้ากลุ่ม LINE หัวหน้างาน (รายวัน) และสรุปรายสัปดาห์ทุกวันจันทร์"}
           </p>
         </div>
-        <Link href="/admin/reporta/settings" className="btn-secondary text-sm">⚙️ ตั้งค่ากลุ่ม LINE</Link>
+        <Link href="/admin/reporta/settings" className="btn-secondary text-sm"><span className="inline-flex items-center gap-2"><LineLogo size={18} />ตั้งค่ากลุ่ม LINE</span></Link>
       </div>
       <ReportaClient branchName={branch?.name ?? `#${branchId}`} operatorName={user.display_name} defaultColor={cardColor} isClinic={isClinic} clinicaRange={clinicaRange} />
     </div>

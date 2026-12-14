@@ -195,9 +195,9 @@ export default function PayrollMonthlySummaryPage({
           <span className={accent}>{title}</span> · {rows.length} {t(lang, "admin.persona.payroll.col.staff")}
         </h3>
         <p className="text-xs text-slate-400 mb-3">{subtitle}</p>
-        <table className="w-full text-sm">
+        <table className="data-table">
           <thead>
-            <tr className="text-left text-xs text-slate-500 border-b border-slate-200">
+            <tr>
               <th className="py-2 pr-3">{t(lang, "admin.persona.payroll.col.staff")}</th>
               <th className="py-2 pr-3">สังกัด</th>
               <th className="py-2 pr-3 text-right whitespace-nowrap">ค่าตอบแทน</th>
@@ -464,9 +464,9 @@ export default function PayrollMonthlySummaryPage({
               <span className="text-xs font-normal text-slate-400"> · {periods.length} รอบ (กดเพื่อดู)</span>
             </summary>
             <div className="overflow-x-auto mt-3">
-            <table className="w-full text-sm">
+            <table className="data-table">
               <thead>
-                <tr className="text-left text-xs text-slate-500 border-b border-slate-200">
+                <tr>
                   <th className="py-2 pr-3">{t(lang, "admin.persona.payroll.col.cycle")}</th>
                   <th className="py-2 pr-3">{t(lang, "admin.persona.payroll.col.period")}</th>
                   <th className="py-2 pr-3">{t(lang, "admin.persona.payroll.col.payDate")}</th>

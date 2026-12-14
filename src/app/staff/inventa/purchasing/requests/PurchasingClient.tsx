@@ -120,8 +120,8 @@ export default function PurchasingClient({ openPrId, view = "pr" }: { openPrId: 
           <div>
             <p className="mb-1 text-[11px] text-slate-400 md:hidden">เลื่อนซ้าย–ขวาเพื่อดูคอลัมน์อื่น →</p>
             <div className="overflow-x-auto -mx-1 px-1 pb-1">
-            <table className="w-full min-w-[900px] text-sm">
-              <thead><tr className="text-left text-xs text-slate-500 border-b">{view === "pr" && <th className="w-8 py-2" aria-label="เลือกส่งเข้ากลุ่ม" />}<th className="py-2 pr-5 whitespace-nowrap">{view === "pr" ? "เลขที่" : "ใบสั่งซื้อ / ใบขอซื้อ"}</th><th className="pr-5 min-w-[16rem]">เรื่อง</th><th className="pr-5 whitespace-nowrap">สาขา</th><th className="pr-5 min-w-[12rem]">ประเภท/หมวด</th><th className="pr-5 text-right whitespace-nowrap">ยอดรวม</th><th className="pr-5 whitespace-nowrap">{view === "pr" ? "ผู้ขอ" : "ผู้ขาย"}</th><th className="whitespace-nowrap">สถานะ</th></tr></thead>
+            <table className="data-table">
+              <thead><tr>{view === "pr" && <th className="w-8 py-2" aria-label="เลือกส่งเข้ากลุ่ม" />}<th className="py-2 pr-5 whitespace-nowrap">{view === "pr" ? "เลขที่" : "ใบสั่งซื้อ / ใบขอซื้อ"}</th><th className="pr-5 min-w-[16rem]">เรื่อง</th><th className="pr-5 whitespace-nowrap">สาขา</th><th className="pr-5 min-w-[12rem]">ประเภท/หมวด</th><th className="pr-5 text-right whitespace-nowrap">ยอดรวม</th><th className="pr-5 whitespace-nowrap">{view === "pr" ? "ผู้ขอ" : "ผู้ขาย"}</th><th className="whitespace-nowrap">สถานะ</th></tr></thead>
               <tbody>
                 {prs.map((p) => (
                   <tr key={p.id} onClick={() => setDetailId(p.id)} className="border-b border-slate-100 last:border-0 hover:bg-slate-50 cursor-pointer">

@@ -378,9 +378,9 @@ export default function InventaClient({
       </div>
 
       <div className="card overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="data-table">
           <thead>
-            <tr className="text-left text-xs text-slate-500 border-b">
+            <tr>
               {/* Colour band — dot only, header label omitted (self-evident). */}
               <th className="py-2 pr-2 w-6"></th>
               <th className="py-2 pr-2 w-12">{t("inv.col.location")}</th>

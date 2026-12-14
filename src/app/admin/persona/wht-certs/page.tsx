@@ -59,8 +59,8 @@ export default function WhtCertsPage({ searchParams }: { searchParams: { m?: str
 
       <div className="card overflow-x-auto">
         {list.length === 0 ? <p className="text-sm text-slate-500">เดือนนี้ไม่มีรายการที่ถูกหักภาษี ณ ที่จ่าย</p> : (
-          <table className="w-full text-sm">
-            <thead><tr className="text-left text-xs text-slate-500"><th className="py-1">#</th><th>พนักงาน</th><th>ลงวันที่</th><th className="text-right">เงินเดือนที่จ่าย</th><th className="text-right">ภาษี</th><th className="text-right">เซอร์วิสชาร์จ</th><th className="text-right">ภาษี</th><th className="text-right">ประกันสังคม</th><th>ข้อควรตรวจ</th><th /></tr></thead>
+          <table className="data-table">
+            <thead><tr><th className="py-1">#</th><th>พนักงาน</th><th>ลงวันที่</th><th className="text-right">เงินเดือนที่จ่าย</th><th className="text-right">ภาษี</th><th className="text-right">เซอร์วิสชาร์จ</th><th className="text-right">ภาษี</th><th className="text-right">ประกันสังคม</th><th>ข้อควรตรวจ</th><th /></tr></thead>
             <tbody>
               {list.map((c, i) => (
                 <tr key={`${c.userId}-${c.key}`} className="border-t align-top">

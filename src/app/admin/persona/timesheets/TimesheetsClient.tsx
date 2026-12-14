@@ -514,9 +514,9 @@ export default function TimesheetsClient({
             {t(lang, "admin.persona.timesheets.empty")}
           </p>
         ) : (
-          <table className="w-full text-sm">
+          <table className="data-table">
             <thead>
-              <tr className="text-left text-xs text-slate-500 border-b">
+              <tr>
                 <th className="py-2 pr-3">{t(lang, "admin.persona.timesheets.col.user")}</th>
                 <th className="py-2 pr-3 whitespace-nowrap">{t(lang, "admin.persona.timesheets.col.date")}</th>
                 <th className="py-2 pr-3 whitespace-nowrap">{t(lang, "admin.persona.timesheets.col.shift")}</th>

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { apiUrl } from "@/lib/url";
 import type { SpecialDaysOutlook } from "@/lib/salesa-analytics";
+import LineLogo from "@/app/components/LineLogo";
 
 // Push the upcoming special-days outlook to the HOD LINE group, with a preview of
 // the card (PIN-gated) — owner 2026-09-29, mirrors CompanyReportActions.
@@ -15,7 +16,7 @@ export default function SpecialDaysSend(
   return (
     <>
       <button type="button" onClick={() => setOpen(true)}
-        className="btn-primary text-xs px-2.5 py-1 shrink-0">ส่งเข้ากลุ่ม LINE</button>
+        className="btn-primary text-xs px-2.5 py-1 shrink-0"><span className="inline-flex items-center gap-1.5"><LineLogo size={16} onGreen />ส่งเข้ากลุ่ม LINE</span></button>
       {open && (
         <SendPinModal
           preview={<SpecialDaysPreview outlook={outlook} color={color} operator={operator} horizonDays={horizonDays} />}

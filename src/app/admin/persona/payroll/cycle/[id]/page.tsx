@@ -255,9 +255,9 @@ export default function CompanyCyclePage({ params }: { params: { id: string } })
           <span className={accent}>{title}</span> · {rows.length} {t(lang, "admin.persona.payroll.col.staff")}
         </h2>
         {subtitle && <p className="text-xs text-slate-400 mb-3">{subtitle}</p>}
-        <table className="w-full text-sm">
+        <table className="data-table">
           <thead>
-            <tr className="text-left text-xs text-slate-500 border-b border-slate-200">
+            <tr>
               <th className="py-2 pr-3">{t(lang, "admin.persona.payroll.col.staff")}</th>
               {multiBranch && branchCols.map((b) => (
                 <th key={b.id} className="py-2 pr-3 text-right whitespace-nowrap">{b.name}</th>
@@ -379,9 +379,9 @@ export default function CompanyCyclePage({ params }: { params: { id: string } })
       {/* Per-branch periods */}
       <div className="card overflow-x-auto">
         <h2 className="font-semibold text-slate-700 mb-3">{t(lang, "admin.persona.payroll.cycle.branchPeriods")}</h2>
-        <table className="w-full text-sm">
+        <table className="data-table">
           <thead>
-            <tr className="text-left text-xs text-slate-500 border-b border-slate-200">
+            <tr>
               <th className="py-2 pr-3">{t(lang, "admin.persona.payroll.cycle.branch")}</th>
               <th className="py-2 pr-3 text-right">{t(lang, "admin.persona.payroll.col.staff")}</th>
               <th className="py-2 pr-3 text-right">{t(lang, "admin.persona.payroll.col.net")}</th>

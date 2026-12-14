@@ -1456,8 +1456,8 @@ export default function ReportaClient({ branchName, operatorName, defaultColor, 
                   <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm font-medium text-slate-700">
                     {mixData.mix.groups.map((g) => <span key={g.key}>{g.label} {g.pct.toFixed(1)}%</span>)}
                   </div>
-                  <table className="w-full text-sm">
-                    <thead><tr className="text-left text-xs text-slate-500 border-b border-slate-200"><th className="py-1 pr-2">หมวดใน POS</th><th className="py-1 pr-2 text-right">ยอดสุทธิ</th><th className="py-1 pr-2 text-right">%</th><th className="py-1">นับเป็น</th></tr></thead>
+                  <table className="data-table">
+                    <thead><tr><th className="py-1 pr-2">หมวดใน POS</th><th className="py-1 pr-2 text-right">ยอดสุทธิ</th><th className="py-1 pr-2 text-right">%</th><th className="py-1">นับเป็น</th></tr></thead>
                     <tbody>
                       {mixData.mix.categories.map((c) => (
                         <tr key={c.name} className="border-b border-slate-100">

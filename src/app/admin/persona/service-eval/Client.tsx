@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiUrl } from "@/lib/url";
+import LineLogo from "@/app/components/LineLogo";
 
 type Result = "pass" | "fail" | "na";
 type Item = { id: number; code: string; section: "steps" | "donts"; title: string; tip: string | null };
@@ -121,7 +122,7 @@ export default function Client() {
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <h2 className="font-bold text-slate-800">ผลประเมินวันที่ {date}</h2>
           <button type="button" className="btn-secondary" disabled={busy || data.evals.length === 0 || !data.hasGroup}
-            onClick={async () => { if (window.confirm(`ส่งสรุปผลประเมิน ${data.evals.length} คน เข้ากลุ่ม LINE ใช่หรือไม่`)) { const j = await post({ action: "send_group", date }); if (j) setMsg({ ok: true, text: `ส่งสรุป ${j.count} คน เข้ากลุ่ม LINE แล้ว` }); } }}>ส่งสรุปเข้ากลุ่ม LINE</button>
+            onClick={async () => { if (window.confirm(`ส่งสรุปผลประเมิน ${data.evals.length} คน เข้ากลุ่ม LINE ใช่หรือไม่`)) { const j = await post({ action: "send_group", date }); if (j) setMsg({ ok: true, text: `ส่งสรุป ${j.count} คน เข้ากลุ่ม LINE แล้ว` }); } }}><span className="inline-flex items-center gap-1.5"><LineLogo size={16} onGreen />ส่งสรุปเข้ากลุ่ม LINE</span></button>
         </div>
         {!data.hasGroup && <p className="text-xs text-amber-700">สาขานี้ยังไม่ได้ตั้งกลุ่ม LINE หัวหน้างาน จึงยังส่งเข้ากลุ่มไม่ได้</p>}
         {data.evals.length === 0 && <p className="text-sm text-slate-500">ยังไม่มีผลประเมินของวันนี้</p>}
@@ -135,7 +136,7 @@ export default function Client() {
             {e.note && <p className="text-xs text-slate-500">หมายเหตุ: {e.note}</p>}
             <div className="flex gap-2 flex-wrap pt-1">
               <button type="button" className="chip" onClick={() => { setUserId(e.userId); window.scrollTo({ top: 0, behavior: "smooth" }); }}>แก้ไข</button>
-              <button type="button" className="chip" disabled={busy} onClick={async () => { const j = await post({ action: "notify_staff", eval_id: e.id }); if (j) { setMsg({ ok: true, text: `แจ้ง ${e.name} ทาง LINE แล้ว` }); await load(date); } }}>{e.notified ? "แจ้งพนักงานอีกครั้ง" : "แจ้งพนักงานทาง LINE"}</button>
+              <button type="button" className="chip" disabled={busy} onClick={async () => { const j = await post({ action: "notify_staff", eval_id: e.id }); if (j) { setMsg({ ok: true, text: `แจ้ง ${e.name} ทาง LINE แล้ว` }); await load(date); } }}><span className="inline-flex items-center gap-1"><LineLogo size={14} />{e.notified ? "แจ้งพนักงานอีกครั้ง" : "แจ้งพนักงานทาง LINE"}</span></button>
               {e.notified && <span className="text-xs text-slate-400 self-center">แจ้งแล้ว</span>}
             </div>
           </div>

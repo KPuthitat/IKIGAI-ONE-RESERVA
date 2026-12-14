@@ -78,8 +78,8 @@ export default function WasteReportPage({ searchParams }: { searchParams: { mont
         <>
           <div className="card overflow-x-auto">
             <h2 className="font-bold text-slate-800 mb-2">{t(lang, "inv.waste.report.byReason")}</h2>
-            <table className="w-full text-sm">
-              <thead><tr className="text-left text-xs text-slate-500 border-b border-slate-200">
+            <table className="data-table">
+              <thead><tr>
                 <th className="py-2 pr-3">{t(lang, "inv.waste.col.reason")}</th>
                 <th className="py-2 pr-3 text-right">{t(lang, "inv.waste.report.count")}</th>
                 <th className="py-2 pr-3 text-right">{t(lang, "inv.waste.col.value")}</th>
@@ -98,8 +98,8 @@ export default function WasteReportPage({ searchParams }: { searchParams: { mont
 
           <div className="card overflow-x-auto">
             <h2 className="font-bold text-slate-800 mb-2">{t(lang, "inv.waste.report.topItems")}</h2>
-            <table className="w-full text-sm">
-              <thead><tr className="text-left text-xs text-slate-500 border-b border-slate-200">
+            <table className="data-table">
+              <thead><tr>
                 <th className="py-2 pr-3">{t(lang, "inv.waste.col.item")}</th>
                 <th className="py-2 pr-3 text-right">{t(lang, "inv.waste.report.count")}</th>
                 <th className="py-2 pr-3 text-right">{t(lang, "inv.waste.col.value")}</th>

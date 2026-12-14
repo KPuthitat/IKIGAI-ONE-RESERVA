@@ -67,9 +67,9 @@ export default function HealthClient({ rows }: { rows: HealthRow[] }) {
   return (
     <>
       <div className="card overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="data-table">
           <thead>
-            <tr className="text-left text-xs text-slate-500 border-b">
+            <tr>
               <th className="py-2 pr-3">พนักงาน</th>
               <th className="py-2 pr-3">ประเภทล่าสุด</th>
               <th className="py-2 pr-3">วันที่ตรวจล่าสุด</th>
