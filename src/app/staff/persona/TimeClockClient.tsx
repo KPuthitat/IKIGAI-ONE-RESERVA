@@ -1087,7 +1087,7 @@ function ClockAction({
     return (
       <div className="bg-rose-50 border-2 border-rose-200 rounded-2xl p-4 space-y-3 text-left">
         <div className="text-sm text-slate-800 leading-relaxed">
-          <b>วันนี้ท่านออกงานเกินเวลาเลิกงาน — ท่านทำงานล่วงเวลาหรือไม่</b>
+          <b>ท่านมีรายชื่อขอทำงานล่วงเวลาของวันนี้ — ต้องการขอทำงานล่วงเวลาหรือไม่</b>
           <div className="mt-1 text-xs text-slate-600">
             {otClockOut && <>ออกงานเวลา <b className="text-slate-800">{otClockOut} น.</b>{scheduledEnd && <> · เลิกกะ {scheduledEnd} น.</>}<br /></>}
             {otCovered ? <>มีคำขอทำงานล่วงเวลาของวันนี้ถึง {otCovered} น. ค่าล่วงเวลาจะจ่ายเมื่อได้รับอนุมัติ โดยนับถึงเวลาที่ขอเท่านั้น</> : <>มีคำขอทำงานล่วงเวลาของวันนี้อยู่แล้ว</>}
@@ -1095,8 +1095,8 @@ function ClockAction({
         </div>
         {otErr && <p className="text-rose-600 text-sm text-center">{otErr}</p>}
         <div className="grid grid-cols-2 gap-2">
-          <button onClick={() => answerOt(false)} disabled={otBusy} className="py-3 rounded-xl bg-white border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50 active:scale-95 transition disabled:opacity-50">ไม่ได้ทำงานล่วงเวลา</button>
-          <button onClick={() => answerOt(true)} disabled={otBusy} className="py-3 rounded-xl bg-brand text-white text-sm font-bold active:scale-95 transition disabled:opacity-50">{otBusy ? t("common.submitting") : "ทำงานล่วงเวลา"}</button>
+          <button onClick={() => answerOt(false)} disabled={otBusy} className="py-3 rounded-xl bg-white border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50 active:scale-95 transition disabled:opacity-50">ไม่ขอ ออกงานตามปกติ</button>
+          <button onClick={() => answerOt(true)} disabled={otBusy} className="py-3 rounded-xl bg-brand text-white text-sm font-bold active:scale-95 transition disabled:opacity-50">{otBusy ? t("common.submitting") : "ขอทำงานล่วงเวลา"}</button>
         </div>
       </div>
     );
@@ -1107,8 +1107,8 @@ function ClockAction({
     return (
       <div className="bg-rose-50 border-2 border-rose-200 rounded-2xl p-4 space-y-3 text-left">
         <div className="text-sm text-slate-800 leading-relaxed">
-          <b>ท่านไม่มีรายชื่อขอทำงานล่วงเวลาในวันนี้</b>
-          <div className="mt-1 text-xs text-slate-600">ถ้าต้องการให้นับค่าล่วงเวลา กรุณาส่งคำขอพร้อมเหตุผล หรือออกจากงานโดยไม่ขอทำงานล่วงเวลา</div>
+          <b>ท่านไม่มีรายชื่อขอทำงานล่วงเวลาในวันนี้ — ท่านได้ทำงานล่วงเวลาจริงหรือไม่</b>
+          <div className="mt-1 text-xs text-slate-600">ถ้าทำงานล่วงเวลาจริง ต้องใส่เหตุผลก่อนส่งคำขอ ถ้าไม่ได้ทำ ให้ออกจากงานโดยไม่ขอทำงานล่วงเวลา</div>
         </div>
         <textarea className="input w-full" rows={2} maxLength={500} value={otReason} onChange={(e) => setOtReason(e.target.value)} placeholder="เหตุผลที่ต้องทำงานล่วงเวลา (จำเป็นต้องกรอกถ้าส่งคำขอ)" />
         {otStep === "ask" ? (
