@@ -107,8 +107,8 @@ export default function SvcLinksClient({ initial }: { initial: Link[] }) {
       <div className="card overflow-x-auto">
         <h2 className="font-bold text-sm mb-2">รายการที่กำหนดไว้ ({links.length})</h2>
         {links.length === 0 ? <p className="text-xs text-slate-500">ยังไม่มีรายการที่กำหนดไว้</p> : (
-          <table className="w-full text-sm">
-            <thead><tr className="text-left text-xs text-slate-500"><th className="py-1">พนักงาน</th><th>สาขาต้นทาง</th><th>วันที่มีผล</th><th>วันที่สิ้นสุด</th><th>หมายเหตุ</th><th /></tr></thead>
+          <table className="data-table">
+            <thead><tr><th className="py-1">พนักงาน</th><th>สาขาต้นทาง</th><th>วันที่มีผล</th><th>วันที่สิ้นสุด</th><th>หมายเหตุ</th><th /></tr></thead>
             <tbody>
               {links.map((l) => (
                 <tr key={l.id} className="border-t">

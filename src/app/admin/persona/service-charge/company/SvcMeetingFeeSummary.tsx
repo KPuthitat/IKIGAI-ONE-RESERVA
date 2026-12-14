@@ -24,9 +24,9 @@ export default function SvcMeetingFeeSummary({ yearMonth, people, confirmed, can
   return (
     <div className="space-y-2">
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="data-table">
           <thead>
-            <tr className="text-left text-xs text-slate-500 border-b border-slate-200">
+            <tr>
               <th className="py-1.5 pr-3">ชื่อ</th>
               <th className="py-1.5 pr-3 text-right">ประชุม (ครั้ง)</th>
               <th className="py-1.5 pr-3 text-right">เวลา (ชม.)</th>

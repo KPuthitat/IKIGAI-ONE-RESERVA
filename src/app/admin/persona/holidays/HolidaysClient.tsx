@@ -104,9 +104,9 @@ export default function HolidaysClient({
             {t("admin.persona.holidays.empty")}
           </p>
         ) : (
-          <table className="w-full text-sm">
+          <table className="data-table">
             <thead>
-              <tr className="text-left text-xs text-slate-500 border-b">
+              <tr>
                 <th className="py-2 pr-3">{t("admin.persona.holidays.col.date")}</th>
                 <th className="py-2 pr-3">{t("admin.persona.holidays.col.nameTh")}</th>
                 <th className="py-2 pr-3">{t("admin.persona.holidays.col.nameEn")}</th>

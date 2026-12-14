@@ -112,9 +112,9 @@ export default function BreakSkipClient({
         {rows.length === 0 ? (
           <p className="text-sm text-slate-400 py-4 text-center">ยังไม่มีคำขอ</p>
         ) : (
-          <table className="w-full text-sm">
+          <table className="data-table">
             <thead>
-              <tr className="text-left text-xs text-slate-500 border-b border-slate-200">
+              <tr>
                 <th className="py-2 pr-3">วันที่</th>
                 <th className="py-2 pr-3">เวลาพักที่ขอไม่พัก</th>
                 <th className="py-2 pr-3">เหตุผล</th>

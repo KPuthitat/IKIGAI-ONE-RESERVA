@@ -500,9 +500,9 @@ export default function EmployeesClient({
       </div>
 
       <div className="card overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="data-table">
           <thead>
-            <tr className="text-left text-xs text-slate-500 border-b whitespace-nowrap">
+            <tr>
               <th className="py-2 pr-3 w-24">{t("admin.persona.employees.col.code")}</th>
               <th className="py-2 pr-3">{t("admin.persona.employees.col.user")}</th>
               <th className="py-2 pr-3">{t("admin.persona.employees.col.role")}</th>

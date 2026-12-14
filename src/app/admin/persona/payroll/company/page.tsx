@@ -94,9 +94,9 @@ export default function CompanyPayrollPage() {
         {cycles.length === 0 ? (
           <p className="text-sm text-slate-400 py-6 text-center">{t(lang, "admin.persona.payroll.hub.noPeriods")}</p>
         ) : (
-          <table className="w-full text-sm">
+          <table className="data-table">
             <thead>
-              <tr className="text-left text-xs text-slate-500 border-b border-slate-200">
+              <tr>
                 <th className="py-2 pr-3">{t(lang, "admin.persona.payroll.col.cycle")}</th>
                 <th className="py-2 pr-3">{t(lang, "admin.persona.payroll.col.period")}</th>
                 <th className="py-2 pr-3">{t(lang, "admin.persona.payroll.col.payDate")}</th>

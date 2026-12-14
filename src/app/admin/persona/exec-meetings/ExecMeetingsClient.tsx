@@ -339,9 +339,9 @@ export default function ExecMeetingsClient({ staff, branches, meetings }: { staf
           <div className="text-sm text-slate-400 py-6 text-center">ยังไม่มีการประชุม</div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="data-table">
               <thead>
-                <tr className="text-left text-xs text-slate-500 border-b whitespace-nowrap">
+                <tr>
                   <th className="py-2 pr-3">หัวข้อ</th>
                   <th className="py-2 pr-3">วันที่</th>
                   <th className="py-2 pr-3">สาขา</th>

@@ -77,9 +77,9 @@ export default function ZonesClient({
         </div>
       ) : (
         <div className="card overflow-x-auto p-0">
-          <table className="w-full text-sm">
+          <table className="data-table">
             <thead>
-              <tr className="text-left text-xs text-slate-500 border-b">
+              <tr>
                 <th className="py-2 px-3 w-12">#</th>
                 <th className="py-2 px-3">{t(lang, "admin.reserva.zones.col.name")}</th>
                 <th className="py-2 px-3">{t(lang, "admin.reserva.zones.col.description")}</th>

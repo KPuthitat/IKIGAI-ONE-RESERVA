@@ -333,9 +333,9 @@ export default function AttendanceReportPage({
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="data-table">
               <thead>
-                <tr className="text-left text-xs text-slate-500 border-b border-slate-200">
+                <tr>
                   <th className="py-2 pr-3">{t(lang, "admin.persona.reports.attendance.col.employee")}</th>
                   <th className="py-2 pr-3">{t(lang, "admin.persona.reports.attendance.col.employmentType")}</th>
                   <th className="py-2 pr-3 text-right">{t(lang, "admin.persona.reports.attendance.col.worked")}</th>

@@ -121,9 +121,9 @@ export default function PtBreakdownTable({
         <span className="text-violet-700">{t("admin.persona.employees.employment.pt")}</span> · {rows.length} {t("admin.persona.payroll.col.staff")}
       </h2>
       <p className="text-[11px] text-slate-400 mb-3">กดชื่อเพื่อดูวิธีคิดค่าตอบแทนรายวัน (ไว้รีเช็กก่อนจ่าย)</p>
-      <table className="w-full text-sm">
+      <table className="data-table">
         <thead>
-          <tr className="text-left text-xs text-slate-500 border-b border-slate-200">
+          <tr>
             <th className="py-2 pr-3 whitespace-nowrap">{t("admin.persona.payroll.col.staff")}</th>
             {multiBranch && branchCols.map((b) => (
               <th key={b.id} className="py-2 pr-3 text-right whitespace-nowrap">{b.name}</th>

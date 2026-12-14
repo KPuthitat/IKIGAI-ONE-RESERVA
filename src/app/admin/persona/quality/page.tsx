@@ -40,9 +40,9 @@ export default function QualityDocsPage() {
         {docs.length === 0 ? (
           <p className="text-sm text-slate-400 py-8 text-center">ยังไม่มีเอกสาร — กด “+ สร้างเอกสาร” เพื่อเริ่ม</p>
         ) : (
-          <table className="w-full text-sm">
+          <table className="data-table">
             <thead>
-              <tr className="text-left text-xs text-slate-500 border-b border-slate-200">
+              <tr>
                 <th className="py-2 pr-3">รหัส</th>
                 <th className="py-2 pr-3">ชื่อเอกสาร</th>
                 <th className="py-2 pr-3">ประเภท</th>

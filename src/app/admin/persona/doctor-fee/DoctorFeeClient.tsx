@@ -126,9 +126,9 @@ export default function DoctorFeeClient({
       {result.rules.length > 0 && (
         <div className="card">
           <h2 className="font-semibold text-slate-700 mb-2 text-sm">ที่มาของยอด</h2>
-          <table className="w-full text-sm">
+          <table className="data-table">
             <thead>
-              <tr className="text-left text-xs text-slate-500 border-b border-slate-200">
+              <tr>
                 <th className="py-1.5 pr-3">หัวข้อรายการค่าตอบแทนแพทย์</th>
                 <th className="py-1.5 pr-3">รหัส</th>
                 <th className="py-1.5 pr-3 text-right">เรท</th>
@@ -164,9 +164,9 @@ export default function DoctorFeeClient({
                 : "ยอดทั้งหมดตกอยู่ในวันที่ไม่มีแพทย์อยู่เวร (ดูด้านล่าง)"}
           </div>
         ) : (
-          <table className="w-full text-sm">
+          <table className="data-table">
             <thead>
-              <tr className="text-left text-xs text-slate-500 border-b border-slate-200">
+              <tr>
                 <th className="py-2 pr-3">แพทย์</th>
                 <th className="py-2 pr-3 text-right">วันเวร (มียอด)</th>
                 <th className="py-2 pr-3 text-right">ค่าตอบแทน</th>

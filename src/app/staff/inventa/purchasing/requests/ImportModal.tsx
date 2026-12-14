@@ -120,8 +120,8 @@ export default function ImportModal({ pr, items, d, canAddAccount, onClose, onDo
             {noBill && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">ลงยอดไปก่อนพร้อมป้าย “รอเอกสาร” เมื่อได้บิลจริงให้กด “ได้รับบิลแล้ว” ที่บิลนั้นในหน้านี้</p>}
 
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[600px] text-sm">
-                <thead><tr className="border-b text-left text-xs text-slate-500"><th className="py-1.5 pr-2">รายการ</th><th className="pr-2 text-right">รับจริง</th><th className="pr-2 text-right">ราคา/หน่วย</th><th className="pr-2">หมวดค่าใช้จ่าย</th><th className="text-right">รวม</th></tr></thead>
+              <table className="data-table">
+                <thead><tr><th className="py-1.5 pr-2">รายการ</th><th className="pr-2 text-right">รับจริง</th><th className="pr-2 text-right">ราคา/หน่วย</th><th className="pr-2">หมวดค่าใช้จ่าย</th><th className="text-right">รวม</th></tr></thead>
                 <tbody>
                   {calc.rows.map((r) => (
                     <tr key={r.i.lineNo} className={`border-b border-slate-100 ${r.changed ? "bg-amber-50/60" : ""}`}>
