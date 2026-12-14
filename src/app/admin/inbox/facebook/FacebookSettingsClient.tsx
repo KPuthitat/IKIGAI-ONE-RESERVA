@@ -79,7 +79,7 @@ export default function FacebookSettingsClient() {
         {msg && <div className={`text-sm rounded-lg px-3 py-2 ${msg.kind === "ok" ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-700"}`}>{msg.text}</div>}
         <div>
           <label className="label">Page ID (เลขหน้าเพจ Facebook)</label>
-          <input value={pageId} onChange={(e) => setPageId(e.target.value)} className="input" placeholder="เช่น 1234567890" />
+          <input inputMode="numeric" value={pageId} onChange={(e) => setPageId(e.target.value)} className="input" placeholder="เช่น 1234567890" />
         </div>
         <div>
           <label className="label">ชื่อเพจ (ไว้ดูอ้างอิง)</label>

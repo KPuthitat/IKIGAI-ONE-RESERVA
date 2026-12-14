@@ -84,7 +84,7 @@ export default function SettingsClient(props: {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="label !text-xs">เลข PromptPay (เบอร์/เลขบัตร) สำหรับสร้าง QR</label>
-            <input className="input font-mono" value={promptpay} onChange={(e) => setPromptpay(e.target.value)} onBlur={() => saveSettings({ promptpay_id: promptpay.trim() || null })} placeholder="0812345678 หรือ 13 หลัก" />
+            <input inputMode="numeric" className="input font-mono" value={promptpay} onChange={(e) => setPromptpay(e.target.value)} onBlur={() => saveSettings({ promptpay_id: promptpay.trim() || null })} placeholder="0812345678 หรือ 13 หลัก" />
           </div>
           <div>
             <label className="label !text-xs">เวลาทำอาหารโดยประมาณ (นาที)</label>

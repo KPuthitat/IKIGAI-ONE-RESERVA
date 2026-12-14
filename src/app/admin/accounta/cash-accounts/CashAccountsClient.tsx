@@ -162,7 +162,7 @@ export default function CashAccountsClient({
           </div>
           <div>
             <label className="label">เลขบัญชี</label>
-            <input className="input" value={d.account_no} maxLength={40} placeholder="เช่น 4181388595"
+            <input inputMode="numeric" className="input" value={d.account_no} maxLength={40} placeholder="เช่น 4181388595"
               onChange={(e) => set({ ...d, account_no: e.target.value })} />
           </div>
           <div>
