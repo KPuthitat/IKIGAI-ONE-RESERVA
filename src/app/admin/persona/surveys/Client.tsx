@@ -65,12 +65,12 @@ export default function Client() {
       setCreating(false); setTitle(""); setDesc(""); setAnon(false); setBranchId(""); setClosesOn(""); setQs([blank()]); await load();
     } else setMsg({ ok: false, text: j?.message ?? "สร้างไม่สำเร็จ" });
   }
-  async function act(id: number, action: "close" | "reopen" | "line_card" | "line_reminder") {
+  async function act(id: number, action: "close" | "reopen" | "line_card" | "line_reminder" | "delete") {
     const r = await fetch(apiUrl(`/api/admin/persona/surveys/${id}`), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) });
     const j = await r.json().catch(() => ({}));
-    const done = action === "close" ? "ปิดรับคำตอบแล้ว" : action === "reopen" ? "เปิดรับคำตอบอีกครั้งแล้ว" : "ทำรายการแล้ว";
+    const done = action === "delete" ? "ลบแบบสำรวจแล้ว" : action === "close" ? "ปิดรับคำตอบแล้ว" : action === "reopen" ? "เปิดรับคำตอบอีกครั้งแล้ว" : "ทำรายการแล้ว";
     setMsg(!r.ok ? { ok: false, text: j?.message ?? "ทำรายการไม่สำเร็จ" } : action.startsWith("line_") ? (j.line?.ok ? { ok: true, text: `ส่งเข้ากลุ่ม LINE แล้ว ${j.line.groups ?? 1} กลุ่ม` } : { ok: false, text: lineNote(j.line).trim() || "ส่งเข้า LINE ไม่สำเร็จ" }) : { ok: true, text: done });
-    await load(); if (view === id) await openResults(id);
+    await load(); if (action === "delete") { if (view === id) setView(null); } else if (view === id) await openResults(id);
   }
   const upd = (i: number, p: Partial<Draft>) => setQs((a) => a.map((q, k) => (k === i ? { ...q, ...p } : q)));
 
@@ -156,6 +156,7 @@ export default function Client() {
             {s.open ? <button type="button" className="btn-sm" onClick={() => act(s.id, "close")}>ปิดรับคำตอบ</button> : <button type="button" className="btn-sm" onClick={() => act(s.id, "reopen")}>เปิดรับอีกครั้ง</button>}
             {s.open && <button type="button" className="btn-sm" onClick={() => act(s.id, "line_card")}>ส่งการ์ดเข้า LINE</button>}
             {s.open && s.responded < s.audience && <button type="button" className="btn-sm" onClick={() => act(s.id, "line_reminder")}>เตือนทาง LINE</button>}
+            <button type="button" className="btn-sm is-ghost !text-rose-600" onClick={() => { if (window.confirm(`ลบแบบสำรวจ “${s.title}” ถาวร?\nคำตอบที่มีอยู่ ${s.responded} คน จะหายทั้งหมดและกู้คืนไม่ได้\nการ์ดที่ส่งไปใน LINE แล้วจะยังอยู่ แต่กดตอบไม่ได้`)) act(s.id, "delete"); }}>ลบ</button>
           </div>
           {view === s.id && (res ? <Results r={res.results} text={res.text} /> : <p className="text-sm text-slate-400">กำลังโหลด…</p>)}
         </section>
