@@ -755,7 +755,7 @@ export default function ExpensesClient(props: {
         <input type="month" className="input !w-auto" value={month}
           onChange={(e) => { setMonth(e.target.value); reload({ month: e.target.value }); }} />
         {activeBranch && (
-          <span className="text-sm text-slate-500 px-2 py-1.5 rounded-md bg-slate-50 border border-slate-200">
+          <span className="pill pill-slate !px-3 !py-1.5 !text-sm">
             สาขา: <b className="text-slate-700">{activeBranch.name}</b>
           </span>
         )}
@@ -766,7 +766,7 @@ export default function ExpensesClient(props: {
           <option value="unpaid">ค้างชำระ</option>
         </select>
         <span className="ml-auto flex items-center gap-2">
-          <button type="button" onClick={downloadTemplate} className="text-xs text-slate-500 hover:text-brand underline">
+          <button type="button" onClick={downloadTemplate} className="btn-sm is-ghost">
             เทมเพลต CSV
           </button>
           <button type="button" onClick={() => importRef.current?.click()} disabled={busy || previewBusy}
@@ -988,15 +988,15 @@ export default function ExpensesClient(props: {
                 </div>
                 {d.has_doc && (
                   <a href={apiUrl(`/api/accounta/expenses/${d.id}/doc`)} target="_blank" rel="noreferrer"
-                    className="text-[11px] text-brand hover:underline whitespace-nowrap">ดูเอกสาร</a>
+                    className="btn-sm is-ghost !min-h-[30px] !px-2.5 !text-[12px] whitespace-nowrap">ดูเอกสาร</a>
                 )}
                 <div className="text-right font-semibold text-slate-800 whitespace-nowrap">
                   {d.amount_total > 0 ? `฿${fmtMoney(d.amount_total)}` : "—"}
                 </div>
                 <button type="button" onClick={() => openEdit(d)} disabled={busy}
-                  className="btn-secondary !py-1 !px-3 text-xs disabled:opacity-50">ตรวจ</button>
+                  className="btn-sm !min-h-[30px] !px-3 !text-[12px] disabled:opacity-50">ตรวจ</button>
                 <button type="button" onClick={() => remove(d)} disabled={busy}
-                  className="!py-1 !px-2 text-xs text-red-500 hover:text-red-700 hover:underline disabled:opacity-50"
+                  className="btn-sm is-ghost !min-h-[30px] !px-2.5 !text-[12px] !text-rose-600 disabled:opacity-50"
                   title="ลบร่างที่ส่งผิด/ส่งเกิน (ไม่ต้องยืนยันก่อน)">ลบ</button>
               </li>
             ))}
@@ -1067,9 +1067,9 @@ export default function ExpensesClient(props: {
                       {it.targetMin != null ? `${it.targetMin}–${it.targetMax}%` : "—"}
                     </td>
                     <td className="text-center">
-                      {it.status === "over" ? <span className="text-[10px] px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-bold">เกินเป้า</span>
-                        : it.status === "under" ? <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-100 text-sky-700">ต่ำกว่าเป้า</span>
-                        : it.status === "ok" ? <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">อยู่ในเป้า</span>
+                      {it.status === "over" ? <span className="pill pill-rose">เกินเป้า</span>
+                        : it.status === "under" ? <span className="pill pill-sky">ต่ำกว่าเป้า</span>
+                        : it.status === "ok" ? <span className="pill pill-emerald">อยู่ในเป้า</span>
                         : <span className="text-slate-300">—</span>}
                     </td>
                   </tr>
@@ -1143,21 +1143,21 @@ export default function ExpensesClient(props: {
                   <td>
                     <div className="font-medium text-slate-800 flex items-center gap-1.5 flex-wrap">
                       {e.vendor_name || "—"}
-                      {e.capex_bucket && <span className="text-[10px] font-normal bg-violet-50 text-violet-700 border border-violet-200 rounded-full px-1.5 py-px" title="ผูกกับ FEASIBILITY (เงินลงทุนตั้งต้น)">FEASIBILITY · {STARTUP_CATEGORY_LABEL[e.capex_bucket as keyof typeof STARTUP_CATEGORY_LABEL] ?? "ลงทุน"}</span>}
-                      {!!e.awaiting_doc && <span className="text-[10px] font-normal bg-amber-100 text-amber-800 border border-amber-300 rounded-full px-1.5 py-px" title="ยังไม่ได้รับใบเสร็จ/ใบกำกับภาษี">รอเอกสาร</span>}
-                      {!!e.is_fixed && <span className="text-[10px] font-normal bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-full px-1.5 py-px" title="นับเป็นต้นทุนคงที่ในจุดคุ้มทุน">คงที่</span>}
+                      {e.capex_bucket && <span className="pill pill-violet" title="ผูกกับ FEASIBILITY (เงินลงทุนตั้งต้น)">FEASIBILITY · {STARTUP_CATEGORY_LABEL[e.capex_bucket as keyof typeof STARTUP_CATEGORY_LABEL] ?? "ลงทุน"}</span>}
+                      {!!e.awaiting_doc && <span className="pill pill-amber" title="ยังไม่ได้รับใบเสร็จ/ใบกำกับภาษี">รอเอกสาร</span>}
+                      {!!e.is_fixed && <span className="pill pill-sky" title="นับเป็นต้นทุนคงที่ในจุดคุ้มทุน">คงที่</span>}
                     </div>
                     {docTypeLabel(e.doc_type) && (
-                      <span className="inline-block text-[10px] bg-slate-100 text-slate-500 rounded px-1.5 py-0.5 mt-0.5">{docTypeLabel(e.doc_type)}</span>
+                      <span className="pill pill-slate mt-0.5">{docTypeLabel(e.doc_type)}</span>
                     )}
                     {e.description && <div className="text-[11px] text-slate-500">{e.description}</div>}
                     <div className="flex gap-2">
                       {e.has_doc && (
                         <a href={apiUrl(`/api/accounta/expenses/${e.id}/doc`)} target="_blank" rel="noreferrer"
-                          className="text-[11px] text-brand hover:underline">ดูเอกสาร</a>
+                          className="btn-sm is-ghost !min-h-[28px] !px-2 !text-[12px]">ดูเอกสาร</a>
                       )}
                       <a href={`/admin/accounta/expenses/${e.id}/substitute-receipt`} target="_blank" rel="noreferrer"
-                        className="text-[11px] text-slate-500 hover:underline" title="ออกใบรับรองแทนใบเสร็จ (เมื่อไม่มีใบเสร็จ/ใบกำกับ)">ใบแทน</a>
+                        className="btn-sm is-ghost !min-h-[28px] !px-2 !text-[12px]" title="ออกใบรับรองแทนใบเสร็จ (เมื่อไม่มีใบเสร็จ/ใบกำกับ)">ใบแทน</a>
                     </div>
                   </td>
                   <td className="text-slate-500 text-xs">{e.category || "—"}</td>
@@ -1166,8 +1166,7 @@ export default function ExpensesClient(props: {
                     {e.vat_amount !== 0 ? `฿${fmtMoney(e.vat_amount)}` : "—"}
                   </td>
                   <td>
-                    <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
-                      e.payment_status === "paid" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>
+                    <span className={`pill ${e.payment_status === "paid" ? "pill-emerald" : "pill-amber"}`}>
                       {PAYMENT_STATUS_LABEL[e.payment_status]}
                     </span>
                   </td>
@@ -1178,10 +1177,10 @@ export default function ExpensesClient(props: {
                   <td className="whitespace-nowrap text-right">
                     {e.doc_type !== "credit_note" && (
                       <button type="button" onClick={() => openEdit(e)} disabled={busy}
-                        className="text-xs text-slate-500 hover:text-brand">แก้ไข</button>
+                        className="btn-sm is-ghost !min-h-[30px] !px-2.5 !text-[12px]">แก้ไข</button>
                     )}
                     <button type="button" onClick={() => remove(e)} disabled={busy}
-                      className="text-xs text-slate-400 hover:text-rose-600 ml-3">ลบออก</button>
+                      className="btn-sm is-ghost !min-h-[30px] !px-2.5 !text-[12px] !text-rose-600">ลบออก</button>
                   </td>
                 </tr>
                       ))}
@@ -1214,7 +1213,7 @@ export default function ExpensesClient(props: {
               <div className="flex items-center gap-2">
                 {form.id != null && editingHasDoc && (
                   <button type="button" onClick={() => setShowDoc((v) => !v)}
-                    className="rounded-md border border-brand/40 text-brand px-3 py-1 text-sm font-medium hover:bg-brand/5 whitespace-nowrap">
+                    className="btn-sm !border-brand/40 !text-brand whitespace-nowrap">
                     {showDoc ? "ซ่อนเอกสาร" : "ดูเอกสาร"}
                   </button>
                 )}
@@ -1478,7 +1477,7 @@ export default function ExpensesClient(props: {
 
             {/* หลักฐานเพิ่มเติม — เฉพาะเอกสารที่บันทึกแล้ว (owner 2026-06-20, #3.3) */}
             {form.id != null && (
-              <div className="rounded-md border border-slate-200 bg-slate-50 p-2.5 space-y-1.5">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1.5">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-medium text-slate-600">หลักฐานเพิ่มเติม (สลิปโอน / ใบอื่นๆ)</span>
                   <button type="button" onClick={() => extraRef.current?.click()} disabled={extraBusy}

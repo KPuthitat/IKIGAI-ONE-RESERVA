@@ -238,12 +238,12 @@ export default function IncomeClient(props: {
         {/* Branch-locked to the active branch (owner 2026-07-03) — switch via
             the top pill, like the daybook. */}
         {props.activeBranchId != null && (
-          <span className="text-sm text-slate-500 px-2 py-1.5 rounded-md bg-slate-50 border border-slate-200">
+          <span className="pill pill-slate !px-3 !py-1.5 !text-sm">
             สาขา: <b className="text-slate-700">{props.branches.find((b) => b.id === props.activeBranchId)?.name ?? "—"}</b>
           </span>
         )}
         <span className="ml-auto flex items-center gap-2">
-          <button type="button" onClick={downloadTemplate} className="text-xs text-slate-500 hover:text-brand underline">
+          <button type="button" onClick={downloadTemplate} className="btn-sm is-ghost">
             เทมเพลต CSV
           </button>
           <button type="button" onClick={() => importRef.current?.click()} disabled={busy || previewBusy}
@@ -384,12 +384,12 @@ export default function IncomeClient(props: {
                             <div className="font-medium text-slate-800 flex items-center gap-1.5 flex-wrap">
                               {r.channel || (r.source === "shift_close" ? "ยอดขายรวม" : "—")}
                               {r.source === "shift_close" && (
-                                <span className="text-[10px] font-normal bg-sky-50 text-sky-700 border border-sky-200 rounded-full px-1.5 py-px">รายการตรวจสอบหลังเลิกงาน</span>
+                                <span className="pill pill-sky">รายการตรวจสอบหลังเลิกงาน</span>
                               )}
                               {!!r.is_outstanding && (
                                 r.settled_date
-                                  ? <span className="text-[10px] font-normal bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full px-1.5 py-px">รับชำระแล้ว</span>
-                                  : <span className="text-[10px] font-normal bg-amber-50 text-amber-700 border border-amber-200 rounded-full px-1.5 py-px">ค้างชำระ</span>
+                                  ? <span className="pill pill-emerald">รับชำระแล้ว</span>
+                                  : <span className="pill pill-amber">ค้างชำระ</span>
                               )}
                             </div>
                             <div className="text-[11px] text-slate-500">{r.branch_name || "—"}{r.note ? ` · ${r.note}` : ""}</div>
@@ -400,8 +400,8 @@ export default function IncomeClient(props: {
                               <span className="text-[11px] text-slate-300" title="ยอดนี้ดึงจากรายงานปิดกะอัตโนมัติ — แก้ไขได้ที่บัญชีรายวัน">อัตโนมัติ</span>
                             ) : (
                               <>
-                                <button type="button" onClick={() => openEdit(r)} disabled={busy} className="text-xs text-slate-500 hover:text-brand">แก้ไข</button>
-                                <button type="button" onClick={() => remove(r)} disabled={busy} className="text-xs text-slate-400 hover:text-rose-600 ml-3">ลบออก</button>
+                                <button type="button" onClick={() => openEdit(r)} disabled={busy} className="btn-sm is-ghost !min-h-[30px] !px-2.5 !text-[12px]">แก้ไข</button>
+                                <button type="button" onClick={() => remove(r)} disabled={busy} className="btn-sm is-ghost !min-h-[30px] !px-2.5 !text-[12px] !text-rose-600">ลบออก</button>
                               </>
                             )}
                           </td>
