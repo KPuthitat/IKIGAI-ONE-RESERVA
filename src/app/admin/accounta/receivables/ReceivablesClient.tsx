@@ -71,22 +71,22 @@ export default function ReceivablesClient({
           <p className="text-xs text-slate-400">ไม่มีรายการค้างชำระ — เก็บเงินครบแล้ว</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="data-table is-compact">
               <thead>
-                <tr className="text-[11px] text-slate-400 border-b border-slate-100">
-                  <th className="text-left py-1.5 px-2">วันที่ขาย</th>
-                  <th className="text-left py-1.5 px-2">เจ้า / ช่องทาง</th>
-                  <th className="text-right py-1.5 px-2">ยอด</th>
-                  <th className="text-right py-1.5 px-2"></th>
+                <tr>
+                  <th className="text-left">วันที่ขาย</th>
+                  <th className="text-left">เจ้า / ช่องทาง</th>
+                  <th className="text-right">ยอด</th>
+                  <th className="text-right"></th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.id} className="border-b border-slate-50 hover:bg-slate-50/60">
-                    <td className="py-1.5 px-2 whitespace-nowrap text-slate-600">{formatLongDate(r.income_date, "th")}</td>
-                    <td className="py-1.5 px-2 text-slate-700">{r.channel || "—"}</td>
-                    <td className="py-1.5 px-2 text-right font-mono text-amber-700">฿{fmtMoney(r.amount)}</td>
-                    <td className="py-1.5 px-2 text-right whitespace-nowrap">
+                    <td className="whitespace-nowrap text-slate-600">{formatLongDate(r.income_date, "th")}</td>
+                    <td className="text-slate-700">{r.channel || "—"}</td>
+                    <td className="text-right font-mono text-amber-700">฿{fmtMoney(r.amount)}</td>
+                    <td className="text-right whitespace-nowrap">
                       {r.source === "clinic" ? (
                         // Clinic receivables are settled by confirming the payment in
                         // ANALYTICA › คลินิก (that date feeds the re-post).

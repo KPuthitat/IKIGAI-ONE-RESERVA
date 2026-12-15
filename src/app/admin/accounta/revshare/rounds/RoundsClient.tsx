@@ -481,21 +481,21 @@ export default function RoundsClient({
             </select>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead><tr className="text-[11px] text-slate-400 border-b border-slate-100">
-                <th className="text-left py-1.5 px-2">เลือก</th><th className="text-left py-1.5 px-2">หมวด</th>
-                <th className="text-right py-1.5 px-2">Gross</th><th className="text-right py-1.5 px-2">หลังส่วนลด</th><th className="text-right py-1.5 px-2">Nett</th>
+            <table className="data-table is-compact">
+              <thead><tr>
+                <th className="text-left">เลือก</th><th className="text-left">หมวด</th>
+                <th className="text-right">Gross</th><th className="text-right">หลังส่วนลด</th><th className="text-right">Nett</th>
               </tr></thead>
               <tbody>
                 {preview.categories.map((c) => (
                   <tr key={c.category} className="border-b border-slate-50">
-                    <td className="py-1.5 px-2"><input type="checkbox" checked={selCats.has(c.category)} disabled={catsLocked} onChange={(e) => {
+                    <td><input type="checkbox" checked={selCats.has(c.category)} disabled={catsLocked} onChange={(e) => {
                       setSelCats((s) => { const n = new Set(s); if (e.target.checked) n.add(c.category); else n.delete(c.category); return n; });
                     }} /></td>
-                    <td className="py-1.5 px-2 text-slate-700">{c.category}</td>
-                    <td className="py-1.5 px-2 text-right font-mono">{fmtMoney(c.gross)}</td>
-                    <td className="py-1.5 px-2 text-right font-mono">{fmtMoney(c.afterDiscount)}</td>
-                    <td className="py-1.5 px-2 text-right font-mono">{fmtMoney(c.nett)}</td>
+                    <td className="text-slate-700">{c.category}</td>
+                    <td className="text-right font-mono">{fmtMoney(c.gross)}</td>
+                    <td className="text-right font-mono">{fmtMoney(c.afterDiscount)}</td>
+                    <td className="text-right font-mono">{fmtMoney(c.nett)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -567,12 +567,12 @@ export default function RoundsClient({
           <p className="text-xs text-slate-400">ยังไม่มีข้อมูล — กดปุ่ม “นำเข้าไฟล์ยอดขายประจำวัน” ด้านบน</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead><tr className="text-[11px] text-slate-400 border-b border-slate-200">
-                <th className="text-left py-1.5 px-2">วันที่</th>
-                <th className="text-right py-1.5 px-2">ยอดขาย</th>
-                <th className="text-right py-1.5 px-2" title="ยอดขายร้านจ้อจี้ (รวมภาษี) ÷ ยอดขายทั้งร้านของวันนั้น">สัดส่วนต่อยอดร้าน</th>
-                <th className="text-left py-1.5 px-2">ที่มา</th>
+            <table className="data-table is-compact">
+              <thead><tr>
+                <th className="text-left">วันที่</th>
+                <th className="text-right">ยอดขาย</th>
+                <th className="text-right" title="ยอดขายร้านจ้อจี้ (รวมภาษี) ÷ ยอดขายทั้งร้านของวันนั้น">สัดส่วนต่อยอดร้าน</th>
+                <th className="text-left">ที่มา</th>
                 <th></th>
               </tr></thead>
               <tbody>
@@ -580,11 +580,11 @@ export default function RoundsClient({
                   <Fragment key={w.wk}>
                     {w.rounds.map((r) => (
                       <tr key={r.id} className="border-b border-slate-50">
-                        <td className="py-1 px-2 text-slate-600 whitespace-nowrap">
+                        <td className="text-slate-600 whitespace-nowrap">
                           {roundLabel(r.period_start, r.period_start)}
                           {r.sent_at && <span className="ml-1.5 text-[10px] text-emerald-600" title="ส่งเข้ากลุ่มแล้ว — แก้ไข/ลบต้องยืนยัน PIN">✓</span>}
                         </td>
-                        <td className="py-1 px-2 text-right">
+                        <td className="text-right">
                           {isLocked(r) && editingId !== r.id ? (
                             <span className="tabular-nums font-sans text-slate-700 inline-flex items-center gap-1 justify-end" title="ล็อกอยู่ — กด “แก้ไข” เพื่อปลด (ต้องใส่ PIN)">
                               <span className="text-[10px] text-slate-400"></span>฿{fmtMoney(r.sales_amount)}
@@ -594,14 +594,14 @@ export default function RoundsClient({
                               onSave={(v) => { saveSales(r, v); setEditingId(null); }} />
                           )}
                         </td>
-                        <td className="py-1 px-2 text-right tabular-nums text-xs text-sky-700 whitespace-nowrap">
+                        <td className="text-right tabular-nums text-xs text-sky-700 whitespace-nowrap">
                           {shopShare.perDay[r.period_start] != null ? `${shopShare.perDay[r.period_start].toFixed(2)}%` : <span className="text-slate-300" title="ยังไม่มียอดขายร้านของวันนี้">—</span>}
                         </td>
-                        <td className="py-1 px-2 text-[11px] text-slate-400">
+                        <td className="text-[11px] text-slate-400">
                           {r.source === "pos_import" ? "นำเข้าไฟล์" : "กรอกเอง"}
                           {r.bill_count != null && <span className="text-slate-500"> · {r.bill_count} บิล</span>}
                         </td>
-                        <td className="py-1 px-2 text-right whitespace-nowrap">
+                        <td className="text-right whitespace-nowrap">
                           {isLocked(r) && editingId !== r.id && (
                             <button type="button" onClick={() => unlockEdit(r)} disabled={busy}
                               className="text-[11px] text-slate-500 hover:text-brand hover:underline mr-3" title="ปลดล็อกเพื่อแก้ยอด (ต้องใส่ PIN)">แก้ไข</button>
@@ -620,11 +620,11 @@ export default function RoundsClient({
                       </tr>
                     ))}
                     <tr className="bg-slate-50 border-b border-slate-200">
-                      <td className="py-1 px-2 text-[11px] font-bold text-slate-600">
+                      <td className="text-[11px] font-bold text-slate-600">
                         ยอดโอนสัปดาห์ {w.label}
                         {w.catchup > 0 && <div className="text-[10px] font-normal text-amber-700">รวมยอดตกสำรวจ ฿{fmtMoney(w.catchup)} (บรรทัดแยก)</div>}
                       </td>
-                      <td className="py-1 px-2 text-right font-mono font-bold text-brand">฿{fmtMoney(w.total)}</td>
+                      <td className="text-right font-mono font-bold text-brand">฿{fmtMoney(w.total)}</td>
                       <td colSpan={3} className="py-1 px-2 text-[10px] text-slate-400">
                         โอนเต็มจำนวนให้คู่ค้า
                         {(() => {
@@ -654,9 +654,9 @@ export default function RoundsClient({
                 ))}
               </tbody>
               <tfoot><tr className="border-t-2 border-slate-300 font-bold">
-                <td className="py-1.5 px-2 text-slate-700">รวมทั้งเดือน</td>
-                <td className="py-1.5 px-2 text-right font-mono">฿{fmtMoney(totalSales + catchupTotal)}</td>
-                <td className="py-1.5 px-2 text-right tabular-nums text-xs text-sky-700 whitespace-nowrap">{shopShare.cumulative ? `${shopShare.cumulative.pct.toFixed(2)}%` : "—"}</td>
+                <td className="text-slate-700">รวมทั้งเดือน</td>
+                <td className="text-right font-mono">฿{fmtMoney(totalSales + catchupTotal)}</td>
+                <td className="text-right tabular-nums text-xs text-sky-700 whitespace-nowrap">{shopShare.cumulative ? `${shopShare.cumulative.pct.toFixed(2)}%` : "—"}</td>
                 <td colSpan={2} className="py-1.5 px-2 text-[11px] text-slate-400">ส่วนแบ่งคำนวณรายเดือนที่หน้าสรุปยอด</td>
               </tr></tfoot>
             </table>
@@ -821,22 +821,22 @@ export default function RoundsClient({
           <p className="text-xs text-slate-400">ยังไม่มียอดตกสำรวจในเดือนนี้</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead><tr className="text-[11px] text-slate-400 border-b border-slate-200">
-                <th className="text-left py-1.5 px-2">บันทึกเมื่อ</th>
-                <th className="text-left py-1.5 px-2">เป็นยอดของวันที่</th>
-                <th className="text-right py-1.5 px-2">ยอด</th>
-                <th className="text-left py-1.5 px-2">ที่มา / หมายเหตุ</th>
-                <th className="text-left py-1.5 px-2">สถานะ</th>
+            <table className="data-table is-compact">
+              <thead><tr>
+                <th className="text-left">บันทึกเมื่อ</th>
+                <th className="text-left">เป็นยอดของวันที่</th>
+                <th className="text-right">ยอด</th>
+                <th className="text-left">ที่มา / หมายเหตุ</th>
+                <th className="text-left">สถานะ</th>
                 <th></th>
               </tr></thead>
               <tbody>
                 {catchups.map((c) => (
                   <tr key={c.id} className="border-b border-slate-50">
-                    <td className="py-1 px-2 text-slate-600 whitespace-nowrap">{roundLabel(c.counted_date, c.counted_date)}</td>
-                    <td className="py-1 px-2 text-slate-600 whitespace-nowrap">{c.sales_from ? roundLabel(c.sales_from, c.sales_to ?? c.sales_from) : <span className="text-slate-400">ไม่ระบุ</span>}</td>
-                    <td className="py-1 px-2 text-right font-mono">฿{fmtMoney(c.sales_amount)}</td>
-                    <td className="py-1 px-2 text-[11px] text-slate-500">
+                    <td className="text-slate-600 whitespace-nowrap">{roundLabel(c.counted_date, c.counted_date)}</td>
+                    <td className="text-slate-600 whitespace-nowrap">{c.sales_from ? roundLabel(c.sales_from, c.sales_to ?? c.sales_from) : <span className="text-slate-400">ไม่ระบุ</span>}</td>
+                    <td className="text-right font-mono">฿{fmtMoney(c.sales_amount)}</td>
+                    <td className="text-[11px] text-slate-500">
                       {c.source === "pos_import" ? "นำเข้าไฟล์" : "กรอกเอง"}{c.bill_count != null && ` · ${c.bill_count} บิล`}{c.note && ` · ${c.note}`}
                       {c.breakdown?.exact && c.breakdown.exact.length > 0 && (
                         <div className="mt-0.5 font-bold text-amber-900">ตกสำรวจจากหมวด: {c.breakdown.exact.map((e) => e.name).join(", ")} (ตรงกับยอดของหมวดในไฟล์)</div>
@@ -848,8 +848,8 @@ export default function RoundsClient({
                         <div className="text-slate-400">วันที่ไม่มียอดรายวัน: {c.breakdown.dates.map((d) => roundLabel(d, d)).join(", ")}</div>
                       )}
                     </td>
-                    <td className="py-1 px-2 text-[11px]">{c.sent_at ? <span className="text-emerald-600">✓ รวมในรอบโอนแล้ว</span> : <span className="text-amber-700">รอรอบโอน</span>}</td>
-                    <td className="py-1 px-2 text-right whitespace-nowrap">
+                    <td className="text-[11px]">{c.sent_at ? <span className="text-emerald-600">✓ รวมในรอบโอนแล้ว</span> : <span className="text-amber-700">รอรอบโอน</span>}</td>
+                    <td className="text-right whitespace-nowrap">
                       {partner.line_group_id && (
                         <button type="button" onClick={() => setSendModal({
                           key: `c:${c.id}`, heading: "ส่งรายงานยอดตกสำรวจ",
@@ -867,8 +867,8 @@ export default function RoundsClient({
                 ))}
               </tbody>
               <tfoot><tr className="border-t border-slate-200 font-bold">
-                <td className="py-1.5 px-2 text-slate-700" colSpan={2}>รวมยอดตกสำรวจเดือนนี้</td>
-                <td className="py-1.5 px-2 text-right font-mono text-amber-700">฿{fmtMoney(catchupTotal)}</td>
+                <td className="text-slate-700" colSpan={2}>รวมยอดตกสำรวจเดือนนี้</td>
+                <td className="text-right font-mono text-amber-700">฿{fmtMoney(catchupTotal)}</td>
                 <td colSpan={3}></td>
               </tr></tfoot>
             </table>

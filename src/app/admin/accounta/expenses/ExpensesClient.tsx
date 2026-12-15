@@ -1044,29 +1044,29 @@ export default function ExpensesClient(props: {
             </span>
           </summary>
           <div className="mt-3 overflow-x-auto">
-            <table className="w-full text-xs">
+            <table className="data-table is-compact">
               <thead>
-                <tr className="text-slate-400 text-left border-b border-slate-100">
-                  <th className="py-1.5 px-2 font-semibold">หมวด</th>
-                  <th className="py-1.5 px-2 text-right font-semibold">ใช้จริง</th>
-                  <th className="py-1.5 px-2 text-right font-semibold">% รายรับ</th>
-                  <th className="py-1.5 px-2 text-right font-semibold">เป้า %</th>
-                  <th className="py-1.5 px-2 text-center font-semibold">สถานะ</th>
+                <tr>
+                  <th className="font-semibold">หมวด</th>
+                  <th className="text-right font-semibold">ใช้จริง</th>
+                  <th className="text-right font-semibold">% รายรับ</th>
+                  <th className="text-right font-semibold">เป้า %</th>
+                  <th className="text-center font-semibold">สถานะ</th>
                 </tr>
               </thead>
               <tbody>
                 {budget.items.map((it) => (
                   <tr key={it.name} className="border-b border-slate-50">
-                    <td className="py-1.5 px-2">
+                    <td>
                       {it.code && <span className="font-bold text-slate-700">{it.code}</span>} {it.name}
                       {it.description && <div className="text-[10px] text-slate-400">{it.description}</div>}
                     </td>
-                    <td className="py-1.5 px-2 text-right font-mono whitespace-nowrap">฿{fmtMoney(it.spent)}</td>
-                    <td className="py-1.5 px-2 text-right font-mono">{it.pct != null ? `${it.pct}%` : "—"}</td>
-                    <td className="py-1.5 px-2 text-right text-slate-500 whitespace-nowrap">
+                    <td className="text-right font-mono whitespace-nowrap">฿{fmtMoney(it.spent)}</td>
+                    <td className="text-right font-mono">{it.pct != null ? `${it.pct}%` : "—"}</td>
+                    <td className="text-right text-slate-500 whitespace-nowrap">
                       {it.targetMin != null ? `${it.targetMin}–${it.targetMax}%` : "—"}
                     </td>
-                    <td className="py-1.5 px-2 text-center">
+                    <td className="text-center">
                       {it.status === "over" ? <span className="text-[10px] px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-bold">เกินเป้า</span>
                         : it.status === "under" ? <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-100 text-sky-700">ต่ำกว่าเป้า</span>
                         : it.status === "ok" ? <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">อยู่ในเป้า</span>
@@ -1076,8 +1076,8 @@ export default function ExpensesClient(props: {
                 ))}
                 {budget.uncategorized > 0 && (
                   <tr className="border-b border-slate-50 text-slate-400">
-                    <td className="py-1.5 px-2 italic">(ไม่ระบุหมวด / หมวดอื่น)</td>
-                    <td className="py-1.5 px-2 text-right font-mono">฿{fmtMoney(budget.uncategorized)}</td>
+                    <td className="italic">(ไม่ระบุหมวด / หมวดอื่น)</td>
+                    <td className="text-right font-mono">฿{fmtMoney(budget.uncategorized)}</td>
                     <td colSpan={3} />
                   </tr>
                 )}
@@ -1100,18 +1100,18 @@ export default function ExpensesClient(props: {
         </div>
       ) : (
         <div className="card overflow-x-auto p-0">
-          <table className="w-full text-sm">
+          <table className="data-table is-compact">
             <thead>
-              <tr className="text-left text-[11px] text-slate-400 border-b border-slate-100">
-                <th className="px-3 py-2">สาขา</th>
-                <th className="px-3 py-2">ผู้จำหน่าย / รายการ</th>
-                <th className="px-3 py-2">หมวด</th>
-                <th className="px-3 py-2 text-right">ยอดรวม</th>
-                <th className="px-3 py-2 text-right">ภาษีซื้อ</th>
-                <th className="px-3 py-2">สถานะ</th>
-                <th className="px-3 py-2">จ่ายโดย</th>
-                <th className="px-3 py-2">เงินออก</th>
-                <th className="px-3 py-2"></th>
+              <tr>
+                <th>สาขา</th>
+                <th>ผู้จำหน่าย / รายการ</th>
+                <th>หมวด</th>
+                <th className="text-right">ยอดรวม</th>
+                <th className="text-right">ภาษีซื้อ</th>
+                <th>สถานะ</th>
+                <th>จ่ายโดย</th>
+                <th>เงินออก</th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
@@ -1137,10 +1137,10 @@ export default function ExpensesClient(props: {
                       </tr>
                       {d.rows.map((e) => (
                 <tr key={e.id} className="border-b border-slate-50 hover:bg-slate-50/60">
-                  <td className="px-3 py-2 whitespace-nowrap text-slate-600">
+                  <td className="whitespace-nowrap text-slate-600">
                     <div className="flex items-center gap-1"><PickBox id={e.id} sel={move.sel} toggle={move.toggle} />{e.branch_name ? <div className="text-[10px] text-slate-400">{e.branch_name}</div> : "—"}</div>
                   </td>
-                  <td className="px-3 py-2">
+                  <td>
                     <div className="font-medium text-slate-800 flex items-center gap-1.5 flex-wrap">
                       {e.vendor_name || "—"}
                       {e.capex_bucket && <span className="text-[10px] font-normal bg-violet-50 text-violet-700 border border-violet-200 rounded-full px-1.5 py-px" title="ผูกกับ FEASIBILITY (เงินลงทุนตั้งต้น)">FEASIBILITY · {STARTUP_CATEGORY_LABEL[e.capex_bucket as keyof typeof STARTUP_CATEGORY_LABEL] ?? "ลงทุน"}</span>}
@@ -1160,22 +1160,22 @@ export default function ExpensesClient(props: {
                         className="text-[11px] text-slate-500 hover:underline" title="ออกใบรับรองแทนใบเสร็จ (เมื่อไม่มีใบเสร็จ/ใบกำกับ)">ใบแทน</a>
                     </div>
                   </td>
-                  <td className="px-3 py-2 text-slate-500 text-xs">{e.category || "—"}</td>
+                  <td className="text-slate-500 text-xs">{e.category || "—"}</td>
                   <td className={`px-3 py-2 text-right font-semibold whitespace-nowrap ${e.doc_type === "credit_note" ? "text-emerald-700" : "text-slate-800"}`}>฿{fmtMoney(e.amount_total)}</td>
-                  <td className="px-3 py-2 text-right text-slate-500 whitespace-nowrap">
+                  <td className="text-right text-slate-500 whitespace-nowrap">
                     {e.vat_amount !== 0 ? `฿${fmtMoney(e.vat_amount)}` : "—"}
                   </td>
-                  <td className="px-3 py-2">
+                  <td>
                     <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
                       e.payment_status === "paid" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>
                       {PAYMENT_STATUS_LABEL[e.payment_status]}
                     </span>
                   </td>
-                  <td className="px-3 py-2 text-xs text-slate-500">{e.payment_status === "paid" ? (e.payment_method || "—") : "—"}</td>
-                  <td className="px-3 py-2 text-xs text-slate-500 whitespace-nowrap">
+                  <td className="text-xs text-slate-500">{e.payment_status === "paid" ? (e.payment_method || "—") : "—"}</td>
+                  <td className="text-xs text-slate-500 whitespace-nowrap">
                     {e.payment_status === "paid" && e.paid_date ? formatLongDate(e.paid_date, "th") : "—"}
                   </td>
-                  <td className="px-3 py-2 whitespace-nowrap text-right">
+                  <td className="whitespace-nowrap text-right">
                     {e.doc_type !== "credit_note" && (
                       <button type="button" onClick={() => openEdit(e)} disabled={busy}
                         className="text-xs text-slate-500 hover:text-brand">แก้ไข</button>

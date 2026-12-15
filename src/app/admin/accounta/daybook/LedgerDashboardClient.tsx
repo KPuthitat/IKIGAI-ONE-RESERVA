@@ -625,19 +625,19 @@ function DayDetail({
         {/* รายรับ — per-channel, manual rows editable */}
         <div className="rounded-lg border border-emerald-100 overflow-hidden">
           <div className="bg-emerald-50 px-3 py-1.5 text-[11px] font-bold text-emerald-800">รายรับ (แยกช่องทาง)</div>
-          <table className="w-full text-sm tabular-nums">
+          <table className="data-table is-compact tabular-nums">
             <tbody>
               {loading && inc.length === 0 ? (
-                <tr><td className="px-3 py-2 text-xs text-slate-400">กำลังโหลด…</td></tr>
+                <tr><td className="text-xs text-slate-400">กำลังโหลด…</td></tr>
               ) : inc.length === 0 ? (
-                <tr><td className="px-3 py-2 text-xs text-slate-400">ไม่มีรายรับในวันนี้</td></tr>
+                <tr><td className="text-xs text-slate-400">ไม่มีรายรับในวันนี้</td></tr>
               ) : inc.map((r) => {
                 const auto = r.source === "shift_close";
                 const liveRow = r.source === "live_sales";
                 const editing = editId === r.id;
                 return (
                   <tr key={r.id} className="border-b border-slate-50">
-                    <td className="py-1 px-2">
+                    <td>
                       <div className="text-slate-700 flex items-center gap-1.5 flex-wrap">
                         {r.channel || (auto ? "ยอดขายรวม" : "—")}
                         {liveRow && <span className="text-[9px] font-normal bg-sky-50 text-sky-700 border border-sky-200 rounded-full px-1.5 py-px">ยอดขายปัจจุบัน · ยังไม่ปิดกะ</span>}
@@ -647,7 +647,7 @@ function DayDetail({
                           : <span className="text-[9px] font-normal bg-amber-50 text-amber-700 border border-amber-200 rounded-full px-1.5 py-px">ค้างชำระ</span>)}
                       </div>
                     </td>
-                    <td className="py-1 px-2 text-right">
+                    <td className="text-right">
                       {editing ? (
                         <input type="text" inputMode="decimal" autoFocus value={editAmt}
                           onChange={(e) => setEditAmt(grpMoney(e.target.value))}
@@ -657,7 +657,7 @@ function DayDetail({
                         <span className="font-mono text-emerald-700">{fmtMoney(r.amount)}</span>
                       )}
                     </td>
-                    <td className="py-1 px-2 text-right whitespace-nowrap">
+                    <td className="text-right whitespace-nowrap">
                       {liveRow ? (
                         <span className="text-[10px] text-slate-400">แก้ที่ช่องยอดขายปัจจุบัน</span>
                       ) : auto ? (
@@ -695,9 +695,9 @@ function DayDetail({
               </tr>
             </tbody>
             <tfoot><tr className="border-t border-slate-200 font-bold bg-slate-50">
-              <td className="py-1 px-2 text-slate-700">รวมรายรับ</td>
-              <td className="py-1 px-2 text-right font-mono text-emerald-700">฿{fmtMoney(incTotal)}</td>
-              <td className="py-1 px-2 text-right text-[10px] font-normal text-slate-400 whitespace-nowrap">
+              <td className="text-slate-700">รวมรายรับ</td>
+              <td className="text-right font-mono text-emerald-700">฿{fmtMoney(incTotal)}</td>
+              <td className="text-right text-[10px] font-normal text-slate-400 whitespace-nowrap">
                 {incAR > 0 ? `ค้าง ฿${fmtMoney(incAR)} · เข้าจริง ฿${fmtMoney(incCash)}` : ""}
               </td>
             </tr></tfoot>
@@ -710,15 +710,15 @@ function DayDetail({
             <span className="text-[11px] font-bold text-rose-800">รายจ่าย ({expenses.length} รายการ)</span>
             <Link href={`/admin/accounta/expenses?month=${date.slice(0, 7)}`} className="text-[10px] text-brand hover:underline">ไปหน้ารายจ่าย →</Link>
           </div>
-          <table className="w-full text-sm tabular-nums">
+          <table className="data-table is-compact tabular-nums">
             <tbody>
               {expenses.length === 0 ? (
-                <tr><td className="px-3 py-2 text-xs text-slate-400">ไม่มีรายจ่ายในวันนี้</td></tr>
+                <tr><td className="text-xs text-slate-400">ไม่มีรายจ่ายในวันนี้</td></tr>
               ) : expGroups.map((g) => (
                 <Fragment key={g.cat}>
                   <tr className="bg-rose-50/40 border-b border-rose-100">
-                    <td className="py-1 px-2 text-[11px] font-bold text-rose-800">{g.cat}{g.rows.length > 1 ? ` (${g.rows.length})` : ""}</td>
-                    <td className="py-1 px-2 text-right font-mono text-[11px] text-rose-700">{fmtMoney(g.subtotal)}</td>
+                    <td className="text-[11px] font-bold text-rose-800">{g.cat}{g.rows.length > 1 ? ` (${g.rows.length})` : ""}</td>
+                    <td className="text-right font-mono text-[11px] text-rose-700">{fmtMoney(g.subtotal)}</td>
                     <td />
                   </tr>
                   {g.rows.map((e) => {
@@ -735,7 +735,7 @@ function DayDetail({
                     ].filter(Boolean).join(" · ");
                     return (
                       <tr key={e.id} className="border-b border-slate-50 hover:bg-slate-50/60">
-                        <td className="py-1 px-2 pl-5">
+                        <td className="pl-5">
                           <div className="text-slate-700 flex items-center gap-1.5 flex-wrap">
                             {e.vendor_name || "—"}
                             {e.capex_bucket && <span className="text-[9px] font-normal bg-violet-50 text-violet-700 border border-violet-200 rounded-full px-1.5 py-px" title="ผูกกับ FEASIBILITY (เงินลงทุนตั้งต้น)">FEASIBILITY · {STARTUP_CATEGORY_LABEL[e.capex_bucket as keyof typeof STARTUP_CATEGORY_LABEL] ?? "ลงทุน"}</span>}
@@ -762,7 +762,7 @@ function DayDetail({
                           )}
                         </td>
                         <td className={`py-1 px-2 text-right font-mono ${isCredit ? "text-emerald-700" : "text-rose-700"}`}>{fmtMoney(e.amount_total)}</td>
-                        <td className="py-1 px-2 text-right whitespace-nowrap">
+                        <td className="text-right whitespace-nowrap">
                           {unpaid && payId !== e.id && (
                             <button type="button" onClick={() => openPay(e)} className="text-[11px] font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded px-2 py-0.5 mr-2">จ่ายแล้ว</button>
                           )}
@@ -905,8 +905,8 @@ function DayDetail({
               )}
             </tbody>
             <tfoot><tr className="border-t border-slate-200 font-bold bg-slate-50">
-              <td className="py-1 px-2 text-slate-700">รวมรายจ่าย</td>
-              <td className="py-1 px-2 text-right font-mono text-rose-700">฿{fmtMoney(expTotal)}</td>
+              <td className="text-slate-700">รวมรายจ่าย</td>
+              <td className="text-right font-mono text-rose-700">฿{fmtMoney(expTotal)}</td>
               <td />
             </tr></tfoot>
           </table>
@@ -1717,15 +1717,15 @@ export default function LedgerDashboardClient({
             {filterResults.length === 0 ? (
               <p className="text-xs text-slate-400 py-4 text-center">ไม่พบรายจ่ายที่ตรงกับตัวกรองในช่วงนี้</p>
             ) : (
-              <table className="w-full text-sm tabular-nums">
+              <table className="data-table is-compact tabular-nums">
                 <thead>
-                  <tr className="text-[11px] text-slate-400 border-b border-slate-200">
-                    <th className="text-left py-1.5 px-2">วันที่</th>
-                    <th className="text-left py-1.5 px-2">ผู้จำหน่าย / รายการ</th>
-                    <th className="text-left py-1.5 px-2">หมวด</th>
-                    <th className="text-right py-1.5 px-2">ยอด</th>
-                    <th className="text-right py-1.5 px-2">VAT</th>
-                    <th className="py-1.5 px-2"></th>
+                  <tr>
+                    <th className="text-left">วันที่</th>
+                    <th className="text-left">ผู้จำหน่าย / รายการ</th>
+                    <th className="text-left">หมวด</th>
+                    <th className="text-right">ยอด</th>
+                    <th className="text-right">VAT</th>
+                    <th></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1733,15 +1733,15 @@ export default function LedgerDashboardClient({
                     const dim = categoryFilter !== "" && (e.category ?? "") !== categoryFilter;
                     return (
                       <tr key={e.id} className={`border-b border-slate-50 ${dim ? "opacity-40" : ""}`}>
-                        <td className="py-1.5 px-2 whitespace-nowrap text-slate-600">{fmtDayLabel(e.bill_date)}</td>
-                        <td className="py-1.5 px-2">
+                        <td className="whitespace-nowrap text-slate-600">{fmtDayLabel(e.bill_date)}</td>
+                        <td>
                           <div className="text-slate-800">{e.vendor_name || "—"}</div>
                           {e.description && <div className="text-[11px] text-slate-400">{e.description}</div>}
                         </td>
-                        <td className="py-1.5 px-2 text-xs text-slate-500">{e.category || "—"}</td>
-                        <td className="py-1.5 px-2 text-right font-mono">฿{fmtMoney(e.amount_total)}</td>
-                        <td className="py-1.5 px-2 text-right font-mono text-slate-400">{e.vat_amount !== 0 ? fmtMoney(e.vat_amount) : "—"}</td>
-                        <td className="py-1.5 px-2 text-right whitespace-nowrap">
+                        <td className="text-xs text-slate-500">{e.category || "—"}</td>
+                        <td className="text-right font-mono">฿{fmtMoney(e.amount_total)}</td>
+                        <td className="text-right font-mono text-slate-400">{e.vat_amount !== 0 ? fmtMoney(e.vat_amount) : "—"}</td>
+                        <td className="text-right whitespace-nowrap">
                           {e.doc_type !== "credit_note" && <MoveLink kind="expense" id={e.id} summary={`${e.vendor_name ?? "รายจ่าย"} ฿${fmtMoney(e.amount_total)}`} />}
                           {e.doc_type !== "credit_note" && (
                             <button type="button" onClick={() => setEditExpense(e)} className="text-[11px] text-brand hover:underline mr-2">แก้ไข</button>
@@ -1754,10 +1754,10 @@ export default function LedgerDashboardClient({
                 </tbody>
                 <tfoot>
                   <tr className="border-t-2 border-slate-200 font-bold text-slate-800">
-                    <td className="py-2 px-2" colSpan={3}>
+                    <td colSpan={3}>
                       รวม {filterMatches.length} รายการ{categoryFilter ? ` (หมวด ${categoryFilter})` : ""}
                     </td>
-                    <td className="py-2 px-2 text-right font-mono">฿{fmtMoney(filterTotal)}</td>
+                    <td className="text-right font-mono">฿{fmtMoney(filterTotal)}</td>
                     <td colSpan={2}></td>
                   </tr>
                 </tfoot>
@@ -1768,15 +1768,15 @@ export default function LedgerDashboardClient({
           <p className="text-xs text-slate-400">ไม่พบความเคลื่อนไหวในช่วงเวลานี้</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm tabular-nums">
+            <table className="data-table is-compact tabular-nums">
               <thead>
-                <tr className="text-[11px] text-slate-400 border-b border-slate-200">
-                  <th className="text-left py-1.5 px-2">วันที่</th>
-                  <th className="text-right py-1.5 px-2">รายรับ (ขาย)</th>
-                  <th className="text-right py-1.5 px-2">เงินกู้/เข้าอื่น</th>
-                  <th className="text-right py-1.5 px-2">รายจ่าย (จ่ายจริง)</th>
-                  <th className="text-right py-1.5 px-2">กำไร/ขาดทุนวันนี้</th>
-                  <th className="text-right py-1.5 px-2">คงเหลือสะสม (เงินสด)</th>
+                <tr>
+                  <th className="text-left">วันที่</th>
+                  <th className="text-right">รายรับ (ขาย)</th>
+                  <th className="text-right">เงินกู้/เข้าอื่น</th>
+                  <th className="text-right">รายจ่าย (จ่ายจริง)</th>
+                  <th className="text-right">กำไร/ขาดทุนวันนี้</th>
+                  <th className="text-right">คงเหลือสะสม (เงินสด)</th>
                 </tr>
               </thead>
               <tbody>
@@ -1785,7 +1785,7 @@ export default function LedgerDashboardClient({
                     <tr
                       onClick={() => toggleDay(r.date)}
                       className={`border-b border-slate-50 cursor-pointer hover:bg-slate-50 ${openDates.has(r.date) ? "bg-brand/5" : ""}`}>
-                      <td className="py-1.5 px-2 whitespace-nowrap text-slate-600">
+                      <td className="whitespace-nowrap text-slate-600">
                         {openDates.has(r.date) ? "▾ " : "▸ "}{fmtDayLabel(r.date)}
                       </td>
                       <td className={`py-1.5 px-2 text-right font-mono ${r.revenue > 0 ? "text-emerald-600" : "text-slate-300"}`}>{fmtMoney(r.revenue)}</td>
@@ -1827,24 +1827,24 @@ export default function LedgerDashboardClient({
               </tbody>
               <tfoot>
                 <tr className="border-t-2 border-slate-200 font-bold">
-                  <td className="py-1.5 px-2 text-slate-700">รวมทั้งสิ้น</td>
-                  <td className="py-1.5 px-2 text-right font-mono text-emerald-700">฿{fmtMoney(dash.revenue)}</td>
-                  <td className="py-1.5 px-2 text-right font-mono text-sky-700">฿{fmtMoney(financingTotal)}</td>
-                  <td className="py-1.5 px-2 text-right font-mono text-rose-700">฿{fmtMoney(cashExpenseTotal)}</td>
+                  <td className="text-slate-700">รวมทั้งสิ้น</td>
+                  <td className="text-right font-mono text-emerald-700">฿{fmtMoney(dash.revenue)}</td>
+                  <td className="text-right font-mono text-sky-700">฿{fmtMoney(financingTotal)}</td>
+                  <td className="text-right font-mono text-rose-700">฿{fmtMoney(cashExpenseTotal)}</td>
                   <td className={`py-1.5 px-2 text-right font-mono ${cashNetTotal >= 0 ? "text-slate-800" : "text-rose-600"}`}>{cashNetTotal < 0 ? `(฿${fmtMoney(-cashNetTotal)})` : `฿${fmtMoney(cashNetTotal)}`}</td>
                   <td className={`py-1.5 px-2 text-right font-mono ${runningCashTotal >= 0 ? "text-slate-800" : "text-rose-600"}`}>{runningCashTotal < 0 ? `(฿${fmtMoney(-runningCashTotal)})` : `฿${fmtMoney(runningCashTotal)}`}</td>
                 </tr>
                 {Math.abs(periodAdjust) >= 0.01 && (
                   <>
                     <tr className="text-[12px] text-slate-500">
-                      <td className="py-1 px-2" colSpan={3}>
+                      <td colSpan={3}>
                         {periodAdjust > 0 ? "หัก" : "บวก"} ต้นทุนที่จ่ายในช่วงนี้แต่เป็นของงวดอื่น (เช่น เงินเดือน / ค่าบริการงวดก่อน) — ตารางนี้นับตามวันที่จ่ายจริง ส่วนการ์ดด้านบนนับตามงวดที่ต้นทุนเกิดขึ้น
                       </td>
-                      <td className="py-1 px-2 text-right font-mono whitespace-nowrap">{periodAdjust > 0 ? "−" : "+"}฿{fmtMoney(Math.abs(periodAdjust))}</td>
+                      <td className="text-right font-mono whitespace-nowrap">{periodAdjust > 0 ? "−" : "+"}฿{fmtMoney(Math.abs(periodAdjust))}</td>
                       <td />
                     </tr>
                     <tr className="font-bold text-[13px]">
-                      <td className="py-1.5 px-2 text-slate-700" colSpan={3}>กำไร/ขาดทุนตามงวดที่เกิดขึ้น (ตรงกับการ์ดด้านบน)</td>
+                      <td className="text-slate-700" colSpan={3}>กำไร/ขาดทุนตามงวดที่เกิดขึ้น (ตรงกับการ์ดด้านบน)</td>
                       <td className={`py-1.5 px-2 text-right font-mono whitespace-nowrap ${dash.net >= 0 ? "text-slate-800" : "text-rose-600"}`}>{dash.net < 0 ? `(฿${fmtMoney(-dash.net)})` : `฿${fmtMoney(dash.net)}`}</td>
                       <td />
                     </tr>
