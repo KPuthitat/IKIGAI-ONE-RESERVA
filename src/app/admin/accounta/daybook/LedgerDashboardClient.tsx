@@ -619,12 +619,10 @@ function DayDetail({
         if (date > todayBkk || closed || allRows.some((r) => r.source === "clinic")) return null;
         return <LiveSalesCard branchId={branchId} date={date} channels={channels.map((c) => c.name)} liveRows={allRows.filter((r) => r.source === "live_sales").map((r) => ({ channel: r.channel, amount: r.amount }))} onChanged={onChanged} />;
       })()}
-      <div className="relative grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-7 items-start">
-        {/* Centre rule — ledger / T-account look between รายรับ | รายจ่าย */}
-        <div className="hidden lg:block absolute left-1/2 top-1 bottom-1 -translate-x-1/2 border-l border-slate-300" aria-hidden />
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         {/* รายรับ — per-channel, manual rows editable */}
-        <div className="rounded-lg border border-emerald-100 overflow-hidden">
-          <div className="bg-emerald-50 px-3 py-1.5 text-[11px] font-bold text-emerald-800">รายรับ (แยกช่องทาง)</div>
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,.04)]">
+          <div className="flex items-center gap-2 border-b border-slate-100 px-4 py-3 text-[14px] font-bold text-slate-800"><span aria-hidden className="h-2.5 w-2.5 rounded-full bg-emerald-500" />รายรับ <span className="text-[12px] font-normal text-slate-400">แยกตามช่องทาง</span></div>
           <table className="data-table is-compact tabular-nums">
             <tbody>
               {loading && inc.length === 0 ? (
@@ -640,11 +638,11 @@ function DayDetail({
                     <td>
                       <div className="text-slate-700 flex items-center gap-1.5 flex-wrap">
                         {r.channel || (auto ? "ยอดขายรวม" : "—")}
-                        {liveRow && <span className="text-[9px] font-normal bg-sky-50 text-sky-700 border border-sky-200 rounded-full px-1.5 py-px">ยอดขายปัจจุบัน · ยังไม่ปิดกะ</span>}
-                        {auto && <span className="text-[9px] font-normal bg-sky-50 text-sky-700 border border-sky-200 rounded-full px-1.5 py-px">รายการตรวจสอบหลังเลิกงาน</span>}
+                        {liveRow && <span className="pill pill-sky">ยอดขายปัจจุบัน · ยังไม่ปิดกะ</span>}
+                        {auto && <span className="pill pill-sky">รายการตรวจสอบหลังเลิกงาน</span>}
                         {!!r.is_outstanding && (r.settled_date
-                          ? <span className="text-[9px] font-normal bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full px-1.5 py-px">รับชำระแล้ว</span>
-                          : <span className="text-[9px] font-normal bg-amber-50 text-amber-700 border border-amber-200 rounded-full px-1.5 py-px">ค้างชำระ</span>)}
+                          ? <span className="pill pill-emerald">รับชำระแล้ว</span>
+                          : <span className="pill pill-amber">ค้างชำระ</span>)}
                       </div>
                     </td>
                     <td className="text-right">
@@ -675,9 +673,9 @@ function DayDetail({
                         <>
                           <MoveLink kind="income" id={r.id} summary={`${r.channel ?? "รายรับ"} ฿${fmtMoney(r.amount)}`} />
                           <button type="button" onClick={() => onEditIncome(r)}
-                            className="text-[11px] text-slate-500 hover:text-brand">แก้ไข</button>
+                            className="btn-sm is-ghost !min-h-[30px] !px-2.5 !text-[12px]">แก้ไข</button>
                           <button type="button" onClick={() => del(r)} disabled={savingId === r.id}
-                            className="text-[11px] text-slate-400 hover:text-rose-600 ml-2 disabled:opacity-50">ลบออก</button>
+                            className="btn-sm is-ghost !min-h-[30px] !px-2.5 !text-[12px] !text-slate-400 hover:!text-rose-600">ลบออก</button>
                         </>
                       )}
                     </td>
@@ -688,7 +686,7 @@ function DayDetail({
               <tr className="bg-slate-50/60">
                 <td colSpan={3} className="py-2 px-2">
                   <button type="button" onClick={onAddIncome}
-                    className="w-full sm:w-auto text-center rounded-full bg-emerald-600 text-white px-4 py-2 text-sm font-medium hover:bg-emerald-700">
+                    className="btn-sm !min-h-[40px] w-full !border-transparent !bg-emerald-600 !px-5 !text-sm !text-white hover:!bg-emerald-700 sm:w-auto">
                     + เพิ่มรายรับ
                   </button>
                 </td>
@@ -705,10 +703,10 @@ function DayDetail({
         </div>
 
         {/* รายจ่าย */}
-        <div className="rounded-lg border border-rose-100 overflow-hidden">
-          <div className="bg-rose-50 px-3 py-1.5 flex items-center justify-between">
-            <span className="text-[11px] font-bold text-rose-800">รายจ่าย ({expenses.length} รายการ)</span>
-            <Link href={`/admin/accounta/expenses?month=${date.slice(0, 7)}`} className="text-[10px] text-brand hover:underline">ไปหน้ารายจ่าย →</Link>
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,.04)]">
+          <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
+            <span className="flex items-center gap-2 text-[14px] font-bold text-slate-800"><span aria-hidden className="h-2.5 w-2.5 rounded-full bg-rose-500" />รายจ่าย <span className="text-[12px] font-normal text-slate-400">{expenses.length} รายการ</span></span>
+            <Link href={`/admin/accounta/expenses?month=${date.slice(0, 7)}`} className="btn-sm is-ghost !min-h-[30px] !px-3 !text-[12px]">ไปหน้ารายจ่าย →</Link>
           </div>
           <table className="data-table is-compact tabular-nums">
             <tbody>
@@ -738,12 +736,12 @@ function DayDetail({
                         <td className="pl-5">
                           <div className="text-slate-700 flex items-center gap-1.5 flex-wrap">
                             {e.vendor_name || "—"}
-                            {e.capex_bucket && <span className="text-[9px] font-normal bg-violet-50 text-violet-700 border border-violet-200 rounded-full px-1.5 py-px" title="ผูกกับ FEASIBILITY (เงินลงทุนตั้งต้น)">FEASIBILITY · {STARTUP_CATEGORY_LABEL[e.capex_bucket as keyof typeof STARTUP_CATEGORY_LABEL] ?? "ลงทุน"}</span>}
-                            {overdue && <span className="text-[9px] font-normal bg-rose-50 text-rose-700 border border-rose-200 rounded-full px-1.5 py-px">เลยกำหนด</span>}
-                            {dueToday && <span className="text-[9px] font-normal bg-amber-50 text-amber-700 border border-amber-200 rounded-full px-1.5 py-px">ครบกำหนดวันนี้</span>}
-                            {e.awaiting_doc && <span className="text-[9px] font-normal bg-amber-100 text-amber-800 border border-amber-300 rounded-full px-1.5 py-px" title="ยังไม่ได้รับใบเสร็จ/ใบกำกับภาษี">รอเอกสาร</span>}
+                            {e.capex_bucket && <span className="pill pill-violet" title="ผูกกับ FEASIBILITY (เงินลงทุนตั้งต้น)">FEASIBILITY · {STARTUP_CATEGORY_LABEL[e.capex_bucket as keyof typeof STARTUP_CATEGORY_LABEL] ?? "ลงทุน"}</span>}
+                            {overdue && <span className="pill pill-rose">เลยกำหนด</span>}
+                            {dueToday && <span className="pill pill-amber">ครบกำหนดวันนี้</span>}
+                            {e.awaiting_doc && <span className="pill pill-amber" title="ยังไม่ได้รับใบเสร็จ/ใบกำกับภาษี">รอเอกสาร</span>}
                             {unpaid && REMIT_CATEGORIES.has(e.category ?? "") && (
-                              <span className="text-[9px] font-semibold bg-slate-800 text-amber-200 border border-slate-700 rounded-full px-1.5 py-px"
+                              <span className="pill pill-slate"
                                 title="ยอดถูกต้องแล้ว แต่วันนำส่งจริงมักไม่ใช่วันจ่ายเงินเดือน — กด &quot;จ่ายแล้ว&quot; เพื่อระบุวันที่นำส่งจริงภายหลัง">
                                 รอกำหนดวันนำส่ง
                               </span>
@@ -764,15 +762,15 @@ function DayDetail({
                         <td className={`py-1 px-2 text-right font-mono ${isCredit ? "text-emerald-700" : "text-rose-700"}`}>{fmtMoney(e.amount_total)}</td>
                         <td className="text-right whitespace-nowrap">
                           {unpaid && payId !== e.id && (
-                            <button type="button" onClick={() => openPay(e)} className="text-[11px] font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded px-2 py-0.5 mr-2">จ่ายแล้ว</button>
+                            <button type="button" onClick={() => openPay(e)} className="btn-sm is-ok !min-h-[30px] !px-3 !text-[12px] mr-1">จ่ายแล้ว</button>
                           )}
                           {/* Credit notes are created via the dedicated flow (negative row) —
                               editing them through the positive-only expense form would corrupt them. */}
                           {!isCredit && <MoveLink kind="expense" id={e.id} summary={`${e.vendor_name ?? "รายจ่าย"} ฿${fmtMoney(e.amount_total)}`} />}
                           {!isCredit && (
-                            <button type="button" onClick={() => onEditExpense(e)} className="text-[10px] text-brand hover:underline mr-2">แก้ไข</button>
+                            <button type="button" onClick={() => onEditExpense(e)} className="btn-sm is-ghost !min-h-[30px] !px-2.5 !text-[12px]">แก้ไข</button>
                           )}
-                          <button type="button" onClick={() => removeExpense(e)} disabled={busyExpenseId === e.id} className="text-[10px] text-rose-500 hover:underline disabled:opacity-50">ลบออก</button>
+                          <button type="button" onClick={() => removeExpense(e)} disabled={busyExpenseId === e.id} className="btn-sm is-ghost !min-h-[30px] !px-2.5 !text-[12px] !text-slate-400 hover:!text-rose-600">ลบออก</button>
                         </td>
                       </tr>
                     );
@@ -784,7 +782,7 @@ function DayDetail({
                 <tr className="bg-slate-50/60 border-t border-slate-100">
                   <td colSpan={3} className="px-2 py-2">
                     <button type="button" onClick={onAddExpense}
-                      className="w-full sm:w-auto text-center rounded-full bg-rose-600 text-white px-4 py-2 text-sm font-medium hover:bg-rose-700">
+                      className="btn-sm !min-h-[40px] w-full !border-transparent !bg-rose-600 !px-5 !text-sm !text-white hover:!bg-rose-700 sm:w-auto">
                       + เพิ่มรายจ่าย
                     </button>
                     {draftExpenses.length > 0 && (
@@ -914,11 +912,11 @@ function DayDetail({
       </div>
 
       {/* Day totals */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
-        <div className="text-center"><div className="text-[10px] text-slate-400">รายรับรวม</div><div className="font-mono font-bold text-emerald-700">฿{fmtMoney(incTotal)}</div></div>
-        <div className="text-center"><div className="text-[10px] text-slate-400">รายจ่ายรวม</div><div className="font-mono font-bold text-rose-700">฿{fmtMoney(expTotal)}</div></div>
-        <div className="text-center"><div className="text-[10px] text-slate-400">กำไร/ขาดทุนวันนี้</div><div className={`font-mono font-bold ${net >= 0 ? "text-slate-800" : "text-rose-600"}`}>{net < 0 ? `(฿${fmtMoney(-net)})` : `฿${fmtMoney(net)}`}</div></div>
-        <div className="text-center"><div className="text-[10px] text-slate-400">จำนวนบิลวันนี้</div><div className="font-mono font-bold text-slate-700">{billCount != null ? `${billCount.toLocaleString("en-US")} ใบ` : "—"}</div>{billCount != null && billCount > 0 && <div className="text-[10px] text-slate-400">฿{fmtMoney(incTotal / billCount)}/บิล</div>}</div>
+      <div className="grid grid-cols-2 gap-3 pt-1 sm:grid-cols-4">
+        <div className="rounded-2xl bg-slate-50 px-3 py-3 text-center"><div className="text-[12px] text-slate-500">รายรับรวม</div><div className="mt-0.5 font-mono text-[17px] font-bold text-emerald-700">฿{fmtMoney(incTotal)}</div></div>
+        <div className="rounded-2xl bg-slate-50 px-3 py-3 text-center"><div className="text-[12px] text-slate-500">รายจ่ายรวม</div><div className="mt-0.5 font-mono text-[17px] font-bold text-rose-700">฿{fmtMoney(expTotal)}</div></div>
+        <div className="rounded-2xl bg-slate-50 px-3 py-3 text-center"><div className="text-[12px] text-slate-500">กำไร/ขาดทุนวันนี้</div><div className={`font-mono font-bold ${net >= 0 ? "text-slate-800" : "text-rose-600"}`}>{net < 0 ? `(฿${fmtMoney(-net)})` : `฿${fmtMoney(net)}`}</div></div>
+        <div className="rounded-2xl bg-slate-50 px-3 py-3 text-center"><div className="text-[12px] text-slate-500">จำนวนบิลวันนี้</div><div className="mt-0.5 font-mono text-[17px] font-bold text-slate-700">{billCount != null ? `${billCount.toLocaleString("en-US")} ใบ` : "—"}</div>{billCount != null && billCount > 0 && <div className="text-[10px] text-slate-400">฿{fmtMoney(incTotal / billCount)}/บิล</div>}</div>
       </div>
 
       {pinRow && (
@@ -1786,7 +1784,7 @@ export default function LedgerDashboardClient({
                       onClick={() => toggleDay(r.date)}
                       className={`border-b border-slate-50 cursor-pointer hover:bg-slate-50 ${openDates.has(r.date) ? "bg-brand/5" : ""}`}>
                       <td className="whitespace-nowrap text-slate-600">
-                        {openDates.has(r.date) ? "▾ " : "▸ "}{fmtDayLabel(r.date)}
+                        <svg aria-hidden viewBox="0 0 20 20" fill="currentColor" className={`mr-1.5 inline h-3 w-3 text-slate-400 transition-transform ${openDates.has(r.date) ? "rotate-90" : ""}`}><path d="M7 4l6 6-6 6z" /></svg>{fmtDayLabel(r.date)}
                       </td>
                       <td className={`py-1.5 px-2 text-right font-mono ${r.revenue > 0 ? "text-emerald-600" : "text-slate-300"}`}>{fmtMoney(r.revenue)}</td>
                       <td className={`py-1.5 px-2 text-right font-mono ${r.financing > 0 ? "text-sky-600" : "text-slate-300"}`}>{fmtMoney(r.financing)}</td>
