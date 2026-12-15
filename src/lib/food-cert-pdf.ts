@@ -51,7 +51,7 @@ function overlay(c: Cert): Promise<Buffer> {
       const chunks: Buffer[] = [];
       doc.on("data", (b: Buffer) => chunks.push(b)); doc.on("end", () => resolve(Buffer.concat(chunks))); doc.on("error", reject);
       doc.registerFont("th", F_REG); doc.registerFont("th-b", F_BOLD);
-      const S = 11.5, DY = -4;                                          // value size (Sarabun runs larger than the form's own face); nudge onto the dotted line
+      const S = 10.5, DY = -4;                                          // value size (Sarabun runs larger than the form's own face); nudge onto the dotted line
       const wOf = (s: string, size = S) => { doc.font("th").fontSize(size); return doc.widthOfString(s); };
       const put = (s: string, x: number, top: number, size = S, color = INK, font = "th") => { doc.font(font).fontSize(size).fillColor(color).text(s, x, top + DY + (S - size) / 2, { lineBreak: false }); };
       const wrapMeasure = (size: number) => (t: string) => wOf(t, size);
@@ -63,15 +63,14 @@ function overlay(c: Cert): Promise<Buffer> {
         put(v, x0 + 1 + Math.max(0, (w - vw) / 2), top, size);
       };
       const ip = dateParts(c.issued_on), ep = dateParts(c.exam_date);
-      // the (๑) blank is short: a long clinic name goes on two lines, the first in the free space above, right-aligned to the dots
+      // the (๑) blank is only ~70pt wide: a long clinic name stays on ONE line, in the free space just above it, right-aligned to the dots
       {
         const [x0, x1, top] = B.facility, name = c.facility_name.trim();
         if (wOf(name) <= x1 - x0 - 2) fill(name, B.facility);
         else {
-          const sp = [...name.matchAll(/ /g)].map((m) => m.index ?? 0).sort((a, b) => Math.abs(a - name.length / 2) - Math.abs(b - name.length / 2))[0];
-          const rows = sp ? [name.slice(0, sp), name.slice(sp + 1)] : wrapThai(wrapMeasure(11), name, wOf(name, 11) / 2 + 6, wOf(name, 11) / 2 + 6).slice(0, 2);
-          if (rows.length === 2 && wOf(rows[1], 11) <= x1 - x0) { put(rows[0], x1 - wOf(rows[0], 11), top - 12, 11); put(rows[1], x1 - wOf(rows[1], 11) - 1, top, 11); }
-          else fill(name, B.facility);
+          const maxW = x1 - 341;                                   // the free row beside the title starts at x≈341
+          let sz = S; while (sz > 8.5 && wOf(name, sz) > maxW) sz -= 0.5;
+          put(name, x1 - wOf(name, sz), top - 9, sz);
         }
       }
       fill(String(ip.d), B.day); fill(ip.month, B.month); fill(String(ip.y), B.year);
@@ -82,17 +81,24 @@ function overlay(c: Cert): Promise<Buffer> {
       fill(c.other_disease, B.other);
 
       // the doctor's opinion across the ruled lines of the form (a long one shrinks a little rather than overflow)
+      // one line when it can: the opinion shrinks (down to 9pt) to stay on the first ruled line; only a longer one continues below
       let size = S, rows: string[] = [];
-      for (; size >= 9; size -= 0.5) {
-        rows = wrapThai((t) => wOf(t, size), c.opinion, OPINION_FIRST[1] - OPINION_FIRST[0] - 4, OPINION_REST[1] - OPINION_REST[0] - 4);
-        if (rows.length <= OPINION_TOPS.length) break;
+      const firstW = OPINION_FIRST[1] - OPINION_FIRST[0] - 4;
+      let onSecond = false;                                          // a single line too long for the first ruled line takes the full-width second one
+      for (; size >= 9; size -= 0.25) { if (wOf(c.opinion.trim(), size) <= firstW) { rows = [c.opinion.trim()]; break; } }
+      if (!rows.length) { for (size = S; size >= 10; size -= 0.25) { if (wOf(c.opinion.trim(), size) <= OPINION_REST[1] - OPINION_REST[0] - 4) { rows = [c.opinion.trim()]; onSecond = true; break; } } }
+      if (!rows.length) {
+        for (size = S; size >= 9; size -= 0.5) {
+          rows = wrapThai((t) => wOf(t, size), c.opinion, firstW, OPINION_REST[1] - OPINION_REST[0] - 4);
+          if (rows.length <= OPINION_TOPS.length) break;
+        }
       }
-      rows.slice(0, OPINION_TOPS.length).forEach((t, r) => put(t, (r === 0 ? OPINION_FIRST[0] : OPINION_REST[0]) + 3, OPINION_TOPS[r], size));
+      rows.slice(0, OPINION_TOPS.length).forEach((t, r) => { const rr = r + (onSecond ? 1 : 0); put(t, (rr === 0 ? OPINION_FIRST[0] : OPINION_REST[0]) + 3, OPINION_TOPS[rr], size); });
 
       // signature: the doctor's saved signature sits on the signing line
       const [sx0, sx1, sTop] = B.sign;
       if (c.signature_png?.startsWith("data:image/png;base64,")) {
-        try { doc.image(Buffer.from(c.signature_png.slice(22), "base64"), sx0 + 4, sTop - 18, { fit: [sx1 - sx0 - 8, 38], align: "center", valign: "bottom" }); } catch { /* an unreadable image leaves the line empty */ }
+        try { doc.image(Buffer.from(c.signature_png.slice(22), "base64"), (sx0 + sx1) / 2 - 90, sTop - 48, { fit: [180, 64], align: "center", valign: "bottom" }); } catch { /* an unreadable image leaves the line empty */ }
       }
       { const nm = `(${c.doctor_name})`; put(nm, (sx0 + sx1) / 2 - wOf(nm) / 2, sTop + 16); }
 
