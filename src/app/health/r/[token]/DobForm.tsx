@@ -39,14 +39,8 @@ export default function DobForm({ token }: { token: string }) {
       <HealthFontsReady />
       <div className="card space-y-5 !p-5">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/health-report/logos.png" alt="AT HOME CLINIC และ OMNIA HEALTH" width={192} height={48} className="h-9 w-auto" />
-        <div>
-          <h1 className="text-[22px] font-bold leading-snug text-slate-800">รายงานผลการตรวจสุขภาพ</h1>
-          <p className="mt-1 flex items-start gap-2 text-[13px] leading-relaxed text-slate-500">
-            <svg aria-hidden viewBox="0 0 20 20" fill="currentColor" className="mt-0.5 h-4 w-4 shrink-0 text-slate-400"><path fillRule="evenodd" d="M10 2a4 4 0 00-4 4v2H5a1 1 0 00-1 1v7a1 1 0 001 1h10a1 1 0 001-1V9a1 1 0 00-1-1h-1V6a4 4 0 00-4-4zm2 6V6a2 2 0 10-4 0v2h4z" clipRule="evenodd" /></svg>
-            <span>ผลตรวจสุขภาพเป็นข้อมูลส่วนบุคคล ลิงก์นี้เปิดได้เฉพาะเจ้าของผลตรวจ</span>
-          </p>
-        </div>
+        <img src="/health-report/logos.png" alt="AT HOME CLINIC และ OMNIA HEALTH" width={192} height={48} className="mx-auto h-10 w-auto" />
+        <h1 className="sr-only">รายงานผลการตรวจสุขภาพ</h1>
 
         <p className="text-[15px] font-medium text-slate-800">{mode === "dob" ? "กรุณายืนยันตัวตนด้วยวันเดือนปีเกิดของท่าน (ปีพุทธศักราช)" : "กรุณายืนยันตัวตนด้วยเลขบัตรประจำตัวประชาชน 4 ตัวท้ายของท่าน"}</p>
 

@@ -184,8 +184,6 @@ export default function HealthReportView({ report, fileHref, consultUrl, pdfHref
       <footer className="space-y-2 border-t border-slate-200 pb-6 pt-6 text-center text-[13px] text-slate-500">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/health-report/logos.png" alt="AT HOME CLINIC และ OMNIA HEALTH" width={160} height={40} className="mx-auto h-9 w-auto mix-blend-multiply" />
-        <div className="font-bold text-slate-700">@athomeclinic.bowin</div>
-        <div className="mx-auto max-w-xs leading-relaxed">Every moment matters<span className="mx-1.5 text-slate-300">·</span>Precision Health, Less Waiting</div>
       </footer>
     </article>
   );
