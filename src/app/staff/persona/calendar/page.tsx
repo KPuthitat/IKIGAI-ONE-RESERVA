@@ -188,10 +188,10 @@ export default function StaffCalendarPage({
         {/* View toggle — list (default, scrollable per-day) vs
             calendar (month grid showing colleagues + birthdays).
             Preserves the current month when switching. */}
-        <div className="inline-flex rounded-md border border-slate-300 overflow-hidden">
+        <div className="inline-flex rounded-xl border border-slate-300 overflow-hidden">
           <Link
             href={`/staff/persona/calendar?month=${month}`}
-            className={`text-xs px-3 py-1 ${
+            className={`text-sm px-4 py-2 ${
               view === "list"
                 ? "bg-brand text-white"
                 : "bg-white text-slate-600 hover:bg-slate-50"
@@ -201,7 +201,7 @@ export default function StaffCalendarPage({
           </Link>
           <Link
             href={`/staff/persona/calendar?month=${month}&view=calendar`}
-            className={`text-xs px-3 py-1 border-l border-slate-300 ${
+            className={`text-sm px-4 py-2 border-l border-slate-300 ${
               view === "calendar"
                 ? "bg-brand text-white"
                 : "bg-white text-slate-600 hover:bg-slate-50"
@@ -292,7 +292,7 @@ export default function StaffCalendarPage({
                   <div className="text-2xl font-bold text-slate-800 leading-none">
                     {Number(d.slice(8))}
                   </div>
-                  <div className="text-[10px] text-slate-500 mt-1">{DOW_TH[dow]}</div>
+                  <div className="text-xs text-slate-500 mt-1">{DOW_TH[dow]}</div>
                 </div>
                 <div className="flex-1 min-w-0 space-y-1.5">
                   {isOff ? (
@@ -312,17 +312,17 @@ export default function StaffCalendarPage({
                           <span className="font-mono text-xs text-slate-700">
                             {a.shift_start_time}–{a.shift_end_time}
                           </span>
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                          <span className="pill pill-slate">
                             {a.shift_code}
                           </span>
                         </div>
                         {a.position_description && (
-                          <div className="text-[11px] text-slate-500 mt-1 whitespace-pre-wrap">
+                          <div className="text-xs text-slate-500 mt-1 whitespace-pre-wrap">
                             {a.position_description}
                           </div>
                         )}
                         {(a.shift_break_start && a.shift_break_end) && (
-                          <div className="text-[10px] text-slate-400 mt-0.5">
+                          <div className="text-xs text-slate-400 mt-0.5">
                             {t(lang, "staff.persona.calendar.break")}: {a.shift_break_start}–{a.shift_break_end}
                           </div>
                         )}

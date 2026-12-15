@@ -382,7 +382,7 @@ export default function LeaveClient({
   return (
     <>
       {(!userGenderSet || !userEmploymentSet) && (
-        <div className="card border-l-4 border-amber-400 bg-amber-50">
+        <div className="card bg-amber-50 ring-1 ring-amber-200">
           <p className="text-sm text-amber-900">{t("staff.persona.leave.profileIncomplete")}</p>
         </div>
       )}
@@ -759,7 +759,7 @@ export default function LeaveClient({
                       <a
                         href={apiUrl(`/api/persona/leave/${r.id}/attachment`)}
                         target="_blank" rel="noopener"
-                        className="inline-block text-xs text-brand hover:underline mt-1"
+                        className="btn-sm is-ghost !min-h-[36px] mt-1"
                       >
                         {t("staff.persona.leave.viewEvidence")}
                       </a>
@@ -776,7 +776,7 @@ export default function LeaveClient({
                         type="button"
                         disabled={pending}
                         onClick={() => startRevise(r)}
-                        className="text-xs px-2 py-1 rounded bg-orange-500 hover:bg-orange-600 text-white"
+                        className="btn-sm !min-h-[40px] !border-transparent !bg-orange-500 !px-3 !text-white hover:!bg-orange-600"
                       >
                         {t("staff.persona.leave.editAndResubmit")}
                       </button>
@@ -786,7 +786,7 @@ export default function LeaveClient({
                         type="button"
                         disabled={pending}
                         onClick={() => cancelRequest(r.id)}
-                        className="text-xs text-rose-600 hover:underline"
+                        className="btn-sm is-ghost !min-h-[40px] !text-rose-600"
                       >
                         {t("staff.persona.leave.cancel")}
                       </button>
