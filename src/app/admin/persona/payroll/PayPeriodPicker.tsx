@@ -180,7 +180,7 @@ export default function PayPeriodPicker({
   const today = todayBkk();
 
   return (
-    <div className="card border-l-4 border-brand bg-rose-50/30 space-y-4">
+    <div className="card bg-brand/5 space-y-4">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
           <h2 className="font-bold text-slate-800">
@@ -544,7 +544,7 @@ function PeriodCard({
             <button
               type="button"
               onClick={() => onOpen(existing!.id)}
-              className="w-full py-1.5 rounded-md bg-white border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-700"
+              className="btn-sm w-full"
             >
               {t(lang, "admin.persona.payroll.hub.openPeriod")} →
             </button>
@@ -604,7 +604,7 @@ function PeriodCard({
               type="button"
               onClick={() => onCreate("manual")}
               disabled={busyAuto || busyManual}
-              className="w-full py-1.5 rounded-md bg-white border border-slate-300 hover:bg-slate-50 text-xs font-medium text-slate-700 disabled:opacity-50"
+              className="btn-sm w-full disabled:opacity-50"
               title={t(lang, "admin.persona.payroll.hub.dataSourceManualHint")}
             >
               {busyManual ? "…" : t(lang, "admin.persona.payroll.hub.createManual")}

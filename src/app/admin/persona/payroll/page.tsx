@@ -26,14 +26,14 @@ function formatBkkDate(d: string, lang: Lang): string {
 
 function statusBadge(s: string, lang: Lang): { cls: string; label: string } {
   if (s === "draft") return {
-    cls: "bg-amber-100 text-amber-700",
+    cls: "pill-amber",
     label: t(lang, "admin.persona.payroll.status.draft")
   };
   if (s === "finalized") return {
-    cls: "bg-emerald-100 text-emerald-700",
+    cls: "pill-emerald",
     label: t(lang, "admin.persona.payroll.status.finalized")
   };
-  return { cls: "bg-slate-100 text-slate-500", label: s };
+  return { cls: "pill-slate", label: s };
 }
 
 export default function PayrollHubPage() {
@@ -122,7 +122,7 @@ export default function PayrollHubPage() {
             Period creation + payroll lines themselves are still global
             (a single period covers all branches). The per-branch
             split happens in the Phase 3 compute-engine refactor. */}
-        <div className="mt-2 text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1 inline-block">
+        <div className="pill pill-amber mt-2 !whitespace-normal !text-[12px]">
           {t(lang, "admin.persona.payroll.hub.branchScopeNote")}
         </div>
       </div>
@@ -131,7 +131,7 @@ export default function PayrollHubPage() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="card">
           <div className="flex items-center justify-between gap-2">
-            <div className="text-xs text-slate-500">
+            <div className="text-sm text-slate-500">
               {t(lang, "admin.persona.payroll.hub.totalStaff")}
             </div>
             <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-500">
@@ -181,7 +181,7 @@ export default function PayrollHubPage() {
       {/* Monthly summary link */}
       <Link
         href="/admin/persona/payroll/summary"
-        className="card border-l-4 border-emerald-400 bg-emerald-50/40 hover:shadow-md hover:-translate-y-0.5 transition block"
+        className="card bg-emerald-50/40 hover:shadow-md hover:-translate-y-0.5 transition block"
       >
         <div className="flex items-center gap-3">
           <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-600">
@@ -202,7 +202,7 @@ export default function PayrollHubPage() {
       {/* Settings link (compact) */}
       <Link
         href="/admin/persona/payroll/settings"
-        className="card border-l-4 border-sky-300 bg-sky-50 hover:shadow-md hover:-translate-y-0.5 transition block"
+        className="card bg-sky-50/60 hover:shadow-md hover:-translate-y-0.5 transition block"
       >
         <div className="flex items-center gap-3">
           <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-600">
@@ -240,7 +240,7 @@ export default function PayrollHubPage() {
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="data-table">
+            <table className="data-table is-compact">
               <thead>
                 <tr>
                   <th className="py-2 pr-3">{t(lang, "admin.persona.payroll.col.cycle")}</th>
@@ -263,14 +263,14 @@ export default function PayrollHubPage() {
                     p.target === "ft" ? t(lang, "admin.persona.payroll.hub.cat.ftWeekly") :
                     t(lang, "admin.persona.payroll.hub.targetAll");
                   const catCls =
-                    p.cycle === "monthly" ? "bg-emerald-100 text-emerald-700" :
-                    p.target === "pt" ? "bg-violet-100 text-violet-700" :
-                    p.target === "ft" ? "bg-emerald-50 text-emerald-700" :
-                    "bg-slate-100 text-slate-700";
+                    p.cycle === "monthly" ? "pill-emerald" :
+                    p.target === "pt" ? "pill-violet" :
+                    p.target === "ft" ? "pill-emerald" :
+                    "pill-slate";
                   return (
                     <tr key={p.id} className="border-b border-slate-100 last:border-0 hover:bg-slate-50">
                       <td className="py-2 pr-3 whitespace-nowrap">
-                        <span className={`text-xs px-1.5 py-0.5 rounded ${catCls}`}>
+                        <span className={`pill ${catCls}`}>
                           {catLabel}
                         </span>
                       </td>
@@ -286,7 +286,7 @@ export default function PayrollHubPage() {
                         {p.total_net != null ? fmtMoney(p.total_net) : "—"}
                       </td>
                       <td className="py-2 pr-3">
-                        <span className={`text-[10px] px-2 py-0.5 rounded font-medium ${badge.cls}`}>
+                        <span className={`pill ${badge.cls}`}>
                           {badge.label}
                         </span>
                       </td>
