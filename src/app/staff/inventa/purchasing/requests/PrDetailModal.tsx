@@ -133,12 +133,19 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
             <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">ใบสั่งซื้อ <b>{poRow.poNo}</b> ออกแล้ว — เปิดดู ส่งให้ผู้ขาย และสร้าง PDF ได้ที่เมนู <a className="font-semibold underline" href={apiUrl(`/staff/inventa/purchasing/orders?pr=${pr.id}`)}>ใบสั่งซื้อ (PO)</a></div>
           )}
           {poRow && view !== "pr" && (
-            <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-slate-700">
-              <div className="font-semibold text-blue-800">ใบสั่งซื้อ {poRow.poNo}</div>
-              <div>ผู้ขาย {poRow.vendorName} · ยอด ฿{fmtMoney(poRow.total)} · ออกเมื่อ {poRow.issuedAt}{poRow.expectedDate ? ` · กำหนดส่ง ${poRow.expectedDate}` : ""}</div>
-              {poRow.note && <div className="text-xs text-slate-500">{poRow.note}</div>}
-              {poRow.receivedAt && <div className="text-emerald-700">รับของแล้ว {poRow.receivedAt}{poRow.receiveNote ? ` — ${poRow.receiveNote}` : ""}</div>}
-              {poRow.stockAppliedAt && items.some((i) => i.inventaItemId) && <div className="text-emerald-700 text-xs">เพิ่มเข้าคลัง INVENTA แล้ว ({poRow.stockAppliedAt}) · รายการที่ผูกกับสินค้าในคลัง</div>}
+            <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5"><span className="text-[17px] font-bold text-slate-800">ใบสั่งซื้อ {poRow.poNo}</span>{poRow.receivedAt && <span className="pill pill-emerald">รับของแล้ว</span>}</div>
+              </div>
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
+                <div className="col-span-2"><dt className="text-xs text-slate-400">ผู้ขาย</dt><dd className="mt-0.5 font-semibold leading-snug text-slate-800">{poRow.vendorName}</dd></div>
+                <div><dt className="text-xs text-slate-400">ยอดรวม</dt><dd className="mt-0.5 font-bold tabular-nums text-slate-800">฿{fmtMoney(poRow.total)}</dd></div>
+                <div><dt className="text-xs text-slate-400">กำหนดส่ง</dt><dd className="mt-0.5 font-semibold tabular-nums text-slate-800">{poRow.expectedDate || "—"}</dd></div>
+                <div className="col-span-2 sm:col-span-4"><dt className="text-xs text-slate-400">ออกเมื่อ</dt><dd className="mt-0.5 tabular-nums text-slate-600">{poRow.issuedAt}</dd></div>
+              </dl>
+              {poRow.note && <div className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-500">{poRow.note}</div>}
+              {poRow.receivedAt && <div className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">รับของแล้ว {poRow.receivedAt}{poRow.receiveNote ? ` — ${poRow.receiveNote}` : ""}</div>}
+              {poRow.stockAppliedAt && items.some((i) => i.inventaItemId) && <div className="text-xs text-emerald-700">เพิ่มเข้าคลัง INVENTA แล้ว ({poRow.stockAppliedAt}) · รายการที่ผูกกับสินค้าในคลัง</div>}
             </div>
           )}
           {poRow && view === "po" && d.poShare && <PoDocActions prId={pr.id} poNo={poRow.poNo} share={d.poShare} canSend={canAct} busy={busy} act={act} terms={pr.payTerms ?? null} creditDays={pr.creditDays ?? null} accounts={d.accounts ?? []} canAddAccount={me.isApprover} status={pr.status} />}
