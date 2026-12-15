@@ -6,6 +6,8 @@ import {
   listBranches, listCompanies, listVendors, listExpenses, summarise, ocrUsageStats,
   listCategories, listPaymentMethods, categoryBudget, listPaymentChannels, vendorLastBills
 } from "@/lib/accounta-db";
+import { listUnpaidAdvancePos } from "@/lib/payment-reminders";
+import { fmtMoney } from "@/lib/format";
 import ExpensesClient from "./ExpensesClient";
 
 export const dynamic = "force-dynamic";
@@ -32,6 +34,7 @@ export default function AccountaExpensesPage({ searchParams }: { searchParams: {
     ...v, last_bill: vendorLast[v.name] ?? null
   }));
 
+  const unpaidPos = listUnpaidAdvancePos(user.activeBranchId ?? null);
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -60,6 +63,29 @@ export default function AccountaExpensesPage({ searchParams }: { searchParams: {
           และไม่ใช้แทนงบการเงิน/เอกสารทางบัญชีอย่างเป็นทางการ
         </p>
       </div>
+      {unpaidPos.length > 0 && (
+        <section className="card space-y-3 !border-amber-200 bg-amber-50/50" aria-label="ใบสั่งซื้อจ่ายล่วงหน้าที่ยังไม่ชำระ">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-bold text-slate-800">ใบสั่งซื้อรอชำระเงิน (ชำระล่วงหน้า)</h2>
+              <p className="text-xs text-slate-500">ผู้ขายรอรับเงินก่อนส่งของ · ชำระแล้วให้บันทึกที่ใบสั่งซื้อ ระบบจะเตือนทุกเช้าจนกว่าจะบันทึก</p>
+            </div>
+            <span className="pill pill-amber !px-3 !py-1.5 !text-sm">{unpaidPos.length} รายการ · ฿{fmtMoney(unpaidPos.reduce((s, p) => s + p.total, 0))}</span>
+          </div>
+          <ul className="divide-y divide-amber-100 rounded-2xl bg-white">
+            {unpaidPos.map((p) => (
+              <li key={p.prId} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
+                <div className="min-w-0 flex-1">
+                  <div className="font-semibold text-slate-800">{p.vendorName || "ไม่ระบุผู้ขาย"}</div>
+                  <div className="text-xs text-slate-500">{p.poNo} · {p.branchName} · ออกเมื่อ {p.issuedAt.slice(0, 10)}</div>
+                </div>
+                <div className="font-mono font-bold tabular-nums text-slate-800">฿{fmtMoney(p.total)}</div>
+                <Link href={`/staff/inventa/purchasing/orders?pr=${p.prId}`} className="btn-sm !min-h-[40px]">เปิดใบสั่งซื้อ</Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <ExpensesClient
         month={month}
         activeBranchId={user.activeBranchId}

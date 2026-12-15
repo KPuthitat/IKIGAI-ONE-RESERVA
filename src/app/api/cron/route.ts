@@ -16,6 +16,7 @@ import { runSpecialDutyDaily } from "@/lib/special-duty-cron";
 import { runSvcLeakAlertDaily } from "@/lib/svc-leak-alert";
 import { runGoalDigestWeekly } from "@/lib/corporate-goal";
 import { sendMissingOutLetters, notifyManagersOfRepeatedBlocks } from "@/lib/missing-out";
+import { runAdvancePoDailyReminder, runBillsDueSoonReminder } from "@/lib/payment-reminders";
 import { postDueRecurringExpenses, listDueUnpaidBills, markBillsReminded } from "@/lib/accounta-db";
 import {
   notifyCustomer,
@@ -168,6 +169,18 @@ async function runCron(): Promise<NextResponse> {
   } catch (e) {
     console.error("cron due-bill reminder error", e);
     reportError(e, "cron due-bill reminder", {});
+  }
+
+  // ── Payment reminders for accounting (owner 2026-12-16): POs on advance payment still unpaid, and bills falling due in 3 days ──
+  let paymentReminders = 0;
+  try {
+    if (nowHhmmBkk >= "09:00") {
+      paymentReminders = await runAdvancePoDailyReminder(todayBkk);
+      paymentReminders += await runBillsDueSoonReminder(todayBkk);
+    }
+  } catch (e) {
+    console.error("cron payment reminders error", e);
+    reportError(e, "cron payment reminders", {});
   }
 
   // ── Birthday heads-up to the HR group (owner 2026-10-10) ─────────
@@ -676,6 +689,7 @@ async function runCron(): Promise<NextResponse> {
     recurring_expenses_posted: recurringExpensesPosted,
     checkup_notices: checkupNotices,
     due_bills_reminded: dueBillsReminded,
+    payment_reminders: paymentReminders,
     attendance_summaries_sent: attendanceSummariesSent,
     mealpass_accrued: mealpassAccrued,
     mealpass_expired: mealpassExpired,
