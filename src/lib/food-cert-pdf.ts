@@ -51,7 +51,7 @@ function overlay(c: Cert): Promise<Buffer> {
       const chunks: Buffer[] = [];
       doc.on("data", (b: Buffer) => chunks.push(b)); doc.on("end", () => resolve(Buffer.concat(chunks))); doc.on("error", reject);
       doc.registerFont("th", F_REG); doc.registerFont("th-b", F_BOLD);
-      const S = 13, DY = -6.5;                                          // value size (Sarabun runs larger than the form's own face); nudge onto the dotted line
+      const S = 11.5, DY = -4;                                          // value size (Sarabun runs larger than the form's own face); nudge onto the dotted line
       const wOf = (s: string, size = S) => { doc.font("th").fontSize(size); return doc.widthOfString(s); };
       const put = (s: string, x: number, top: number, size = S, color = INK, font = "th") => { doc.font(font).fontSize(size).fillColor(color).text(s, x, top + DY + (S - size) / 2, { lineBreak: false }); };
       const wrapMeasure = (size: number) => (t: string) => wOf(t, size);
@@ -59,7 +59,7 @@ function overlay(c: Cert): Promise<Buffer> {
       const fill = (value: string, [x0, x1, top]: Blank) => {
         const v = (value ?? "").trim(); if (!v) return;
         const w = x1 - x0 - 2; let size = S; let vw = wOf(v, size);
-        if (vw > w) { size = Math.max(9.5, S * w / vw); vw = wOf(v, size); }
+        if (vw > w) { size = Math.max(8.5, S * w / vw); vw = wOf(v, size); }
         put(v, x0 + 1 + Math.max(0, (w - vw) / 2), top, size);
       };
       const ip = dateParts(c.issued_on), ep = dateParts(c.exam_date);
@@ -69,8 +69,8 @@ function overlay(c: Cert): Promise<Buffer> {
         if (wOf(name) <= x1 - x0 - 2) fill(name, B.facility);
         else {
           const sp = [...name.matchAll(/ /g)].map((m) => m.index ?? 0).sort((a, b) => Math.abs(a - name.length / 2) - Math.abs(b - name.length / 2))[0];
-          const rows = sp ? [name.slice(0, sp), name.slice(sp + 1)] : wrapThai(wrapMeasure(12), name, wOf(name, 12) / 2 + 6, wOf(name, 12) / 2 + 6).slice(0, 2);
-          if (rows.length === 2 && wOf(rows[1], 12) <= x1 - x0) { put(rows[0], x1 - wOf(rows[0], 12), top - 13, 12); put(rows[1], x1 - wOf(rows[1], 12) - 1, top, 12); }
+          const rows = sp ? [name.slice(0, sp), name.slice(sp + 1)] : wrapThai(wrapMeasure(11), name, wOf(name, 11) / 2 + 6, wOf(name, 11) / 2 + 6).slice(0, 2);
+          if (rows.length === 2 && wOf(rows[1], 11) <= x1 - x0) { put(rows[0], x1 - wOf(rows[0], 11), top - 12, 11); put(rows[1], x1 - wOf(rows[1], 11) - 1, top, 11); }
           else fill(name, B.facility);
         }
       }
@@ -83,7 +83,7 @@ function overlay(c: Cert): Promise<Buffer> {
 
       // the doctor's opinion across the ruled lines of the form (a long one shrinks a little rather than overflow)
       let size = S, rows: string[] = [];
-      for (; size >= 12; size -= 1) {
+      for (; size >= 9; size -= 0.5) {
         rows = wrapThai((t) => wOf(t, size), c.opinion, OPINION_FIRST[1] - OPINION_FIRST[0] - 4, OPINION_REST[1] - OPINION_REST[0] - 4);
         if (rows.length <= OPINION_TOPS.length) break;
       }
