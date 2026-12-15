@@ -17,6 +17,7 @@ import { runSvcLeakAlertDaily } from "@/lib/svc-leak-alert";
 import { runGoalDigestWeekly } from "@/lib/corporate-goal";
 import { sendMissingOutLetters, notifyManagersOfRepeatedBlocks } from "@/lib/missing-out";
 import { runAdvancePoDailyReminder, runBillsDueSoonReminder } from "@/lib/payment-reminders";
+import { runSurveyReminders } from "@/lib/survey-line";
 import { postDueRecurringExpenses, listDueUnpaidBills, markBillsReminded } from "@/lib/accounta-db";
 import {
   notifyCustomer,
@@ -172,7 +173,13 @@ async function runCron(): Promise<NextResponse> {
   }
 
   // ── Payment reminders for accounting (owner 2026-12-16): POs on advance payment still unpaid, and bills falling due in 3 days ──
-  let paymentReminders = 0;
+  let paymentReminders = 0, surveyReminders = 0;
+  try {
+    if (nowHhmmBkk >= "09:00") surveyReminders = await runSurveyReminders(todayBkk);
+  } catch (e) {
+    console.error("cron survey reminders error", e);
+    reportError(e, "cron survey reminders", {});
+  }
   try {
     if (nowHhmmBkk >= "09:00") {
       paymentReminders = await runAdvancePoDailyReminder(todayBkk);
@@ -690,6 +697,7 @@ async function runCron(): Promise<NextResponse> {
     checkup_notices: checkupNotices,
     due_bills_reminded: dueBillsReminded,
     payment_reminders: paymentReminders,
+    survey_reminders: surveyReminders,
     attendance_summaries_sent: attendanceSummariesSent,
     mealpass_accrued: mealpassAccrued,
     mealpass_expired: mealpassExpired,

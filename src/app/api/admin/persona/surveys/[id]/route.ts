@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { logPersonaAction } from "@/lib/db";
+import { sendSurveyCard, sendSurveyReminder } from "@/lib/survey-line";
 import { closeSurvey, reopenSurvey, resultsOf, resultsText } from "@/lib/surveys";
 import { adminGate, errorResponse } from "@/lib/surveys-api";
 
 // GET  → the results of one survey (names are left out when it is anonymous), plus a plain-text digest
-// POST {action: "close" | "reopen"}
+// POST {action: "close" | "reopen" | "line_card" (post the card to the staff group again) | "line_reminder" (post the who-has-not-answered reminder)}
 
-const Body = z.object({ action: z.enum(["close", "reopen"]) });
+const Body = z.object({ action: z.enum(["close", "reopen", "line_card", "line_reminder"]) });
 
 export async function GET(_req: Request, { params }: { params: { id: string } }) {
   const g = adminGate(); if ("error" in g) return g.error;
@@ -20,6 +21,11 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (!p.success) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
   const id = Number(params.id);
   try {
+    if (p.data.action === "line_card" || p.data.action === "line_reminder") {
+      const r = p.data.action === "line_card" ? await sendSurveyCard(id) : await sendSurveyReminder(id);
+      logPersonaAction(g.user.id, `survey_${p.data.action}`, id);
+      return NextResponse.json({ ok: true, line: r });
+    }
     if (p.data.action === "close") closeSurvey(id); else reopenSurvey(id);
     logPersonaAction(g.user.id, `survey_${p.data.action}`, id);
     return NextResponse.json({ ok: true });

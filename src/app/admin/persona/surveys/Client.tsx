@@ -21,6 +21,11 @@ const PARTY: Draft[] = [
 const field = "input w-full";
 const lbl = "mb-1.5 block text-[13px] font-semibold text-slate-600";
 const dmy = (d: string) => d.split("-").reverse().join("/");
+type LineResult = { ok: boolean; skipped?: string; error?: string; groups?: number } | undefined;
+/** What the admin is told about the LINE card. */
+const lineNote = (l: LineResult): string => !l || l.skipped === "off" ? "" : l.ok ? ` ส่งการ์ดเข้ากลุ่ม LINE แล้ว ${l.groups ?? 1} กลุ่ม`
+  : l.skipped === "no_group" ? " แต่ยังไม่ได้ส่งการ์ดเข้า LINE เพราะยังไม่ได้ตั้งกลุ่มพนักงาน (ตั้งที่หน้าตั้งค่าปลายทาง LINE รายการ “การ์ดแบบสำรวจพนักงาน”)"
+  : " แต่ส่งการ์ดเข้า LINE ไม่สำเร็จ ลองกด “ส่งการ์ดเข้า LINE” อีกครั้งภายหลัง";
 
 export default function Client() {
   const [rows, setRows] = useState<AdminSurveyRow[] | null>(null);
@@ -33,7 +38,7 @@ export default function Client() {
   // the form
   const [title, setTitle] = useState(""); const [desc, setDesc] = useState(""); const [anon, setAnon] = useState(false);
   const [branchId, setBranchId] = useState(""); const [closesOn, setClosesOn] = useState("");
-  const [qs, setQs] = useState<Draft[]>([blank()]);
+  const [qs, setQs] = useState<Draft[]>([blank()]); const [sendLine, setSendLine] = useState(true);
 
   const load = useCallback(async () => {
     const r = await fetch(apiUrl("/api/admin/persona/surveys"), { cache: "no-store" }); const j = await r.json().catch(() => ({}));
@@ -50,20 +55,21 @@ export default function Client() {
   async function create() {
     setBusy(true); setMsg(null);
     const body = {
-      title, description: desc, anonymous: anon, branch_id: branchId ? Number(branchId) : null, closes_on: closesOn || null,
+      title, description: desc, anonymous: anon, send_line: sendLine, branch_id: branchId ? Number(branchId) : null, closes_on: closesOn || null,
       questions: qs.map((q) => ({ kind: q.kind, label: q.label, options: q.kind === "single" || q.kind === "multi" ? q.optionsText.split("\n").map((s) => s.trim()).filter(Boolean) : undefined, max_count: q.kind === "count" ? q.maxCount : undefined, required: q.required }))
     };
     const r = await fetch(apiUrl("/api/admin/persona/surveys"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({})); setBusy(false);
     if (r.ok && j?.ok) {
-      setMsg({ ok: true, text: "สร้างแบบสำรวจแล้ว พนักงานเห็นที่แถบแจ้งเตือนและเมนูแบบสำรวจ" });
+      setMsg({ ok: true, text: `สร้างแบบสำรวจแล้ว พนักงานเห็นที่แถบแจ้งเตือนและเมนูแบบสำรวจ${lineNote(j.line)}` });
       setCreating(false); setTitle(""); setDesc(""); setAnon(false); setBranchId(""); setClosesOn(""); setQs([blank()]); await load();
     } else setMsg({ ok: false, text: j?.message ?? "สร้างไม่สำเร็จ" });
   }
-  async function act(id: number, action: "close" | "reopen") {
+  async function act(id: number, action: "close" | "reopen" | "line_card" | "line_reminder") {
     const r = await fetch(apiUrl(`/api/admin/persona/surveys/${id}`), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) });
     const j = await r.json().catch(() => ({}));
-    setMsg(r.ok ? { ok: true, text: action === "close" ? "ปิดรับคำตอบแล้ว" : "เปิดรับคำตอบอีกครั้งแล้ว" } : { ok: false, text: j?.message ?? "ทำรายการไม่สำเร็จ" });
+    const done = action === "close" ? "ปิดรับคำตอบแล้ว" : action === "reopen" ? "เปิดรับคำตอบอีกครั้งแล้ว" : "ทำรายการแล้ว";
+    setMsg(!r.ok ? { ok: false, text: j?.message ?? "ทำรายการไม่สำเร็จ" } : action.startsWith("line_") ? (j.line?.ok ? { ok: true, text: `ส่งเข้ากลุ่ม LINE แล้ว ${j.line.groups ?? 1} กลุ่ม` } : { ok: false, text: lineNote(j.line).trim() || "ส่งเข้า LINE ไม่สำเร็จ" }) : { ok: true, text: done });
     await load(); if (view === id) await openResults(id);
   }
   const upd = (i: number, p: Partial<Draft>) => setQs((a) => a.map((q, k) => (k === i ? { ...q, ...p } : q)));
@@ -99,6 +105,11 @@ export default function Client() {
           <label className="flex min-h-[48px] cursor-pointer items-start gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3">
             <input type="checkbox" className="mt-0.5 h-5 w-5 accent-teal-600" checked={anon} onChange={(e) => setAnon(e.target.checked)} />
             <span className="text-sm"><b className="text-slate-800">ไม่แสดงชื่อผู้ตอบ</b><br /><span className="text-slate-500">ผู้ดูแลระบบเห็นเฉพาะผลรวม เหมาะกับเรื่องความพึงพอใจ ถ้าต้องรู้ว่าใครไปงานเลี้ยง อย่าเลือกข้อนี้</span></span>
+          </label>
+
+          <label className="flex min-h-[48px] cursor-pointer items-start gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3">
+            <input type="checkbox" className="mt-0.5 h-5 w-5 accent-teal-600" checked={sendLine} onChange={(e) => setSendLine(e.target.checked)} />
+            <span className="text-sm"><b className="text-slate-800">ส่งการ์ดเข้ากลุ่ม LINE พนักงาน</b><br /><span className="text-slate-500">นกฮูกโพสต์คำถามพร้อมปุ่มตอบ ถ้าข้อแรกเป็นแบบเลือกข้อเดียว พนักงานกดตอบในกลุ่มได้เลย ข้อที่เหลือตอบในระบบ</span></span>
           </label>
 
           <div className="space-y-3">
@@ -143,6 +154,8 @@ export default function Client() {
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn-sm is-brand" onClick={() => (view === s.id ? setView(null) : openResults(s.id))}>{view === s.id ? "ซ่อนผล" : "ดูผล"}</button>
             {s.open ? <button type="button" className="btn-sm" onClick={() => act(s.id, "close")}>ปิดรับคำตอบ</button> : <button type="button" className="btn-sm" onClick={() => act(s.id, "reopen")}>เปิดรับอีกครั้ง</button>}
+            {s.open && <button type="button" className="btn-sm" onClick={() => act(s.id, "line_card")}>ส่งการ์ดเข้า LINE</button>}
+            {s.open && s.responded < s.audience && <button type="button" className="btn-sm" onClick={() => act(s.id, "line_reminder")}>เตือนทาง LINE</button>}
           </div>
           {view === s.id && (res ? <Results r={res.results} text={res.text} /> : <p className="text-sm text-slate-400">กำลังโหลด…</p>)}
         </section>

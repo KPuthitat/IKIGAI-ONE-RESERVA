@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDb, logPersonaAction } from "@/lib/db";
 import { createSurvey, listForAdmin } from "@/lib/surveys";
+import { sendSurveyCard } from "@/lib/survey-line";
 import { adminGate, errorResponse, SurveyBody } from "@/lib/surveys-api";
 
 // GET  → every survey with its answered / audience counts, plus the branches a survey can be limited to
@@ -23,6 +24,8 @@ export async function POST(req: Request) {
       questions: d.questions.map((q) => ({ kind: q.kind, label: q.label, options: q.options, maxCount: q.max_count, required: q.required }))
     }, g.user.id);
     logPersonaAction(g.user.id, "survey_create", id);
-    return NextResponse.json({ ok: true, id });
+    // the LINE card goes out at once unless the admin turned it off; a missing group is reported, never an error
+    const line = d.send_line === false ? { ok: false, skipped: "off" } : await sendSurveyCard(id).catch((e) => ({ ok: false, error: String(e) }));
+    return NextResponse.json({ ok: true, id, line });
   } catch (e) { return errorResponse(e); }
 }
