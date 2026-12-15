@@ -286,6 +286,7 @@ export default function CustomerDrillDown({
               ยังไม่มี visit — รอ admin flip booking → seated
             </div>
           ) : (
+            <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">
                 <tr className="border-b border-slate-200">
@@ -312,7 +313,7 @@ export default function CustomerDrillDown({
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           )}
         </div>
 
@@ -427,6 +428,7 @@ export default function CustomerDrillDown({
               ยังไม่มี attribution — ลูกค้ายังไม่ได้ visit หรือไม่มี touchpoint
             </div>
           ) : (
+            <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">
                 <tr className="border-b border-slate-200">
@@ -446,7 +448,7 @@ export default function CustomerDrillDown({
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           )}
         </div>
       </div>

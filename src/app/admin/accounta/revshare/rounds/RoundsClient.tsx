@@ -1005,6 +1005,7 @@ export default function RoundsClient({
                   {xferPreview.alreadySentCount > 0 &&
                     <span className="ml-1 font-normal text-amber-600">({xferPreview.alreadySentCount} วันเคยโอนแล้ว จะไม่โอนซ้ำ)</span>}
                 </div>
+                <div className="overflow-x-auto">
                 <table className="w-full text-xs">
                   <tbody>
                     {xferPreview.rows.map((r) => (
@@ -1023,7 +1024,7 @@ export default function RoundsClient({
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </table></div>
                 <div className="border-t border-slate-200 px-3 py-2 space-y-0.5 text-xs">
                   <div className="flex justify-between"><span className="text-slate-500">ยอดก่อนภาษี</span><span className="tabular-nums">฿{fmtMoney(xferPreview.vat.base)}</span></div>
                   {xferPreview.vatEnabled && (

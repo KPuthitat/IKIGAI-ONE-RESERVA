@@ -126,6 +126,7 @@ export default function DoctorFeeClient({
       {result.rules.length > 0 && (
         <div className="card">
           <h2 className="font-semibold text-slate-700 mb-2 text-sm">ที่มาของยอด</h2>
+          <div className="overflow-x-auto">
           <table className="data-table">
             <thead>
               <tr>
@@ -147,7 +148,7 @@ export default function DoctorFeeClient({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </div>
       )}
 
@@ -164,6 +165,7 @@ export default function DoctorFeeClient({
                 : "ยอดทั้งหมดตกอยู่ในวันที่ไม่มีแพทย์อยู่เวร (ดูด้านล่าง)"}
           </div>
         ) : (
+          <div className="overflow-x-auto">
           <table className="data-table">
             <thead>
               <tr>
@@ -193,6 +195,7 @@ export default function DoctorFeeClient({
                     {isOpen && (
                       <tr className="bg-violet-50/30">
                         <td colSpan={3} className="px-3 py-2">
+                          <div className="overflow-x-auto">
                           <table className="w-full text-[12.5px]">
                             <thead>
                               <tr className="text-[11px] text-slate-400 border-b border-slate-100">
@@ -212,7 +215,7 @@ export default function DoctorFeeClient({
                                 </tr>
                               ))}
                             </tbody>
-                          </table>
+                          </table></div>
                         </td>
                       </tr>
                     )}
@@ -227,7 +230,7 @@ export default function DoctorFeeClient({
                 <td className="py-2 pr-3 text-right tabular-nums font-bold text-emerald-700">฿{fmtMoney(result.assignedFee)}</td>
               </tr>
             </tfoot>
-          </table>
+          </table></div>
         )}
       </div>
 

@@ -76,6 +76,7 @@ export default function CompanySvcCalcModal({
               <div className="text-[11px] font-bold text-slate-600 mb-1.5">
                 ได้จากสาขาไหนเท่าไหร่
               </div>
+              <div className="overflow-x-auto">
               <table className="w-full text-[11px] tabular-nums">
                 <thead>
                   <tr className="text-slate-500 text-left">
@@ -103,7 +104,7 @@ export default function CompanySvcCalcModal({
                     <td className="py-1 pl-2 text-right">฿{fmtMoney(grossAllocation)}</td>
                   </tr>
                 </tfoot>
-              </table>
+              </table></div>
             </div>
 
             {/* รายวัน — ครบทุกวันของเดือน (วันไม่มีข้อมูลลง 0 + หมายเหตุ) */}

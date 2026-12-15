@@ -46,6 +46,7 @@ export default function MissingOutStatsCard({ stats, months }: { stats: MissingO
             </div>
             <div>
               <div className="text-xs font-semibold text-slate-700 mb-1">รายคน (มากสุด 10 อันดับ)</div>
+              <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead><tr className="text-slate-400 text-left"><th className="font-normal">พนักงาน</th><th className="font-normal text-right">ครั้ง</th><th className="font-normal text-right">ค้างรับทราบ</th><th className="font-normal text-right">ล่าสุด</th></tr></thead>
                 <tbody>
@@ -58,7 +59,7 @@ export default function MissingOutStatsCard({ stats, months }: { stats: MissingO
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             </div>
           </div>
         </>

@@ -327,6 +327,7 @@ export default function InsignaDashboard() {
             </div>
             {/* per-channel table */}
             {headline.by_channel.length > 0 && (
+              <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">
                   <tr className="border-b border-slate-200">
@@ -350,7 +351,7 @@ export default function InsignaDashboard() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             )}
           </>
         )}
