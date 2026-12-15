@@ -55,7 +55,7 @@ export default function PortalSelfRegister({
       if (!res.ok || !j.ok) {
         const map: Record<string, string> = {
           no_match: "ไม่พบข้อมูลพนักงาน — ตรวจสอบเลขบัตรประชาชน + วันเกิด ให้ตรงกับที่แจ้งไว้ หรือติดต่อแอดมิน",
-          username_taken: "ชื่อผู้ใช้นี้มีคนใช้แล้ว ลองอันอื่นครับ",
+          username_taken: "ชื่อผู้ใช้นี้มีคนใช้แล้ว ลองอันอื่น",
           line_already_registered: "บัญชี LINE นี้ลงทะเบียนไว้แล้ว — กดเข้าระบบได้เลย",
           invalid_line_token: "เซสชัน LINE หมดอายุ — กลับไปสแกน LINE ใหม่อีกครั้ง (หรือเปิดใหม่ในแอป LINE)",
           already_claimed: "บัญชีนี้เพิ่งถูกลงทะเบียนไปแล้ว",

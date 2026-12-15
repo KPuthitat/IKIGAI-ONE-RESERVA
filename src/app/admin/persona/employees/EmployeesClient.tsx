@@ -552,7 +552,7 @@ export default function EmployeesClient({
                           className={`mt-1 inline-flex items-center gap-1 text-[11px] rounded-full border px-2 py-0.5 ${
                             hasTerms(u.id) ? "border-amber-300 bg-amber-50 text-amber-800 font-semibold" : "border-slate-200 text-slate-500 hover:border-slate-400"
                           }`}>
-                          📄 เงื่อนไขตอนรับเข้างาน{hasTerms(u.id) ? " · มีเงื่อนไขพิเศษ" : ""}
+                          เงื่อนไขตอนรับเข้างาน{hasTerms(u.id) ? " · มีเงื่อนไขพิเศษ" : ""}
                         </button>
                       );
                     })()}

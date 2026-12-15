@@ -51,7 +51,7 @@ export default function BranchSwitchPrompt({
           <p className="text-sm text-slate-600 leading-relaxed">
             วันนี้ <b>{nickname}</b> มีชื่อทำงานที่{" "}
             {one ? <b>{one.name}</b> : "สาขาอื่น"} —{" "}
-            กดเปลี่ยนสาขาก่อน แล้วค่อยกดเข้างานนะครับ
+            กดเปลี่ยนสาขาก่อน แล้วค่อยกดเข้างาน
           </p>
         </div>
 

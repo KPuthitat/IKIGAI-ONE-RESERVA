@@ -19,7 +19,7 @@ export default function BillDetailPage({ params }: { params: { token: string } }
         <div className="bg-white rounded-xl shadow-sm border border-slate-200 max-w-sm w-full p-6 text-center space-y-2">
           <div className="text-lg font-bold text-slate-800">ลิงก์นี้ใช้ไม่ได้แล้ว</div>
           <p className="text-sm text-slate-500">
-            {id == null ? "ลิงก์หมดอายุหรือไม่ถูกต้อง" : "บิลนี้ถูกตรวจ/บันทึกเข้าระบบแล้ว"} — ปิดหน้านี้ได้เลยครับ
+            {id == null ? "ลิงก์หมดอายุหรือไม่ถูกต้อง" : "บิลนี้ถูกตรวจ/บันทึกเข้าระบบแล้ว"} — ปิดหน้านี้ได้เลย
           </p>
         </div>
       </div>

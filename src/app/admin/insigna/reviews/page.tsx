@@ -111,7 +111,7 @@ export default function InsignaReviewsPage() {
           คิวดูแลหลังบ้าน — คะแนนต่ำ ({lowQueue.length})
         </h2>
         {lowQueue.length === 0 ? (
-          <div className="text-xs text-slate-400 py-4 text-center">ไม่มีคะแนนต่ำค้างอยู่ 🎉</div>
+          <div className="text-xs text-slate-400 py-4 text-center">ไม่มีคะแนนต่ำค้างอยู่</div>
         ) : (
           <div className="space-y-2">
             {lowQueue.map((r) => <ReviewCard key={r.token} r={r} branchName={branchName.get(r.branch_id ?? -1)} lowlight />)}
@@ -155,10 +155,10 @@ function ReviewCard({ r, branchName, lowlight }: { r: ReviewRow; branchName?: st
       </div>
       {(r.food_rating || r.service_rating || r.ambience_rating || r.return_intent != null) && (
         <div className="text-[11px] text-slate-500 mt-1 flex gap-3 flex-wrap">
-          {r.food_rating != null && <span>🍽️ {r.food_rating}</span>}
-          {r.service_rating != null && <span>🙋 {r.service_rating}</span>}
-          {r.ambience_rating != null && <span>✨ {r.ambience_rating}</span>}
-          {r.return_intent != null && <span>🔁 {r.return_intent ? "กลับมาแน่นอน" : "ยังไม่แน่ใจ"}</span>}
+          {r.food_rating != null && <span>อาหาร {r.food_rating}</span>}
+          {r.service_rating != null && <span>บริการ {r.service_rating}</span>}
+          {r.ambience_rating != null && <span>บรรยากาศ {r.ambience_rating}</span>}
+          {r.return_intent != null && <span>ความตั้งใจกลับมา {r.return_intent ? "กลับมาแน่นอน" : "ยังไม่แน่ใจ"}</span>}
         </div>
       )}
       {r.comment && <div className="text-slate-700 mt-1.5 whitespace-pre-wrap">“{r.comment}”</div>}

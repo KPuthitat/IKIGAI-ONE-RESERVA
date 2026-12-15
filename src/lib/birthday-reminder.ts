@@ -61,7 +61,7 @@ export function birthdayReminderFlex(people: BirthdayPerson[]): LineFlexMessage 
     for (const p of g.list) {
       body.push({
         type: "text", size: "sm", color: "#4C2FBF", wrap: true, margin: "sm",
-        text: `🎂 ${p.name}${p.nickname ? ` (${p.nickname})` : ""}${p.branches.length ? ` · ${p.branches.join(", ")}` : ""}`
+        text: `${p.name}${p.nickname ? ` (${p.nickname})` : ""}${p.branches.length ? ` · ${p.branches.join(", ")}` : ""}`
       });
     }
   });

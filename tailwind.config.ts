@@ -5,6 +5,8 @@ const config: Config = {
   content: ["./src/**/*.{js,ts,jsx,tsx,mdx}"],
   theme: {
     extend: {
+      // Softer corners everywhere (owner 2026-12-15: "ให้ดูเหลี่ยมน้อยลง") — one place, every rounded-* class follows
+      borderRadius: { DEFAULT: "0.625rem", md: "0.75rem", lg: "1rem", xl: "1.25rem", "2xl": "1.5rem", "3xl": "1.75rem" },
       fontFamily: {
         // The CSS variable is injected by next/font/local in
         // src/app/layout.tsx — Tailwind's `font-sans` class therefore

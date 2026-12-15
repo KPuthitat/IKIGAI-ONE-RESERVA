@@ -25,7 +25,7 @@ export default function StationQrPage() {
         <p className="text-sm text-slate-500">กดปุ่มสั่งพิมพ์ด้านล่างเพื่อพิมพ์ป้าย QR ขนาด A4 สำหรับติดที่แต่ละสถานี พนักงานที่ลงทะเบียนแล้วสแกนด้วยโทรศัพท์มือถือเพื่อบันทึกว่าผ่านสถานีนั้น (ด้านล่างเป็นภาพตัวอย่างบนหน้าจอ) · <Link className="text-brand hover:underline" href="/admin/persona/annual-checkup/stations">กลับไปหน้าสถานี</Link></p>
         <a href="/print/annual-checkup-stations" target="_blank" rel="noreferrer"
           className="mt-3 inline-flex items-center gap-2 rounded-xl px-5 py-3 text-base font-bold text-white shadow-md"
-          style={{ background: "linear-gradient(100deg,#1CC4B1,#0FA596)" }}>🖨️ สั่งพิมพ์ป้าย QR ประจำสถานี (กระดาษ A4)</a>
+          style={{ background: "linear-gradient(100deg,#1CC4B1,#0FA596)" }}>สั่งพิมพ์ป้าย QR ประจำสถานี (กระดาษ A4)</a>
       </div>
             <section className="card p-6 text-center space-y-3 break-after-page">
         <div className="text-sm text-slate-500">ตรวจสุขภาพประจำปี</div>

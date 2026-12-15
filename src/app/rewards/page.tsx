@@ -33,7 +33,6 @@ function Empty({ title, sub }: { title: string; sub: string }) {
   return (
     <Shell>
       <div className="bg-white rounded-2xl shadow border border-slate-200 p-8 text-center mt-10">
-        <div className="text-4xl mb-3">🌿</div>
         <div className="text-slate-700 font-semibold">{title}</div>
         <div className="text-sm text-slate-400 mt-1">{sub}</div>
       </div>
@@ -60,11 +59,11 @@ export default function MyRewardsPage({ searchParams }: { searchParams: { t?: st
     // unknown token — that's a stale link, not an empty account.
     const invite = resolveReviewInvite(token);
     if (!invite) {
-      return <Empty title="ลิงก์หมดอายุแล้ว" sub="รบกวนสแกน QR ที่โต๊ะทำแบบประเมินใหม่อีกครั้งนะคะ 🙏" />;
+      return <Empty title="ลิงก์หมดอายุแล้ว" sub="รบกวนสแกน QR ที่โต๊ะทำแบบประเมินใหม่อีกครั้งนะคะ" />;
     }
     rewards = listCustomerRewards(hashLineUserId(invite.line_user_id));
   } catch {
-    return <Empty title="ระบบขัดข้องชั่วคราว" sub="รบกวนลองใหม่อีกครั้งนะคะ 🙏" />;
+    return <Empty title="ระบบขัดข้องชั่วคราว" sub="รบกวนลองใหม่อีกครั้งนะคะ" />;
   }
 
   if (rewards.length === 0) {
@@ -118,7 +117,7 @@ export default function MyRewardsPage({ searchParams }: { searchParams: { t?: st
           </div>
         )}
 
-        <p className="text-center text-[11px] text-slate-400 pt-2">ขอบคุณที่ให้ความเห็นกับเรานะคะ 🙏</p>
+        <p className="text-center text-[11px] text-slate-400 pt-2">ขอบคุณที่ให้ความเห็นกับเรานะคะ</p>
       </div>
     </Shell>
   );

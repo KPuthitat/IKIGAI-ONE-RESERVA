@@ -373,7 +373,7 @@ export default function Client({ month }: { month: string }) {
               )}
               {flags.length > 0 && (
                 <div className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2.5 text-sm text-rose-900 space-y-1">
-                  <div className="font-bold">⚠️ ตรวจพบสัญญาณภาพซ้ำ — โปรดดูก่อนตรวจรับ</div>
+                  <div className="font-bold">⚠ ตรวจพบสัญญาณภาพซ้ำ — โปรดดูก่อนตรวจรับ</div>
                   {flags.map((f, i) => (
                     <div key={i}>
                       {f.kind === "identical" && f.other && <>• ภาพที่ {photos.findIndex((p) => p.id === f.photoId) + 1} <b>เป็นไฟล์เดียวกัน</b>กับภาพที่เคยส่งของ {f.other.positionName} วันที่ {fmtDate(f.other.date)} ({f.other.performerName}{f.other.branchName ? ` · ${f.other.branchName}` : ""})</>}

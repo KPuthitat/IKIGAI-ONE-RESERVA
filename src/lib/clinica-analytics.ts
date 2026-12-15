@@ -126,7 +126,7 @@ export function clinicaAdvice(c: Omit<ClinicaMonth, "advice">): string[] {
   //    balance across all periods as of today (not this month's รอเบิก above), so
   //    the wording says "สะสม" to keep the two lines from reading as contradictory.
   if (c.arAging.d90p > 0.5) {
-    out.push(`⚠️ รอเบิกค้างสะสมเกิน 90 วัน ${bahtTh(c.arAging.d90p)} — ควรเร่งตามเก็บ`);
+    out.push(`⚠ รอเบิกค้างสะสมเกิน 90 วัน ${bahtTh(c.arAging.d90p)} — ควรเร่งตามเก็บ`);
   } else if (c.arAging.d61_90 > 0.5) {
     out.push(`รอเบิกค้างสะสม 61–90 วัน ${bahtTh(c.arAging.d61_90)} — ใกล้ครบกำหนด ควรติดตาม`);
   }

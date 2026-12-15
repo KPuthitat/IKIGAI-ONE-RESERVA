@@ -649,7 +649,6 @@ export default function HookFab({
             {audience === "admin" && (
               <Link href="/admin/inbox" onClick={() => setOpen(false)}
                 className="flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 p-3 hover:border-sky-400">
-                <span className="text-lg">💬</span>
                 <span className="flex-1 min-w-0">
                   <span className="block text-sm font-bold text-slate-800">กล่องข้อความลูกค้า</span>
                   <span className="block text-[11px] text-slate-500">

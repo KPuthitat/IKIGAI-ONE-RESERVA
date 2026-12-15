@@ -67,7 +67,7 @@ export default function ScanClient({ today }: { today: string }) {
         <div className="card space-y-3">
           <button type="button" onClick={() => setScanning(true)} disabled={busy}
             className="w-full py-4 rounded-xl bg-emerald-600 text-white font-bold text-base disabled:opacity-50">
-            📷 สแกน QR บัตรสมาชิก
+            สแกน QR บัตรสมาชิก
           </button>
           <div className="text-center text-xs text-slate-400">หรือ</div>
           <div className="flex gap-2">

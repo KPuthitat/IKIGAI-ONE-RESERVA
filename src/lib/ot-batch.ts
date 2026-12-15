@@ -212,11 +212,11 @@ export function handleOtBatchPostback(db: Database.Database, a: { data: string; 
   if (p.length !== 4 || p[0] !== "owl_otb") return null;
   const good = sign(p.slice(0, 3).join(":"), a.secret);
   if (p[3].length !== good.length || !crypto.timingSafeEqual(Buffer.from(p[3]), Buffer.from(good))) return null;
-  if ((a.nowSec ?? Math.floor(Date.now() / 1000)) > Number(p[2])) return "ปุ่มอนุมัติหมดอายุแล้ว กรุณาอนุมัติในเมนูอนุมัติของนกฮูกครับ";
+  if ((a.nowSec ?? Math.floor(Date.now() / 1000)) > Number(p[2])) return "ปุ่มอนุมัติหมดอายุแล้ว กรุณาอนุมัติในเมนูอนุมัติของนกฮูก";
   const batch = db.prepare("SELECT id, branch_id FROM ot_batches WHERE id = ?").get(Number(p[1])) as { id: number; branch_id: number } | undefined;
   if (!batch) return null;
   const u = a.lineUserId ? db.prepare("SELECT id FROM users WHERE line_user_id = ? AND status NOT IN ('disabled','resigned','terminated')").get(a.lineUserId) as { id: number } | undefined : undefined;
-  if (!u || !executivesFor(batch.branch_id).includes(u.id)) return "ท่านไม่มีสิทธิ์อนุมัติค่าล่วงเวลาของสาขานี้ครับ ผู้อนุมัติคือผู้บริหารที่ได้รับมอบหมาย";
+  if (!u || !executivesFor(batch.branch_id).includes(u.id)) return "ท่านไม่มีสิทธิ์อนุมัติค่าล่วงเวลาของสาขานี้ ผู้อนุมัติคือผู้บริหารที่ได้รับมอบหมาย";
   const res = decideOtBatch(db, batch.id, u.id, "approved");
-  return res.changed ? `อนุมัติค่าล่วงเวลา ${res.changed} คนแล้วครับ` : "คำขอนี้มีผลการอนุมัติแล้วครับ";
+  return res.changed ? `อนุมัติค่าล่วงเวลา ${res.changed} คนแล้ว` : "คำขอนี้มีผลการอนุมัติแล้ว";
 }

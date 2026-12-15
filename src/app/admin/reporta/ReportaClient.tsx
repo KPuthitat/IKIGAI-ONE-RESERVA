@@ -608,7 +608,7 @@ export default function ReportaClient({ branchName, operatorName, defaultColor, 
         const hasTax = imported.some((x) => x.kind === "tax_invoice");
         if (dup.length) {
           const list = dup.map((x) => `${thaiDate(x.date)} (${kindTh(x.kind)})`).join(", ");
-          setMsg({ kind: "warn", text: `นำเข้าไฟล์สำเร็จ · ⚠️ ทับข้อมูลเดิม ${dup.length} รายการ — ${list}` });
+          setMsg({ kind: "warn", text: `นำเข้าไฟล์สำเร็จ · ⚠ ทับข้อมูลเดิม ${dup.length} รายการ — ${list}` });
         } else {
           setMsg({ kind: "ok", text: "นำเข้าไฟล์สำเร็จ" });
         }
@@ -803,7 +803,7 @@ export default function ReportaClient({ branchName, operatorName, defaultColor, 
     <div className="space-y-4 max-w-5xl mx-auto w-full">
       {!hasLineGroup && (
         <div className="card bg-amber-50 border-amber-200 text-sm text-amber-800">
-          ⚠️ ยังไม่ได้ตั้งกลุ่ม LINE หัวหน้างาน — ปุ่มส่งสรุปจะยังใช้ไม่ได้ · <a href="/admin/reporta/settings" className="underline font-semibold">ไปตั้งค่า</a>
+          ⚠ ยังไม่ได้ตั้งกลุ่ม LINE หัวหน้างาน — ปุ่มส่งสรุปจะยังใช้ไม่ได้ · <a href="/admin/reporta/settings" className="underline font-semibold">ไปตั้งค่า</a>
         </div>
       )}
       {msg && (
@@ -861,7 +861,7 @@ export default function ReportaClient({ branchName, operatorName, defaultColor, 
           <div className="flex flex-wrap gap-2">
             {picked.map((f, i) => (
               <span key={f.name + i} className="inline-flex items-center gap-1.5 rounded-full bg-white border border-slate-200 pl-3 pr-1.5 py-1 text-xs text-slate-600 shadow-sm">
-                <span className="truncate max-w-[220px]">📄 {f.name}</span>
+                <span className="truncate max-w-[220px]">{f.name}</span>
                 <button type="button" onClick={() => setPicked((prev) => prev.filter((_, j) => j !== i))}
                   className="flex h-4 w-4 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700">✕</button>
               </span>
@@ -922,7 +922,7 @@ export default function ReportaClient({ branchName, operatorName, defaultColor, 
               </div>
             )}
             {!monthTarget && (
-              <div className="text-[11px] text-slate-400 pt-1">ยังไม่ได้ตั้งเป้ายอดขาย — ตั้งได้ที่ ⚙️ ตั้งค่ากลุ่ม LINE</div>
+              <div className="text-[11px] text-slate-400 pt-1">ยังไม่ได้ตั้งเป้ายอดขาย — ตั้งได้ที่เมนูตั้งค่ากลุ่ม LINE</div>
             )}
 
             {/* Full-year projection (owner 2026-09-20): annual target = monthly × 12,
@@ -2611,8 +2611,8 @@ function ForecastPreview({ days, branchName, operator, color }: { days: number; 
                   <span className={r.closed ? "text-rose-500" : "font-bold text-slate-900"}>{r.closed ? "ปิดทำการ" : (r.predictedNett != null ? `ประมาณ ${baht(r.predictedNett)} บาท` : "—")}</span>
                 </div>
                 {badge && <div className="text-[10px] text-amber-700">{badge}</div>}
-                {r.eventNotes.slice(0, 3).map((n, i) => <div key={i} className="text-[10px] text-violet-700">📌 {n}</div>)}
-                {r.eventNotes.length > 3 && <div className="text-[10px] text-violet-700">📌 +{r.eventNotes.length - 3} เพิ่มเติม</div>}
+                {r.eventNotes.slice(0, 3).map((n, i) => <div key={i} className="text-[10px] text-violet-700">{n}</div>)}
+                {r.eventNotes.length > 3 && <div className="text-[10px] text-violet-700">+{r.eventNotes.length - 3} เพิ่มเติม</div>}
                 {r.suggestions.length > 0 && <div className="text-[10px] text-slate-500">• {r.suggestions[0]}</div>}
               </div>
             );

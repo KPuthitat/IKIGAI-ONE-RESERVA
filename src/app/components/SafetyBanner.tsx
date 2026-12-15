@@ -59,7 +59,7 @@ export default function SafetyBanner({ branchId, branchName }: { branchId: numbe
         <Tile label="นอกงาน / จราจร" en="Off work">{stats.offworkCount} <span className="text-xs font-semibold">ครั้ง</span></Tile>
       </div>
       <p className="mt-2 text-[11px] text-slate-500">นับอุบัติเหตุพนักงานทุกครั้งตั้งแต่ {thaiDate(stats.windowStart)} (เริ่มนับใหม่ทุกวันที่ ๑ มกราคม)</p>
-      <p className="mt-1 text-xs leading-relaxed text-slate-700">💡 {safetyTipFor(today)}</p>
+      <p className="mt-1 text-xs leading-relaxed text-slate-700">{safetyTipFor(today)}</p>
     </section>
   );
 }

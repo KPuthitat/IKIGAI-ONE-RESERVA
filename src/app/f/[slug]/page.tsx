@@ -43,10 +43,9 @@ export default function FeedbackPage({
     return (
       <Shell>
         <div className="bg-white rounded-2xl shadow border border-slate-200 p-8 text-center mt-10">
-          <div className="text-4xl mb-3">🌿</div>
           <div className="text-slate-700 font-semibold">ยังไม่เปิดรับรีวิวตอนนี้</div>
           <div className="text-sm text-slate-400 mt-1">
-            ขอบคุณที่แวะมานะคะ ไว้กลับมาใหม่ค่ะ 🙏
+            ขอบคุณที่แวะมานะคะ ไว้กลับมาใหม่ค่ะ
           </div>
         </div>
       </Shell>
