@@ -439,3 +439,11 @@ h1, h2, h3, h4, summary, th, label, button, .btn, .btn-primary, .btn-secondary, 
 .hr-wait { opacity: 0; animation: hr-reveal 0.2s ease-out 1.2s forwards; }
 .hr-ready .hr-wait { opacity: 1; animation: none; transition: opacity 0.15s ease-out; }
 @keyframes hr-reveal { to { opacity: 1; } }
+
+/* Readable minimum size (owner 2026-12-15): the arbitrary 9/10/11px text used across
+   older screens is lifted on screen — 9px → 11px, 10px and 11px → 12px. Print keeps
+   its own sizes. Kept outside the Tailwind layers so it wins over the utilities. */
+@media screen {
+  .text-\[9px\] { font-size: 11px; }
+  .text-\[10px\], .text-\[11px\] { font-size: 12px; }
+}
