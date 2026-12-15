@@ -77,7 +77,7 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
               <span className={`tag ${STATUS[st].cls}`}>{STATUS[st].label}</span>
               <span className={`tag ${pr.kind === "capex" ? "tag-info" : "tag-mute"}`}>{KIND_LABEL[pr.kind]}</span>
               <span className="text-xs text-slate-500">{pr.category}</span>
-              {pr.overBudget && <span className="text-[10px] px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-bold">เกินงบ</span>}
+              {pr.overBudget && <span className="pill pill-rose">เกินงบ</span>}
             </div>
           </div>
           <button type="button" className="text-slate-400 hover:text-slate-600 text-xl leading-none" onClick={onClose} aria-label="ปิด">×</button>
@@ -102,7 +102,7 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
           <div className="overflow-x-auto -mx-1 px-1 pb-1">
           <table className="w-full min-w-[640px]">
             <thead><tr className="text-left text-xs text-slate-500 border-b"><th className="py-2 pr-3">#</th><th className="pr-4 min-w-[16rem]">รายการ</th><th className="px-3 text-right whitespace-nowrap">จำนวน</th><th className="px-3 text-right whitespace-nowrap">ราคา/หน่วย</th><th className="pl-3 text-right whitespace-nowrap">รวม</th></tr></thead>
-            <tbody>{items.map((i) => <tr key={i.lineNo} className="border-b border-slate-100 last:border-0 align-top"><td className="py-2.5 pr-3 text-slate-400">{i.lineNo}</td><td className="pr-4 py-2.5 min-w-[16rem]">{i.description}{i.inventaItemId ? <span className="ml-1.5 rounded bg-emerald-100 text-emerald-800 text-[10px] px-1.5 py-0.5 align-middle">คลัง</span> : null}</td><td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">{i.qty}{i.unit ? ` ${i.unit}` : ""}</td><td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">{fmtMoney(i.unitPrice)}</td><td className="pl-3 py-2.5 text-right tabular-nums whitespace-nowrap">{fmtMoney(i.amount)}</td></tr>)}</tbody>
+            <tbody>{items.map((i) => <tr key={i.lineNo} className="border-b border-slate-100 last:border-0 align-top"><td className="py-2.5 pr-3 text-slate-400">{i.lineNo}</td><td className="pr-4 py-2.5 min-w-[16rem]">{i.description}{i.inventaItemId ? <span className="pill pill-emerald ml-1.5 align-middle">คลัง</span> : null}</td><td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">{i.qty}{i.unit ? ` ${i.unit}` : ""}</td><td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">{fmtMoney(i.unitPrice)}</td><td className="pl-3 py-2.5 text-right tabular-nums whitespace-nowrap">{fmtMoney(i.amount)}</td></tr>)}</tbody>
             <tfoot className="text-right text-slate-600">
               <tr><td colSpan={4} className="pt-2">ก่อน VAT</td><td className="pt-2 tabular-nums">{fmtMoney(pr.subtotal)}</td></tr>
               {pr.payTerms && <tr><td colSpan={4}>การชำระเงิน</td><td className="tabular-nums">{payTermsLabel(pr.payTerms, pr.creditDays)}</td></tr>}
@@ -156,9 +156,9 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
               {bills.length === 0 ? <div className="text-slate-400">ยังไม่ได้ผูกบิล — ผูกบิลแล้วยอดนี้จะเปลี่ยนจาก “ผูกพัน” เป็น “ใช้จริง”</div> : (
                 <ul className="divide-y divide-slate-100">
                   {bills.map((b) => (
-                    <li key={b.expenseId} className="py-1 flex items-center gap-2"><span className="w-24 text-slate-500">{b.billDate}</span><span className="flex-1">{b.vendorName} {b.description}{b.awaitingDoc && <span className="ml-1 text-[10px] font-normal bg-amber-100 text-amber-800 border border-amber-300 rounded-full px-1.5 py-px">รอเอกสาร</span>}</span><span className="tabular-nums">{fmtMoney(b.amount)}</span>
-                      {canAct && b.awaitingDoc && <button type="button" className="text-xs text-emerald-700 hover:underline" disabled={busy} onClick={() => window.confirm("ได้รับบิล/ใบกำกับภาษีฉบับจริงแล้ว? จะเอาป้าย “รอเอกสาร” ออก") && act({ action: "bill_received", expense_id: b.expenseId })}>✓ ได้รับบิลแล้ว</button>}
-                      {canAct && <button type="button" className="text-xs text-rose-500 hover:underline" disabled={busy} onClick={() => act({ action: "unlink_bill", expense_id: b.expenseId })}>เอาออก</button>}</li>
+                    <li key={b.expenseId} className="py-1 flex items-center gap-2"><span className="w-24 text-slate-500">{b.billDate}</span><span className="flex-1">{b.vendorName} {b.description}{b.awaitingDoc && <span className="pill pill-amber ml-1">รอเอกสาร</span>}</span><span className="tabular-nums">{fmtMoney(b.amount)}</span>
+                      {canAct && b.awaitingDoc && <button type="button" className="btn-sm is-ok !min-h-[30px] !px-2.5 !text-[12px]" disabled={busy} onClick={() => window.confirm("ได้รับบิล/ใบกำกับภาษีฉบับจริงแล้ว? จะเอาป้าย “รอเอกสาร” ออก") && act({ action: "bill_received", expense_id: b.expenseId })}>✓ ได้รับบิลแล้ว</button>}
+                      {canAct && <button type="button" className="btn-sm is-ghost !min-h-[30px] !px-2.5 !text-[12px] !text-rose-600" disabled={busy} onClick={() => act({ action: "unlink_bill", expense_id: b.expenseId })}>เอาออก</button>}</li>
                   ))}
                   <li className="py-1 flex justify-between font-semibold"><span>รวมบิล</span><span className="tabular-nums">฿{fmtMoney(bills.reduce((s, b) => s + b.amount, 0))} <span className="text-xs font-normal text-slate-400">(ใบสั่งซื้อ฿{fmtMoney(poRow.total)})</span></span></li>
                 </ul>
@@ -169,7 +169,7 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
                   <ul className="divide-y divide-violet-100">
                     {d!.matches!.map((m) => (
                       <li key={`${m.placeholderId}-${m.bill.expenseId}`} className="py-1 flex items-center gap-2"><span className="w-24 text-slate-500">{m.bill.billDate}</span><span className="flex-1 truncate">{m.bill.vendorName} {m.bill.description}{m.exact && <span className="ml-1 text-[10px] bg-emerald-100 text-emerald-800 rounded-full px-1.5 py-px">ยอดตรง</span>}</span><span className="tabular-nums">{fmtMoney(m.bill.amount)}</span>
-                        <button type="button" className="text-xs text-violet-700 hover:underline" disabled={busy} onClick={() => window.confirm("จับคู่บิลนี้แทนรายการ “รอเอกสาร”? รายการที่ลงไว้ล่วงหน้าจะถูกลบ และใช้ยอดตามบิลจริง") && act({ action: "pair_bill", expense_id: m.placeholderId, real_expense_id: m.bill.expenseId })}>จับคู่</button></li>
+                        <button type="button" className="btn-sm !min-h-[30px] !px-2.5 !text-[12px] !text-violet-700" disabled={busy} onClick={() => window.confirm("จับคู่บิลนี้แทนรายการ “รอเอกสาร”? รายการที่ลงไว้ล่วงหน้าจะถูกลบ และใช้ยอดตามบิลจริง") && act({ action: "pair_bill", expense_id: m.placeholderId, real_expense_id: m.bill.expenseId })}>จับคู่</button></li>
                     ))}
                   </ul>
                 </div>
@@ -233,7 +233,7 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
                     <div className="flex gap-2"><button type="button" className="btn-danger text-sm" disabled={busy || !note.trim()} onClick={() => act({ action: "decide", approve: false, note }, () => setRejecting(false))}>ยืนยันไม่อนุมัติ</button><button type="button" className="btn-secondary text-sm" onClick={() => setRejecting(false)}>กลับ</button></div>
                   </div>
                 )}
-                {canAct && <button type="button" className="text-sm text-slate-500 hover:underline" disabled={busy} onClick={() => window.confirm("ยกเลิกใบขอซื้อนี้?") && act({ action: "cancel" })}>ยกเลิกใบขอซื้อ</button>}
+                {canAct && <button type="button" className="btn-sm is-ghost" disabled={busy} onClick={() => window.confirm("ยกเลิกใบขอซื้อนี้?") && act({ action: "cancel" })}>ยกเลิกใบขอซื้อ</button>}
                 {!canDecide && <div className="inline-block rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-600">{alreadyDecided ? "ท่านลงความเห็นแล้ว" : ownPr && isEligible ? "ท่านเป็นผู้ขอใบนี้ — อนุมัติใบของตัวเองไม่ได้ ต้องให้ผู้อนุมัติคนอื่น" : me.isApprover ? "ท่านไม่ใช่ผู้อนุมัติใบนี้" : "รอผู้บริหารพิจารณา"}</div>}
               </div>
             )}

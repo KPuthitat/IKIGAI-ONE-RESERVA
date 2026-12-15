@@ -96,8 +96,8 @@ export default function PurchasingClient({ openPrId, view = "pr" }: { openPrId: 
           {data.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
         </select>
         <div className="flex-1" />
-        {view === "pr" && data.me.isApprover && <button type="button" className="btn-secondary text-sm" onClick={() => setBudgetOpen(true)}>ตั้ง/แก้งบประมาณ</button>}
-        {view === "pr" && !data.me.positionOnly && <button type="button" className="btn-primary text-sm" onClick={() => setForm({ edit: null })}>+ สร้างใบขอซื้อ (PR)</button>}
+        {view === "pr" && data.me.isApprover && <button type="button" className="btn-sm !min-h-[44px] !px-4 !text-sm" onClick={() => setBudgetOpen(true)}>ตั้ง/แก้งบประมาณ</button>}
+        {view === "pr" && !data.me.positionOnly && <button type="button" className="btn-primary !min-h-[44px] text-sm" onClick={() => setForm({ edit: null })}>+ สร้างใบขอซื้อ (PR)</button>}
       </div>
 
       {view === "pr" && !data.me.positionOnly && (
@@ -120,7 +120,7 @@ export default function PurchasingClient({ openPrId, view = "pr" }: { openPrId: 
           <div>
             <p className="mb-1 text-[11px] text-slate-400 md:hidden">เลื่อนซ้าย–ขวาเพื่อดูคอลัมน์อื่น →</p>
             <div className="overflow-x-auto -mx-1 px-1 pb-1">
-            <table className="data-table">
+            <table className="data-table is-compact">
               <thead><tr>{view === "pr" && <th className="w-8 py-2" aria-label="เลือกส่งเข้ากลุ่ม" />}<th className="py-2 pr-5 whitespace-nowrap">{view === "pr" ? "เลขที่" : "ใบสั่งซื้อ / ใบขอซื้อ"}</th><th className="pr-5 min-w-[16rem]">เรื่อง</th><th className="pr-5 whitespace-nowrap">สาขา</th><th className="pr-5 min-w-[12rem]">ประเภท/หมวด</th><th className="pr-5 text-right whitespace-nowrap">ยอดรวม</th><th className="pr-5 whitespace-nowrap">{view === "pr" ? "ผู้ขอ" : "ผู้ขาย"}</th><th className="whitespace-nowrap">สถานะ</th></tr></thead>
               <tbody>
                 {prs.map((p) => (
@@ -128,7 +128,7 @@ export default function PurchasingClient({ openPrId, view = "pr" }: { openPrId: 
                     {view === "pr" && <td className="w-8" onClick={(e) => e.stopPropagation()}>{(p.status === "draft" || p.status === "submitted") && !data.me.positionOnly && (
                       <input type="checkbox" className="h-5 w-5" aria-label={`เลือก ${p.prNo} เพื่อส่งเข้ากลุ่ม`} checked={picked.has(p.id)} onChange={() => setPicked((s) => { const n = new Set(s); if (n.has(p.id)) n.delete(p.id); else n.add(p.id); return n; })} />)}</td>}
                     <td className="py-3 pr-5 whitespace-nowrap font-medium text-brand">{view !== "pr" && p.poNo ? p.poNo : p.prNo}{view === "pr" ? (p.poNo && <span className="block text-[11px] text-slate-400">{p.poNo}</span>) : <span className="block text-[11px] text-slate-400">{p.prNo}</span>}</td>
-                    <td className="pr-5 min-w-[16rem]">{p.title}{view === "pr" && (p.status === "draft" || p.status === "submitted") && <span className={`ml-1 text-[10px] px-1.5 py-0.5 rounded font-bold ${p.lineSentAt ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-500"}`}>{p.lineSentAt ? <span className="inline-flex items-center gap-1"><LineLogo size={13} onGreen />ส่งเข้ากลุ่มแล้ว</span> : "ยังไม่ส่งเข้ากลุ่ม"}</span>}{p.overBudget && <span className="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-bold">เกินงบ</span>}</td>
+                    <td className="pr-5 min-w-[16rem]">{p.title}{view === "pr" && (p.status === "draft" || p.status === "submitted") && <span className={`pill ml-1 ${p.lineSentAt ? "pill-emerald" : "pill-slate"}`}>{p.lineSentAt ? <span className="inline-flex items-center gap-1"><LineLogo size={13} onGreen />ส่งเข้ากลุ่มแล้ว</span> : "ยังไม่ส่งเข้ากลุ่ม"}</span>}{p.overBudget && <span className="pill pill-rose ml-1">เกินงบ</span>}</td>
                     <td className="pr-5 whitespace-nowrap">{p.branchName}</td>
                     <td className="pr-5 text-xs min-w-[12rem]"><span className={`tag whitespace-nowrap ${p.kind === "capex" ? "tag-info" : "tag-mute"} mr-1`}>{KIND_LABEL[p.kind]}</span><span className="block mt-1 text-slate-600">{p.category}</span></td>
                     <td className="pr-5 text-right tabular-nums whitespace-nowrap">{fmtMoney(p.total)}</td>
