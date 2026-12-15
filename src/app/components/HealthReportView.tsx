@@ -97,12 +97,13 @@ function Section({ s, years, fileHref }: { s: RSection; years: number[]; fileHre
             {s.rows.map((r) => {
               const cur = r.cells[r.cells.length - 1];
               const before = r.cells.slice(0, -1).filter((c) => c.text !== "-");
+              const longVal = (cur?.text ?? "").length > 14;
               return (
                 <li key={r.code} className={`rounded-xl px-2 py-3 ${r.flagWord ? "bg-rose-50/60" : ""}`}>
-                  <div className="flex items-start justify-between gap-3">
+                  <div className={longVal ? "space-y-1.5" : "flex items-start justify-between gap-3"}>
                     <div className="min-w-0"><div className="break-words font-bold leading-snug text-slate-800">{r.en}</div><div className="text-[12.5px] leading-snug text-slate-500">{r.th}</div></div>
-                    <div className="max-w-[50%] shrink-0 text-right">
-                      <div className={`hr-num break-words text-[18px] font-bold leading-snug ${r.flagWord ? "text-rose-700" : "text-slate-800"}`}>{cur?.text}{r.unit && cur?.text !== "-" && <span className="ml-1 text-[12px] font-normal text-slate-400">{r.unit}</span>}</div>
+                    <div className={longVal ? "" : "max-w-[50%] shrink-0 text-right"}>
+                      <div className={`hr-num break-words font-bold leading-snug ${longVal ? "text-[15px]" : "text-[18px]"} ${r.flagWord ? "text-rose-700" : "text-slate-800"}`}>{cur?.text}{r.unit && cur?.text !== "-" && <span className="ml-1 text-[12px] font-normal text-slate-400">{r.unit}</span>}</div>
                       {r.flagWord && <span className="pill pill-rose mt-0.5">{withArrow(r.flagWord)}</span>}
                     </div>
                   </div>
@@ -119,7 +120,7 @@ function Section({ s, years, fileHref }: { s: RSection; years: number[]; fileHre
       {dt.recommendation.length > 0 && <DoctorBox title="คำแนะนำโดยแพทย์" en="Doctor's recommendation"><Lines items={dt.recommendation} /></DoctorBox>}
       {s.edu && (
         <details>
-          <summary className="btn-secondary cursor-pointer select-none list-none !justify-start text-[14px]">ความรู้เพิ่มเติม: {s.edu.title.split("·")[0].trim()}</summary>
+          <summary className="btn-secondary cursor-pointer select-none list-none !h-auto !min-h-[48px] !justify-start !whitespace-normal !rounded-2xl !py-3 text-left text-[14px] leading-snug">ความรู้เพิ่มเติม: {s.edu.title.split("·")[0].trim()}</summary>
           <Para text={s.edu.body} className="mt-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[14px] leading-relaxed text-slate-700" />
         </details>
       )}
@@ -180,10 +181,11 @@ export default function HealthReportView({ report, fileHref, consultUrl, pdfHref
 
       {report.sections.map((s) => <Section key={s.key} s={s} years={report.years} fileHref={fileHref} />)}
 
-      <footer className="flex flex-wrap items-center justify-between gap-3 pt-2 pb-4 text-[12px] text-slate-500">
+      <footer className="space-y-2 border-t border-slate-200 pb-6 pt-6 text-center text-[13px] text-slate-500">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/health-report/logos.png" alt="AT HOME CLINIC และ OMNIA HEALTH" width={160} height={40} className="h-9 w-auto mix-blend-multiply" />
-        <div className="text-right leading-snug"><div className="font-bold text-slate-700">@athomeclinic.bowin</div><div>Every moment matters · Precision Health, Less Waiting</div></div>
+        <img src="/health-report/logos.png" alt="AT HOME CLINIC และ OMNIA HEALTH" width={160} height={40} className="mx-auto h-9 w-auto mix-blend-multiply" />
+        <div className="font-bold text-slate-700">@athomeclinic.bowin</div>
+        <div className="mx-auto max-w-xs leading-relaxed">Every moment matters<span className="mx-1.5 text-slate-300">·</span>Precision Health, Less Waiting</div>
       </footer>
     </article>
   );
