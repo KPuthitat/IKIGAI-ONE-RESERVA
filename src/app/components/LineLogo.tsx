@@ -4,9 +4,13 @@ export default function LineLogo({ size = 18, className = "", onGreen = false }:
   return (
     <svg aria-hidden viewBox="0 0 1000 1000" width={size} height={size} className={`inline-block shrink-0 ${className}`} style={{ borderRadius: "22%", boxShadow: onGreen ? "0 0 0 1.5px #fff" : undefined }}>
       <rect width="1000" height="1000" fill="#06C755" />
-      <path fill="#fff" d="M500 160C300 160 135 290 135 455c0 150 125 258 300 290 5 0 35 8 35 8 5 10 7 40 2 65-3 22-8 38 20 22 40-22 280-165 340-300 38-45 33-130 33-85C865 290 700 160 500 160z" />
+      <ellipse cx="500" cy="452" rx="368" ry="296" fill="#fff" />
+      <path fill="#fff" d="M395 715 L470 742 Q492 760 486 800 Q478 832 482 846 Q505 852 530 836 Q690 738 790 628 Z" />
       <g fill="#06C755">
-        <path d="M268 380h28v132h54v26H268zM400 380h38v158h-38zM470 380h32l62 90v-90h38v158h-32l-62-90v90h-38zM640 380h96v26h-58v28h54v26h-54v28h58v26h-96z" />
+        <rect x="268" y="376" width="40" height="164" rx="8" /><rect x="268" y="502" width="112" height="38" rx="8" />
+        <rect x="402" y="376" width="40" height="164" rx="8" />
+        <rect x="470" y="376" width="38" height="164" rx="8" /><rect x="566" y="376" width="38" height="164" rx="8" /><path d="M474 376h36l96 164h-36z" />
+        <rect x="636" y="376" width="106" height="36" rx="8" /><rect x="636" y="441" width="96" height="36" rx="8" /><rect x="636" y="504" width="106" height="36" rx="8" /><rect x="636" y="376" width="38" height="164" rx="8" />
       </g>
     </svg>
   );
