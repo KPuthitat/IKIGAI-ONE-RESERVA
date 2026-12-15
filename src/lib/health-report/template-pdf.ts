@@ -10,6 +10,7 @@ import fs from "node:fs";
 import type { Report, RRow, RSection } from "./report";
 import fieldsJson from "./template-fields.json";
 import { bmi, bmiCategory } from "./interpret";
+import { plainCulture, adviceIfAny } from "./doctor-text";
 
 type Field = { id: string; rect: number[]; x: number; base: number; size: number; align: "left" | "center" | "right"; maxW: number; lines?: number; leading?: number; bx?: number; baseMax?: number; bullet?: boolean; image?: boolean };
 const FIELDS = fieldsJson as unknown as Record<string, { fields: Field[] }>;
@@ -33,15 +34,6 @@ const san = (t: string): string => t.replace(/³/g, "^3").replace(/⁶/g, "^6").
 export type Put = { id: string; text: string | null; bold?: boolean; color?: string; image?: Buffer };
 export type TemplatePage = { page: string; puts: Put[]; draft?: boolean };
 /** Pictures attached to the results (chest x-ray / ECG), already read from disk (PNG or JPEG). */
-/** A section's advice is printed only when it says something — the stock "all normal" line would just repeat the result (owner 2026-12-14: "ซ้ำเกิน"). */
-/** The lab's long English culture sentence shrank to a tiny font on one line (owner 2026-12-14: "ให้ขนาดฟอนท์เท่ากัน"): keep the Thai meaning only. */
-const plainCulture = (t: string | null | undefined): string | null => {
-  if (!t) return null;
-  const th = t.match(/\((ไม่พบเชื้อก่อโรค[^)]*)\)/);
-  return th ? th[1] : t;
-};
-const adviceIfAny = (rec: string | null | undefined) => (rec && !/^ผลอยู่ในเกณฑ์ปกติ ดูแลสุขภาพต่อเนื่อง/.test(rec.trim()) ? rec : null);
-
 export type TemplateImages = { cxr?: Buffer | null; ecg?: Buffer | null };
 
 const abnormal = (c: { flag: string | null } | null | undefined) => !!(c && c.flag && c.flag !== "normal" && c.flag !== "info");
