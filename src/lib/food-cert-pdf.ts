@@ -5,13 +5,14 @@ import PDFDocument from "pdfkit";
 import { PDFDocument as PdfLib, PDFName } from "pdf-lib";
 import path from "node:path";
 import fs from "node:fs";
-import { certNo, dateParts, thaiDigits, validUntil, longThaiDate, type Cert } from "./food-cert";
+import { certNo, dateParts, validUntil, longThaiDate, type Cert } from "./food-cert";
 
 const ROOT = process.cwd();
 const F_REG = path.join(ROOT, "public", "fonts", "THSarabunNew-Regular.ttf");
 const F_BOLD = path.join(ROOT, "public", "fonts", "THSarabunNew-Bold.ttf");
+const LOGO = path.join(ROOT, "public", "health-report", "logo-athome.png");
 const TEMPLATE = path.join(ROOT, "public", "forms", "sn11-template.pdf");
-const INK = "#0b1b4d", BLUE = "#1d4ed8";
+const INK = "#000000";
 const SEG = new Intl.Segmenter("th", { granularity: "word" });
 const THAI = /[฀-๿]/;
 /** Thai has no spaces between words: break lines at word boundaries (Intl segmentation) by measuring the text ourselves. */
@@ -73,11 +74,11 @@ function overlay(c: Cert): Promise<Buffer> {
           else fill(name, B.facility);
         }
       }
-      fill(thaiDigits(ip.d), B.day); fill(ip.month, B.month); fill(thaiDigits(ip.y), B.year);
-      fill(c.doctor_name, B.doctor); fill(thaiDigits(c.doctor_license), B.license);
+      fill(String(ip.d), B.day); fill(ip.month, B.month); fill(String(ip.y), B.year);
+      fill(c.doctor_name, B.doctor); fill(String(c.doctor_license), B.license);
       fill(c.doctor_position, B.position); fill(c.facility_name, B.atFacility);
-      fill(c.person_name, B.person); fill(c.person_age != null ? thaiDigits(c.person_age) : "", B.age);
-      fill(thaiDigits(ep.d), B.eDay); fill(ep.month, B.eMonth); fill(thaiDigits(ep.y), B.eYear);
+      fill(c.person_name, B.person); fill(c.person_age != null ? String(c.person_age) : "", B.age);
+      fill(String(ep.d), B.eDay); fill(ep.month, B.eMonth); fill(String(ep.y), B.eYear);
       fill(c.other_disease, B.other);
 
       // the doctor's opinion across the ruled lines of the form (a long one shrinks a little rather than overflow)
@@ -95,25 +96,12 @@ function overlay(c: Cert): Promise<Buffer> {
       }
       { const nm = `(${c.doctor_name})`; put(nm, (sx0 + sx1) / 2 - wOf(nm) / 2, sTop + 16); }
 
-      // clinic stamp (round, blue, a little tilted): name · licence · address — note (๑) of the form
-      const cx = 468, cy = 662, R = 62;
-      doc.save(); doc.translate(cx, cy); doc.rotate(-9); doc.opacity(0.82);
-      doc.lineWidth(2).strokeColor(BLUE).circle(0, 0, R).stroke(); doc.lineWidth(0.8).circle(0, 0, R - 5).stroke();
-      const st = (s: string, yy: number, sz: number, bold = false): number => {
-        doc.font(bold ? "th-b" : "th").fontSize(sz).fillColor(BLUE);
-        let y2 = yy;
-        for (const ln of wrapThai((t) => doc.widthOfString(t), s, 2 * R - 34)) { doc.text(ln, -R + 17, y2, { width: 2 * R - 34, align: "center", lineBreak: false }); y2 += sz * 0.95; }
-        return y2;
-      };
-      let sy = -R + 16;
-      sy = st(c.facility_name, sy, 9.5, true) + 1;
-      if (c.facility_license) sy = st(`ใบอนุญาตเลขที่ ${thaiDigits(c.facility_license)}`, sy, 9.5) + 1;
-      if (c.facility_address) st(c.facility_address, sy, 8.5);
-      doc.restore();
+      // the clinic's logo stands in for the stamp (note (๑) of the form), under the signature
+      try { if (fs.existsSync(LOGO)) doc.image(LOGO, 392, 596, { fit: [128, 56], align: "center" }); } catch { /* the logo is decoration */ }
 
       // certificate number and expiry, small, in the bottom margin (outside the form itself)
       doc.font("th").fontSize(11).fillColor(c.voided_at ? "#b91c1c" : "#6b7280")
-        .text(`เลขที่ใบรับรอง ${certNo(c.id)}${c.voided_at ? " · ยกเลิกแล้ว" : ""} · ใช้ได้ถึงวันที่ ${thaiDigits(longThaiDate(validUntil(c.exam_date)))}`, 72, 800, { lineBreak: false });
+        .text(`เลขที่ใบรับรอง ${certNo(c.id)}${c.voided_at ? " · ยกเลิกแล้ว" : ""} · ใช้ได้ถึงวันที่ ${longThaiDate(validUntil(c.exam_date))}`, 72, 800, { lineBreak: false });
       if (c.voided_at) { doc.save().rotate(-30, { origin: [298, 420] }).font("th-b").fontSize(70).fillColor("#b91c1c").opacity(0.16).text("ยกเลิก", 0, 380, { width: 595, align: "center" }).restore(); }
       doc.end();
     } catch (e) { reject(e); }
