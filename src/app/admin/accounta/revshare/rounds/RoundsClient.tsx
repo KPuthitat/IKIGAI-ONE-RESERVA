@@ -428,17 +428,26 @@ export default function RoundsClient({
   return (
     <div className="space-y-4">
       {ConfirmDialog}
-      {err && <p className="text-sm text-rose-600">{err}</p>}
+      {err && <p role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">{err}</p>}
 
       <div className="flex items-center justify-center gap-3">
-        <button type="button" onClick={() => shift(-1)} disabled={busy} className="rounded-md border border-slate-300 px-3 py-1 text-sm hover:bg-slate-50">←</button>
-        <span className="text-sm font-bold text-slate-700">{TH_MONTHS_FULL[month]} พ.ศ. {year + 543}</span>
-        <button type="button" onClick={() => shift(1)} disabled={busy} className="rounded-md border border-slate-300 px-3 py-1 text-sm hover:bg-slate-50">→</button>
+        <button type="button" onClick={() => shift(-1)} disabled={busy} aria-label="เดือนก่อนหน้า" className="btn-sm !min-h-[40px] !px-4">←</button>
+        <span className="min-w-[10rem] text-center text-base font-bold text-slate-800">{TH_MONTHS_FULL[month]} พ.ศ. {year + 543}</span>
+        <button type="button" onClick={() => shift(1)} disabled={busy} aria-label="เดือนถัดไป" className="btn-sm !min-h-[40px] !px-4">→</button>
       </div>
 
-      <div className="card text-[11px] text-slate-500">
-        จังหวะการทำงาน: <b className="text-slate-700">นำเข้าไฟล์ยอดขายประจำวัน</b> → ระบบรวม <b className="text-slate-700">ยอดโอนรายสัปดาห์</b> (จ–อา) ให้อัตโนมัติ → <b className="text-slate-700">สรุปยอด / สร้างใบวางบิล</b> ที่หน้าสรุปยอด
-      </div>
+      <ol className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        {[
+          ["1", "นำเข้าไฟล์ยอดขายประจำวัน", "หนึ่งวันต่อหนึ่งไฟล์"],
+          ["2", "ยอดโอนรายสัปดาห์", "ระบบรวมจันทร์–อาทิตย์ให้อัตโนมัติ"],
+          ["3", "สรุปยอด / สร้างใบวางบิล", "ที่หน้าสรุปยอด"]
+        ].map(([n, h, d]) => (
+          <li key={n} className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand/10 text-sm font-bold text-brand">{n}</span>
+            <span><span className="block text-sm font-semibold text-slate-800">{h}</span><span className="block text-xs text-slate-500">{d}</span></span>
+          </li>
+        ))}
+      </ol>
 
       <div className="card space-y-3">
         <DropZone kind="daily" busy={busy} onFile={onFile} onDropFile={handleFile} title="นำเข้าไฟล์ยอดขายประจำวัน"
@@ -446,11 +455,11 @@ export default function RoundsClient({
         <div className="flex flex-wrap items-center gap-2">
         <span className="flex-1" />
         <button type="button" onClick={openXfer}
-          className="rounded-md border border-brand text-brand px-4 py-2 text-sm font-bold hover:bg-brand/5">
+          className="btn-sm !min-h-[44px] !px-5 !text-sm !border-brand !text-brand">
           สร้างรอบโอนเอง
         </button>
         <Link href={`/admin/accounta/revshare/settlement?partner=${partner.id}&year=${year}&month=${month}`}
-          className="rounded-full bg-brand text-white px-4 py-2 text-sm font-bold hover:opacity-90">
+          className="btn-primary !min-h-[44px] !px-5 !text-sm">
           สรุปยอด / สร้างใบวางบิล →
         </Link>
         </div>
@@ -464,7 +473,7 @@ export default function RoundsClient({
             <button type="button" onClick={() => { setPreview(null); setRecon(null); }} className="text-xs text-slate-400 hover:text-slate-700">✕ ยกเลิก</button>
           </div>
           {posMultiDay && <p className="text-[11px] text-amber-700">ไฟล์นี้ครอบหลายวัน ({preview.label}) — จะบันทึกเป็นรายการเดียว ถ้าต้องการรายวันให้ส่งออกจาก POS แบบ 1 วัน/ไฟล์</p>}
-          <div className="flex items-center justify-between gap-2 flex-wrap rounded-md bg-slate-50 px-3 py-2">
+          <div className="flex items-center justify-between gap-2 flex-wrap rounded-xl bg-slate-50 px-3 py-2">
             <span className="text-[11px] text-slate-500">
               {catsLocked
                 ? "ระบบเลือกหมวดตามที่ตั้งค่าไว้ให้แล้ว — กดปลดล็อกด้วย PIN ถ้าต้องการแก้ไขการเลือก"
@@ -604,23 +613,23 @@ export default function RoundsClient({
                         <td className="text-right whitespace-nowrap">
                           {isLocked(r) && editingId !== r.id && (
                             <button type="button" onClick={() => unlockEdit(r)} disabled={busy}
-                              className="text-[11px] text-slate-500 hover:text-brand hover:underline mr-3" title="ปลดล็อกเพื่อแก้ยอด (ต้องใส่ PIN)">แก้ไข</button>
+                              className="btn-sm is-ghost !min-h-[30px] !px-2.5 !text-[12px]" title="ปลดล็อกเพื่อแก้ยอด (ต้องใส่ PIN)">แก้ไข</button>
                           )}
                           {partner.line_group_id && (
                             <button type="button" onClick={() => setSendModal({
                               key: `d:${r.period_start}`, heading: "ส่งสรุปยอดขายประจำวัน",
                               preview: <DailyCardPreview shop={shop} sellerName={sellerName} dateLabel={roundLabel(r.period_start, r.period_start)} sales={r.sales_amount} vatRate={vatRate} salesIncludesVat={salesBaseIncludesVat(partner.sales_base)} billCount={r.bill_count} partnerId={partner.id} date={r.period_start} />,
                               body: { kind: "daily", date: r.period_start }
-                            })} className="text-[11px] text-emerald-600 hover:underline mr-3">
+                            })} className="btn-sm is-ok !min-h-[30px] !px-2.5 !text-[12px]">
                               {sentKey === `d:${r.period_start}` || r.sent_at ? "✓ ส่งแล้ว" : "ส่งยอดวันนี้"}
                             </button>
                           )}
-                          <button type="button" onClick={() => del(r)} disabled={busy} className="text-[11px] text-rose-500 hover:underline">ลบ</button>
+                          <button type="button" onClick={() => del(r)} disabled={busy} className="btn-sm is-ghost !min-h-[30px] !px-2.5 !text-[12px] !text-rose-600">ลบ</button>
                         </td>
                       </tr>
                     ))}
-                    <tr className="bg-slate-50 border-b border-slate-200">
-                      <td className="text-[11px] font-bold text-slate-600">
+                    <tr className="bg-brand/5 border-b border-slate-200">
+                      <td className="text-xs font-bold text-slate-700">
                         ยอดโอนสัปดาห์ {w.label}
                         {w.catchup > 0 && <div className="text-[10px] font-normal text-amber-700">รวมยอดตกสำรวจ ฿{fmtMoney(w.catchup)} (บรรทัดแยก)</div>}
                       </td>
@@ -653,7 +662,7 @@ export default function RoundsClient({
                   </Fragment>
                 ))}
               </tbody>
-              <tfoot><tr className="border-t-2 border-slate-300 font-bold">
+              <tfoot><tr className="border-t-2 border-slate-200 bg-slate-50 font-bold">
                 <td className="text-slate-700">รวมทั้งเดือน</td>
                 <td className="text-right font-mono">฿{fmtMoney(totalSales + catchupTotal)}</td>
                 <td className="text-right tabular-nums text-xs text-sky-700 whitespace-nowrap">{shopShare.cumulative ? `${shopShare.cumulative.pct.toFixed(2)}%` : "—"}</td>
@@ -667,7 +676,7 @@ export default function RoundsClient({
           // (owner 2026-07-27). ทำตาม sales_base ของคู่ค้า (nett = ถอด VAT ออก).
           const v = salesVat(totalSales + catchupTotal, vatRate, salesBaseIncludesVat(partner.sales_base));
           return (
-            <div className="mt-3 ml-auto max-w-xs rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm space-y-1">
+            <div className="mt-3 ml-auto max-w-xs rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm space-y-1">
               {catchupTotal > 0 && <div className="flex justify-between text-[11px] text-amber-700"><span>รวมยอดตกสำรวจ</span><span className="font-mono">฿{fmtMoney(catchupTotal)}</span></div>}
               <div className="flex justify-between"><span className="text-slate-500">ยอดก่อนภาษี</span><span className="font-mono">฿{fmtMoney(v.base)}</span></div>
               <div className="flex justify-between"><span className="text-slate-500">ภาษีมูลค่าเพิ่ม {Math.round(vatRate * 100)}%</span><span className="font-mono">฿{fmtMoney(v.vat)}</span></div>
@@ -676,7 +685,7 @@ export default function RoundsClient({
           );
         })()}
         {(shopShare.cumulative || shopShare.forecast) && (
-          <section className="mt-4 rounded-xl border border-sky-200 bg-white p-4 space-y-3" aria-label="สัดส่วนยอดขายต่อยอดขายร้าน">
+          <section className="mt-4 rounded-2xl border border-sky-200 bg-white p-4 space-y-3" aria-label="สัดส่วนยอดขายต่อยอดขายร้าน">
             <div>
               <h3 className="font-bold text-slate-800">สัดส่วนยอดขายของ {shop} ต่อยอดขายทั้งร้าน</h3>
               <p className="text-xs text-slate-500 mt-0.5">{sellerName} · {TH_MONTHS_FULL[month]} พ.ศ. {year + 543}</p>
@@ -687,7 +696,7 @@ export default function RoundsClient({
                 shopShare.cumulative && { k: "c", label: `สะสมทั้งเดือน (${shopShare.cumulative.days} วัน)`, pct: shopShare.cumulative.pct, sub: `฿${fmtMoney(shopShare.cumulative.partner)} จากยอดร้าน ฿${fmtMoney(shopShare.cumulative.shop)}` },
                 shopShare.forecast && { k: "f", label: "คาดการณ์ทั้งเดือน (ประมาณการ)", pct: shopShare.forecast.pct, sub: `฿${fmtMoney(shopShare.forecast.partner)} จากยอดร้าน ฿${fmtMoney(shopShare.forecast.shop)}` }
               ].filter((x): x is { k: string; label: string; pct: number; sub: string } => !!x).map((x) => (
-                <div key={x.k} className="rounded-lg bg-sky-50/60 border border-sky-100 px-2 py-2.5">
+                <div key={x.k} className="rounded-xl bg-sky-50/60 border border-sky-100 px-2 py-2.5">
                   <dt className="text-[11px] text-slate-500">{x.label}</dt>
                   <dd className="text-xl font-bold text-sky-700 tabular-nums">{x.pct.toFixed(2)}%</dd>
                   <dd className="text-[10px] text-slate-400">{x.sub}</dd>
@@ -708,12 +717,12 @@ export default function RoundsClient({
           const actualPct = f.total > 0 ? Math.round((f.actual / f.total) * 100) : 0;
           const perDay = f.remainingDays > 0 ? f.remainingEstimate / f.remainingDays : 0;
           return (
-            <section className="mt-4 rounded-xl border border-sky-200 bg-sky-50/50 p-4 space-y-3" aria-label="ประมาณการยอดขายรวมทั้งเดือน">
+            <section className="mt-4 rounded-2xl border border-sky-200 bg-sky-50/50 p-4 space-y-3" aria-label="ประมาณการยอดขายรวมทั้งเดือน">
               <div className="flex items-start justify-between gap-3 flex-wrap">
                 <div>
                   <div className="flex items-center gap-2">
                     <h3 className="font-bold text-slate-800">ประมาณการยอดขายรวมทั้งเดือน</h3>
-                    <span className="rounded-full bg-sky-100 text-sky-700 text-[10px] font-semibold px-2 py-0.5">ประมาณการ</span>
+                    <span className="pill pill-sky">ประมาณการ</span>
                   </div>
                   <p className="text-xs text-slate-500 mt-0.5">{TH_MONTHS_FULL[month]} พ.ศ. {year + 543}</p>
                 </div>
@@ -740,15 +749,15 @@ export default function RoundsClient({
               </div>
 
               <dl className="grid grid-cols-3 gap-2 text-center">
-                <div className="rounded-lg bg-white/70 border border-sky-100 px-2 py-2">
+                <div className="rounded-xl bg-white/70 border border-sky-100 px-2 py-2">
                   <dt className="text-[11px] text-slate-500">นำเข้าข้อมูลแล้ว</dt>
                   <dd className="text-sm font-semibold text-slate-800">{f.actualDays} วัน</dd>
                 </div>
-                <div className="rounded-lg bg-white/70 border border-sky-100 px-2 py-2">
+                <div className="rounded-xl bg-white/70 border border-sky-100 px-2 py-2">
                   <dt className="text-[11px] text-slate-500">วันทำการที่เหลือ</dt>
                   <dd className="text-sm font-semibold text-slate-800">{f.remainingDays} วัน</dd>
                 </div>
-                <div className="rounded-lg bg-white/70 border border-sky-100 px-2 py-2">
+                <div className="rounded-xl bg-white/70 border border-sky-100 px-2 py-2">
                   <dt className="text-[11px] text-slate-500">เฉลี่ยต่อวันทำการ (ประมาณการ)</dt>
                   <dd className="text-sm font-semibold text-slate-800 font-mono">฿{fmtMoney(perDay)}</dd>
                 </div>
@@ -792,7 +801,7 @@ export default function RoundsClient({
             <p className="text-[11px] text-slate-500 mt-0.5">ยอดขายที่ตกหล่น ไม่ได้นำเข้าตามวัน พบทีหลัง — บันทึกแยกจากยอดรายวัน <b>ไม่แก้รอบที่ผ่านมาแล้ว</b> นับรวมในช่วงที่บันทึก (ยอดโอนสัปดาห์นี้ และส่วนแบ่ง/ขั้นบันไดของเดือนนี้) และขึ้นเป็นบรรทัดแยกในการ์ดโอน</p>
           </div>
           <div className="flex gap-2 flex-wrap">
-            <button type="button" className="btn-secondary text-sm" onClick={() => setCuOpen((o) => !o)}>{cuOpen ? "ปิดแบบกรอก" : "กรอกยอดตกสำรวจเอง"}</button>
+            <button type="button" className="btn-sm" onClick={() => setCuOpen((o) => !o)}>{cuOpen ? "ปิดแบบกรอก" : "กรอกยอดตกสำรวจเอง"}</button>
           </div>
         </div>
         <DropZone kind="catchup" busy={busy} onFile={onFile} onDropFile={handleFile} title="นำเข้าไฟล์ยอดตกสำรวจ" hint={<>ไฟล์ที่ครอบหลายวันบันทึกเป็นรายการเดียว · .xlsx / .xls</>} />
@@ -857,11 +866,11 @@ export default function RoundsClient({
                             salesLabel={c.sales_from ? roundLabel(c.sales_from, c.sales_to ?? c.sales_from) : "ไม่ระบุ"} recordedLabel={roundLabel(c.counted_date, c.counted_date)}
                             categories={cuCats(c) || undefined} note={c.note} />,
                           body: { kind: "catchup", catchup_id: c.id }
-                        })} className="text-[11px] text-emerald-600 hover:underline mr-3">
+                        })} className="btn-sm is-ok !min-h-[30px] !px-2.5 !text-[12px]">
                           {sentKey === `c:${c.id}` || c.reported_at ? "✓ ส่งรายงานแล้ว" : "ส่งรายงาน"}
                         </button>
                       )}
-                      {!c.sent_at && <button type="button" onClick={() => delCatchup(c)} disabled={busy} className="text-[11px] text-rose-500 hover:underline">ลบ</button>}
+                      {!c.sent_at && <button type="button" onClick={() => delCatchup(c)} disabled={busy} className="btn-sm is-ghost !min-h-[30px] !px-2.5 !text-[12px] !text-rose-600">ลบ</button>}
                     </td>
                   </tr>
                 ))}
