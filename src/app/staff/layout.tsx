@@ -27,6 +27,7 @@ import ModuleVisitTracker from "../components/ModuleVisitTracker";
 import { currentImpersonationContext } from "@/lib/impersonation";
 import { nameWithPrefix } from "@/lib/name";
 import { pendingAckCount } from "@/lib/policy-notices";
+import { pendingCount as pendingSurveys } from "@/lib/surveys";
 import Link from "next/link";
 import Mascot from "../components/Mascot";
 import { getMyEnrollment, type MjActor } from "@/lib/mounjaro-db";
@@ -94,6 +95,7 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
   // admin can jump across console pages; INVENTA stays under /staff (its home).
   const adminView = isAdminUser && isAdminUnlocked(user);
   const pendingPolicy = pendingAckCount(user.id);
+  const pendingSurvey = pendingSurveys(user.id);
   const modBase = adminView ? "/admin" : "/staff";
 
   // Branch-gate (owner 2026-06-11): block opening a module until a branch is
@@ -155,6 +157,7 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
         { href: "/staff/persona/profile", label: t(lang, "staff.persona.nav.profile") },
         { href: "/staff/persona/orgchart", label: "ผังองค์กร" },
         { href: "/staff/persona/policy-notices", label: "ประกาศนโยบาย" },
+        { href: "/staff/persona/surveys", label: "แบบสำรวจ" },
         { href: "/staff/persona/payslip", label: "สลิปเงินเดือน" },
         { href: "/staff/persona/food-cert", label: "ใบรับรองแพทย์ผู้สัมผัสอาหาร (สณ.๑๑)" },
         { href: "/staff/persona/discipline", label: t(lang, "staff.persona.nav.discipline") },
@@ -311,6 +314,15 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
           <Mascot pose="notes" size={36} className="flex-shrink-0" />
           <span className="flex-1 min-w-0 truncate">มีประกาศนโยบาย {pendingPolicy} เรื่องรอท่านกดรับทราบ</span>
           <span className="font-bold underline flex-shrink-0">อ่านและรับทราบ</span>
+        </Link>
+      )}
+
+      {/* Surveys นกฮูก is asking this employee (owner 2026-12-16). */}
+      {pendingSurvey > 0 && (
+        <Link href="/staff/persona/surveys" className="flex items-center gap-2 bg-sky-50 border-b border-sky-200 px-4 py-1.5 text-sm text-sky-900">
+          <Mascot pose="notes" size={36} className="flex-shrink-0" />
+          <span className="flex-1 min-w-0 truncate">มีแบบสำรวจ {pendingSurvey} เรื่องรอท่านตอบ</span>
+          <span className="font-bold underline flex-shrink-0">ตอบแบบสำรวจ</span>
         </Link>
       )}
 

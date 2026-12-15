@@ -21,6 +21,7 @@
     "test:purchase-trend": "node --import tsx scripts/test-purchase-trend.ts",
     "test:recruita-offer": "node --import tsx scripts/test-recruita-offer.ts",
     "test:policy-notices": "node --import tsx scripts/test-policy-notices.ts",
+    "test:surveys": "node --import tsx scripts/test-surveys.ts",
     "test:svc-meeting-review": "node --import tsx scripts/test-svc-meeting-review.ts",
     "test:ot-budget": "node --import tsx scripts/test-ot-budget.ts",
     "test:break-skip": "node --import tsx scripts/test-break-skip-backdate.ts",

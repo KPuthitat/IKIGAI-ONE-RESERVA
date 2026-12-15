@@ -901,6 +901,43 @@ function runMigrations(db: Database.Database): void {
       sent_at TEXT NOT NULL DEFAULT (datetime('now')),
       PRIMARY KEY (kind, ref_id, day)
     );
+    -- นกฮูกสำรวจ (owner 2026-12-16): an admin asks the staff a few questions (e.g. who joins the New Year party); everyone answers once and may change until it closes
+    CREATE TABLE IF NOT EXISTS surveys (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','closed')),
+      anonymous INTEGER NOT NULL DEFAULT 0,
+      branch_id INTEGER REFERENCES branches(id),      -- NULL = every branch
+      closes_on TEXT,                                 -- 'YYYY-MM-DD' (BKK), last day to answer; NULL = until closed by hand
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL,
+      closed_at TEXT
+    );
+    CREATE TABLE IF NOT EXISTS survey_questions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      survey_id INTEGER NOT NULL REFERENCES surveys(id) ON DELETE CASCADE,
+      position INTEGER NOT NULL,
+      kind TEXT NOT NULL CHECK (kind IN ('single','multi','count','text')),
+      label TEXT NOT NULL,
+      options TEXT NOT NULL DEFAULT '[]',             -- JSON array of choices (single / multi)
+      max_count INTEGER NOT NULL DEFAULT 5,           -- count: the most people one answer may bring
+      required INTEGER NOT NULL DEFAULT 1
+    );
+    CREATE INDEX IF NOT EXISTS idx_survey_questions_survey ON survey_questions(survey_id, position);
+    CREATE TABLE IF NOT EXISTS survey_answers (
+      question_id INTEGER NOT NULL REFERENCES survey_questions(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      value TEXT NOT NULL,                            -- JSON: string | string[] | number
+      answered_at TEXT NOT NULL,
+      PRIMARY KEY (question_id, user_id)
+    );
+    CREATE TABLE IF NOT EXISTS survey_responses (
+      survey_id INTEGER NOT NULL REFERENCES surveys(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      answered_at TEXT NOT NULL,
+      PRIMARY KEY (survey_id, user_id)
+    );
   `);
 
   // break_skip_requests (owner 2026-09-13) — a staffer who does NOT want to take

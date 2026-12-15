@@ -1,0 +1,186 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { apiUrl } from "@/lib/url";
+import EmptyState from "@/app/components/EmptyState";
+import Mascot from "@/app/components/Mascot";
+import type { AdminSurveyRow, QuestionKind, SurveyResults } from "@/lib/surveys";
+
+type Draft = { kind: QuestionKind; label: string; optionsText: string; maxCount: number; required: boolean };
+type Branch = { id: number; name: string };
+
+const KINDS: Array<{ k: QuestionKind; label: string }> = [
+  { k: "single", label: "เลือกข้อเดียว" }, { k: "multi", label: "เลือกได้หลายข้อ" }, { k: "count", label: "จำนวนคน" }, { k: "text", label: "พิมพ์ความเห็น" }
+];
+const blank = (): Draft => ({ kind: "single", label: "", optionsText: "", maxCount: 5, required: true });
+const PARTY: Draft[] = [
+  { kind: "single", label: "ท่านจะไปร่วมงานหรือไม่", optionsText: "ไปร่วมงาน\nไม่ไป\nยังไม่แน่ใจ", maxCount: 5, required: true },
+  { kind: "count", label: "จำนวนผู้ร่วมงานทั้งหมด (รวมตัวท่านและผู้ที่พามา)", optionsText: "", maxCount: 5, required: false },
+  { kind: "text", label: "ข้อเสนอแนะหรือสิ่งที่ต้องการแจ้ง", optionsText: "", maxCount: 5, required: false }
+];
+const field = "input w-full";
+const lbl = "mb-1.5 block text-[13px] font-semibold text-slate-600";
+const dmy = (d: string) => d.split("-").reverse().join("/");
+
+export default function Client() {
+  const [rows, setRows] = useState<AdminSurveyRow[] | null>(null);
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [view, setView] = useState<number | null>(null);
+  const [res, setRes] = useState<{ results: SurveyResults; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  // the form
+  const [title, setTitle] = useState(""); const [desc, setDesc] = useState(""); const [anon, setAnon] = useState(false);
+  const [branchId, setBranchId] = useState(""); const [closesOn, setClosesOn] = useState("");
+  const [qs, setQs] = useState<Draft[]>([blank()]);
+
+  const load = useCallback(async () => {
+    const r = await fetch(apiUrl("/api/admin/persona/surveys"), { cache: "no-store" }); const j = await r.json().catch(() => ({}));
+    if (j?.ok) { setRows(j.surveys); setBranches(j.branches); } else setRows([]);
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  const openResults = useCallback(async (id: number) => {
+    setView(id); setRes(null);
+    const r = await fetch(apiUrl(`/api/admin/persona/surveys/${id}`), { cache: "no-store" }); const j = await r.json().catch(() => ({}));
+    if (j?.ok) setRes({ results: j.results, text: j.text }); else setMsg({ ok: false, text: j?.message ?? "เปิดผลไม่สำเร็จ" });
+  }, []);
+
+  async function create() {
+    setBusy(true); setMsg(null);
+    const body = {
+      title, description: desc, anonymous: anon, branch_id: branchId ? Number(branchId) : null, closes_on: closesOn || null,
+      questions: qs.map((q) => ({ kind: q.kind, label: q.label, options: q.kind === "single" || q.kind === "multi" ? q.optionsText.split("\n").map((s) => s.trim()).filter(Boolean) : undefined, max_count: q.kind === "count" ? q.maxCount : undefined, required: q.required }))
+    };
+    const r = await fetch(apiUrl("/api/admin/persona/surveys"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({})); setBusy(false);
+    if (r.ok && j?.ok) {
+      setMsg({ ok: true, text: "สร้างแบบสำรวจแล้ว พนักงานเห็นที่แถบแจ้งเตือนและเมนูแบบสำรวจ" });
+      setCreating(false); setTitle(""); setDesc(""); setAnon(false); setBranchId(""); setClosesOn(""); setQs([blank()]); await load();
+    } else setMsg({ ok: false, text: j?.message ?? "สร้างไม่สำเร็จ" });
+  }
+  async function act(id: number, action: "close" | "reopen") {
+    const r = await fetch(apiUrl(`/api/admin/persona/surveys/${id}`), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) });
+    const j = await r.json().catch(() => ({}));
+    setMsg(r.ok ? { ok: true, text: action === "close" ? "ปิดรับคำตอบแล้ว" : "เปิดรับคำตอบอีกครั้งแล้ว" } : { ok: false, text: j?.message ?? "ทำรายการไม่สำเร็จ" });
+    await load(); if (view === id) await openResults(id);
+  }
+  const upd = (i: number, p: Partial<Draft>) => setQs((a) => a.map((q, k) => (k === i ? { ...q, ...p } : q)));
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <Mascot pose="notes" size={64} className="flex-shrink-0" />
+          <div>
+            <h1 className="text-xl font-bold text-slate-800">แบบสำรวจ</h1>
+            <p className="text-sm text-slate-500">ถามพนักงาน เช่น ใครไปร่วมงานเลี้ยงปีใหม่ แล้วดูสรุปผลได้ที่นี่</p>
+          </div>
+        </div>
+        {!creating && <button type="button" className="btn-primary !rounded-2xl" onClick={() => { setCreating(true); setMsg(null); }}>สร้างแบบสำรวจ</button>}
+      </div>
+
+      {msg && <div role="status" className={`rounded-2xl px-4 py-3 text-sm ${msg.ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800"}`}>{msg.text}</div>}
+
+      {creating && (
+        <section className="card space-y-5 !rounded-3xl">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-bold text-slate-800">แบบสำรวจใหม่</h2>
+            <button type="button" className="btn-sm is-ghost" onClick={() => { setTitle("งานเลี้ยงปีใหม่"); setDesc("ขอทราบจำนวนผู้ร่วมงานเพื่อเตรียมสถานที่และอาหาร"); setQs(PARTY.map((q) => ({ ...q }))); }}>ใช้แบบฟอร์มงานเลี้ยง</button>
+          </div>
+          <div><label className={lbl} htmlFor="sv-title">ชื่อแบบสำรวจ</label><input id="sv-title" className={field} maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="เช่น งานเลี้ยงปีใหม่ 2570" /></div>
+          <div><label className={lbl} htmlFor="sv-desc">รายละเอียด (ไม่บังคับ)</label><textarea id="sv-desc" className={field} rows={2} maxLength={1000} value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="วัน เวลา สถานที่ หรือข้อความถึงพนักงาน" /></div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div><label className={lbl} htmlFor="sv-branch">ผู้ตอบ</label>
+              <select id="sv-branch" className={field} value={branchId} onChange={(e) => setBranchId(e.target.value)}><option value="">พนักงานทุกสาขา</option>{branches.map((b) => <option key={b.id} value={b.id}>เฉพาะสาขา {b.name}</option>)}</select></div>
+            <div><label className={lbl} htmlFor="sv-close">ตอบได้ถึงวันที่ (ไม่บังคับ)</label><input id="sv-close" type="date" className={field} value={closesOn} onChange={(e) => setClosesOn(e.target.value)} /></div>
+          </div>
+          <label className="flex min-h-[48px] cursor-pointer items-start gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3">
+            <input type="checkbox" className="mt-0.5 h-5 w-5 accent-teal-600" checked={anon} onChange={(e) => setAnon(e.target.checked)} />
+            <span className="text-sm"><b className="text-slate-800">ไม่แสดงชื่อผู้ตอบ</b><br /><span className="text-slate-500">ผู้ดูแลระบบเห็นเฉพาะผลรวม เหมาะกับเรื่องความพึงพอใจ ถ้าต้องรู้ว่าใครไปงานเลี้ยง อย่าเลือกข้อนี้</span></span>
+          </label>
+
+          <div className="space-y-3">
+            <h3 className="text-[15px] font-bold text-slate-800">คำถาม</h3>
+            {qs.map((q, i) => (
+              <div key={i} className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
+                <div className="flex items-center justify-between gap-2"><span className="text-sm font-bold text-slate-700">คำถามที่ {i + 1}</span>
+                  {qs.length > 1 && <button type="button" className="btn-sm is-ghost" onClick={() => setQs((a) => a.filter((_, k) => k !== i))}>ลบคำถาม</button>}</div>
+                <div className="grid gap-3 sm:grid-cols-[180px_1fr]">
+                  <div><label className={lbl}>รูปแบบ</label><select className={field} value={q.kind} onChange={(e) => upd(i, { kind: e.target.value as QuestionKind })}>{KINDS.map((k) => <option key={k.k} value={k.k}>{k.label}</option>)}</select></div>
+                  <div><label className={lbl}>คำถาม</label><input className={field} maxLength={200} value={q.label} onChange={(e) => upd(i, { label: e.target.value })} placeholder="เช่น ท่านจะไปร่วมงานหรือไม่" /></div>
+                </div>
+                {(q.kind === "single" || q.kind === "multi") && <div><label className={lbl}>ตัวเลือก (บรรทัดละ 1 ข้อ อย่างน้อย 2 ข้อ)</label><textarea className={field} rows={4} value={q.optionsText} onChange={(e) => upd(i, { optionsText: e.target.value })} placeholder={"ไปร่วมงาน\nไม่ไป\nยังไม่แน่ใจ"} /></div>}
+                {q.kind === "count" && <div><label className={lbl}>ตอบได้สูงสุดกี่คน</label><input type="number" min={1} max={20} className={`${field} sm:max-w-[160px]`} value={q.maxCount} onChange={(e) => upd(i, { maxCount: Math.min(20, Math.max(1, Number(e.target.value) || 1)) })} /></div>}
+                <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm text-slate-700"><input type="checkbox" className="h-5 w-5 accent-teal-600" checked={q.required} onChange={(e) => upd(i, { required: e.target.checked })} />ต้องตอบข้อนี้</label>
+              </div>
+            ))}
+            {qs.length < 12 && <button type="button" className="btn-secondary !rounded-2xl" onClick={() => setQs((a) => [...a, blank()])}>เพิ่มคำถาม</button>}
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn-primary min-h-[48px] !rounded-2xl sm:min-w-[200px]" disabled={busy} onClick={create}>{busy ? "กำลังสร้าง…" : "สร้างและเปิดรับคำตอบ"}</button>
+            <button type="button" className="btn-secondary min-h-[48px] !rounded-2xl" onClick={() => setCreating(false)}>ยกเลิก</button>
+          </div>
+        </section>
+      )}
+
+      {rows && rows.length === 0 && !creating && <EmptyState>ยังไม่มีแบบสำรวจ กด “สร้างแบบสำรวจ” เพื่อเริ่ม</EmptyState>}
+      {rows?.map((s) => (
+        <section key={s.id} className="card space-y-3 !rounded-3xl">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0">
+              <h2 className="text-lg font-bold text-slate-800">{s.title}</h2>
+              <p className="text-xs text-slate-500">{s.branchName ? `เฉพาะสาขา ${s.branchName}` : "พนักงานทุกสาขา"} · {s.questionCount} คำถาม{s.anonymous ? " · ไม่แสดงชื่อผู้ตอบ" : ""}{s.closesOn ? ` · ตอบได้ถึง ${dmy(s.closesOn)}` : ""}</p>
+            </div>
+            {s.open ? <span className="pill pill-emerald">เปิดรับคำตอบ</span> : <span className="pill pill-slate">ปิดแล้ว</span>}
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-teal-500" style={{ width: `${s.audience ? Math.min(100, Math.round((s.responded / s.audience) * 100)) : 0}%` }} /></div>
+            <span className="text-sm font-semibold text-slate-700">ตอบแล้ว {s.responded}/{s.audience} คน</span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn-sm is-brand" onClick={() => (view === s.id ? setView(null) : openResults(s.id))}>{view === s.id ? "ซ่อนผล" : "ดูผล"}</button>
+            {s.open ? <button type="button" className="btn-sm" onClick={() => act(s.id, "close")}>ปิดรับคำตอบ</button> : <button type="button" className="btn-sm" onClick={() => act(s.id, "reopen")}>เปิดรับอีกครั้ง</button>}
+          </div>
+          {view === s.id && (res ? <Results r={res.results} text={res.text} /> : <p className="text-sm text-slate-400">กำลังโหลด…</p>)}
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function Results({ r, text }: { r: SurveyResults; text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="space-y-5 border-t border-slate-100 pt-4">
+      <div className="grid grid-cols-2 gap-3">
+        <div className="stat-tile"><div className="text-2xl font-bold text-slate-800">{r.responded}</div><div className="text-xs text-slate-500">ตอบแล้ว</div></div>
+        <div className="stat-tile"><div className="text-2xl font-bold text-slate-800">{Math.max(0, r.audience - r.responded)}</div><div className="text-xs text-slate-500">ยังไม่ตอบ</div></div>
+      </div>
+      {r.questions.map((q) => (
+        <div key={q.question.id} className="space-y-2">
+          <h3 className="text-[15px] font-bold text-slate-800">{q.question.position}. {q.question.label} <span className="text-xs font-normal text-slate-400">({q.answered} คนตอบ)</span></h3>
+          {(q.kind === "single" || q.kind === "multi") && q.options.map((o) => (
+            <div key={o.option} className="space-y-1">
+              <div className="flex items-center justify-between gap-3 text-sm"><span className="text-slate-700">{o.option}</span><b className="text-slate-800">{o.count} คน</b></div>
+              <div className="h-2.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-teal-500" style={{ width: `${q.answered ? Math.round((o.count / q.answered) * 100) : 0}%` }} /></div>
+              {o.names.length > 0 && <details className="text-xs text-slate-500"><summary className="cursor-pointer select-none py-1">ดูรายชื่อ</summary><p className="leading-relaxed">{o.names.join(", ")}</p></details>}
+            </div>
+          ))}
+          {q.kind === "count" && (
+            <>
+              <p className="text-sm text-slate-700">รวมทั้งหมด <b className="text-lg text-slate-900">{q.totalPeople}</b> คน</p>
+              <div className="flex flex-wrap gap-2">{q.spread.map((x) => <span key={x.value} className="pill pill-slate">{x.value} คน × {x.count}</span>)}</div>
+              {q.names.length > 0 && <details className="text-xs text-slate-500"><summary className="cursor-pointer select-none py-1">ดูรายชื่อ</summary><p className="leading-relaxed">{q.names.map((n) => `${n.name} (${n.value})`).join(", ")}</p></details>}
+            </>
+          )}
+          {q.kind === "text" && (q.items.length === 0 ? <p className="text-sm text-slate-400">ยังไม่มีความเห็น</p> : <ul className="space-y-2">{q.items.map((it, i) => <li key={i} className="rounded-2xl bg-slate-50 px-4 py-2.5 text-sm text-slate-700">{it.text}{it.name && <span className="mt-0.5 block text-xs text-slate-400">{it.name}</span>}</li>)}</ul>)}
+        </div>
+      ))}
+      {r.notResponded.length > 0 && <details className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900"><summary className="cursor-pointer select-none font-semibold">ยังไม่ตอบ {r.notResponded.length} คน</summary><p className="mt-2 leading-relaxed">{r.notResponded.join(", ")}</p></details>}
+      <button type="button" className="btn-secondary !rounded-2xl" onClick={async () => { try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* clipboard blocked */ } }}>{copied ? "คัดลอกแล้ว" : "คัดลอกสรุปผล (วางใน LINE)"}</button>
+    </div>
+  );
+}
