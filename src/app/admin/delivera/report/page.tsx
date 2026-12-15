@@ -61,6 +61,7 @@ export default function DeliveraReportPage({ searchParams }: { searchParams: { m
         {r.days.length === 0 ? (
           <p className="text-sm text-slate-400 mt-2">ยังไม่มียอดขายเดลิเวอรี่ในเดือนนี้</p>
         ) : (
+          <div className="overflow-x-auto">
           <table className="w-full text-sm mt-2">
             <thead>
               <tr className="text-slate-400 text-xs border-b border-slate-100">
@@ -78,7 +79,7 @@ export default function DeliveraReportPage({ searchParams }: { searchParams: { m
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
         <p className="text-[11px] text-slate-400 mt-2">
           ตัวเลขนี้เป็นข้อมูลของเดลิเวอรี่โดยเฉพาะ ไม่ได้ลงบัญชี ACCOUNTA ซ้ำ (ยอดขายรวมนับในรายงานปิดกะอยู่แล้ว)

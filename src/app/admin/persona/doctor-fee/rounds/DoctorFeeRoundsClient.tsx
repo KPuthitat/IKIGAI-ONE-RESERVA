@@ -369,6 +369,7 @@ function DayDetail({ lines }: { lines: DfDayLine[] | undefined }) {
   if (lines === undefined) return <div className="text-[11px] text-slate-400">กำลังโหลด…</div>;
   if (lines.length === 0) return <div className="text-[11px] text-slate-400">ไม่มีรายการที่คิด DF ในวันนี้</div>;
   return (
+    <div className="overflow-x-auto">
     <table className="w-full text-[12px]">
       <thead><tr className="text-slate-400 text-left">
         <th className="py-1 pr-2">ใบแจ้งหนี้</th><th className="py-1 px-2">รหัส</th><th className="py-1 px-2">รายการ</th>
@@ -385,13 +386,14 @@ function DayDetail({ lines }: { lines: DfDayLine[] | undefined }) {
           </tr>
         ))}
       </tbody>
-    </table>
+    </table></div>
   );
 }
 
 function DoctorTable({ w, onSend }: { w: DfMonthWeek; onSend: (d: DfRoundDoctor) => void }) {
   if (w.doctors.length === 0) return <div className="text-[11px] text-slate-400">ไม่มีค่าตอบแทนในสัปดาห์นี้ (ยังไม่มีแพทย์ในเวร)</div>;
   return (
+    <div className="overflow-x-auto">
     <table className="w-full text-[12px]">
       <thead><tr className="text-slate-400 text-left">
         <th className="py-1 pr-2">แพทย์</th><th className="py-1 px-2 text-center">วันเวร</th>
@@ -433,7 +435,7 @@ function DoctorTable({ w, onSend }: { w: DfMonthWeek; onSend: (d: DfRoundDoctor)
           </Fragment>
         ))}
       </tbody>
-    </table>
+    </table></div>
   );
 }
 

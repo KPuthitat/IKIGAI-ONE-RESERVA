@@ -150,6 +150,7 @@ export default function ReportaSettingsClient({
             <h2 className="font-bold text-slate-800">เวลาทำการ</h2>
             <span className="text-xs text-slate-500">ดึงจาก RESERVA · <a href="/admin/reserva/settings" className="underline text-brand">แก้ที่ RESERVA</a></span>
           </div>
+          <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <tbody>
               {weekHours.map((d) => (
@@ -168,7 +169,7 @@ export default function ReportaSettingsClient({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
           <p className="text-xs text-slate-500">กราฟช่วงเวลาขายดีตรึงแกนตามเวลานี้</p>
         </div>
       </div>

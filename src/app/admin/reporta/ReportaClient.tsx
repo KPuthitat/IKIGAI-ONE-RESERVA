@@ -1456,6 +1456,7 @@ export default function ReportaClient({ branchName, operatorName, defaultColor, 
                   <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm font-medium text-slate-700">
                     {mixData.mix.groups.map((g) => <span key={g.key}>{g.label} {g.pct.toFixed(1)}%</span>)}
                   </div>
+                  <div className="overflow-x-auto">
                   <table className="data-table">
                     <thead><tr><th className="py-1 pr-2">หมวดใน POS</th><th className="py-1 pr-2 text-right">ยอดสุทธิ</th><th className="py-1 pr-2 text-right">%</th><th className="py-1">นับเป็น</th></tr></thead>
                     <tbody>
@@ -1468,7 +1469,7 @@ export default function ReportaClient({ branchName, operatorName, defaultColor, 
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </table></div>
                   <p className="text-[11px] text-slate-400">ถ้าหมวดไหนควรเป็น Beer หรือ Soft drink แต่ขึ้น “อื่นๆ” บอกชื่อหมวดนั้นมา แล้วจะเพิ่มกฎจัดกลุ่มให้</p>
                 </>
               )}
