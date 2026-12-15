@@ -107,7 +107,8 @@ export function handleSurveyPostback(a: { data: string; lineUserId?: string; sec
   const survey = getSurvey(Number(p[1]));
   const q = survey ? questionsOf(survey.id).find((x) => x.id === Number(p[2])) : undefined;
   const option = q?.options[Number(p[3])];
-  if (!survey || !q || option === undefined) return null;
+  if (!survey) return "แบบสำรวจนี้ถูกลบแล้ว";
+  if (!q || option === undefined) return null;
   try {
     const r = saveQuickAnswer(survey.id, u.id, q.id, option);
     const who = survey.anonymous ? "" : `${u.display_name} `;

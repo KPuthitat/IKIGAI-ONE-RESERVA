@@ -66,6 +66,9 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   S.closeSurvey(one);
   ok("a closed survey replies that it is closed", (L.handleSurveyPostback({ data: d1, lineUserId: "Uaaaa", secret: SECRET }) ?? "").includes("ปิดรับ"));
 
+  S.deleteSurvey(one);
+  ok("a tap on the card of a deleted survey says it is gone", (L.handleSurveyPostback({ data: d1, lineUserId: "Uaaaa", secret: SECRET }) ?? "").includes("ถูกลบ"));
+
   console.log("reminders");
   const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
   db.prepare("UPDATE surveys SET closes_on = ? WHERE id = ?").run(today, id);

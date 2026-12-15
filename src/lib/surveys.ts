@@ -98,6 +98,19 @@ export function reopenSurvey(id: number): void {
   if (!r.changes) throw new SurveyError("not_found");
 }
 
+/** Delete a survey with its questions, answers and reminder marks (for test surveys). Permanent — the screen asks first. */
+export function deleteSurvey(id: number): void {
+  const db = getDb();
+  if (!db.prepare("SELECT 1 FROM surveys WHERE id = ?").get(id)) throw new SurveyError("not_found");
+  db.transaction(() => {
+    db.prepare("DELETE FROM survey_answers WHERE question_id IN (SELECT id FROM survey_questions WHERE survey_id = ?)").run(id);
+    db.prepare("DELETE FROM survey_responses WHERE survey_id = ?").run(id);
+    db.prepare("DELETE FROM survey_questions WHERE survey_id = ?").run(id);
+    db.prepare("DELETE FROM payment_reminders WHERE kind = 'survey_due' AND ref_id = ?").run(id);
+    db.prepare("DELETE FROM surveys WHERE id = ?").run(id);
+  })();
+}
+
 // ── reading ─────────────────────────────────────────────────────────────────
 
 export function questionsOf(surveyId: number): Question[] {

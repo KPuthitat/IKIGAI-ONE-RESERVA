@@ -88,6 +88,16 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   db.prepare("UPDATE surveys SET closes_on = '2020-01-01' WHERE id = ?").run(id);
   ok("a survey past its last day is closed by itself", throwsCode(() => S.submitAnswers(id, a, { [q[0].id]: "ไป" })) === "closed");
 
+  console.log("delete");
+  const del = S.createSurvey({ title: "ทดสอบลบ", closesOn: new Date(Date.now() + 2 * 86400_000).toISOString().slice(0, 10), questions: [{ kind: "single", label: "x", options: ["a", "b"] }] }, admin);
+  S.submitAnswers(del, a, { [S.questionsOf(del)[0].id]: "a" });
+  db.prepare("INSERT INTO payment_reminders (kind, ref_id, day) VALUES ('survey_due', ?, '2026-12-16')").run(del);
+  S.deleteSurvey(del);
+  const left = (t: string, w: string) => (db.prepare(`SELECT COUNT(*) n FROM ${t} WHERE ${w}`).get(del) as { n: number }).n;
+  ok("deleting removes the survey, questions, answers, responses and reminder marks", !S.getSurvey(del) && left("survey_questions", "survey_id = ?") === 0 && left("survey_responses", "survey_id = ?") === 0 && left("payment_reminders", "kind = 'survey_due' AND ref_id = ?") === 0 && (db.prepare("SELECT COUNT(*) n FROM survey_answers").get() as { n: number }).n > 0);
+  ok("other surveys are untouched", !!S.getSurvey(id) && S.questionsOf(id).length === 4);
+  ok("deleting a missing survey is a not_found", throwsCode(() => S.deleteSurvey(del)) === "not_found");
+
   cleanup();
   if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
   console.log("\nALL PASS");
