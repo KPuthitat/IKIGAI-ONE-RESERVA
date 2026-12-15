@@ -1042,7 +1042,7 @@ function ClockAction({
           </div>
         )}
         {!geofenceEnabled && qrEnabled && (
-          <p className="text-[11px] text-slate-400 mt-3">
+          <p className="text-xs text-slate-400 mt-3">
             ต้องสแกน QR ที่จุดลงเวลาของ{branchName ? ` ${branchName}` : "สาขา"} ก่อนลงเวลา
           </p>
         )}
@@ -1136,7 +1136,7 @@ function ClockAction({
             {otErr && <p className="text-rose-600 text-sm text-center">{otErr}</p>}
             <button
               onClick={() => setOtStep("enter")}
-              className="w-full text-[11px] text-slate-500 underline pt-0.5"
+              className="btn-sm is-ghost !min-h-[44px] w-full !text-[13px]"
             >
               แก้เวลาที่ทำถึง
             </button>
@@ -1151,7 +1151,7 @@ function ClockAction({
               onChange={(e) => setOtUntil(e.target.value)}
               className="input text-center text-lg"
             />
-            <p className="text-[11px] text-amber-700">
+            <p className="text-xs text-amber-700">
               {t("staff.persona.ot.warnAfter")}
             </p>
             {otErr && <p className="text-rose-600 text-sm">{otErr}</p>}
@@ -1300,7 +1300,7 @@ function ClockAction({
         >
           ปิด
         </button>
-        <div className="text-[11px] text-slate-500 text-center">
+        <div className="text-xs text-slate-500 text-center">
           ถ้าทำไม่สำเร็จ แจ้งหัวหน้าแผนกวันนี้ อย่ารอถึงวันถัดไป
         </div>
       </div>
@@ -1430,7 +1430,7 @@ function ClockAction({
             </div>
             {isLate && (
               <a href={`/staff/persona/late-excusal?date=${swapPrompt.work_date}`}
-                className="block text-center text-xs text-brand hover:underline pt-1">
+                className="btn-sm is-ghost !min-h-[44px] w-full !whitespace-normal !text-center !text-[13px] !text-brand">
                 มาสายเพราะมีเหตุจำเป็น — ขออนุโลม (กรอกเหตุผลให้หัวหน้าพิจารณา)
               </a>
             )}
@@ -1447,7 +1447,7 @@ function ClockAction({
             <label className="text-xs text-slate-600">
               สลับกะกับใคร? (ระบบจะลงเวลาตามกะของเพื่อนคนนั้นให้)
             </label>
-            <p className="text-[11px] text-rose-600 leading-relaxed">
+            <p className="text-xs text-rose-600 leading-relaxed">
               การสลับกะกันเองโดยไม่แจ้งล่วงหน้าจะถูกบันทึกเป็นสถิติ และอาจมีผลทางวินัย
             </p>
             <select
@@ -1614,7 +1614,7 @@ function ClockAction({
         variant="light"
       />
       {!gatesReady && (
-        <p className="text-[11px] text-amber-700 text-center">
+        <p className="text-xs text-amber-700 text-center">
           {t("staff.persona.gatesPending")}
         </p>
       )}
@@ -1677,7 +1677,7 @@ function GateChip({
         <button
           type="button"
           onClick={onAction}
-          className="text-[10px] underline hover:no-underline whitespace-nowrap"
+          className="rounded-lg px-2 py-1.5 text-xs font-semibold underline hover:no-underline whitespace-nowrap"
         >
           {actionLabel}
         </button>
@@ -1745,7 +1745,7 @@ function QrScannerModal({
           <h3 className="font-bold text-slate-800 text-sm">
             {t("staff.persona.qr.modalTitle")}
           </h3>
-          <p className="text-[11px] text-slate-500 mt-0.5">
+          <p className="text-xs text-slate-500 mt-0.5">
             {t("staff.persona.qr.modalHelp")}
           </p>
         </div>
@@ -1754,7 +1754,7 @@ function QrScannerModal({
           className="rounded-xl overflow-hidden bg-slate-900 aspect-square"
         />
         {starting && (
-          <p className="text-[11px] text-slate-500 text-center">
+          <p className="text-xs text-slate-500 text-center">
             {t("staff.persona.qr.starting")}
           </p>
         )}
@@ -1912,7 +1912,7 @@ function BranchTransferModal({
       <div className="bg-white rounded-2xl p-4 w-full max-w-sm space-y-3 max-h-[92vh] overflow-y-auto">
         <div className="flex items-center justify-between">
           <h3 className="font-bold text-slate-800 text-sm">{t("staff.persona.transfer.title")}</h3>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600 text-lg leading-none">✕</button>
+          <button onClick={onClose} aria-label="ปิด" className="-m-2 flex h-11 w-11 items-center justify-center rounded-full text-lg leading-none text-slate-400 hover:bg-slate-50 hover:text-slate-600">✕</button>
         </div>
 
         {phase === "success" ? (
@@ -1935,7 +1935,7 @@ function BranchTransferModal({
                 </button>
               ))}
             </div>
-            <button onClick={onClose} className="w-full py-2 text-sm text-slate-500 hover:text-slate-700">
+            <button onClick={onClose} className="btn-sm is-ghost !min-h-[44px] w-full">
               {t("common.cancel")}
             </button>
           </>
@@ -2007,7 +2007,7 @@ function BranchTransferModal({
             {errorMsg && <div className="text-red-600 text-sm font-medium text-center">{errorMsg}</div>}
             <Keypad onDigit={pressDigit} onBackspace={backspace} disabled={phase !== "confirm" || !gatesReady} variant="light" />
             {!gatesReady && (
-              <p className="text-[11px] text-amber-700 text-center">{t("staff.persona.gatesPending")}</p>
+              <p className="text-xs text-amber-700 text-center">{t("staff.persona.gatesPending")}</p>
             )}
             <button
               onClick={() => { setTarget(null); setPhase("pick"); setPin(""); setErrorMsg(null); }}
