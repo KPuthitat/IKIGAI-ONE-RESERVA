@@ -33,21 +33,22 @@ export default function DobForm({ token }: { token: string }) {
   }
 
   const box = "input min-h-[52px] w-full text-[16px] !pl-3 !pr-8 !bg-[position:right_0.6rem_center]";
-  const label = "block text-[13px] font-bold text-slate-600 mb-1";
+  const label = "block text-[13px] font-semibold text-slate-600 mb-1.5";
   return (
-    <form onSubmit={submit} className="hr hr-wait mx-auto max-w-md mt-2 sm:mt-6 rounded-2xl bg-white border border-slate-200 shadow-card overflow-hidden">
+    <form onSubmit={submit} className="hr hr-wait mx-auto mt-2 max-w-md space-y-5 sm:mt-6">
       <HealthFontsReady />
-      <div className="px-5 pt-6 pb-5 text-center border-b-2 hr-gold-line">
+      <div className="card space-y-5 !p-5">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/health-report/logos.png" alt="AT HOME CLINIC และ OMNIA HEALTH" width={192} height={48} className="h-11 w-auto mx-auto" />
-        <div className="mt-4 hr-navy font-extrabold text-[28px] leading-tight">Health <span className="text-[16px] font-bold">Check up report</span></div>
-        <h1 className="hr-navy text-[17px] font-bold leading-snug">รายงานผลการตรวจสุขภาพ</h1>
-      </div>
+        <img src="/health-report/logos.png" alt="AT HOME CLINIC และ OMNIA HEALTH" width={192} height={48} className="h-9 w-auto" />
+        <div>
+          <h1 className="text-[22px] font-bold leading-snug text-slate-800">รายงานผลการตรวจสุขภาพ</h1>
+          <p className="mt-1 flex items-start gap-2 text-[13px] leading-relaxed text-slate-500">
+            <svg aria-hidden viewBox="0 0 20 20" fill="currentColor" className="mt-0.5 h-4 w-4 shrink-0 text-slate-400"><path fillRule="evenodd" d="M10 2a4 4 0 00-4 4v2H5a1 1 0 00-1 1v7a1 1 0 001 1h10a1 1 0 001-1V9a1 1 0 00-1-1h-1V6a4 4 0 00-4-4zm2 6V6a2 2 0 10-4 0v2h4z" clipRule="evenodd" /></svg>
+            <span>ผลตรวจสุขภาพเป็นข้อมูลส่วนบุคคล ลิงก์นี้เปิดได้เฉพาะเจ้าของผลตรวจ</span>
+          </p>
+        </div>
 
-      <div className="px-5 py-5 space-y-4">
-        <div className="hr-cream rounded-xl px-4 py-3 text-[14px] text-slate-700">ผลตรวจสุขภาพเป็นข้อมูลส่วนบุคคล ลิงก์นี้เปิดได้เฉพาะเจ้าของผลตรวจ</div>
-
-        <p className="text-[15px] text-slate-800">{mode === "dob" ? "กรุณายืนยันตัวตนด้วยวันเดือนปีเกิดของท่าน (ปีพุทธศักราช)" : "กรุณายืนยันตัวตนด้วยเลขบัตรประจำตัวประชาชน 4 ตัวท้ายของท่าน"}</p>
+        <p className="text-[15px] font-medium text-slate-800">{mode === "dob" ? "กรุณายืนยันตัวตนด้วยวันเดือนปีเกิดของท่าน (ปีพุทธศักราช)" : "กรุณายืนยันตัวตนด้วยเลขบัตรประจำตัวประชาชน 4 ตัวท้ายของท่าน"}</p>
 
         {mode === "id" ? (
           <div>
@@ -71,12 +72,14 @@ export default function DobForm({ token }: { token: string }) {
           </div>
         )}
 
-        {err && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[14px] text-rose-800">{err}</div>}
+        {err && <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-[14px] font-medium text-rose-700">{err}</div>}
 
-        <button type="submit" disabled={busy} className="hr-btn hr-btn-solid w-full disabled:opacity-60">{busy ? "กำลังตรวจสอบ" : "เปิดดูผลตรวจ"}</button>
-        <button type="button" className="w-full min-h-[44px] text-[14px] text-slate-600 underline underline-offset-4" onClick={() => { setMode(mode === "dob" ? "id" : "dob"); setErr(null); }}>{mode === "dob" ? "ใช้เลขบัตรประชาชน 4 ตัวท้ายแทน" : "ใช้วันเดือนปีเกิดแทน"}</button>
-        <p className="text-[13px] text-slate-500 text-center">ถ้ากรอกผิด 5 ครั้ง ลิงก์จะถูกล็อก 30 นาที</p>
+        <div className="space-y-2">
+          <button type="submit" disabled={busy} className="btn-primary !min-h-[52px] w-full text-[16px] disabled:opacity-60">{busy ? "กำลังตรวจสอบ" : "เปิดดูผลตรวจ"}</button>
+          <button type="button" className="btn-sm is-ghost !min-h-[44px] w-full !text-[14px]" onClick={() => { setMode(mode === "dob" ? "id" : "dob"); setErr(null); }}>{mode === "dob" ? "ใช้เลขบัตรประชาชน 4 ตัวท้ายแทน" : "ใช้วันเดือนปีเกิดแทน"}</button>
+        </div>
       </div>
+      <p className="px-2 text-center text-[13px] text-slate-400">ถ้ากรอกผิด 5 ครั้ง ลิงก์จะถูกล็อก 30 นาที</p>
     </form>
   );
 }
