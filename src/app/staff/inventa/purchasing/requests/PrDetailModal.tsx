@@ -245,7 +245,20 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
                   <button type="button" className="btn-secondary text-sm" disabled={busy} onClick={() => window.confirm("ยกเลิกใบขอซื้อนี้?") && act({ action: "cancel" })}>ยกเลิก</button></div>
               </div>
             )}
-            {view === "po" && st === "ordered" && <div className="text-slate-600">รอรับสินค้า — เมื่อของมาถึง ไปที่เมนู <a className="font-semibold underline text-brand" href={apiUrl(`/staff/inventa/purchasing/receipts?pr=${pr.id}`)}>บันทึกรับสินค้า</a></div>}
+            {view === "po" && st === "ordered" && (
+              <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-3">
+                  <span aria-hidden className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand/10 text-brand">
+                    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5V8Z" /><path d="m3 8 9 5 9-5M12 13v8" /></svg>
+                  </span>
+                  <div>
+                    <div className="font-bold text-slate-800">ขั้นถัดไป · รอรับสินค้า</div>
+                    <div className="mt-0.5 text-sm leading-relaxed text-slate-500">เมื่อสินค้าถึงแล้ว ให้บันทึกรับสินค้า ระบบจะเพิ่มสต็อกให้</div>
+                  </div>
+                </div>
+                <a className="btn-primary min-h-[44px] shrink-0 px-5 text-sm" href={apiUrl(`/staff/inventa/purchasing/receipts?pr=${pr.id}`)}>ไปที่บันทึกรับสินค้า →</a>
+              </div>
+            )}
             {view === "gr" && st === "ordered" && canAct && (
               <div className="space-y-2">
                 <div className="text-xs text-slate-600">ขั้นที่ 1 · รับสินค้า — ของมาถึงแล้วกดรับ ระบบเพิ่มสต็อกให้ ยังไม่ลงบัญชี</div>
