@@ -15,10 +15,10 @@ export default function BudgetPlanPage() {
   return (
     <div className="space-y-4">
       <div className="space-y-1">
-        <Link href="/admin/accounta" className="text-sm text-slate-500 hover:text-brand">← กลับ ACCOUNTA</Link>
+        <Link href="/admin/accounta" className="btn-sm is-ghost">← กลับ ACCOUNTA</Link>
         <h1 className="text-2xl font-bold text-slate-800">Budget plan by the 100% rule</h1>
         <div className="text-base font-semibold text-slate-600">แผนงบประมาณตามกฎ 100%</div>
-        <p className="max-w-3xl text-sm text-slate-500">ยอดขายของเดือนคือ 100% = เป้ากำไร + ต้นทุนสินค้า (COG) + ค่าแรง (COL) + ค่าใช้จ่ายอื่น ตั้งเป็น % ครั้งเดียวเป็นค่าตั้งต้นทั้งปี แล้วปรับรายเดือนได้ ส่วนงบเป็นบาทระบบคำนวณเองจาก % × ยอดขายของเดือนนั้น (เดือนที่ผ่านแล้วตามยอดจริง เดือนนี้ตามยอดสะสมที่พยากรณ์ เดือนข้างหน้าตามเป้ายอดขาย)</p>
+        <p className="max-w-3xl text-sm text-slate-500">ยอดขายของเดือนคือ 100% = เป้าหมายกำไร + ต้นทุนสินค้า (COG) + ค่าแรง (COL) + ค่าใช้จ่ายอื่น ตั้งเป็น % ครั้งเดียวเป็นค่าตั้งต้นทั้งปี แล้วปรับรายเดือนได้ ส่วนงบเป็นบาทระบบคำนวณเองจาก % × ยอดขายของเดือนนั้น (เดือนที่ผ่านแล้วตามยอดจริง เดือนนี้ตามยอดสะสมที่พยากรณ์ เดือนข้างหน้าตามเป้าหมายยอดขาย)</p>
       </div>
       <BudgetPlanClient />
     </div>
