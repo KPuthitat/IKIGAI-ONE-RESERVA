@@ -1688,24 +1688,24 @@ export default function LedgerDashboardClient({
           <div className="flex items-center gap-2">
             {openDates.size > 0 && !filterActive && (
               <button type="button" onClick={() => setOpenDates(new Set())}
-                className="text-[11px] text-slate-500 hover:text-brand underline">พับทุกวัน</button>
+                className="btn-sm is-ghost !min-h-[30px] !px-3 !text-[12px]">พับทุกวัน</button>
             )}
-            <span className="text-[11px] text-slate-400">กดที่วันเพื่อดูเอกสาร (เปิดค้างหลายวันได้)</span>
+            <span className="text-xs text-slate-400">กดที่วันเพื่อดูเอกสาร (เปิดค้างหลายวันได้)</span>
           </div>
         </div>
 
         {/* ค้นหา/กรองรายจ่าย ในเดือนที่ดูอยู่ (owner 2026-08-27) */}
-        <div className="flex flex-wrap items-center gap-2">
-          <input className="input !w-auto !py-1 text-sm" placeholder="ค้นหาผู้จำหน่าย (เช่น หมูพารวย)"
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-slate-50 p-2.5">
+          <input className="input !w-auto text-sm" placeholder="ค้นหาผู้จำหน่าย (เช่น หมูพารวย)"
             value={vendorQuery} onChange={(e) => setVendorQuery(e.target.value)} style={{ minWidth: "16rem" }} />
-          <select className="input !w-auto !py-1 text-sm" value={categoryFilter}
+          <select className="input !w-auto text-sm" value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}>
             <option value="">— ทุกหมวด —</option>
             {expenseCategories.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
           </select>
           {filterActive && (
             <button type="button" onClick={() => { setVendorQuery(""); setCategoryFilter(""); }}
-              className="text-xs text-slate-500 hover:text-rose-600 underline">ล้างตัวกรอง</button>
+              className="btn-sm is-ghost !min-h-[34px] !px-3 !text-[12px]">ล้างตัวกรอง</button>
           )}
           {categoryFilter && <span className="text-[11px] text-slate-400">หมวดอื่นแสดงจางๆ เพื่อเช็คลงผิดหมวด</span>}
         </div>
@@ -1742,9 +1742,9 @@ export default function LedgerDashboardClient({
                         <td className="text-right whitespace-nowrap">
                           {e.doc_type !== "credit_note" && <MoveLink kind="expense" id={e.id} summary={`${e.vendor_name ?? "รายจ่าย"} ฿${fmtMoney(e.amount_total)}`} />}
                           {e.doc_type !== "credit_note" && (
-                            <button type="button" onClick={() => setEditExpense(e)} className="text-[11px] text-brand hover:underline mr-2">แก้ไข</button>
+                            <button type="button" onClick={() => setEditExpense(e)} className="btn-sm is-ghost !min-h-[30px] !px-2.5 !text-[12px]">แก้ไข</button>
                           )}
-                          <button type="button" onClick={() => remove(e)} disabled={busyId === e.id} className="text-[11px] text-rose-500 hover:underline disabled:opacity-50">ลบออก</button>
+                          <button type="button" onClick={() => remove(e)} disabled={busyId === e.id} className="btn-sm is-ghost !min-h-[30px] !px-2.5 !text-[12px] !text-rose-600 disabled:opacity-50">ลบออก</button>
                         </td>
                       </tr>
                     );
@@ -1782,15 +1782,15 @@ export default function LedgerDashboardClient({
                   <Fragment key={r.date}>
                     <tr
                       onClick={() => toggleDay(r.date)}
-                      className={`border-b border-slate-50 cursor-pointer hover:bg-slate-50 ${openDates.has(r.date) ? "bg-brand/5" : ""}`}>
-                      <td className="whitespace-nowrap text-slate-600">
+                      className={`border-b border-slate-50 cursor-pointer hover:bg-slate-50 ${openDates.has(r.date) ? "bg-brand/5" : ""} ${r.revenue === 0 && r.expense === 0 && r.financing === 0 ? "opacity-60" : ""}`}>
+                      <td className={`whitespace-nowrap ${openDates.has(r.date) ? "font-bold text-slate-800" : "text-slate-700"}`}>
                         <svg aria-hidden viewBox="0 0 20 20" fill="currentColor" className={`mr-1.5 inline h-3 w-3 text-slate-400 transition-transform ${openDates.has(r.date) ? "rotate-90" : ""}`}><path d="M7 4l6 6-6 6z" /></svg>{fmtDayLabel(r.date)}
                       </td>
-                      <td className={`py-1.5 px-2 text-right font-mono ${r.revenue > 0 ? "text-emerald-600" : "text-slate-300"}`}>{fmtMoney(r.revenue)}</td>
-                      <td className={`py-1.5 px-2 text-right font-mono ${r.financing > 0 ? "text-sky-600" : "text-slate-300"}`}>{fmtMoney(r.financing)}</td>
-                      <td className={`py-1.5 px-2 text-right font-mono ${r.expense > 0 ? "text-rose-600" : "text-slate-300"}`}>{fmtMoney(r.expense)}</td>
-                      <td className={`py-1.5 px-2 text-right font-mono ${r.net >= 0 ? "text-slate-700" : "text-rose-600"}`}>{r.net < 0 ? `(${fmtMoney(-r.net)})` : fmtMoney(r.net)}</td>
-                      <td className={`py-1.5 px-2 text-right font-mono font-bold ${r.balance >= 0 ? "text-slate-700" : "text-rose-600"}`}>{fmtMoney(r.balance)}</td>
+                      <td className={`text-right font-mono ${r.revenue > 0 ? "text-emerald-600" : "text-slate-300"}`}>{fmtMoney(r.revenue)}</td>
+                      <td className={`text-right font-mono ${r.financing > 0 ? "text-sky-600" : "text-slate-300"}`}>{fmtMoney(r.financing)}</td>
+                      <td className={`text-right font-mono ${r.expense > 0 ? "text-rose-600" : "text-slate-300"}`}>{fmtMoney(r.expense)}</td>
+                      <td className={`text-right font-mono ${r.net >= 0 ? "text-slate-700" : "text-rose-600"}`}>{r.net < 0 ? `(${fmtMoney(-r.net)})` : fmtMoney(r.net)}</td>
+                      <td className={`text-right font-mono font-bold ${r.balance >= 0 ? "text-slate-700" : "text-rose-600"}`}>{fmtMoney(r.balance)}</td>
                     </tr>
                     {openDates.has(r.date) && (
                       <tr className="bg-brand/5">
@@ -1824,13 +1824,13 @@ export default function LedgerDashboardClient({
                 ))}
               </tbody>
               <tfoot>
-                <tr className="border-t-2 border-slate-200 font-bold">
+                <tr className="border-t-2 border-slate-200 bg-slate-50 font-bold">
                   <td className="text-slate-700">รวมทั้งสิ้น</td>
                   <td className="text-right font-mono text-emerald-700">฿{fmtMoney(dash.revenue)}</td>
                   <td className="text-right font-mono text-sky-700">฿{fmtMoney(financingTotal)}</td>
                   <td className="text-right font-mono text-rose-700">฿{fmtMoney(cashExpenseTotal)}</td>
-                  <td className={`py-1.5 px-2 text-right font-mono ${cashNetTotal >= 0 ? "text-slate-800" : "text-rose-600"}`}>{cashNetTotal < 0 ? `(฿${fmtMoney(-cashNetTotal)})` : `฿${fmtMoney(cashNetTotal)}`}</td>
-                  <td className={`py-1.5 px-2 text-right font-mono ${runningCashTotal >= 0 ? "text-slate-800" : "text-rose-600"}`}>{runningCashTotal < 0 ? `(฿${fmtMoney(-runningCashTotal)})` : `฿${fmtMoney(runningCashTotal)}`}</td>
+                  <td className={`text-right font-mono ${cashNetTotal >= 0 ? "text-slate-800" : "text-rose-600"}`}>{cashNetTotal < 0 ? `(฿${fmtMoney(-cashNetTotal)})` : `฿${fmtMoney(cashNetTotal)}`}</td>
+                  <td className={`text-right font-mono ${runningCashTotal >= 0 ? "text-slate-800" : "text-rose-600"}`}>{runningCashTotal < 0 ? `(฿${fmtMoney(-runningCashTotal)})` : `฿${fmtMoney(runningCashTotal)}`}</td>
                 </tr>
                 {Math.abs(periodAdjust) >= 0.01 && (
                   <>
@@ -1843,7 +1843,7 @@ export default function LedgerDashboardClient({
                     </tr>
                     <tr className="font-bold text-[13px]">
                       <td className="text-slate-700" colSpan={3}>กำไร/ขาดทุนตามงวดที่เกิดขึ้น (ตรงกับการ์ดด้านบน)</td>
-                      <td className={`py-1.5 px-2 text-right font-mono whitespace-nowrap ${dash.net >= 0 ? "text-slate-800" : "text-rose-600"}`}>{dash.net < 0 ? `(฿${fmtMoney(-dash.net)})` : `฿${fmtMoney(dash.net)}`}</td>
+                      <td className={`text-right font-mono whitespace-nowrap ${dash.net >= 0 ? "text-slate-800" : "text-rose-600"}`}>{dash.net < 0 ? `(฿${fmtMoney(-dash.net)})` : `฿${fmtMoney(dash.net)}`}</td>
                       <td />
                     </tr>
                   </>
