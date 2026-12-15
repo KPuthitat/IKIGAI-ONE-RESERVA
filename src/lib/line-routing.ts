@@ -10,6 +10,8 @@ export const EVENTS: LineEvent[] = [
   { key: "ot.request", label: "การ์ดขอทำงานล่วงเวลา", module: "PERSONA", hint: "หัวหน้างานแจ้งขอทำงานล่วงเวลา ผู้บริหารกดอนุมัติในการ์ด" },
   { key: "pr.combined", label: "การ์ดใบขอซื้อรวม", module: "จัดซื้อ", hint: "กด \"ส่งเข้ากลุ่ม\" จากรายการใบขอซื้อ" },
   { key: "po.issued.purchasing", label: "ออกใบสั่งซื้อแล้ว (กลุ่มจัดซื้อ)", module: "จัดซื้อ", hint: "ทุกครั้งที่ออกใบสั่งซื้อ" },
+  { key: "po.payment.accounting", label: "ใบสั่งซื้อจ่ายล่วงหน้ารอชำระ (ฝ่ายบัญชี)", module: "จัดซื้อ", hint: "ทันทีที่ออกใบสั่งซื้อแบบชำระล่วงหน้า และเตือนทุกเช้าจนกว่าจะบันทึกว่าชำระแล้ว" },
+  { key: "bill.due.soon", label: "บิลใกล้ครบกำหนดชำระ (ฝ่ายบัญชี)", module: "ACCOUNTA", hint: "เตือนล่วงหน้า 3 วันก่อนครบกำหนด สำหรับบิลเครดิตที่ระบุวันครบกำหนด" },
   { key: "po.issued.hod", label: "ออกใบสั่งซื้อแล้ว (กลุ่มหัวหน้าแผนก)", module: "จัดซื้อ", hint: "ทุกครั้งที่ออกใบสั่งซื้อ" }
 ];
 export const eventByKey = (k: string): LineEvent | undefined => EVENTS.find((e) => e.key === k);

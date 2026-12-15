@@ -893,6 +893,14 @@ function runMigrations(db: Database.Database): void {
       destination_id INTEGER NOT NULL REFERENCES line_destinations(id) ON DELETE CASCADE,
       PRIMARY KEY (event_key, branch_id, destination_id)
     );
+    -- one row per reminder already sent (owner 2026-12-16): the daily/pre-due payment reminders fire once per (kind, item, day)
+    CREATE TABLE IF NOT EXISTS payment_reminders (
+      kind TEXT NOT NULL,
+      ref_id INTEGER NOT NULL DEFAULT 0,
+      day TEXT NOT NULL,
+      sent_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (kind, ref_id, day)
+    );
   `);
 
   // break_skip_requests (owner 2026-09-13) — a staffer who does NOT want to take

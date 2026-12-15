@@ -12,6 +12,7 @@ import type { PrRow } from "./purchasing";
 import { getDb } from "./db";
 import { poPayLineEn } from "./pay-terms";
 import { routeFor } from "./line-routing";
+import { listUnpaidAdvancePos, notifyAdvancePoIssued } from "./payment-reminders";
 
 const fmt = (n: number) => n.toLocaleString("th-TH", { maximumFractionDigits: 2 });
 
@@ -56,6 +57,11 @@ export function notifyApprovers(pr: PrRow): void {
 /** A PO was issued for an approved PR. Fire-and-forget. */
 export function notifyHodPoIssued(pr: PrRow, poNo: string): void {
   void notifyPoElsewhere(pr, poNo).catch((e) => console.error("po group notify", e));
+  // Advance payment (owner 2026-12-16): tell accounting at once that this PO is waiting to be paid.
+  if (pr.payTerms === "advance") {
+    const row = listUnpaidAdvancePos(pr.branchId).find((p) => p.prId === pr.id);
+    if (row) void notifyAdvancePoIssued(row).catch((e) => console.error("po advance notify", e));
+  }
   notifyHodGroup(pr.branchId, { title: "Purchase order issued", lines: [`${poNo} ← ${pr.prNo} · ${pr.branchName}`, pr.title, `Total ฿${fmt(pr.total)}`, pr.vendorName ? `Vendor: ${pr.vendorName}` : "Vendor not set"], url: link(pr.id), button: "OPEN PURCHASE ORDER" })
     .then((r) => { if (!r.ok && r.error) console.warn(`[hod-notify] PO ${poNo}: ${r.error}`); })
     .catch((e) => console.error("hod notify PO", e));
