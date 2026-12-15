@@ -130,7 +130,16 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
           )}
 
           {poRow && view === "pr" && (
-            <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">ใบสั่งซื้อ <b>{poRow.poNo}</b> ออกแล้ว — เปิดดู ส่งให้ผู้ขาย และสร้าง PDF ได้ที่เมนู <a className="font-semibold underline" href={apiUrl(`/staff/inventa/purchasing/orders?pr=${pr.id}`)}>ใบสั่งซื้อ (PO)</a></div>
+            <div className="space-y-3 rounded-2xl border border-sky-200 bg-sky-50 p-4">
+              <div>
+                <div className="text-[15px] font-bold text-sky-900">ใบสั่งซื้อ {poRow.poNo} ออกแล้ว</div>
+                <p className="mt-0.5 text-[13px] leading-relaxed text-sky-800">ขั้นตอนต่อไป: เปิดดู ส่งให้ผู้ขาย และสร้างไฟล์ PDF ได้ที่หน้าใบสั่งซื้อ</p>
+              </div>
+              <a href={apiUrl(`/staff/inventa/purchasing/orders?pr=${pr.id}`)} className="btn-primary flex min-h-[48px] w-full items-center justify-center gap-2 sm:w-auto sm:min-w-[260px] sm:px-8 !rounded-2xl text-[15px] font-semibold">
+                <span>เปิดใบสั่งซื้อ (PO)</span>
+                <svg aria-hidden viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5"><path fillRule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clipRule="evenodd" /></svg>
+              </a>
+            </div>
           )}
           {poRow && view !== "pr" && (
             <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
