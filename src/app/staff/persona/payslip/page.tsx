@@ -49,8 +49,8 @@ export default function StaffPayslipListPage() {
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-bold text-slate-800">สลิปเงินเดือนของฉัน</h1>
         <div className="flex items-center gap-3 text-sm">
-          <Link href="/staff/persona/wht-cert" className="text-slate-500 underline">ภาษี 50 ทวิ</Link>
-          <Link href="/staff/persona" className="text-sm text-brand hover:underline">← ลงเวลา</Link>
+          <Link href="/staff/persona/wht-cert" className="btn-sm is-ghost !min-h-[40px]">ภาษี 50 ทวิ</Link>
+          <Link href="/staff/persona" className="btn-sm !min-h-[40px]">← ลงเวลา</Link>
         </div>
       </div>
       <p className="text-sm text-slate-500 -mt-2">
@@ -64,7 +64,7 @@ export default function StaffPayslipListPage() {
           <div className="flex flex-wrap gap-2 mt-3">
             {bankMonths.slice(0, 12).map((ym) => (
               <Link key={ym} href={`/staff/persona/payslip/bank?m=${ym}`}
-                className="text-xs rounded-md border border-brand/40 px-3 py-1.5 text-brand hover:bg-amber-50">
+                className="btn-sm !min-h-[40px] !border-brand/40 !text-brand">
                 {monthLabel(ym)}
               </Link>
             ))}
@@ -72,11 +72,32 @@ export default function StaffPayslipListPage() {
         </div>
       )}
 
-      <div className="card overflow-x-auto">
+      <div className="card md:overflow-x-auto">
         {rows.length === 0 ? (
           <EmptyState className="border-0 shadow-none">ยังไม่มีสลิปที่เปิดดูได้</EmptyState>
         ) : (
-          <table className="data-table">
+          <>
+          <ul className="space-y-3 md:hidden">
+            {rows.map((r) => (
+              <li key={`m${r.period_id}`} className="rounded-2xl border border-slate-200 bg-white p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-slate-800">{formatLongDate(r.period_start, lang)} – {formatLongDate(r.period_end, lang)}</div>
+                    <div className="mt-0.5 text-xs text-slate-500">{r.cycle === "weekly" ? "รอบสัปดาห์" : "รอบเดือน"}{r.branch_name ? ` · ${r.branch_name}` : ""}</div>
+                  </div>
+                  <span className="pill pill-emerald shrink-0">ทำจ่ายแล้ว</span>
+                </div>
+                <div className="mt-3 flex items-end justify-between gap-3">
+                  <div>
+                    <div className="text-xs text-slate-500">วันที่จ่าย {formatLongDate(r.pay_date, lang)}</div>
+                    <div className="text-xl font-bold tabular-nums text-emerald-700">฿{fmtMoney(r.net_pay)}</div>
+                  </div>
+                  <Link href={`/staff/persona/payslip/${r.period_id}`} className="btn-sm is-brand !min-h-[44px] !px-4 whitespace-nowrap">เปิดสลิป →</Link>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <table className="data-table is-compact hidden md:table">
             <thead>
               <tr>
                 <th className="py-2 pr-3">รอบจ่าย</th>
@@ -93,7 +114,7 @@ export default function StaffPayslipListPage() {
                     <div className="font-medium text-slate-800">
                       {formatLongDate(r.period_start, lang)} – {formatLongDate(r.period_end, lang)}
                     </div>
-                    <div className="text-[11px] text-slate-400">
+                    <div className="text-xs text-slate-400">
                       {r.cycle === "weekly" ? "รอบสัปดาห์" : "รอบเดือน"}{r.branch_name ? ` · ${r.branch_name}` : ""}
                     </div>
                   </td>
@@ -102,12 +123,12 @@ export default function StaffPayslipListPage() {
                     ฿{fmtMoney(r.net_pay)}
                   </td>
                   <td className="py-2 pr-3">
-                    <span className="text-[10px] px-1.5 py-0.5 rounded font-medium bg-emerald-100 text-emerald-700">
+                    <span className="pill pill-emerald">
                       ทำจ่ายแล้ว
                     </span>
                   </td>
                   <td className="py-2 pr-3 text-right">
-                    <Link href={`/staff/persona/payslip/${r.period_id}`} className="text-xs text-brand hover:underline whitespace-nowrap">
+                    <Link href={`/staff/persona/payslip/${r.period_id}`} className="btn-sm is-brand !min-h-[40px] whitespace-nowrap">
                       เปิดสลิป →
                     </Link>
                   </td>
@@ -115,6 +136,7 @@ export default function StaffPayslipListPage() {
               ))}
             </tbody>
           </table>
+          </>
         )}
       </div>
     </div>

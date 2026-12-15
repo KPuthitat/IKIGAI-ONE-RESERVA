@@ -340,7 +340,7 @@ export default function TimeClockClient({
                     <span className="font-medium">
                       {formatDateLong(d)}
                       {crossBranch && (
-                        <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 align-middle">
+                        <span className="pill pill-sky ml-1.5 align-middle">
                           {dayBranch}
                         </span>
                       )}
@@ -355,9 +355,7 @@ export default function TimeClockClient({
                     {dayEntries.slice().sort((a, b) => a.ts.localeCompare(b.ts)).map((e) => (
                       <span
                         key={e.id}
-                        className={`text-[11px] px-2 py-0.5 rounded ${
-                          e.type === "in" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"
-                        }`}
+                        className={`pill ${e.type === "in" ? "pill-emerald" : "pill-amber"}`}
                       >
                         {e.type === "in" ? t("staff.persona.entry.in") : t("staff.persona.entry.out")}{" "}
                         {bkkTime(e.ts)}
