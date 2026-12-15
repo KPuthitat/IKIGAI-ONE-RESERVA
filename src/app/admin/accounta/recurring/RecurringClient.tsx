@@ -135,35 +135,35 @@ export default function RecurringClient({
         {rows.length === 0 ? (
           <p className="text-sm text-slate-400">ยังไม่มีรายจ่ายประจำ — กด “เพิ่มรายจ่ายประจำ” เพื่อตั้งรายการที่ลงทุกเดือนอัตโนมัติ</p>
         ) : (
-          <table className="w-full text-sm">
+          <table className="data-table is-compact">
             <thead>
-              <tr className="text-[11px] text-slate-400 border-b border-slate-200 text-left">
-                <th className="py-1.5 px-2">ผู้จำหน่าย / รายการ</th>
-                <th className="py-1.5 px-2">หมวด</th>
-                <th className="py-1.5 px-2 text-right">ยอด/เดือน</th>
-                <th className="py-1.5 px-2 text-center">ลงทุกวันที่</th>
-                <th className="py-1.5 px-2">ช่วง</th>
-                <th className="py-1.5 px-2 text-center">สถานะ</th>
-                <th className="py-1.5 px-2 text-right"></th>
+              <tr>
+                <th>ผู้จำหน่าย / รายการ</th>
+                <th>หมวด</th>
+                <th className="text-right">ยอด/เดือน</th>
+                <th className="text-center">ลงทุกวันที่</th>
+                <th>ช่วง</th>
+                <th className="text-center">สถานะ</th>
+                <th className="text-right"></th>
               </tr>
             </thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id} className={`border-b border-slate-50 ${r.active ? "" : "opacity-50"}`}>
-                  <td className="py-1.5 px-2">
+                  <td>
                     <div className="text-slate-700">{r.vendor_name || r.description || "—"}</div>
                     {r.payment_status === "paid" && r.payment_method && <div className="text-[11px] text-slate-400">จ่ายโดย {r.payment_method}</div>}
                   </td>
-                  <td className="py-1.5 px-2 text-slate-500 text-xs">{r.category || "—"}</td>
-                  <td className="py-1.5 px-2 text-right font-mono text-rose-700">฿{fmtMoney(r.amount_total)}</td>
-                  <td className="py-1.5 px-2 text-center text-slate-600">{r.day_of_month}</td>
-                  <td className="py-1.5 px-2 text-xs text-slate-500 whitespace-nowrap">{monthLabel(r.start_month)} – {monthLabel(r.end_month)}</td>
-                  <td className="py-1.5 px-2 text-center">
+                  <td className="text-slate-500 text-xs">{r.category || "—"}</td>
+                  <td className="text-right font-mono text-rose-700">฿{fmtMoney(r.amount_total)}</td>
+                  <td className="text-center text-slate-600">{r.day_of_month}</td>
+                  <td className="text-xs text-slate-500 whitespace-nowrap">{monthLabel(r.start_month)} – {monthLabel(r.end_month)}</td>
+                  <td className="text-center">
                     <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${r.active ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-500"}`}>
                       {r.active ? "ทำงาน" : "หยุด"}
                     </span>
                   </td>
-                  <td className="py-1.5 px-2 text-right whitespace-nowrap">
+                  <td className="text-right whitespace-nowrap">
                     <button type="button" onClick={() => openEdit(r)} className="text-xs text-slate-500 hover:text-brand">แก้ไข</button>
                     <button type="button" onClick={() => toggle(r)} className="text-xs text-slate-500 hover:text-brand ml-3">{r.active ? "หยุด" : "เปิด"}</button>
                     <button type="button" onClick={() => remove(r)} className="text-xs text-slate-400 hover:text-rose-600 ml-3">ลบ</button>

@@ -265,14 +265,14 @@ export default function CompanyOverviewPage({
       {/* Panel 2 — per-branch comparison */}
       <div className="card overflow-x-auto">
         <h3 className="font-bold text-slate-800 mb-3">เทียบรายสาขา</h3>
-        <table className="w-full text-sm tabular-nums">
+        <table className="data-table is-compact tabular-nums">
           <thead>
-            <tr className="text-slate-500 text-[11px] uppercase tracking-wide border-b border-slate-100">
-              <th className="text-left font-medium py-1.5 pr-2">สาขา</th>
-              <th className="text-right font-medium py-1.5 px-2">ยอดขาย</th>
-              <th className="text-right font-medium py-1.5 px-2">รายจ่าย</th>
-              <th className="text-right font-medium py-1.5 px-2">กำไรสุทธิ</th>
-              <th className="text-right font-medium py-1.5 pl-2">% ยอดขาย</th>
+            <tr>
+              <th className="text-left font-medium">สาขา</th>
+              <th className="text-right font-medium">ยอดขาย</th>
+              <th className="text-right font-medium">รายจ่าย</th>
+              <th className="text-right font-medium">กำไรสุทธิ</th>
+              <th className="text-right font-medium">% ยอดขาย</th>
             </tr>
           </thead>
           <tbody>
@@ -280,27 +280,27 @@ export default function CompanyOverviewPage({
               const share = ov.totals.sales > 0 ? Math.round((b.sales / ov.totals.sales) * 100) : 0;
               return (
                 <tr key={b.branchId} className="border-b border-slate-50 text-slate-700">
-                  <td className="text-left py-2 pr-2 font-medium">
+                  <td className="text-left pr-2 font-medium">
                     {b.name}
                     <div className="mt-1 h-1.5 rounded-full bg-slate-100 overflow-hidden" style={{ maxWidth: "160px" }}>
                       <div className="h-full bg-brand/70 rounded-full" style={{ width: `${Math.round((b.sales / maxBranchSales) * 100)}%` }}></div>
                     </div>
                   </td>
-                  <td className="text-right py-2 px-2">{fmtMoney(b.sales)}</td>
-                  <td className="text-right py-2 px-2 text-slate-500">{fmtMoney(b.expense)}</td>
+                  <td className="text-right">{fmtMoney(b.sales)}</td>
+                  <td className="text-right text-slate-500">{fmtMoney(b.expense)}</td>
                   <td className={`text-right py-2 px-2 font-semibold ${b.net >= 0 ? "text-emerald-700" : "text-rose-600"}`}>{fmtMoney(b.net)}</td>
-                  <td className="text-right py-2 pl-2 text-slate-500">{share}%</td>
+                  <td className="text-right pl-2 text-slate-500">{share}%</td>
                 </tr>
               );
             })}
           </tbody>
           <tfoot>
             <tr className="border-t-2 border-slate-200 font-bold text-slate-800">
-              <td className="text-left py-2 pr-2">รวมบริษัท</td>
-              <td className="text-right py-2 px-2">{fmtMoney(ov.totals.sales)}</td>
-              <td className="text-right py-2 px-2">{fmtMoney(ov.totals.expense)}</td>
+              <td className="text-left pr-2">รวมบริษัท</td>
+              <td className="text-right">{fmtMoney(ov.totals.sales)}</td>
+              <td className="text-right">{fmtMoney(ov.totals.expense)}</td>
               <td className={`text-right py-2 px-2 ${ov.totals.net >= 0 ? "text-emerald-700" : "text-rose-600"}`}>{fmtMoney(ov.totals.net)}</td>
-              <td className="text-right py-2 pl-2">100%</td>
+              <td className="text-right pl-2">100%</td>
             </tr>
           </tfoot>
         </table>
@@ -314,29 +314,29 @@ export default function CompanyOverviewPage({
           {!costMonthComplete && <span className="block text-amber-600">* เดือนนี้ยังไม่จบ — แสดง % ตามยอดขายถึงวันนี้ ยังไม่ตัดสินว่าเกินเพดาน (รอสิ้นเดือน)</span>}
         </p>
         <div className="overflow-x-auto">
-          <table className="w-full text-sm tabular-nums">
-            <thead><tr className="text-[11px] text-slate-400 border-b border-slate-200">
-              <th className="text-left py-1.5 pr-2">สาขา</th>
-              <th className="text-right py-1.5 px-2">ยอดขาย</th>
-              <th className="text-right py-1.5 px-2">ต้นทุนสินค้า (COG) %</th>
-              <th className="text-right py-1.5 px-2">ค่าแรง%</th>
-              <th className="text-right py-1.5 px-2">ค่าธรรมเนียม%</th>
-              <th className="text-right py-1.5 px-2">อื่นๆ%</th>
-              <th className="text-right py-1.5 pl-2">กำไร%</th>
+          <table className="data-table is-compact tabular-nums">
+            <thead><tr>
+              <th className="text-left">สาขา</th>
+              <th className="text-right">ยอดขาย</th>
+              <th className="text-right">ต้นทุนสินค้า (COG) %</th>
+              <th className="text-right">ค่าแรง%</th>
+              <th className="text-right">ค่าธรรมเนียม%</th>
+              <th className="text-right">อื่นๆ%</th>
+              <th className="text-right">กำไร%</th>
             </tr></thead>
             <tbody>
               {cost.branches.map((b) => (
                 <tr key={b.branchId} className="border-b border-slate-50">
-                  <td className="text-left py-1.5 pr-2 text-slate-700">{b.name}</td>
-                  <td className="text-right py-1.5 px-2 text-slate-600">{fmtMoney(b.sales)}</td>
-                  <td className="text-right py-1.5 px-2">
+                  <td className="text-left pr-2 text-slate-700">{b.name}</td>
+                  <td className="text-right text-slate-600">{fmtMoney(b.sales)}</td>
+                  <td className="text-right">
                     <Ratio v={b.cogPct} tone={b.cogOverCeiling ? "cog-over" : undefined} />
                     {b.cogCeilingPct != null && <span className="block text-[10px] text-slate-400">เพดาน {b.cogCeilingPct}%</span>}
                   </td>
-                  <td className="text-right py-1.5 px-2"><Ratio v={b.laborPct} /></td>
-                  <td className="text-right py-1.5 px-2"><Ratio v={b.feesPct} /></td>
-                  <td className="text-right py-1.5 px-2"><Ratio v={b.otherPct} /></td>
-                  <td className="text-right py-1.5 pl-2">
+                  <td className="text-right"><Ratio v={b.laborPct} /></td>
+                  <td className="text-right"><Ratio v={b.feesPct} /></td>
+                  <td className="text-right"><Ratio v={b.otherPct} /></td>
+                  <td className="text-right pl-2">
                     <Ratio v={b.netPct} tone="profit" />
                     {b.netPct == null && b.netProfit !== 0 && (
                       <span className={`block text-[10px] ${b.netProfit < 0 ? "text-rose-600" : "text-emerald-700"}`}>{fmtMoney(b.netProfit)}</span>
@@ -347,13 +347,13 @@ export default function CompanyOverviewPage({
             </tbody>
             <tfoot>
               <tr className="border-t-2 border-slate-200 font-bold text-slate-800">
-                <td className="text-left py-2 pr-2">รวมบริษัท</td>
-                <td className="text-right py-2 px-2">{fmtMoney(cost.total.sales)}</td>
-                <td className="text-right py-2 px-2"><Ratio v={cost.total.cogPct} /></td>
-                <td className="text-right py-2 px-2"><Ratio v={cost.total.laborPct} /></td>
-                <td className="text-right py-2 px-2"><Ratio v={cost.total.feesPct} /></td>
-                <td className="text-right py-2 px-2"><Ratio v={cost.total.otherPct} /></td>
-                <td className="text-right py-2 pl-2"><Ratio v={cost.total.netPct} tone="profit" /></td>
+                <td className="text-left pr-2">รวมบริษัท</td>
+                <td className="text-right">{fmtMoney(cost.total.sales)}</td>
+                <td className="text-right"><Ratio v={cost.total.cogPct} /></td>
+                <td className="text-right"><Ratio v={cost.total.laborPct} /></td>
+                <td className="text-right"><Ratio v={cost.total.feesPct} /></td>
+                <td className="text-right"><Ratio v={cost.total.otherPct} /></td>
+                <td className="text-right pl-2"><Ratio v={cost.total.netPct} tone="profit" /></td>
               </tr>
             </tfoot>
           </table>
@@ -407,14 +407,14 @@ export default function CompanyOverviewPage({
           <p className="text-[11px] text-amber-600 mb-2">บริษัทนี้ยังไม่ได้จดทะเบียนภาษีมูลค่าเพิ่ม — แสดงเฉพาะยอดขายรวม</p>
         )}
         <div className="overflow-x-auto">
-          <table className="w-full text-sm tabular-nums">
+          <table className="data-table is-compact tabular-nums">
             <thead>
-              <tr className="text-slate-500 text-[11px] uppercase tracking-wide border-b border-slate-100">
-                <th className="text-left font-medium py-1.5 pr-2">เดือน</th>
-                <th className="text-right font-medium py-1.5 px-2">ยอดขายรวม</th>
-                {data.vatRegistered && <th className="text-right font-medium py-1.5 px-2">ภาษีขาย</th>}
-                {data.vatRegistered && <th className="text-right font-medium py-1.5 px-2">ภาษีซื้อ</th>}
-                {data.vatRegistered && <th className="text-right font-medium py-1.5 pl-2">ภพ.30 ที่ต้องยื่น</th>}
+              <tr>
+                <th className="text-left font-medium">เดือน</th>
+                <th className="text-right font-medium">ยอดขายรวม</th>
+                {data.vatRegistered && <th className="text-right font-medium">ภาษีขาย</th>}
+                {data.vatRegistered && <th className="text-right font-medium">ภาษีซื้อ</th>}
+                {data.vatRegistered && <th className="text-right font-medium">ภพ.30 ที่ต้องยื่น</th>}
               </tr>
             </thead>
             <tbody>
@@ -422,10 +422,10 @@ export default function CompanyOverviewPage({
                 const empty = m.sales === 0 && m.outputVat === 0 && m.inputVat === 0;
                 return (
                   <tr key={m.month} className={`border-b border-slate-50 ${empty ? "text-slate-300" : "text-slate-700"}`}>
-                    <td className="text-left py-1.5 pr-2">{TH_MON_ABBR[m.month]}</td>
-                    <td className="text-right py-1.5 px-2">{fmtMoney(m.sales)}</td>
-                    {data.vatRegistered && <td className="text-right py-1.5 px-2">{fmtMoney(m.outputVat)}</td>}
-                    {data.vatRegistered && <td className="text-right py-1.5 px-2">{fmtMoney(m.inputVat)}</td>}
+                    <td className="text-left pr-2">{TH_MON_ABBR[m.month]}</td>
+                    <td className="text-right">{fmtMoney(m.sales)}</td>
+                    {data.vatRegistered && <td className="text-right">{fmtMoney(m.outputVat)}</td>}
+                    {data.vatRegistered && <td className="text-right">{fmtMoney(m.inputVat)}</td>}
                     {data.vatRegistered && (
                       <td className={`text-right py-1.5 pl-2 font-semibold ${m.vatPayable > 0 ? "text-rose-600" : m.vatPayable < 0 ? "text-emerald-600" : ""}`}>
                         {fmtMoney(m.vatPayable)}
@@ -437,11 +437,11 @@ export default function CompanyOverviewPage({
             </tbody>
             <tfoot>
               <tr className="border-t-2 border-slate-200 font-bold text-slate-800">
-                <td className="text-left py-2 pr-2">รวมทั้งปี</td>
-                <td className="text-right py-2 px-2">{fmtMoney(data.annual.sales)}</td>
-                {data.vatRegistered && <td className="text-right py-2 px-2">{fmtMoney(data.annual.outputVat)}</td>}
-                {data.vatRegistered && <td className="text-right py-2 px-2">{fmtMoney(data.annual.inputVat)}</td>}
-                {data.vatRegistered && <td className="text-right py-2 pl-2">{fmtMoney(data.annual.vatPayable)}</td>}
+                <td className="text-left pr-2">รวมทั้งปี</td>
+                <td className="text-right">{fmtMoney(data.annual.sales)}</td>
+                {data.vatRegistered && <td className="text-right">{fmtMoney(data.annual.outputVat)}</td>}
+                {data.vatRegistered && <td className="text-right">{fmtMoney(data.annual.inputVat)}</td>}
+                {data.vatRegistered && <td className="text-right pl-2">{fmtMoney(data.annual.vatPayable)}</td>}
               </tr>
             </tfoot>
           </table>
@@ -477,33 +477,33 @@ export default function CompanyOverviewPage({
 
         {data.incomeTax.brackets.length > 0 ? (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm tabular-nums">
+            <table className="data-table is-compact tabular-nums">
               <thead>
-                <tr className="text-slate-500 text-[11px] uppercase tracking-wide border-b border-slate-100">
-                  <th className="text-left font-medium py-1.5 pr-2">ช่วงกำไรสุทธิ</th>
-                  <th className="text-right font-medium py-1.5 px-2">อัตรา</th>
-                  <th className="text-right font-medium py-1.5 px-2">ฐานในช่วง</th>
-                  <th className="text-right font-medium py-1.5 pl-2">ภาษี</th>
+                <tr>
+                  <th className="text-left font-medium">ช่วงกำไรสุทธิ</th>
+                  <th className="text-right font-medium">อัตรา</th>
+                  <th className="text-right font-medium">ฐานในช่วง</th>
+                  <th className="text-right font-medium">ภาษี</th>
                 </tr>
               </thead>
               <tbody>
                 {data.incomeTax.brackets.map((b, i) => (
                   <tr key={i} className="border-b border-slate-50 text-slate-700">
-                    <td className="text-left py-1.5 pr-2">
+                    <td className="text-left pr-2">
                       {fmtMoney(b.from)}{b.to != null ? `–${fmtMoney(b.to)}` : " ขึ้นไป"}
                     </td>
-                    <td className="text-right py-1.5 px-2">{Math.round(b.rate * 100)}%</td>
-                    <td className="text-right py-1.5 px-2">{fmtMoney(b.taxable)}</td>
-                    <td className="text-right py-1.5 pl-2 font-semibold">{fmtMoney(b.tax)}</td>
+                    <td className="text-right">{Math.round(b.rate * 100)}%</td>
+                    <td className="text-right">{fmtMoney(b.taxable)}</td>
+                    <td className="text-right pl-2 font-semibold">{fmtMoney(b.tax)}</td>
                   </tr>
                 ))}
               </tbody>
               <tfoot>
                 <tr className="border-t-2 border-slate-200 font-bold text-slate-800">
-                  <td className="text-left py-2 pr-2" colSpan={3}>
+                  <td className="text-left pr-2" colSpan={3}>
                     ภาษีประมาณการรวม (อัตราเฉลี่ย {(data.incomeTax.effectiveRate * 100).toLocaleString("th-TH", { maximumFractionDigits: 2 })}%)
                   </td>
-                  <td className="text-right py-2 pl-2">฿{fmtMoney(data.incomeTax.tax)}</td>
+                  <td className="text-right pl-2">฿{fmtMoney(data.incomeTax.tax)}</td>
                 </tr>
               </tfoot>
             </table>

@@ -375,12 +375,12 @@ export default function IncomeClient(props: {
                     <span className="text-xs font-semibold text-slate-600">{formatLongDate(d.date, "th")}</span>
                     <span className="text-xs font-mono font-bold text-emerald-700">฿{fmtMoney(d.total)}</span>
                   </div>
-                  <table className="w-full text-sm">
+                  <table className="data-table is-compact">
                     <tbody>
                       {d.rows.map((r) => (
                         <tr key={r.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60">
                           <td className="pl-2 w-8">{["shift_close", "clinic", "revshare"].includes(r.source) ? null : <PickBox id={r.id} sel={move.sel} toggle={move.toggle} />}</td>
-                          <td className="px-3 py-2">
+                          <td>
                             <div className="font-medium text-slate-800 flex items-center gap-1.5 flex-wrap">
                               {r.channel || (r.source === "shift_close" ? "ยอดขายรวม" : "—")}
                               {r.source === "shift_close" && (
@@ -394,8 +394,8 @@ export default function IncomeClient(props: {
                             </div>
                             <div className="text-[11px] text-slate-500">{r.branch_name || "—"}{r.note ? ` · ${r.note}` : ""}</div>
                           </td>
-                          <td className="px-3 py-2 text-right font-semibold text-emerald-700 whitespace-nowrap">฿{fmtMoney(r.amount)}</td>
-                          <td className="px-3 py-2 text-right whitespace-nowrap">
+                          <td className="text-right font-semibold text-emerald-700 whitespace-nowrap">฿{fmtMoney(r.amount)}</td>
+                          <td className="text-right whitespace-nowrap">
                             {r.source === "shift_close" ? (
                               <span className="text-[11px] text-slate-300" title="ยอดนี้ดึงจากรายงานปิดกะอัตโนมัติ — แก้ไขได้ที่บัญชีรายวัน">อัตโนมัติ</span>
                             ) : (

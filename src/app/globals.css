@@ -396,6 +396,8 @@ h1, h2, h3, h4, summary, th, label, button, .btn, .btn-primary, .btn-secondary, 
 .data-table tbody tr:hover { @apply bg-slate-50/70; }
 .data-table tfoot td { @apply border-t-2 border-slate-200 px-3 py-3 font-semibold text-slate-800; }
 .data-table .num { @apply text-right tabular-nums; }
+.data-table.is-compact thead th { @apply px-2.5 py-2; }
+.data-table.is-compact tbody td { @apply px-2.5 py-2; }   /* ledgers with many rows (ACCOUNTA): same look, tighter */
 
 .pill { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold leading-tight; }
 .pill-violet { @apply bg-violet-100 text-violet-700; }

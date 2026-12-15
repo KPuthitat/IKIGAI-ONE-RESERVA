@@ -221,26 +221,26 @@ export default function SettlementClient({
           <p className="text-xs text-slate-400">ยังไม่มีข้อมูลในเดือนนี้ — <Link href={`/admin/accounta/revshare/rounds?partner=${partner.id}&year=${year}&month=${month}`} className="text-brand hover:underline">ไปนำเข้ายอดขายรายวัน</Link></p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm tabular-nums">
-              <thead><tr className="text-[11px] text-slate-400 border-b border-slate-200">
-                <th className="text-left py-1.5 px-2">สัปดาห์</th><th className="text-right py-1.5 px-2">ยอดโอน</th>
-                <th className="text-right py-1.5 px-2">ส่วนแบ่ง</th><th className="text-right py-1.5 px-2">ส่วนแบ่ง %</th>
+            <table className="data-table is-compact tabular-nums">
+              <thead><tr>
+                <th className="text-left">สัปดาห์</th><th className="text-right">ยอดโอน</th>
+                <th className="text-right">ส่วนแบ่ง</th><th className="text-right">ส่วนแบ่ง %</th>
               </tr></thead>
               <tbody>
                 {pv.breakdown.map((b, i) => (
                   <tr key={i} className="border-b border-slate-50">
-                    <td className="py-1.5 px-2 text-slate-600 whitespace-nowrap">{b.label}{!!b.catchup && b.catchup > 0 && <div className="text-[10px] text-amber-700">รวมยอดตกสำรวจ ฿{fmtMoney(b.catchup)}</div>}</td>
-                    <td className="py-1.5 px-2 text-right font-mono">{fmtMoney(b.sales)}</td>
-                    <td className="py-1.5 px-2 text-right font-mono text-emerald-700">{fmtMoney(b.roundGP)}</td>
-                    <td className="py-1.5 px-2 text-right font-mono text-slate-500">{(b.gpPct * 100).toFixed(1)}%</td>
+                    <td className="text-slate-600 whitespace-nowrap">{b.label}{!!b.catchup && b.catchup > 0 && <div className="text-[10px] text-amber-700">รวมยอดตกสำรวจ ฿{fmtMoney(b.catchup)}</div>}</td>
+                    <td className="text-right font-mono">{fmtMoney(b.sales)}</td>
+                    <td className="text-right font-mono text-emerald-700">{fmtMoney(b.roundGP)}</td>
+                    <td className="text-right font-mono text-slate-500">{(b.gpPct * 100).toFixed(1)}%</td>
                   </tr>
                 ))}
               </tbody>
               <tfoot><tr className="border-t-2 border-slate-200 font-bold">
-                <td className="py-1.5 px-2">รวม</td>
-                <td className="py-1.5 px-2 text-right font-mono">฿{fmtMoney(r.totalSales)}</td>
-                <td className="py-1.5 px-2 text-right font-mono text-emerald-700">฿{fmtMoney(r.tierGP)}</td>
-                <td className="py-1.5 px-2 text-right font-mono text-slate-500">{(r.avgGpPct * 100).toFixed(1)}%</td>
+                <td>รวม</td>
+                <td className="text-right font-mono">฿{fmtMoney(r.totalSales)}</td>
+                <td className="text-right font-mono text-emerald-700">฿{fmtMoney(r.tierGP)}</td>
+                <td className="text-right font-mono text-slate-500">{(r.avgGpPct * 100).toFixed(1)}%</td>
               </tr></tfoot>
             </table>
           </div>

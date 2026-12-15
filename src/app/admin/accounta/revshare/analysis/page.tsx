@@ -155,32 +155,32 @@ function MonthsCard({ months }: { months: MonthRow[] }) {
     <div className="card space-y-2">
       <h2 className="font-bold text-slate-800">รายเดือน</h2>
       <div className="overflow-x-auto">
-        <table className="w-full text-sm min-w-[40rem]">
+        <table className="data-table is-compact min-w-[40rem]">
           <thead>
-            <tr className="text-xs text-slate-400 border-b border-slate-100">
-              <th className="text-left py-1.5 font-normal">เดือน</th>
-              <th className="text-left py-1.5 font-normal w-1/4"> </th>
-              <th className="text-right py-1.5 font-normal">ยอดขาย</th>
-              <th className="text-right py-1.5 font-normal">เทียบเดือนก่อน</th>
-              <th className="text-right py-1.5 font-normal">GP ตามขั้น</th>
-              <th className="text-right py-1.5 font-normal">GP %</th>
-              <th className="text-right py-1.5 font-normal">ใบวางบิล</th>
+            <tr>
+              <th className="text-left">เดือน</th>
+              <th className="text-left w-1/4"> </th>
+              <th className="text-right">ยอดขาย</th>
+              <th className="text-right">เทียบเดือนก่อน</th>
+              <th className="text-right">GP ตามขั้น</th>
+              <th className="text-right">GP %</th>
+              <th className="text-right">ใบวางบิล</th>
             </tr>
           </thead>
           <tbody>
             {months.map((m) => (
               <tr key={m.ym} className="border-b border-slate-50">
-                <td className="py-1.5 text-slate-700 whitespace-nowrap">{ymLabel(m.ym)}</td>
-                <td className="py-1.5 pr-3">
+                <td className="text-slate-700 whitespace-nowrap">{ymLabel(m.ym)}</td>
+                <td className="pr-3">
                   <div className="h-2 rounded-full bg-slate-100"><div className="h-2 rounded-full bg-brand" style={{ width: `${m.sales > 0 ? Math.max(2, Math.round(m.sales / max * 100)) : 0}%` }} /></div>
                 </td>
-                <td className="py-1.5 text-right font-mono text-slate-800">฿{fmtMoney(m.sales)}{m.catchup > 0 && <span className="block text-[10px] text-amber-600">รวมตกสำรวจ ฿{fmtMoney(m.catchup)}</span>}</td>
+                <td className="text-right font-mono text-slate-800">฿{fmtMoney(m.sales)}{m.catchup > 0 && <span className="block text-[10px] text-amber-600">รวมตกสำรวจ ฿{fmtMoney(m.catchup)}</span>}</td>
                 <td className={`py-1.5 text-right ${m.momPct == null ? "text-slate-300" : m.momPct >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
                   {m.momPct == null ? "—" : `${m.momPct >= 0 ? "+" : ""}${(m.momPct * 100).toFixed(0)}%`}
                 </td>
-                <td className="py-1.5 text-right font-mono text-slate-800">฿{fmtMoney(m.tierGP)}</td>
-                <td className="py-1.5 text-right text-slate-600">{m.sales > 0 ? pct(m.gpPct) : "—"}</td>
-                <td className="py-1.5 text-right text-xs">
+                <td className="text-right font-mono text-slate-800">฿{fmtMoney(m.tierGP)}</td>
+                <td className="text-right text-slate-600">{m.sales > 0 ? pct(m.gpPct) : "—"}</td>
+                <td className="text-right text-xs">
                   {m.settlement
                     ? <span className="text-slate-700">฿{fmtMoney(m.settlement.billedGP)}<span className="block text-[10px] text-slate-400">{SETTLE_TH[m.settlement.status]}</span></span>
                     : <span className="text-slate-300">—</span>}
