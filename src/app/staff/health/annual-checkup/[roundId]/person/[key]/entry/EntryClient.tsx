@@ -135,7 +135,7 @@ export default function EntryClient({ tabs, sex, age, enzymeMultiple, ldlAuto }:
           return (
             <div key={x.orderId} className="space-y-1">
               <div className="flex items-center justify-between text-xs text-slate-500 pt-1">
-                <span>{x.locked ? "🔒 ตรวจสอบแล้ว แก้ได้ทางฉบับแก้ไขเท่านั้น" : "บันทึกร่างอัตโนมัติ"}</span>
+                <span>{x.locked ? "ตรวจสอบแล้ว แก้ได้ทางฉบับแก้ไขเท่านั้น" : "บันทึกร่างอัตโนมัติ"}</span>
                 <span aria-live="polite" className={st?.s === "error" ? "text-rose-600" : ""}>{st?.s === "saving" ? "กำลังบันทึก…" : st?.s === "saved" ? `บันทึกแล้ว ${st.at}` : st?.s === "error" ? st.msg : ""}</span>
               </div>
               {x.items.map((it) => {

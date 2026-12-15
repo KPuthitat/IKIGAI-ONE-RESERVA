@@ -26,7 +26,6 @@ export default function JoinPage({ searchParams }: { searchParams: { t?: string 
     return (
       <Shell>
         <div className="bg-white rounded-2xl shadow border border-slate-200 p-8 text-center mt-10">
-          <div className="text-4xl mb-3">🌿</div>
           <div className="text-slate-700 font-semibold">เปิดจากลิงก์ใน LINE นะคะ</div>
           <div className="text-sm text-slate-400 mt-1">พิมพ์คำว่า “สมาชิก” ในแชท LINE ของร้าน แล้วกดปุ่ม “สมัครสมาชิก” ค่ะ</div>
         </div>

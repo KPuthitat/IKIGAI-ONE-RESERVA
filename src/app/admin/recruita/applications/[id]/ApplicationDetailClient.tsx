@@ -275,7 +275,7 @@ export default function ApplicationDetailClient({
           {referrerName && (
             <span className="text-[10px] px-2 py-0.5 rounded-full font-medium bg-violet-100 text-violet-700"
               title="พนักงานที่แนะนำผู้สมัครคนนี้มา — ได้ค่าแนะนำ 500฿ เมื่อผ่านเกณฑ์ (119 วัน)">
-              🙋 ผู้แนะนำ: {referrerName}
+              ผู้แนะนำ: {referrerName}
             </span>
           )}
         </div>

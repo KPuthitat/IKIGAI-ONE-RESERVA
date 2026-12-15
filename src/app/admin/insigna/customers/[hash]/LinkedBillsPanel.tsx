@@ -46,7 +46,7 @@ export default function LinkedBillsPanel({
     if (!billNo.trim() || branchId == null) return;
     const r = await call({ action: "link", branch_id: branchId, sale_date: date, bill_no: billNo.trim() });
     if (r === "linked" || r === "already_yours") { setBillNo(""); setMsg({ kind: "ok", text: r === "linked" ? "ผูกบิลแล้ว ✓" : "บิลนี้ผูกไว้แล้ว" }); }
-    else if (r === "receipt_not_found") setMsg({ kind: "err", text: "ไม่พบบิลนี้ (นำเข้าไฟล์ยอดขายของวันนั้นหรือยังคะ)" });
+    else if (r === "receipt_not_found") setMsg({ kind: "err", text: "ไม่พบบิลนี้ (นำเข้าไฟล์ยอดขายของวันนั้นหรือยัง)" });
     else if (r === "linked_to_other") setMsg({ kind: "err", text: "บิลนี้ผูกกับลูกค้าท่านอื่นแล้ว" });
     else setMsg({ kind: "err", text: "ผูกไม่สำเร็จ" });
   }
@@ -56,7 +56,7 @@ export default function LinkedBillsPanel({
     if (!id) return;
     const r = await call({ action: "link_by_id", receipt_id: id });
     if (r === "linked" || r === "already_yours") { setReceiptId(""); setMsg({ kind: "ok", text: r === "linked" ? "ผูกบิลแล้ว ✓" : "บิลนี้ผูกไว้แล้ว" }); }
-    else if (r === "receipt_not_found") setMsg({ kind: "err", text: "ไม่พบรหัสบิลนี้ (นำเข้าไฟล์ใบเสร็จของวันนั้นหรือยังคะ)" });
+    else if (r === "receipt_not_found") setMsg({ kind: "err", text: "ไม่พบรหัสบิลนี้ (นำเข้าไฟล์ใบเสร็จของวันนั้นหรือยัง)" });
     else if (r === "linked_to_other") setMsg({ kind: "err", text: "บิลนี้ผูกกับลูกค้าท่านอื่นแล้ว" });
     else setMsg({ kind: "err", text: "ผูกไม่สำเร็จ" });
   }
@@ -65,7 +65,7 @@ export default function LinkedBillsPanel({
     const r = await call({ action: "unlink", branch_id: b.branch_id, sale_date: b.sale_date, bill_no: b.bill_no });
     setMsg(r === "unlinked"
       ? { kind: "ok", text: "ยกเลิกการผูกแล้ว" }
-      : { kind: "err", text: "ยกเลิกไม่สำเร็จ ลองใหม่นะคะ" });
+      : { kind: "err", text: "ยกเลิกไม่สำเร็จ ลองใหม่" });
   }
 
   return (
@@ -111,7 +111,7 @@ export default function LinkedBillsPanel({
           ผูกบิลให้ลูกค้า {branchName ? <span className="text-slate-400">· สาขา {branchName}</span> : null}
         </div>
         {branchId == null ? (
-          <div className="text-xs text-rose-500">เลือกสาขาที่มุมบนซ้ายก่อนค่ะ</div>
+          <div className="text-xs text-rose-500">เลือกสาขาที่มุมบนซ้ายก่อน</div>
         ) : (
           <div className="flex flex-wrap items-end gap-2">
             <div>

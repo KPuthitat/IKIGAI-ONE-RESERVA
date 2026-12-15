@@ -82,7 +82,7 @@ export default function GlobalError({
           <p style={{ fontSize: 14, color: "#6b5c49", margin: "0 0 24px", lineHeight: 1.6 }}>
             น้องปลาร้าขออภัย — โหลดหน้านี้ไม่สำเร็จ
             <br />
-            ลองอีกครั้งหรือรีเฟรชหน้านี้ดูครับ
+            ลองอีกครั้งหรือรีเฟรชหน้านี้ดู
           </p>
           <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
             <button

@@ -32,7 +32,6 @@ function Empty({ title, sub }: { title: string; sub: string }) {
   return (
     <Shell>
       <div className="bg-white rounded-2xl shadow border border-slate-200 p-8 text-center mt-10">
-        <div className="text-4xl mb-3">🌿</div>
         <div className="text-slate-700 font-semibold">{title}</div>
         <div className="text-sm text-slate-400 mt-1">{sub}</div>
       </div>
@@ -50,7 +49,6 @@ export default async function MemberCardPage({ searchParams }: { searchParams: {
     return (
       <Shell>
         <div className="bg-white rounded-2xl shadow border border-slate-200 p-8 text-center mt-10">
-          <div className="text-4xl mb-3">🌿</div>
           <div className="text-slate-700 font-semibold">ยังไม่ได้เป็นสมาชิก</div>
           <div className="text-sm text-slate-400 mt-1">สมัครฟรีในไม่ถึงนาที เราเก็บเพียงวันเกิดและเพศ ไม่เก็บชื่อ</div>
           <Link href={`/m/join?t=${encodeURIComponent(token)}`} className="inline-block mt-5 px-5 py-2.5 rounded-xl bg-emerald-600 text-white font-bold text-sm">สมัครสมาชิก</Link>

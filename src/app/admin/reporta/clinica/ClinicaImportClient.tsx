@@ -138,7 +138,7 @@ async function gzipForUpload(f: File): Promise<File> {
         <div className="flex flex-wrap gap-2">
           {files.map((f, i) => (
             <span key={f.name + i} className="inline-flex items-center gap-1.5 rounded-full bg-white border border-slate-200 pl-3 pr-1.5 py-1 text-xs text-slate-600 shadow-sm">
-              <span className="truncate max-w-[220px]">📄 {f.name}</span>
+              <span className="truncate max-w-[220px]">{f.name}</span>
               <button type="button" onClick={() => setFiles((prev) => prev.filter((_, j) => j !== i))}
                 className="flex h-4 w-4 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700">✕</button>
             </span>

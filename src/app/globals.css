@@ -24,7 +24,7 @@
   --surface-field: #F7F8FB; --surface-field-border: #E1E4EC; --card-border: #E9ECF2;
   --page-bg: #F6F7FA;
   --brand-hex: #6B4FD8; --brand-glow: 107, 79, 216;
-  --radius-card: 1.25rem;
+  --radius-card: 1.5rem;
 }
 :root {
   font-family: var(--font-lineseed), ui-sans-serif, system-ui, sans-serif;
@@ -126,7 +126,7 @@ input[type="week"]::-webkit-date-and-time-value {
 
 /* ── Inputs (matches payroll: f8fafc bg, e2e8f0 border, brand focus) ── */
 .input {
-  @apply block w-full rounded-[10px] border-[1.5px] border-slate-200
+  @apply block w-full rounded-[14px] border-[1.5px] border-slate-200
          bg-slate-50 px-3.5 py-3 text-slate-800
          focus:outline-none focus:border-brand focus:bg-white transition-colors;
   /* font-size 16px+ ป้องกัน iOS zoom-in ตอน focus + กันล้น grid cell */
@@ -376,7 +376,7 @@ h1, h2, h3, h4, summary, th, label, button, .btn, .btn-primary, .btn-secondary, 
 /* ── Design set v2 (owner 2026-12-14): airy, light, numbers first — same colours and font, calmer shapes ──
    .stat-tile  a figure card (label · big number · note)     .data-table  a clean list/table (soft header, hairline rows, hover)
    .pill-*     small status tags                              .btn-sm      a compact action button      .progress   a thin progress bar */
-.stat-tile { @apply bg-white border p-4 sm:p-5; border-radius: 1.1rem; border-color: var(--card-border); box-shadow: 0 1px 2px rgba(15,23,42,.04), 0 6px 18px rgba(15,23,42,.04); }
+.stat-tile { @apply bg-white border p-4 sm:p-5; border-radius: 1.35rem; border-color: var(--card-border); box-shadow: 0 1px 2px rgba(15,23,42,.04), 0 6px 18px rgba(15,23,42,.04); }
 .stat-tile .stat-label { @apply text-[12.5px] font-medium text-slate-500; }
 .stat-tile .stat-value { @apply mt-1 text-[26px] font-bold leading-tight tracking-tight text-slate-800 tabular-nums; }
 .stat-tile .stat-sub { @apply mt-1 text-[11.5px] leading-snug text-slate-400; }
@@ -388,8 +388,8 @@ h1, h2, h3, h4, summary, th, label, button, .btn, .btn-primary, .btn-secondary, 
 .data-table { @apply w-full text-sm; border-collapse: separate; border-spacing: 0; }
 .data-table thead th { @apply bg-slate-50 px-3 py-2.5 text-[11.5px] font-semibold text-slate-500; white-space: nowrap; }
 :where(.data-table thead th) { text-align: left; }   /* zero specificity: a text-right class on a header still wins */
-.data-table thead th:first-child { border-top-left-radius: .7rem; border-bottom-left-radius: .7rem; }
-.data-table thead th:last-child { border-top-right-radius: .7rem; border-bottom-right-radius: .7rem; }
+.data-table thead th:first-child { border-top-left-radius: 1rem; border-bottom-left-radius: 1rem; }
+.data-table thead th:last-child { border-top-right-radius: 1rem; border-bottom-right-radius: 1rem; }
 .data-table tbody td { @apply border-b border-slate-100 px-3 py-3.5 align-middle; }
 .data-table tbody tr:last-child td { @apply border-b-0; }
 .data-table tbody tr { transition: background-color .12s; }

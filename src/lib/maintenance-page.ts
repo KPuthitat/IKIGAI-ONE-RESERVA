@@ -79,7 +79,7 @@ function escapeHtml(s: string): string {
 
 /** Fallback used when the admin hasn't authored a message yet. */
 const DEFAULT_MESSAGE =
-  "ขอเวลาสักครู่ จะกลับมาใช้งานได้ภายใน 1-2 นาทีครับ";
+  "ขอเวลาสักครู่ จะกลับมาใช้งานได้ภายใน 1-2 นาที";
 
 export function generateMaintenanceHtml(
   message: string | null | undefined

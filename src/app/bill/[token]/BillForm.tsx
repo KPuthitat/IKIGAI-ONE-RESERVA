@@ -69,7 +69,7 @@ export default function BillForm({
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 text-center space-y-2">
         <div className="text-3xl">✓</div>
         <div className="text-lg font-bold text-slate-800">ส่งให้แอดมินตรวจแล้ว</div>
-        <p className="text-sm text-slate-500">ขอบคุณครับ — ปิดหน้านี้กลับไปที่ LINE ได้เลย</p>
+        <p className="text-sm text-slate-500">ขอบคุณ — ปิดหน้านี้เพื่อกลับไปที่ LINE ได้</p>
       </div>
     );
   }

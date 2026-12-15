@@ -98,14 +98,14 @@ export default function RedeemForm({
       });
       const j = await res.json().catch(() => ({}));
       if (!res.ok || !j.ok) {
-        if (j.error === "username_taken") setErr("ชื่อผู้ใช้นี้มีคนใช้แล้ว ลองอันอื่นครับ");
+        if (j.error === "username_taken") setErr("ชื่อผู้ใช้นี้มีคนใช้แล้ว ลองอันอื่น");
         else if (j.error === "invalid_or_expired") setErr("ลิงก์นี้หมดอายุหรือถูกใช้ไปแล้ว กรุณาขอลิงก์ใหม่");
         else setErr(j.error ?? "เกิดข้อผิดพลาด ลองอีกครั้ง");
         return;
       }
       router.push("/staff/persona");
     } catch {
-      setErr("เกิดข้อผิดพลาดในการเชื่อมต่อ ลองอีกครั้งครับ");
+      setErr("เกิดข้อผิดพลาดในการเชื่อมต่อ ลองอีกครั้ง");
     } finally {
       setBusy(false);
     }

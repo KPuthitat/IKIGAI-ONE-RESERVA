@@ -124,7 +124,7 @@ export default function RedirectClient({ liffId }: { liffId: string }) {
           <OwlMascot size={140} mood="thinking" className="mx-auto block" />
           <h1 className="text-xl font-bold text-slate-800">ลิงก์ไม่ถูกต้อง</h1>
           <p className="text-sm text-slate-600">
-            ไม่พบ token ในลิงก์ — กรุณาขอลิงก์ใหม่จากหัวหน้างานครับ
+            ไม่พบ token ในลิงก์ — กรุณาขอลิงก์ใหม่จากหัวหน้างาน
           </p>
         </div>
       </div>

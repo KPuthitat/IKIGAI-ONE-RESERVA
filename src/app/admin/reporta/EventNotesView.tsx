@@ -15,7 +15,7 @@ export default function EventNotesView({ days }: { days: EventNotesGroup[] }) {
   if (!groups.length) return null;
   return (
     <div className="rounded-lg bg-violet-50 border border-violet-100 p-2 my-1 space-y-1">
-      <div className="text-[11px] font-bold text-violet-700">📌 โน้ตเหตุการณ์จากทีม</div>
+      <div className="text-[11px] font-bold text-violet-700">โน้ตเหตุการณ์จากทีม</div>
       {groups.map((g, i) => (
         <div key={g.dateLabel ?? `g${i}`}>
           {g.dateLabel && <div className="text-[10px] text-violet-500">{g.dateLabel}</div>}

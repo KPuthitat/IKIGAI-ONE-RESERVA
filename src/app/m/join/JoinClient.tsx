@@ -72,7 +72,6 @@ export default function JoinClient({ token, branchName, initial }: { token: stri
   if (done) {
     return (
       <div className="bg-white rounded-2xl shadow border border-emerald-200 p-6 text-center mt-6">
-        <div className="text-4xl mb-2">🎉</div>
         <div className="text-slate-800 font-bold">{editing ? "บันทึกข้อมูลแล้ว" : "สมัครสมาชิกเรียบร้อย"}</div>
         <div className="text-[11px] text-slate-500 mt-3">หมายเลขสมาชิกของท่าน</div>
         <div className="text-3xl font-black tracking-[0.2em] text-emerald-800 tabular-nums">{done}</div>

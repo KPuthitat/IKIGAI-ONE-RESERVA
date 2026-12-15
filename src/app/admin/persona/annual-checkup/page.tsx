@@ -47,12 +47,10 @@ export default function AnnualCheckupPage() {
           <Link href="/staff/health/annual-checkup/queue"
             className="flex items-center gap-4 rounded-2xl px-5 py-5 text-white shadow-lg"
             style={{ background: "linear-gradient(100deg,#7A5AE6 0%,#5C86EA 48%,#33C6B5 100%)" }}>
-            <span className="text-4xl" aria-hidden>📷</span>
             <span><span className="block text-xl font-extrabold">สแกน QR เช็กอิน / ประจำสถานี</span><span className="block text-sm opacity-90">สแกน QR ประจำตัวพนักงาน เปิดลงทะเบียน แล้วลงผลได้ทันที</span></span>
           </Link>
           <Link href="/staff/health/annual-checkup"
             className="flex items-center gap-4 rounded-2xl border-2 border-brand/30 bg-white px-5 py-5 text-slate-800 shadow-sm">
-            <span className="text-4xl" aria-hidden>🧪</span>
             <span><span className="block text-xl font-extrabold">ลงผลตรวจ</span><span className="block text-sm text-slate-500">เลือกรอบ เลือกคน แล้วบันทึกผลแล็บและผลตรวจ</span></span>
           </Link>
         </div>

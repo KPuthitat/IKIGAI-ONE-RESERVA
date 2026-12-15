@@ -93,7 +93,7 @@ export async function notifyManagersOfRepeatedBlocks(): Promise<{ found: number;
     const [, mm, dd] = c.workDate.split("-");
     const who = nameWithPrefix(c.titlePrefix, c.staffName);
     const text =
-      `⚠️ ${who} ลงเวลาเข้างานไม่ได้ ${c.blockedAttempts} ครั้งแล้ว (ต่อเนื่องหลายวัน)\n` +
+      `⚠ ${who} ลงเวลาเข้างานไม่ได้ ${c.blockedAttempts} ครั้งแล้ว (ต่อเนื่องหลายวัน)\n` +
       `สาเหตุ: ไม่มีเวลาออกงานของวันที่ ${dd}/${mm} ระบบจึงบล็อกการลงเวลาเข้า (ไม่ใช่ระบบขัดข้อง)\n\n` +
       `ขอให้ช่วยพาพนักงานทำวันนี้:\n` +
       `1) ยื่นรับรองเวลาออกงานของวันที่ ${dd}/${mm}\n` +

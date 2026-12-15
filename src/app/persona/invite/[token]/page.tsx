@@ -30,7 +30,7 @@ export default function InviteRedeemPage({ params }: { params: { token: string }
           <p className="text-sm text-slate-600">
             ลิงก์นี้อาจหมดอายุ หรือถูกใช้ไปแล้ว
             <br />
-            กรุณาขอลิงก์ใหม่จากหัวหน้างานครับ
+            กรุณาขอลิงก์ใหม่จากหัวหน้างาน
           </p>
         </div>
       </div>
@@ -38,7 +38,7 @@ export default function InviteRedeemPage({ params }: { params: { token: string }
   }
 
   const kindCopy = invite.kind === "onboard"
-    ? { title: "ยินดีต้อนรับเข้าทีมครับ!", sub: "สร้างบัญชีของคุณก่อนเริ่มใช้งาน" }
+    ? { title: "ยินดีต้อนรับเข้าทีม!", sub: "สร้างบัญชีของคุณก่อนเริ่มใช้งาน" }
     : invite.kind === "reset"
       ? { title: "ตั้งรหัสผ่านใหม่", sub: "ตั้ง username + password + PIN ใหม่เพื่อใช้ล็อกอินครั้งต่อไป" }
       : { title: "เชื่อมต่อ LINE ใหม่", sub: "ระบบจะเชื่อมต่อ LINE ใหม่ของคุณกับบัญชีเดิม" };
@@ -51,7 +51,7 @@ export default function InviteRedeemPage({ params }: { params: { token: string }
           <h1 className="text-2xl font-bold text-slate-800 mt-2">{kindCopy.title}</h1>
           <p className="text-sm text-amber-700 mt-1">{kindCopy.sub}</p>
           <p className="text-base font-bold text-slate-700 mt-3">
-            สวัสดี <span className="text-brand">{invite.user_display_name}</span> ครับ
+            สวัสดี <span className="text-brand">{invite.user_display_name}</span>
           </p>
         </div>
         <RedeemForm

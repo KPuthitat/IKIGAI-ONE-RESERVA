@@ -48,7 +48,7 @@ export default function SegmentErrorRecovery({
         <img src="/mascot/wai.webp" alt="" width={104} height={104} className="mx-auto mb-3" style={{ objectFit: "contain" }} />
         <h1 className="text-xl font-bold" style={{ color: INK }}>เปิดหน้านี้ไม่สำเร็จ</h1>
         <p className="text-sm mt-2 leading-relaxed" style={{ color: "#6b5c49" }}>
-          ถ้าเพิ่งกดเข้ามาจากลิงก์ เซสชันอาจหมดอายุค่ะ
+          ถ้าเพิ่งกดเข้ามาจากลิงก์ เซสชันอาจหมดอายุ
           <br />
           ลองเข้าสู่ระบบอีกครั้ง หรือกดลองใหม่
         </p>

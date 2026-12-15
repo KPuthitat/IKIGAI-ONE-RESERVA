@@ -71,7 +71,7 @@ export default async function ReviewQrPage() {
             {c.mode === "web" && (
               <div className="mt-2 rounded-md bg-amber-50 border border-amber-200 px-2 py-1.5 text-[11px] text-amber-700 print:hidden">
                 สาขานี้ยังไม่ได้ตั้งค่า LINE OA URL — QR จะเปิดหน้าเว็บ (ไม่ผูกไลน์/ไม่เก็บโค้ดในแชท)
-                ตั้งค่าลิงก์ OA ที่หน้า ตั้งค่าสาขา ก่อนพิมพ์ค่ะ
+                ตั้งค่าลิงก์ OA ที่หน้า ตั้งค่าสาขา ก่อนพิมพ์
               </div>
             )}
             <a

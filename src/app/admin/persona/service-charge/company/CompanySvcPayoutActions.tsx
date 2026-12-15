@@ -233,13 +233,13 @@ export default function CompanySvcPayoutActions({
 
               {criteria.pendingLeaves > 0 && (
                 <div className="flex gap-2 text-sm text-amber-900 bg-amber-50 border border-amber-300 rounded-xl px-3 py-2.5">
-                  <span aria-hidden>⚠️</span>
+                  <span aria-hidden>⚠</span>
                   <span>ยังมีใบลาที่รออนุมัติ <b>{criteria.pendingLeaves}</b> ใบในเดือนนี้ — วันดังกล่าวอาจถูกนับเป็นขาดจนกว่าจะอนุมัติหรือกดยกเว้น</span>
                 </div>
               )}
               {criteria.unreviewedLines > 0 && (
                 <div className="flex gap-2 text-sm text-amber-900 bg-amber-50 border border-amber-300 rounded-xl px-3 py-2.5">
-                  <span aria-hidden>⚠️</span>
+                  <span aria-hidden>⚠</span>
                   <span>ยังไม่ได้ติ๊ก “ตรวจแล้ว” <b>{criteria.unreviewedLines}</b> คน ในตารางส่วนแบ่ง</span>
                 </div>
               )}

@@ -739,13 +739,13 @@ function ClockAction({
         if (data.error === "wrong_pin") setErrorMsg(t("staff.persona.pinWrong"));
         else if (data.error === "rate_limited") setErrorMsg(t("staff.persona.tooManyAttempts", { n: data.retryAfterSec ?? 60 }));
         else if (data.error === "already_done_today") setErrorMsg(t("staff.persona.alreadyDoneToday"));
-        else if (data.error === "no_clock_in_today") setErrorMsg("ยังไม่ได้ลงเวลาเข้างานวันนี้ — กรุณาไปรับรองเวลาเข้าก่อนครับ");
-        else if (data.error === "clocked_in_elsewhere") setErrorMsg(`ลงเวลาเข้างานที่${data.branchName ? ` ${data.branchName}` : "สาขาอื่น"}ไว้แล้วแต่ยังไม่ได้ลงเวลาออก — ต้องมีเวลาออกก่อนจึงเข้างานใหม่ได้ กรุณายื่นรับรองเวลาออกงานก่อนครับ`);
-        else if (data.error === "already_clocked_in") setErrorMsg("วันนี้ลงเวลาเข้างานไปแล้วครับ");
+        else if (data.error === "no_clock_in_today") setErrorMsg("ยังไม่ได้ลงเวลาเข้างานวันนี้ — กรุณาไปรับรองเวลาเข้าก่อน");
+        else if (data.error === "clocked_in_elsewhere") setErrorMsg(`ลงเวลาเข้างานที่${data.branchName ? ` ${data.branchName}` : "สาขาอื่น"}ไว้แล้วแต่ยังไม่ได้ลงเวลาออก — ต้องมีเวลาออกก่อนจึงเข้างานใหม่ได้ กรุณายื่นรับรองเวลาออกงานก่อน`);
+        else if (data.error === "already_clocked_in") setErrorMsg("วันนี้ลงเวลาเข้างานไปแล้ว");
         else if (data.error === "no_shift_today") setErrorMsg(
           data.supervisorName
-            ? `วันนี้คุณไม่มีกะงาน — ถ้าต้องการมาทำงาน ให้ส่ง "ขอเพิ่มกะ" และรอการอนุมัติจากหัวหน้างาน (${data.supervisorName}) ก่อนครับ`
-            : "วันนี้คุณไม่มีกะงาน — ถ้าต้องการมาทำงาน ให้ส่ง \"ขอเพิ่มกะ\" และรอการอนุมัติจากหัวหน้างานก่อนครับ"
+            ? `วันนี้คุณไม่มีกะงาน — ถ้าต้องการมาทำงาน ให้ส่ง "ขอเพิ่มกะ" และรอการอนุมัติจากหัวหน้างาน (${data.supervisorName}) ก่อน`
+            : "วันนี้คุณไม่มีกะงาน — ถ้าต้องการมาทำงาน ให้ส่ง \"ขอเพิ่มกะ\" และรอการอนุมัติจากหัวหน้างานก่อน"
         );
         else if (data.error === "prior_day_missing_out") {
           // A forgotten clock-out blocks clock-in until the warning letter is acknowledged
@@ -974,7 +974,7 @@ function ClockAction({
           <div className="mb-3 rounded-xl border border-sky-300 bg-sky-50 p-4 text-center space-y-1">
             <p className="text-base font-bold text-sky-900">
               {holidayOtStatus === "approved"
-                ? "อนุมัติ OT วันหยุดแล้ว — กดเข้างานได้เลยครับ"
+                ? "อนุมัติ OT วันหยุดแล้ว — กดเข้างานได้เลย"
                 : "ส่งคำขอ OT วันหยุดแล้ว — รอหัวหน้าอนุมัติ (กดเข้างานไว้ก่อนได้)"}
             </p>
             <p className="text-xs text-sky-700">
@@ -1010,7 +1010,7 @@ function ClockAction({
           <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 space-y-2">
             <p className="text-sm font-bold text-amber-800">ยังไม่ได้ลงเวลาเข้างานวันนี้</p>
             <p className="text-xs text-amber-700 leading-relaxed">
-              หากลืมกดเข้า กรุณารับรองเวลาเข้าก่อน จึงจะลงเวลาออกได้ครับ
+              หากลืมกดเข้า กรุณารับรองเวลาเข้าก่อน จึงจะลงเวลาออกได้
             </p>
             <a href={`/staff/persona/time-certification?missing=1&type=in&date=${todayBkk}`}
               className="inline-block text-sm font-bold bg-amber-500 hover:bg-amber-600 text-white px-4 py-2 rounded-full">
@@ -1316,7 +1316,7 @@ function ClockAction({
         <div className="text-sm text-slate-700 leading-relaxed text-center">
           วันนี้พี่{nickname}ทำงานช่วงพัก
           {breakSkipInfo.breakLabel ? <> ({breakSkipInfo.breakLabel})</> : null}
-          {" "}เวลาพักจะไม่ถูกหัก และเวลาที่เกิน 8 ชม. จะจ่ายเป็นค่าล่วงเวลา (OT) ให้อัตโนมัติครับ
+          {" "}เวลาพักจะไม่ถูกหัก และเวลาที่เกิน 8 ชม. จะจ่ายเป็นค่าล่วงเวลา (OT) ให้อัตโนมัติ
         </div>
         <button
           onClick={onSuccess}
@@ -1342,7 +1342,7 @@ function ClockAction({
               : "คุณได้รับคูปองเครื่องดื่ม"}
         </div>
         <div className="text-sm text-slate-700 leading-relaxed text-center">
-          เบิกได้ที่หน้า “คูปองของฉัน” · ใช้ก่อน <b>{couponInfo.redeemBefore} น.</b> ของวันนี้ ไม่งั้นคูปองหมดอายุนะครับ
+          เบิกได้ที่หน้า “คูปองของฉัน” · ใช้ก่อน <b>{couponInfo.redeemBefore} น.</b> ของวันนี้ ไม่งั้นคูปองหมดอายุ
         </div>
         <div className="grid grid-cols-2 gap-2 pt-1">
           <button
@@ -1440,7 +1440,7 @@ function ClockAction({
         ) : swapPrompt.candidates.length === 0 ? (
           <div className="space-y-2">
             <p className="text-sm text-amber-700">
-              ไม่พบเพื่อนที่มีกะในวันนี้ — รบกวนแจ้งแอดมินเพื่อปรับเวลาให้ครับ
+              ไม่พบเพื่อนที่มีกะในวันนี้ — รบกวนแจ้งแอดมินเพื่อปรับเวลาให้
             </p>
             <button onClick={onSuccess} className="btn-secondary w-full text-sm">ปิด</button>
           </div>
@@ -1450,7 +1450,7 @@ function ClockAction({
               สลับกะกับใคร? (ระบบจะลงเวลาตามกะของเพื่อนคนนั้นให้)
             </label>
             <p className="text-[11px] text-rose-600 leading-relaxed">
-              การสลับกะกันเองโดยไม่แจ้งล่วงหน้าจะถูกบันทึกเป็นสถิติ และอาจมีผลทางวินัยนะครับ
+              การสลับกะกันเองโดยไม่แจ้งล่วงหน้าจะถูกบันทึกเป็นสถิติ และอาจมีผลทางวินัย
             </p>
             <select
               className="input"
