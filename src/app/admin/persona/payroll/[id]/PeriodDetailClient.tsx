@@ -441,9 +441,9 @@ export default function PeriodDetailClient({
   return (
     <>
       {/* Header */}
-      <div className="flex items-start justify-between gap-3 flex-wrap">
+      <div className="card flex items-start justify-between gap-4 flex-wrap">
         <div>
-          <h1 className="text-[26px] font-bold tracking-tight text-slate-800 whitespace-nowrap">
+          <h1 className="text-[24px] font-bold tracking-tight text-slate-800">
             {period.cycle === "monthly"
               ? t(lang, "admin.persona.payroll.hub.cat.ftMonthly")
               : period.target === "pt"
@@ -463,14 +463,14 @@ export default function PeriodDetailClient({
               })}
               {period.computed_by_name && ` (${nameWithPrefix(period.computed_by_prefix, period.computed_by_name)})`}
               <span className="mx-1">·</span>
-              OT: {otModeBadge}
+              ค่าล่วงเวลา: {otModeBadge}
             </p>
           )}
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           {isDraft && period.data_source === "auto" && (
             <button type="button" onClick={() => performAction("recompute")}
-              disabled={busy !== null} className="btn-secondary text-sm">
+              disabled={busy !== null} className="btn-sm">
               {busy === "recompute" ? "..." : "↻ " + t(lang, "admin.persona.payroll.action.recompute")}
             </button>
           )}
@@ -479,7 +479,7 @@ export default function PeriodDetailClient({
               <button type="button" onClick={() => setPinFinalizeOpen(true)}
                 disabled={busy !== null || !allReviewed}
                 title={!allReviewed ? `ยังตรวจไม่ครบ (${reviewedCount}/${lines.length}) — ต้องติ๊ก "ตรวจแล้ว" ให้ครบก่อนปิดรอบ` : undefined}
-                className="btn-primary text-sm">
+                className="btn-sm is-brand">
                 {busy === "finalize" ? "..." : "✓ " + t(lang, "admin.persona.payroll.action.finalize")}
               </button>
               {!allReviewed && (
@@ -489,7 +489,7 @@ export default function PeriodDetailClient({
               )}
               <button type="button" onClick={() => setConfirmDelete(true)}
                 disabled={busy !== null}
-                className="text-sm px-3 py-1.5 rounded-md text-rose-700 hover:bg-rose-50">
+                className="btn-sm is-ghost !text-rose-700">
                 {busy === "delete" ? "..." : t(lang, "common.delete")}
               </button>
             </>
@@ -497,12 +497,12 @@ export default function PeriodDetailClient({
           {isFinalized && (
             <>
               <button type="button" onClick={() => performAction("unfinalize")}
-                disabled={busy !== null} className="btn-secondary text-sm">
+                disabled={busy !== null} className="btn-sm">
                 {busy === "unfinalize" ? "..." : t(lang, "admin.persona.payroll.action.unfinalize")}
               </button>
               <button type="button" onClick={() => setConfirmPay(true)}
                 disabled={busy !== null}
-                className="text-sm px-4 py-1.5 rounded-full bg-sky-600 hover:bg-sky-700 text-white font-medium">
+                className="btn-sm !border-transparent !bg-sky-600 !px-4 !text-white hover:!bg-sky-700">
                 {busy === "mark_paid" ? "..." : t(lang, "admin.persona.payroll.action.markPaid")}
               </button>
             </>
@@ -510,7 +510,7 @@ export default function PeriodDetailClient({
           {(isFinalized || isPaid) && (
             <a
               href={apiUrl(`/api/admin/persona/payroll/periods/${period.id}/bank-csv`)}
-              className="text-sm px-3 py-1.5 rounded-md bg-white border border-slate-300 text-slate-700 hover:bg-slate-50"
+              className="btn-sm"
               download
             >
               {t(lang, "admin.persona.payroll.action.downloadBankCsv")}
@@ -521,31 +521,31 @@ export default function PeriodDetailClient({
             <button type="button" onClick={() => performAction("post_accounta")}
               disabled={busy !== null}
               title={t(lang, "admin.persona.payroll.action.repostAccountaHint")}
-              className="text-sm px-4 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-medium">
+              className="btn-sm !border-transparent !bg-emerald-600 !px-4 !text-white hover:!bg-emerald-700">
               {busy === "post_accounta" ? "..." : t(lang, "admin.persona.payroll.action.repostAccounta")}
             </button>
           )}
           {isPaid && isPosted && (
             <>
-              <span className="text-sm text-emerald-700 font-medium px-3 py-1.5 rounded-md bg-emerald-50 border border-emerald-200">
+              <span className="pill pill-emerald !px-3 !py-1.5 !text-xs">
                 ✓ {t(lang, "admin.persona.payroll.action.postedBadge")}
               </span>
               <button type="button" onClick={() => performAction("post_accounta")}
                 disabled={busy !== null}
                 title={t(lang, "admin.persona.payroll.action.repostAccountaHint")}
-                className="text-sm px-3 py-1.5 rounded-md bg-white border border-slate-300 text-slate-700 hover:bg-slate-50">
+                className="btn-sm">
                 {busy === "post_accounta" ? "..." : t(lang, "admin.persona.payroll.action.repostAccounta")}
               </button>
               <button type="button" onClick={() => performAction("unpost_accounta")}
                 disabled={busy !== null}
-                className="text-sm px-3 py-1.5 rounded-md text-rose-700 hover:bg-rose-50">
+                className="btn-sm is-ghost !text-rose-700">
                 {busy === "unpost_accounta" ? "..." : t(lang, "admin.persona.payroll.action.unpostAccounta")}
               </button>
             </>
           )}
           {isPaid && (
             <>
-              <span className="text-sm text-sky-700 font-medium px-3 py-1.5 rounded-md bg-sky-50 border border-sky-200">
+              <span className="pill pill-sky !px-3 !py-1.5 !text-xs">
                 ✓ {t(lang, "admin.persona.payroll.action.alreadyPaid")}
               </span>
               <button
@@ -553,7 +553,7 @@ export default function PeriodDetailClient({
                 onClick={() => setUnpayOpen(true)}
                 disabled={busy !== null || !userPinSet || isPosted}
                 title={isPosted ? t(lang, "admin.persona.payroll.action.unpostAccounta") : (!userPinSet ? t(lang, "admin.persona.payroll.err.userPinNotSet") : undefined)}
-                className="text-sm px-3 py-1.5 rounded-md text-rose-700 hover:bg-rose-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                className="btn-sm is-ghost !text-rose-700 disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 {t(lang, "admin.persona.payroll.action.unpay")}
               </button>
@@ -563,7 +563,7 @@ export default function PeriodDetailClient({
       </div>
 
       {msg && (
-        <div className={`text-sm ${msg.kind === "ok" ? "text-emerald-700" : "text-rose-600"}`}>
+        <div role="alert" className={`rounded-2xl border px-4 py-3 text-sm font-medium ${msg.kind === "ok" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-rose-200 bg-rose-50 text-rose-700"}`}>
           {msg.kind === "ok" ? "✓ " : "✗ "}{msg.text}
         </div>
       )}
@@ -705,7 +705,7 @@ export default function PeriodDetailClient({
             {t(lang, "admin.persona.payroll.detail.noLines")}
           </p>
         ) : (
-          <table className="data-table">
+          <table className="data-table is-compact">
             <thead>
               <tr>
                 <th className="py-2 pr-3">{t(lang, "admin.persona.payroll.col.staff")}</th>
@@ -851,7 +851,7 @@ export default function PeriodDetailClient({
               ))}
             </tbody>
             <tfoot>
-              <tr className="border-t-2 border-slate-300 font-medium">
+              <tr className="border-t-2 border-slate-200 bg-slate-50 font-bold">
                 <td className="py-2 pr-3">{t(lang, "admin.persona.payroll.detail.total")}</td>
                 <td colSpan={4}></td>
                 <td className="num py-2 pr-3">{fmtMoney(totals.gross)}</td>
