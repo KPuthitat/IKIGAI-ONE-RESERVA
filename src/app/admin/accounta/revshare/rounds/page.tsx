@@ -89,8 +89,8 @@ export default function RevshareRoundsPage({ searchParams }: { searchParams: { p
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <Link href="/admin/accounta/revshare" className="text-sm text-slate-500 hover:text-brand">← กลับรายชื่อคู่ค้า</Link>
-        <Link href={`/admin/accounta/revshare/settlement?partner=${partner.id}&year=${year}&month=${month}`} className="text-sm text-brand hover:underline">สรุปยอด / สร้างใบวางบิล →</Link>
+        <Link href="/admin/accounta/revshare" className="btn-sm is-ghost">← กลับรายชื่อคู่ค้า</Link>
+        <Link href={`/admin/accounta/revshare/settlement?partner=${partner.id}&year=${year}&month=${month}`} className="btn-sm is-brand">สรุปยอด / สร้างใบวางบิล →</Link>
       </div>
       <div>
         <h1 className="text-2xl font-bold text-slate-800">รอบยอดขาย · {partner.name}</h1>
