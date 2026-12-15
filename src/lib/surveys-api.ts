@@ -16,6 +16,7 @@ export const SurveyBody = z.object({
   description: z.string().max(1000).optional(),
   anonymous: z.boolean().optional(),
   branch_id: z.number().int().positive().nullable().optional(),
+  send_line: z.boolean().optional(),
   closes_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   questions: z.array(z.object({
     kind: z.enum(["single", "multi", "count", "text"]),

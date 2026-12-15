@@ -25,6 +25,7 @@ import { recordInbound } from "@/lib/inbox";
 import { ingestLineBill, handleBillVerifyPostback } from "@/lib/accounta-line-bill";
 import { getChannelByCode } from "@/lib/messaging-channels";
 import { handleOtBatchPostback } from "@/lib/ot-batch";
+import { handleSurveyPostback } from "@/lib/survey-line";
 import { fetchGroupName, noteGroupJoined, noteGroupLeft } from "@/lib/line-routing";
 import { handleConfirmPostback, handleGroupMessage, mentionsSelf, otherMentionIds, stripSelfMention } from "@/lib/owl-secretary";
 import { sendLineReply } from "@/lib/line";
@@ -237,6 +238,16 @@ export async function POST(req: Request, { params }: { params: { branch: string 
           const msg = [{ type: "text" as const, text: reply }];
           const r = ev.replyToken ? await sendLineReply(channel.channel_token, ev.replyToken, msg) : { ok: false };
           if (!r.ok) await sendLinePush(channel.channel_token, { to: ev.source.groupId, messages: msg });
+        }
+        continue;
+      }
+      // Survey card (owner 2026-12-16): an answer button tapped in the staff group
+      if (channel.scope === "platform" && data.startsWith("owl_sv:")) {
+        const reply = handleSurveyPostback({ data, lineUserId: userId, secret: channel.channel_secret });
+        if (reply) {
+          const msg = [{ type: "text" as const, text: reply }];
+          const r = ev.replyToken ? await sendLineReply(channel.channel_token, ev.replyToken, msg) : { ok: false };
+          if (!r.ok && ev.source?.type === "group" && ev.source.groupId) await sendLinePush(channel.channel_token, { to: ev.source.groupId, messages: msg });
         }
         continue;
       }

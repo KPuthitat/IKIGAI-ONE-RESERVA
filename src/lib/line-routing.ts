@@ -8,6 +8,7 @@ import { getDb } from "./db";
 export type LineEvent = { key: string; label: string; module: string; hint: string };
 export const EVENTS: LineEvent[] = [
   { key: "ot.request", label: "การ์ดขอทำงานล่วงเวลา", module: "PERSONA", hint: "หัวหน้างานแจ้งขอทำงานล่วงเวลา ผู้บริหารกดอนุมัติในการ์ด" },
+  { key: "survey.new", label: "การ์ดแบบสำรวจพนักงาน", module: "PERSONA", hint: "นกฮูกส่งแบบสำรวจ (เช่น ไปงานเลี้ยงหรือไม่) พร้อมปุ่มตอบ และเตือนก่อนวันสุดท้าย ถ้าไม่ตั้ง จะส่งเข้ากลุ่มพนักงานของสาขา หรือกลุ่มพนักงานรวม" },
   { key: "pr.combined", label: "การ์ดใบขอซื้อรวม", module: "จัดซื้อ", hint: "กด \"ส่งเข้ากลุ่ม\" จากรายการใบขอซื้อ" },
   { key: "po.issued.purchasing", label: "ออกใบสั่งซื้อแล้ว (กลุ่มจัดซื้อ)", module: "จัดซื้อ", hint: "ทุกครั้งที่ออกใบสั่งซื้อ" },
   { key: "po.payment.accounting", label: "ใบสั่งซื้อจ่ายล่วงหน้ารอชำระ (ฝ่ายบัญชี)", module: "จัดซื้อ", hint: "ทันทีที่ออกใบสั่งซื้อแบบชำระล่วงหน้า และเตือนทุกเช้าจนกว่าจะบันทึกว่าชำระแล้ว" },

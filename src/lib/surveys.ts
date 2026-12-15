@@ -178,6 +178,36 @@ export function submitAnswers(surveyId: number, userId: number, answers: Record<
   })();
 }
 
+/** One tap on a LINE card: answer a single-choice question only. The person counts as "responded" once every required question has an answer
+ *  (the rest is finished on the web form), so a half-answered survey keeps nudging them. */
+export function saveQuickAnswer(surveyId: number, userId: number, questionId: number, option: string): { survey: Survey; complete: boolean } {
+  const s = getSurvey(surveyId);
+  if (!s) throw new SurveyError("not_found");
+  if (!s.open) throw new SurveyError("closed");
+  if (!inAudience(s, userId)) throw new SurveyError("not_audience");
+  const qs = questionsOf(surveyId);
+  const q = qs.find((x) => x.id === questionId);
+  if (!q || q.kind !== "single" || !q.options.includes(option)) throw new SurveyError("invalid_answer");
+  const db = getDb(), now = nowIso();
+  db.transaction(() => {
+    db.prepare("INSERT INTO survey_answers (question_id, user_id, value, answered_at) VALUES (?, ?, ?, ?) ON CONFLICT(question_id, user_id) DO UPDATE SET value = excluded.value, answered_at = excluded.answered_at").run(q.id, userId, JSON.stringify(option), now);
+  })();
+  const mine = myAnswers(surveyId, userId);
+  const complete = qs.every((x) => !x.required || mine[x.id] !== undefined);
+  if (complete) db.prepare("INSERT INTO survey_responses (survey_id, user_id, answered_at) VALUES (?, ?, ?) ON CONFLICT(survey_id, user_id) DO UPDATE SET answered_at = excluded.answered_at").run(surveyId, userId, now);
+  return { survey: s, complete };
+}
+
+/** Open surveys whose last day is today or tomorrow, and how many people have not finished them. */
+export function dueSoon(today: string): Array<{ survey: Survey; audience: number; responded: number }> {
+  const tomorrow = new Date(new Date(`${today}T00:00:00Z`).getTime() + 86400_000).toISOString().slice(0, 10);
+  const rows = getDb().prepare(`SELECT ${SURVEY_COLS} FROM surveys s LEFT JOIN branches b ON b.id = s.branch_id WHERE s.status = 'open' AND s.closes_on IS NOT NULL AND s.closes_on BETWEEN ? AND ?`).all(today, tomorrow) as SurveyRow[];
+  return rows.map((r) => {
+    const survey = toSurvey(r, today);
+    return { survey, audience: audienceIds(r.branch_id).length, responded: (getDb().prepare("SELECT COUNT(*) n FROM survey_responses WHERE survey_id = ?").get(r.id) as { n: number }).n };
+  }).filter((x) => x.survey.open && x.responded < x.audience);
+}
+
 // ── results (admin) ─────────────────────────────────────────────────────────
 
 export type OptionTally = { option: string; count: number; names: string[] };
