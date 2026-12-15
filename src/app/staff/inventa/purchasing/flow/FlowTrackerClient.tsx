@@ -48,7 +48,7 @@ export default function FlowTrackerClient() {
               <button type="button" className="w-full text-left min-h-[44px]" onClick={() => setOpen(open === r.key ? null : r.key)} aria-expanded={open === r.key}>
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="font-semibold text-slate-900 break-words">{r.flow.kind === "funding" && <span className="mr-1.5 rounded bg-violet-100 text-violet-800 text-[11px] px-1.5 py-0.5">ขอเบิกเงิน</span>}{r.title}</div>
+                    <div className="font-semibold text-slate-900 break-words">{r.flow.kind === "funding" && <span className="pill pill-violet mr-1.5">ขอเบิกเงิน</span>}{r.title}</div>
                     <div className="text-xs text-slate-500">{r.number} · {r.branchName}</div>
                   </div>
                   <div className="font-bold tabular-nums">฿{baht(r.amount)}</div>
