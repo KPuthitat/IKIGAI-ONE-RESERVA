@@ -275,6 +275,12 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
                 <a className="btn-primary min-h-[44px] shrink-0 px-5 text-sm" href={apiUrl(`/staff/inventa/purchasing/receipts?pr=${pr.id}`)}>ไปที่บันทึกรับสินค้า →</a>
               </div>
             )}
+            {view === "po" && st === "ordered" && canAct && d.poShare?.payStatus !== "paid" && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-100 bg-rose-50/50 px-4 py-3">
+                <span className="text-sm text-slate-600">ผู้ขายยกเลิกหรือสั่งผิด? ยกเลิกใบสั่งซื้อนี้ได้ ตราบที่ยังไม่รับสินค้าและไม่ได้ชำระเงิน</span>
+                <button type="button" className="btn-sm is-ghost !text-rose-600" disabled={busy} onClick={() => window.confirm(`ยกเลิกใบสั่งซื้อ ${poRow?.poNo ?? ""}? ใบขอซื้อจะถูกยกเลิกด้วยและไม่สามารถเรียกคืนได้`) && act({ action: "cancel" })}>ยกเลิกใบสั่งซื้อ</button>
+              </div>
+            )}
             {view === "gr" && st === "ordered" && canAct && (
               <div className="space-y-2">
                 <div className="text-xs text-slate-600">ขั้นที่ 1 · รับสินค้า — ของมาถึงแล้วกดรับ ระบบเพิ่มสต็อกให้ ยังไม่ลงบัญชี</div>
@@ -392,7 +398,7 @@ export function PoDocActions({ prId, poNo, share, canSend, busy, act, terms, cre
           {share.url && (
             <div className="grid grid-cols-2 gap-2">
               <button type="button" className="btn-secondary min-h-[44px] whitespace-nowrap !px-2 text-sm" onClick={copy}>{copied ? "คัดลอกแล้ว ✓" : "คัดลอกลิงก์"}</button>
-              {lineShare && <a className="btn-secondary flex min-h-[44px] items-center justify-center whitespace-nowrap !px-2 text-sm" href={lineShare} target="_blank" rel="noopener noreferrer"><span className="inline-flex items-center gap-1.5 whitespace-nowrap"><LineLogo size={18} />ส่งต่อทาง LINE</span></a>}
+              {lineShare && <a className="btn-secondary flex min-h-[44px] items-center justify-center whitespace-nowrap !px-2 text-sm" href={lineShare} target="_blank" rel="noopener noreferrer"><span className="inline-flex items-center gap-1.5 whitespace-nowrap"><LineLogo size={18} />ส่งทางไลน์</span></a>}
             </div>
           )}
           {share.sentAt ? <p className="flex items-center gap-1.5 text-xs font-medium text-emerald-700"><LineLogo size={16} />ส่งเข้ากลุ่ม LINE ของผู้ขายแล้วเมื่อ {share.sentAt}</p> : <p className="text-xs text-slate-500">ยังไม่เคยส่งเข้ากลุ่ม LINE ของผู้ขาย</p>}

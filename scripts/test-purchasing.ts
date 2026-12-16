@@ -91,6 +91,7 @@ const ok = (n: string, c: boolean) => { if (c) console.log(`  ✓ ${n}`); else {
   ok("only confirmed bills of the same branch can be linked", code(() => P.linkBills(pr, [bDraft], vMgr)) === "bill_invalid" && code(() => P.linkBills(pr, [bOther], vMgr)) === "bill_invalid");
   ok("linkable bills lists the same branch/category bill", P.listLinkableBills(pr).map((b) => b.expenseId).join() === String(b1));
   P.receivePo(pr, "ครบ", vMgr);
+  ok("a received PO can no longer be cancelled", code(() => P.cancelPr(pr, vMgr)) === "bad_status");
   ok("receiving moves it to received (still committed until a bill is linked)", P.getPr(pr)!.status === "received" && P.usageOf(2026, nama, opex).committed === 5350);
   P.linkBills(pr, [b1], vMgr);
   const u = P.usageOf(2026, nama, opex);
