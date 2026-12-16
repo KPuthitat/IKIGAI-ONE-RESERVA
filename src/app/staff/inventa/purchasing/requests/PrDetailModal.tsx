@@ -385,7 +385,7 @@ export function PoDocActions({ prId, poNo, share, canSend, busy, act, terms, cre
         <section className="space-y-2 rounded-xl border border-slate-200 bg-white p-3" aria-label="ส่งให้ผู้ขาย">
           <h3 className="text-sm font-semibold text-slate-800">ส่งให้ผู้ขาย</h3>
           {canSend && share.hasGroup ? (
-            <button type="button" className="btn-primary min-h-[48px] w-full text-sm" disabled={busy} onClick={() => window.confirm("ยืนยันส่งใบสั่งซื้อเข้ากลุ่ม LINE ของผู้ขาย?") && act({ action: "po_send" })}>
+            <button type="button" className="btn-line min-h-[48px] w-full text-sm" disabled={busy} onClick={() => window.confirm("ยืนยันส่งใบสั่งซื้อเข้ากลุ่ม LINE ของผู้ขาย?") && act({ action: "po_send" })}>
               <span className="inline-flex items-center justify-center gap-2"><LineLogo size={22} onGreen /><span>{share.sentAt ? "ส่งเข้ากลุ่ม LINE ของผู้ขายอีกครั้ง" : "ส่งเข้ากลุ่ม LINE ของผู้ขาย"}</span></span>
             </button>
           ) : <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">ผู้ขายรายนี้ยังไม่ได้ตั้งกลุ่ม LINE — คัดลอกลิงก์แล้วส่งให้ผู้ขายแทน</p>}

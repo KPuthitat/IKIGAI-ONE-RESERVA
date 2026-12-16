@@ -1,9 +1,9 @@
 // The official LINE app icon (owner 2026-12-14): green rounded square, white speech bubble, "LINE" wordmark. Use it on every button/link that sends to or opens LINE.
-/** `onGreen`: on a green button the square's edge vanishes, so a thin white ring is added. */
+/** `onGreen`: on a LINE-green button (.btn-line) only the white bubble with its green "LINE" is drawn — no square, so nothing is clipped or ringed. */
 export default function LineLogo({ size = 18, className = "", onGreen = false }: { size?: number; className?: string; onGreen?: boolean }) {
   return (
-    <svg aria-hidden viewBox="0 0 1000 1000" width={size} height={size} className={`inline-block shrink-0 ${className}`} style={{ borderRadius: "22%", boxShadow: onGreen ? "0 0 0 1.5px #fff" : undefined }}>
-      <rect width="1000" height="1000" fill="#06C755" />
+    <svg aria-hidden viewBox="0 0 1000 1000" width={size} height={size} className={`inline-block shrink-0 ${className}`} style={onGreen ? undefined : { borderRadius: "22%" }}>
+      {!onGreen && <rect width="1000" height="1000" fill="#06C755" />}
       <ellipse cx="500" cy="452" rx="368" ry="296" fill="#fff" />
       <path fill="#fff" d="M395 715 L470 742 Q492 760 486 800 Q478 832 482 846 Q505 852 530 836 Q690 738 790 628 Z" />
       <g fill="#06C755">
