@@ -22,7 +22,7 @@ export type Kind = "opex" | "capex";
 export type PrStatus = "draft" | "submitted" | "approved" | "rejected" | "ordered" | "received" | "closed" | "cancelled";
 
 export type PurchasingErrorCode =
-  | "not_found" | "forbidden" | "bad_status" | "no_items" | "invalid_item" | "invalid_category" | "invalid_vendor" | "invalid_amount"
+  | "not_found" | "forbidden" | "bad_status" | "po_in_use" | "no_items" | "invalid_item" | "invalid_category" | "invalid_vendor" | "invalid_amount"
   | "over_budget_reason_required" | "memo_skip_reason_required" | "reject_note_required" | "own_request" | "not_authorised" | "over_limit" | "bad_capacity" | "invalid_department" | "bill_invalid" | "invalid_vat" | "invalid_terms" | "invalid_account" | "bill_taken" | "no_bills" | "invalid_branch" | "compare_required" | "receive_diff_reason_required" | "invoice_invalid" | "invoice_duplicate" | "already_imported" | "po_not_paid" | "receive_empty" | "lump_invalid";
 export class PurchasingError extends Error { constructor(public code: PurchasingErrorCode, public detail?: string) { super(code); } }
 export const PURCHASING_ERROR_TH: Record<PurchasingErrorCode, string> = {
@@ -39,6 +39,7 @@ export const PURCHASING_ERROR_TH: Record<PurchasingErrorCode, string> = {
   receive_empty: "ยอดรวมที่รับเป็นศูนย์ — ถ้าไม่ได้รับของให้ยกเลิกใบขอซื้อแทน",
   forbidden: "ไม่มีสิทธิ์ทำรายการนี้",
   bad_status: "สถานะปัจจุบันทำรายการนี้ไม่ได้",
+  po_in_use: "ยกเลิกใบสั่งซื้อไม่ได้ เพราะรับสินค้า ชำระเงิน หรือผูกบิลแล้ว",
   no_items: "ต้องมีรายการสินค้า/บริการอย่างน้อย 1 รายการ",
   invalid_item: "รายการสินค้าไม่ถูกต้อง (ต้องมีชื่อรายการ จำนวนมากกว่า 0 และราคาไม่ติดลบ)",
   invalid_category: "เลือกหมวดค่าใช้จ่ายไม่ถูกต้อง",
@@ -561,7 +562,12 @@ export function reopenPr(id: number, viewer: Viewer): void {
 export function cancelPr(id: number, viewer: Viewer): void {
   const cur = load(id);
   if (!canActOnBranch(viewer, cur.branchId)) throw new PurchasingError("forbidden");
-  if (!["draft", "submitted", "approved", "rejected"].includes(cur.status)) throw new PurchasingError("bad_status");
+  if (cur.status === "ordered") {
+    // A PO already sent out may still be called off (owner 2026-12-16) — but only while nothing real hangs off it: no goods received, no payment, no bill.
+    const po = getDb().prepare("SELECT id, received_at, pay_status FROM purchase_orders WHERE pr_id = ?").get(id) as { id: number; received_at: string | null; pay_status: string | null } | undefined;
+    const bills = po ? (getDb().prepare("SELECT COUNT(*) AS n FROM purchase_order_bills WHERE po_id = ?").get(po.id) as { n: number }).n : 0;
+    if (po && (po.received_at || po.pay_status === "paid" || bills > 0)) throw new PurchasingError("po_in_use");
+  } else if (!["draft", "submitted", "approved", "rejected"].includes(cur.status)) throw new PurchasingError("bad_status");
   getDb().prepare("UPDATE purchase_requests SET status = 'cancelled', updated_at = datetime('now') WHERE id = ?").run(id);
 }
 

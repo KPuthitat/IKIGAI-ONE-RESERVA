@@ -275,6 +275,12 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
                 <a className="btn-primary min-h-[44px] shrink-0 px-5 text-sm" href={apiUrl(`/staff/inventa/purchasing/receipts?pr=${pr.id}`)}>ไปที่บันทึกรับสินค้า →</a>
               </div>
             )}
+            {view === "po" && st === "ordered" && canAct && d.poShare?.payStatus !== "paid" && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-100 bg-rose-50/50 px-4 py-3">
+                <span className="text-sm text-slate-600">ผู้ขายยกเลิกหรือสั่งผิด? ยกเลิกใบสั่งซื้อนี้ได้ ตราบที่ยังไม่รับสินค้าและไม่ได้ชำระเงิน</span>
+                <button type="button" className="btn-sm is-ghost !text-rose-600" disabled={busy} onClick={() => window.confirm(`ยกเลิกใบสั่งซื้อ ${poRow?.poNo ?? ""}? ใบขอซื้อจะถูกยกเลิกด้วยและไม่สามารถเรียกคืนได้`) && act({ action: "cancel" })}>ยกเลิกใบสั่งซื้อ</button>
+              </div>
+            )}
             {view === "gr" && st === "ordered" && canAct && (
               <div className="space-y-2">
                 <div className="text-xs text-slate-600">ขั้นที่ 1 · รับสินค้า — ของมาถึงแล้วกดรับ ระบบเพิ่มสต็อกให้ ยังไม่ลงบัญชี</div>
