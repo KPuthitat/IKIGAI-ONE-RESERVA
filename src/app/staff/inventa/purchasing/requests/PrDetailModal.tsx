@@ -165,14 +165,25 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
             <div>
               <div className="font-semibold text-slate-700 mb-1">บิลที่ผูก (ACCOUNTA)</div>
               {bills.length === 0 ? <div className="text-slate-400">ยังไม่ได้ผูกบิล — ผูกบิลแล้วยอดนี้จะเปลี่ยนจาก “ผูกพัน” เป็น “ใช้จริง”</div> : (
-                <ul className="divide-y divide-slate-100">
-                  {bills.map((b) => (
-                    <li key={b.expenseId} className="py-1 flex items-center gap-2"><span className="w-24 text-slate-500">{b.billDate}</span><span className="flex-1">{b.vendorName} {b.description}{b.awaitingDoc && <span className="pill pill-amber ml-1">รอเอกสาร</span>}</span><span className="tabular-nums">{fmtMoney(b.amount)}</span>
-                      {canAct && b.awaitingDoc && <button type="button" className="btn-sm is-ok !min-h-[30px] !px-2.5 !text-[12px]" disabled={busy} onClick={() => window.confirm("ได้รับบิล/ใบกำกับภาษีฉบับจริงแล้ว? จะเอาป้าย “รอเอกสาร” ออก") && act({ action: "bill_received", expense_id: b.expenseId })}>✓ ได้รับบิลแล้ว</button>}
-                      {canAct && <button type="button" className="btn-sm is-ghost !min-h-[30px] !px-2.5 !text-[12px] !text-rose-600" disabled={busy} onClick={() => act({ action: "unlink_bill", expense_id: b.expenseId })}>เอาออก</button>}</li>
-                  ))}
-                  <li className="py-1 flex justify-between font-semibold"><span>รวมบิล</span><span className="tabular-nums">฿{fmtMoney(bills.reduce((s, b) => s + b.amount, 0))} <span className="text-xs font-normal text-slate-400">(ใบสั่งซื้อ฿{fmtMoney(poRow.total)})</span></span></li>
-                </ul>
+                <div className="overflow-x-auto rounded-xl border border-slate-100">
+                  <table className="data-table is-compact min-w-[32rem]">
+                    <thead><tr><th>วันที่บิล</th><th>ผู้ขาย / รายการ</th><th className="text-right">ยอด (บาท)</th>{canAct && <th aria-label="จัดการ" />}</tr></thead>
+                    <tbody>
+                      {bills.map((b) => (
+                        <tr key={b.expenseId}>
+                          <td className="whitespace-nowrap tabular-nums text-slate-600">{b.billDate}</td>
+                          <td><span className="font-medium text-slate-800">{b.vendorName}</span> <span className="text-slate-600">{b.description}</span>{b.awaitingDoc && <span className="pill pill-amber ml-1">รอเอกสาร</span>}</td>
+                          <td className="text-right tabular-nums font-medium text-slate-800">{fmtMoney(b.amount)}</td>
+                          {canAct && <td className="whitespace-nowrap text-right">
+                            {b.awaitingDoc && <button type="button" className="btn-sm is-ok mr-1.5" disabled={busy} onClick={() => window.confirm("ได้รับบิล/ใบกำกับภาษีฉบับจริงแล้ว? จะเอาป้าย “รอเอกสาร” ออก") && act({ action: "bill_received", expense_id: b.expenseId })}>ได้รับบิลแล้ว</button>}
+                            <button type="button" className="btn-sm is-ghost !text-rose-600" disabled={busy} onClick={() => act({ action: "unlink_bill", expense_id: b.expenseId })}>เอาออก</button>
+                          </td>}
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot><tr><td colSpan={2} className="px-3 py-2.5 text-sm font-semibold text-slate-700">รวมบิล <span className="text-xs font-normal text-slate-400">(ใบสั่งซื้อ ฿{fmtMoney(poRow.total)})</span></td><td className="px-3 py-2.5 text-right tabular-nums font-semibold text-slate-800">฿{fmtMoney(bills.reduce((t, b) => t + b.amount, 0))}</td>{canAct && <td />}</tr></tfoot>
+                  </table>
+                </div>
               )}
               {canAct && (d?.matches?.length ?? 0) > 0 && (
                 <div className="mt-2 rounded-xl border border-violet-200 bg-violet-50/60 p-3">
@@ -193,12 +204,22 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
                     {billDay && <button type="button" className="btn-sm is-ghost" onClick={() => setBillDay("")}>ดูทุกวัน</button>}
                   </div>
                   {billDay && linkable.every((b) => b.billDate !== billDay) && <div className="mb-1 text-xs text-amber-700">ไม่พบบิลของวันที่ {billDay} (แสดงเฉพาะบิลของสาขา/หมวดนี้ที่ลงในช่วง 30 วันก่อนอนุมัติจนถึงปัจจุบัน)</div>}
-                  <ul className="max-h-40 overflow-y-auto">
-                    {linkable.filter((b) => !billDay || b.billDate === billDay).map((b) => (
-                      <li key={b.expenseId}><label className="flex items-center gap-2 py-0.5 cursor-pointer"><input type="checkbox" checked={picked.includes(b.expenseId)} onChange={(e) => setPicked((p) => (e.target.checked ? [...p, b.expenseId] : p.filter((x) => x !== b.expenseId)))} />
-                        <span className="w-24 text-slate-500">{b.billDate}</span><span className="flex-1 truncate">{b.vendorName} {b.description}</span><span className="tabular-nums">{fmtMoney(b.amount)}</span></label></li>
-                    ))}
-                  </ul>
+                  <div className="max-h-64 overflow-auto rounded-xl border border-slate-100">
+                    <table className="data-table is-compact min-w-[34rem]">
+                      <thead className="sticky top-0 z-10"><tr><th className="w-10" aria-label="เลือก" /><th>วันที่บิล</th><th>ผู้ขาย</th><th>รายการ</th><th className="text-right">ยอด (บาท)</th></tr></thead>
+                      <tbody>
+                        {linkable.filter((b) => !billDay || b.billDate === billDay).map((b) => (
+                          <tr key={b.expenseId} className={`cursor-pointer ${picked.includes(b.expenseId) ? "bg-teal-50" : ""}`} onClick={() => setPicked((p) => (p.includes(b.expenseId) ? p.filter((x) => x !== b.expenseId) : [...p, b.expenseId]))}>
+                            <td><input type="checkbox" className="h-4 w-4 accent-teal-600" aria-label={`เลือกบิล ${b.vendorName}`} checked={picked.includes(b.expenseId)} onClick={(e) => e.stopPropagation()} onChange={(e) => setPicked((p) => (e.target.checked ? [...p, b.expenseId] : p.filter((x) => x !== b.expenseId)))} /></td>
+                            <td className="whitespace-nowrap tabular-nums text-slate-600">{b.billDate}</td>
+                            <td className="font-medium text-slate-800">{b.vendorName || "—"}</td>
+                            <td className="text-slate-600">{b.description || "—"}</td>
+                            <td className="text-right tabular-nums font-medium text-slate-800">{fmtMoney(b.amount)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                   <button type="button" className="btn-secondary text-sm mt-2" disabled={busy || picked.length === 0} onClick={() => act({ action: "link_bills", expense_ids: picked }, () => setPicked([]))}>ผูกบิลที่เลือก ({picked.length})</button>
                 </div>
               )}
