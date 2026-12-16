@@ -136,6 +136,17 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   const n3 = (db.prepare("SELECT COUNT(*) n FROM accounta_expenses").get() as { n: number }).n;
   P.importToAccounta(p3, { ...base, payment: { kind: "prepaid" } }, v);
   ok("import with a matched entry keeps it and books nothing twice", (db.prepare("SELECT COUNT(*) n FROM accounta_expenses").get() as { n: number }).n === n3 && exps(p3).map((x) => x.id).join() === String(mine3) && P.getPr(p3)!.status === "closed");
+
+  // receiving can adjust quantity and price per line (owner 2026-12-16)
+  const p4 = ordered("ปรับราคาตอนรับของ");
+  ok("a receipt with an invalid price is refused", code(() => P.receivePo(p4, "", v, [{ lineNo: 1, qty: 10, unitPrice: -1 }])) === "invalid_item" && P.getPr(p4)!.status === "ordered");
+  ok("a receipt of nothing is refused", code(() => P.receivePo(p4, "", v, [{ lineNo: 1, qty: 0, unitPrice: 100 }])) === "receive_empty");
+  P.receivePo(p4, "", v, [{ lineNo: 1, qty: 9.5, unitPrice: 189.5 }]);
+  const l4 = P.listItems(p4)[0];
+  ok("the received quantity and price are stored on the line", l4.receivedQty === 9.5 && l4.invoiceUnitPrice === 189.5);
+  ok("the difference from the order is written in the receipt note", (P.getPo(p4)?.receiveNote ?? "").includes("ปรับจำนวน/ราคาตอนรับของ"));
+  P.importToAccounta(p4, { ...base, payment: { kind: "credit", dueMode: "on_receipt" } }, v);
+  ok("the bill starts from the received figures (9.5 × 189.5 = 1,800.25)", exps(p4).reduce((t, x) => t + (x.amount_total as number), 0) === 1800.25);
   void today;
   cleanup();
   if (failed) { console.error(`${failed} failed`); process.exit(1); }

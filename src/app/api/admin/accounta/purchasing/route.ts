@@ -156,7 +156,7 @@ export async function POST(req: Request) {
         { const prRow = getPr(d.id); if (prRow) notifyHodPoIssued(prRow, po.poNo); }
         return NextResponse.json({ ok: true, poNo: po.poNo });
       }
-      case "receive": if (!d.id) return NextResponse.json({ error: "invalid_body" }, { status: 400 }); const rc = receivePo(d.id, d.note ?? "", v); logPersonaAction(g.user.id, "purchasing.po.receive", d.id); if (rc.stockLines) logPersonaAction(g.user.id, "purchasing.po.stock_in", d.id); return NextResponse.json({ ok: true, stockLines: rc.stockLines });
+      case "receive": if (!d.id) return NextResponse.json({ error: "invalid_body" }, { status: 400 }); const rc = receivePo(d.id, d.note ?? "", v, d.recv_lines?.map((l) => ({ lineNo: l.line_no, qty: l.qty, unitPrice: l.unit_price }))); logPersonaAction(g.user.id, "purchasing.po.receive", d.id); if (rc.stockLines) logPersonaAction(g.user.id, "purchasing.po.stock_in", d.id); return NextResponse.json({ ok: true, stockLines: rc.stockLines });
       case "receive_check": {
         if (!d.id || !d.receive) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
         const r = d.receive;

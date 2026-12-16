@@ -65,6 +65,7 @@ export const Body = z.object({
   po_terms: z.enum(["advance", "cod", "credit", "cycle"]).nullable().optional(),
   po_credit_days: z.number().int().min(0).max(365).optional(),
   to_hod: z.boolean().optional(),
+  recv_lines: z.array(z.object({ line_no: z.number().int().positive(), qty: z.number().min(0).max(1_000_000), unit_price: z.number().min(0).max(100_000_000) })).max(100).optional(),
   receive: z.object({
     note: z.string().max(500).optional(),
     lines: z.array(z.object({ line_no: z.number().int().positive(), qty: z.number().min(0).max(1_000_000), unit_price: z.number().min(0).max(100_000_000) })).max(100),

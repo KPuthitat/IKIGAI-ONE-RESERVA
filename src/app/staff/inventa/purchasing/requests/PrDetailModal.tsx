@@ -17,7 +17,7 @@ import ApproverAssign from "./ApproverAssign";
 import PayAccountPicker, { acctLabel, type PayAcct } from "./PayAccountPicker";
 import { PAY_TERMS, type PayTerms } from "@/lib/pay-terms";
 import { ApprovalCard, BudgetImpactCard } from "./PrInfographics";
-import { api, KIND_LABEL, STATUS, type Detail, type Overview, type View } from "./types";
+import { api, KIND_LABEL, STATUS, type Detail, type Item, type Overview, type View } from "./types";
 
 const URL_ = "/api/admin/accounta/purchasing";
 
@@ -33,6 +33,8 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
   const [pin, setPin] = useState(false);
   const [rejecting, setRejecting] = useState(false); const [note, setNote] = useState("");
   const [po, setPo] = useState({ vendor: "", date: "", note: "" }); const [recvNote, setRecvNote] = useState("");
+  const [recvLines, setRecvLines] = useState<Record<number, RecvLine>>({});   // line no → what really arrived (owner 2026-12-16)
+  const [billDay, setBillDay] = useState("");   // show only the bills of this day when linking
   const [picked, setPicked] = useState<number[]>([]);
   const [skip, setSkip] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
@@ -186,8 +188,13 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
               {canAct && linkable.length > 0 && (
                 <div className="mt-2 rounded-xl border border-slate-200 p-3">
                   <div className="text-xs text-slate-500 mb-1">บิลที่ลงบัญชีแล้วของสาขา/หมวดนี้ที่ยังไม่ผูก — เลือกที่ตรงกับใบสั่งซื้อนี้</div>
+                  <div className="mb-2 flex flex-wrap items-center gap-2">
+                    <label className="flex items-center gap-2 text-xs text-slate-600">เลือกดูเฉพาะบิลของวันที่<input type="date" className="input !w-auto !py-1 text-sm" value={billDay} onChange={(e) => setBillDay(e.target.value)} /></label>
+                    {billDay && <button type="button" className="btn-sm is-ghost" onClick={() => setBillDay("")}>ดูทุกวัน</button>}
+                  </div>
+                  {billDay && linkable.every((b) => b.billDate !== billDay) && <div className="mb-1 text-xs text-amber-700">ไม่พบบิลของวันที่ {billDay} (แสดงเฉพาะบิลของสาขา/หมวดนี้ที่ลงในช่วง 30 วันก่อนอนุมัติจนถึงปัจจุบัน)</div>}
                   <ul className="max-h-40 overflow-y-auto">
-                    {linkable.map((b) => (
+                    {linkable.filter((b) => !billDay || b.billDate === billDay).map((b) => (
                       <li key={b.expenseId}><label className="flex items-center gap-2 py-0.5 cursor-pointer"><input type="checkbox" checked={picked.includes(b.expenseId)} onChange={(e) => setPicked((p) => (e.target.checked ? [...p, b.expenseId] : p.filter((x) => x !== b.expenseId)))} />
                         <span className="w-24 text-slate-500">{b.billDate}</span><span className="flex-1 truncate">{b.vendorName} {b.description}</span><span className="tabular-nums">{fmtMoney(b.amount)}</span></label></li>
                     ))}
@@ -285,8 +292,9 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
               <div className="space-y-2">
                 <div className="text-xs text-slate-600">ขั้นที่ 1 · รับสินค้า — ของมาถึงแล้วกดรับ ระบบเพิ่มสต็อกให้ ยังไม่ลงบัญชี</div>
                 {items.some((i) => i.inventaItemId) && <div className="text-xs text-emerald-800">รายการที่มีป้าย “คลัง” จะเพิ่มเข้าสต็อก INVENTA ของสาขาโดยอัตโนมัติ (ครั้งเดียว)</div>}
+                <ReceiveLines items={items} value={recvLines} onChange={setRecvLines} />
                 <input className="input w-full" maxLength={500} placeholder="หมายเหตุการรับของ (ถ้ามี) เช่น ของขาด 1 ถุง" value={recvNote} onChange={(e) => setRecvNote(e.target.value)} />
-                <button type="button" className="btn-primary text-sm" disabled={busy} onClick={() => window.confirm("ยืนยันว่าได้รับสินค้าแล้ว?") && act({ action: "receive", note: recvNote })}>รับสินค้า</button>
+                <button type="button" className="btn-primary min-h-[44px] text-sm" disabled={busy} onClick={() => window.confirm("ยืนยันว่าได้รับสินค้าแล้ว? จำนวนและราคาที่กรอกจะใช้เพิ่มสต็อกและเป็นยอดตั้งต้นของบิล") && act({ action: "receive", note: recvNote, recv_lines: items.map((i) => { const l = recvLines[i.lineNo]; return { line_no: i.lineNo, qty: l ? Number(l.qty) : i.qty, unit_price: l ? Number(l.price) : i.unitPrice }; }) })}>รับสินค้า</button>
               </div>
             )}
             {view === "gr" && st === "received" && canAct && bills.length === 0 && (
@@ -425,6 +433,44 @@ export function PoDocActions({ prId, poNo, share, canSend, busy, act, terms, cre
         </section>
       </div>
       <p className="text-[11px] text-slate-500">ฉบับผู้ขายแสดงเฉพาะรายการ จำนวน และหน่วย ไม่แสดงราคา</p>
+    </div>
+  );
+}
+
+
+type RecvLine = { qty: string; price: string; amt?: string };   // amt = the line total as typed (so a half-typed decimal is not rewritten)
+
+/** Step 1 of receiving: what really arrived and at what price. The order's quantity and price are the starting point; a price per kilo can differ every day. */
+function ReceiveLines({ items, value, onChange }: { items: Item[]; value: Record<number, RecvLine>; onChange: (v: Record<number, RecvLine>) => void }) {
+  const cur = (i: Item) => value[i.lineNo] ?? { qty: String(i.qty), price: String(i.unitPrice) };
+  const set = (i: Item, patch: Partial<RecvLine>) => onChange({ ...value, [i.lineNo]: { ...cur(i), amt: undefined, ...patch } });
+  const num = (t: string) => { const n = Number(t); return Number.isFinite(n) && n >= 0 ? n : 0; };
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const amountOf = (i: Item) => r2(num(cur(i).qty) * num(cur(i).price));
+  const ordered = r2(items.reduce((t, i) => t + i.amount, 0)), now = r2(items.reduce((t, i) => t + amountOf(i), 0)), diff = r2(now - ordered);
+  return (
+    <div className="space-y-2 rounded-xl border border-slate-200 p-3">
+      <div className="text-xs text-slate-600">กรอกจำนวนที่ได้รับจริงและราคาที่คิดจริง ใช้เป็นยอดตั้งต้นของบิลและต้นทุนในคลัง แก้ราคาต่อหน่วย หรือแก้ยอดรวมของรายการก็ได้ (เช่น เนื้อหมูที่ราคาต่อกิโลกรัมไม่เท่ากันทุกวัน)</div>
+      <ul className="space-y-2">
+        {items.map((i) => {
+          const c = cur(i);
+          const changed = num(c.qty) !== i.qty || num(c.price) !== i.unitPrice;
+          return (
+            <li key={i.lineNo} className={`rounded-xl border p-2.5 ${changed ? "border-amber-300 bg-amber-50/60" : "border-slate-200"}`}>
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm"><span className="font-medium text-slate-800">{i.description}</span><span className="text-xs text-slate-500">สั่ง {i.qty.toLocaleString("th-TH")} {i.unit} × ฿{fmtMoney(i.unitPrice)} = ฿{fmtMoney(i.amount)}</span></div>
+              <div className="mt-1.5 grid grid-cols-3 gap-2">
+                <label className="text-[11px] text-slate-500">ได้รับ ({i.unit || "หน่วย"})<input className="input mt-0.5 w-full text-right" inputMode="decimal" value={c.qty} onChange={(e) => set(i, { qty: e.target.value.replace(/[^0-9.]/g, "") })} /></label>
+                <label className="text-[11px] text-slate-500">ราคาต่อหน่วย<input className="input mt-0.5 w-full text-right" inputMode="decimal" value={c.price} onChange={(e) => set(i, { price: e.target.value.replace(/[^0-9.]/g, "") })} /></label>
+                <label className="text-[11px] text-slate-500">รวม (บาท)<input className="input mt-0.5 w-full text-right" inputMode="decimal" value={c.amt ?? String(amountOf(i))} onChange={(e) => { const t = e.target.value.replace(/[^0-9.]/g, ""); const a = num(t); const q = num(c.qty); set(i, { amt: t, price: q > 0 ? String(Math.round((a / q) * 10000) / 10000) : c.price }); }} /></label>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-sm">
+        <span className="text-slate-600">รวมที่ได้รับจริง (ก่อน VAT) <b className="tabular-nums text-slate-800">฿{fmtMoney(now)}</b></span>
+        <span className={`text-xs font-semibold tabular-nums ${diff === 0 ? "text-slate-400" : diff > 0 ? "text-rose-600" : "text-emerald-700"}`}>{diff === 0 ? "ตรงกับใบสั่งซื้อ" : `${diff > 0 ? "สูงกว่า" : "ต่ำกว่า"}ใบสั่งซื้อ ฿${fmtMoney(Math.abs(diff))}`}</span>
+      </div>
     </div>
   );
 }

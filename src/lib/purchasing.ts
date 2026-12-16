@@ -70,6 +70,7 @@ export type Viewer = {
 };
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+const round4 = (n: number) => Math.round(n * 10000) / 10000;
 const nowSql = () => new Date().toISOString().slice(0, 19).replace("T", " ");
 export const kindOfCategory = (category: string): Kind => (category === CAPEX_CATEGORY_NAME ? "capex" : "opex");
 /** PR statuses whose value is still only a promise (the ACCOUNTA bill does not exist yet or is not linked). */
@@ -648,12 +649,34 @@ export function itemCostInfo(prId: number): Record<number, { name: string; unitC
   return out;
 }
 
-export function receivePo(prId: number, note: string, viewer: Viewer): { stockLines: number } {
+/** What really arrived, per PR line: the quantity and the unit price actually charged (owner 2026-12-16 — the price asked for is only the starting point). */
+export type ReceivedLine = { lineNo: number; qty: number; unitPrice: number };
+
+export function receivePo(prId: number, note: string, viewer: Viewer, lines?: ReceivedLine[]): { stockLines: number } {
   const cur = load(prId);
   if (!canActOnBranch(viewer, cur.branchId) && !requesterMayReceive(viewer, cur)) throw new PurchasingError("forbidden");
   if (cur.status !== "ordered") throw new PurchasingError("bad_status");
   const db = getDb();
-  db.prepare("UPDATE purchase_orders SET received_at = datetime('now'), received_by = ?, receive_note = ? WHERE pr_id = ?").run(viewer.userId, (note ?? "").trim(), prId);
+  let noteOut = (note ?? "").trim();
+  if (lines && lines.length) {
+    const items = listItems(prId);
+    const byNo = new Map(lines.map((l) => [l.lineNo, l]));
+    const checked = items.map((i) => {
+      const l = byNo.get(i.lineNo);
+      const qty = l ? Number(l.qty) : i.qty, price = l ? Number(l.unitPrice) : i.unitPrice;
+      if (!Number.isFinite(qty) || qty < 0 || qty > 1_000_000 || !Number.isFinite(price) || price < 0 || price > 100_000_000) throw new PurchasingError("invalid_item");
+      return { lineNo: i.lineNo, qty: round4(qty), price: round4(price), amount: round2(qty * price), orderedAmount: i.amount, changed: round4(qty) !== i.qty || round4(price) !== i.unitPrice };
+    });
+    if (!(checked.reduce((s, c) => s + c.amount, 0) > 0)) throw new PurchasingError("receive_empty");
+    db.transaction(() => {
+      for (const c of checked) db.prepare("UPDATE purchase_request_items SET received_qty = ?, invoice_unit_price = ? WHERE pr_id = ? AND line_no = ?").run(c.qty, c.price, prId, c.lineNo);
+    })();
+    if (checked.some((c) => c.changed)) {
+      const was = round2(checked.reduce((s, c) => s + c.orderedAmount, 0)), now = round2(checked.reduce((s, c) => s + c.amount, 0));
+      noteOut = [noteOut, `ปรับจำนวน/ราคาตอนรับของ: ฿${was.toLocaleString("en-US")} → ฿${now.toLocaleString("en-US")} (ก่อน VAT)`].filter(Boolean).join(" · ").slice(0, 500);
+    }
+  }
+  db.prepare("UPDATE purchase_orders SET received_at = datetime('now'), received_by = ?, receive_note = ? WHERE pr_id = ?").run(viewer.userId, noteOut, prId);
   db.prepare("UPDATE purchase_requests SET status = 'received', updated_at = datetime('now') WHERE id = ?").run(prId);
   const stockLines = db.transaction(() => applyPoStock(prId, viewer.userId))();
   refreshClosed(prId);
@@ -800,7 +823,12 @@ export function importToAccounta(prId: number, input: ImportInput, viewer: Viewe
   const total = round2(subtotal + vat);
   if (!(total > 0)) throw new PurchasingError("receive_empty");
   const difference = round2(total - cur.total);
-  const differs = Math.abs(difference) > 0.5 || checked.some((c) => items.find((i) => i.lineNo === c.lineNo)!.unitPrice !== c.price);
+  // What was keyed when the goods were received is the baseline once it exists (the difference from the order was already written then); otherwise the order itself.
+  const receiptKeyed = items.some((i) => i.invoiceUnitPrice != null || i.receivedQty != null);
+  const baseTotal = receiptKeyed
+    ? (() => { const sub = round2(items.reduce((t, i) => t + (i.receivedQty ?? i.qty) * (i.invoiceUnitPrice ?? i.unitPrice), 0)); return round2(sub + (cur.vatAmount > 0 && cur.subtotal > 0 ? sub * cur.vatAmount / cur.subtotal : 0)); })()
+    : cur.total;
+  const differs = Math.abs(round2(total - baseTotal)) > 0.5 || checked.some((c) => { const it = items.find((i) => i.lineNo === c.lineNo)!; return c.price !== (receiptKeyed ? (it.invoiceUnitPrice ?? it.unitPrice) : it.unitPrice); });
   const reason = (input.diffReason ?? "").trim().slice(0, 500);
   if (differs && reason.length < 5) throw new PurchasingError("receive_diff_reason_required");
   const vendor = (po.vendorName || cur.vendorName || "").trim();
