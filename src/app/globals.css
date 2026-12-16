@@ -355,6 +355,11 @@ header.bg-coffee-gradient { border-radius: 0 0 1.5rem 1.5rem; }
 /* Main action = teal (OMNICHECK "บันทึก"); purple stays for links, active tabs and the header. */
 .btn-primary { background-color: #14B8A6; background-image: linear-gradient(100deg, #1CC4B1, #0FA596); }
 
+/* Send-to-LINE action = LINE green (owner 2026-12-16), so the button matches the LINE logo on it. */
+.btn-line { background-color: #06C755; background-image: none; color: #fff; }
+.btn-line:hover:not(:disabled) { background-color: #05B34C; filter: none; }
+.btn-line:active:not(:disabled) { background-color: #049F43; }
+
 /* NOKHOOK OS signature gradient (app header, primary hero strips) */
 .nk-gradient { background: linear-gradient(100deg,#7A5AE6 0%,#5C86EA 48%,#33C6B5 100%); }
 

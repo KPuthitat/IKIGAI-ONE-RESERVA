@@ -16,7 +16,7 @@ export default function SpecialDaysSend(
   return (
     <>
       <button type="button" onClick={() => setOpen(true)}
-        className="btn-primary text-xs px-2.5 py-1 shrink-0"><span className="inline-flex items-center gap-1.5"><LineLogo size={16} onGreen />ส่งเข้ากลุ่ม LINE</span></button>
+        className="btn-line text-xs px-2.5 py-1 shrink-0"><span className="inline-flex items-center gap-1.5"><LineLogo size={16} onGreen />ส่งเข้ากลุ่ม LINE</span></button>
       {open && (
         <SendPinModal
           preview={<SpecialDaysPreview outlook={outlook} color={color} operator={operator} horizonDays={horizonDays} />}
