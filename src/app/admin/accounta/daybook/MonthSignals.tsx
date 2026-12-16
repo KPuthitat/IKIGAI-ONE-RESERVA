@@ -7,7 +7,7 @@ import { fmtMoney } from "@/lib/format";
 // The tile that needs attention most is the one made prominent (bigger, coloured); the others stay calm. Order of urgency: break-even forecast missed → quota
 // nearly / fully used → break-even not reached yet → sales target; when everything is fine the sales target leads.
 type Tone = "bad" | "warn" | "good" | "calm";
-type Sig = { key: string; title: string; value: string; unit?: string; pct: number | null; line: string; tone: Tone; rank: number; empty?: { msg: string; href?: string; cta?: string } };
+type Sig = { key: string; title: string; value: string; unit?: string; pct: number | null; line: string; tone: Tone; rank: number; detail?: ReactNode; empty?: { msg: string; href?: string; cta?: string } };
 
 const TONE: Record<Tone, { box: string; bar: string; track: string; val: string }> = {
   bad: { box: "border-rose-300 bg-rose-50", bar: "bg-rose-500", track: "bg-rose-100", val: "text-rose-700" },
@@ -32,7 +32,7 @@ export default function MonthSignals({ target, breakEven, quota }: { target: Sal
     const missed = !reached && breakEven.forecast != null && !breakEven.forecastReachesBreakEven;
     sigs.push({ key: "be", title: "จุดคุ้มทุนเดือนนี้", value: `฿${fmtMoney(breakEven.requiredBreakEven)}`, pct: breakEven.pct,
       line: reached ? `คุ้มทุนแล้ว · กำไรแล้ว ฿${fmtMoney(breakEven.over)}` : `ขายแล้ว ฿${fmtMoney(breakEven.monthSales)} · เหลืออีก ฿${fmtMoney(breakEven.remaining)} (วันละ ฿${fmtMoney(breakEven.perDayNeeded)})`,
-      tone: reached ? "good" : missed ? "bad" : "warn", rank: reached ? 1 : missed ? 10 : 6 });
+      tone: reached ? "good" : missed ? "bad" : "warn", rank: reached ? 1 : missed ? 10 : 6, detail: <BreakEvenHow be={breakEven} /> });
   } else {
     sigs.push({ key: "be", title: "จุดคุ้มทุนเดือนนี้", value: "—", pct: null, line: "ยังคำนวณไม่ได้ — ต้องมีรายรับ/รายจ่ายสะสมของสาขาก่อน", tone: "calm", rank: -1 });
   }
@@ -74,7 +74,44 @@ function Tile({ s, lead }: { s: Sig; lead: boolean }): ReactNode {
       </div>
       {s.pct != null && <div className={`mt-2 h-2 overflow-hidden rounded-full ${t.track}`}><div className={`h-full rounded-full ${t.bar}`} style={{ width: `${fill}%` }} /></div>}
       <div className="mt-1.5 text-[11px] text-slate-500">{s.line}</div>
+      {s.detail}
       {s.empty?.href && <a href={s.empty.href} className="mt-1 inline-block text-[11px] font-semibold text-brand hover:underline">{s.empty.cta} →</a>}
     </div>
+  );
+}
+
+const pctText = (r: number) => `${(r * 100).toLocaleString("th-TH", { maximumFractionDigits: 1 })}%`;
+
+/** How the break-even figure is worked out, with this branch's own numbers (owner 2026-12-16). */
+function BreakEvenHow({ be }: { be: BreakEvenAnalysis }): ReactNode {
+  if (be.requiredBreakEven == null || be.ytdVarRatio == null) return null;
+  const top = be.fixedByCat.slice(0, 5);
+  return (
+    <details className="group mt-2 rounded-xl border border-slate-200 bg-white/70 text-[12px] text-slate-600">
+      <summary className="flex min-h-[36px] cursor-pointer list-none items-center justify-between gap-2 px-3 py-1.5 font-semibold text-slate-700">
+        <span>วิธีคิดจุดคุ้มทุน</span>
+        <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m6 9 6 6 6-6" /></svg>
+      </summary>
+      <div className="space-y-2 border-t border-slate-100 px-3 py-2.5 leading-relaxed">
+        <p>จุดคุ้มทุน = ต้นทุนคงที่เฉลี่ยต่อเดือน ÷ (1 − สัดส่วนต้นทุนผันแปร) คือยอดขายที่ต้องทำให้ถึงเพื่อให้ครอบคลุมต้นทุนทั้งหมด หลังจากนั้นจึงเริ่มเป็นกำไร</p>
+        <ol className="space-y-1.5">
+          <li><b className="text-slate-800">1. ต้นทุนคงที่เฉลี่ยต่อเดือน ฿{fmtMoney(be.avgMonthlyFixed)}</b><br />
+            ต้นทุนคงที่รวม ฿{fmtMoney(be.ytdFixed)} ÷ {be.monthsWithData} เดือน (ตั้งแต่ต้นปีถึงเดือนที่ปิดแล้ว ไม่นับเดือนนี้เพราะค่าเช่าและเงินเดือนยังลงไม่ครบ)</li>
+          <li><b className="text-slate-800">2. สัดส่วนต้นทุนผันแปร {pctText(be.ytdVarRatio)}</b><br />
+            ต้นทุนผันแปร ฿{fmtMoney(be.ytdVariable)} ÷ ยอดขาย ฿{fmtMoney(be.ytdSales)} ช่วงเดียวกัน</li>
+          <li><b className="text-slate-800">3. จุดคุ้มทุน ฿{fmtMoney(be.requiredBreakEven)}</b><br />
+            ฿{fmtMoney(be.avgMonthlyFixed)} ÷ (1 − {pctText(be.ytdVarRatio)}) = ฿{fmtMoney(be.requiredBreakEven)}</li>
+        </ol>
+        {top.length > 0 && (
+          <div>
+            <div className="font-semibold text-slate-700">ต้นทุนคงที่ที่นับ (รวมตั้งแต่ต้นปี)</div>
+            <ul className="mt-0.5">{top.map((c) => <li key={c.name} className="flex justify-between gap-3"><span className="min-w-0 truncate">{c.name}</span><span className="tabular-nums">฿{fmtMoney(c.amount)}</span></li>)}</ul>
+            {be.fixedByCat.length > top.length && <div className="text-slate-400">และอีก {be.fixedByCat.length - top.length} หมวด</div>}
+          </div>
+        )}
+        {!be.hasLaborCost && <p className="rounded-lg bg-amber-50 px-2 py-1 text-amber-800">ยังไม่พบหมวดค่าแรงหรือเงินเดือนในต้นทุนคงที่ จุดคุ้มทุนอาจต่ำกว่าจริง</p>}
+        <p className="text-slate-400">ไม่นับค่าลงทุน (CapEx) และการชำระเงินกู้ เพราะไม่ใช่ต้นทุนดำเนินงาน</p>
+      </div>
+    </details>
   );
 }
