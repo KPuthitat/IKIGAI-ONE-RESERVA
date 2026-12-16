@@ -392,7 +392,7 @@ export function PoDocActions({ prId, poNo, share, canSend, busy, act, terms, cre
           {share.url && (
             <div className="grid grid-cols-2 gap-2">
               <button type="button" className="btn-secondary min-h-[44px] whitespace-nowrap !px-2 text-sm" onClick={copy}>{copied ? "คัดลอกแล้ว ✓" : "คัดลอกลิงก์"}</button>
-              {lineShare && <a className="btn-secondary flex min-h-[44px] items-center justify-center whitespace-nowrap !px-2 text-sm" href={lineShare} target="_blank" rel="noopener noreferrer"><span className="inline-flex items-center gap-1.5 whitespace-nowrap"><LineLogo size={18} />ส่งต่อทาง LINE</span></a>}
+              {lineShare && <a className="btn-secondary flex min-h-[44px] items-center justify-center whitespace-nowrap !px-2 text-sm" href={lineShare} target="_blank" rel="noopener noreferrer"><span className="inline-flex items-center gap-1.5 whitespace-nowrap"><LineLogo size={18} />ส่งทางไลน์</span></a>}
             </div>
           )}
           {share.sentAt ? <p className="flex items-center gap-1.5 text-xs font-medium text-emerald-700"><LineLogo size={16} />ส่งเข้ากลุ่ม LINE ของผู้ขายแล้วเมื่อ {share.sentAt}</p> : <p className="text-xs text-slate-500">ยังไม่เคยส่งเข้ากลุ่ม LINE ของผู้ขาย</p>}
