@@ -157,7 +157,7 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
               {poRow.stockAppliedAt && items.some((i) => i.inventaItemId) && <div className="text-xs text-emerald-700">เพิ่มเข้าคลัง INVENTA แล้ว ({poRow.stockAppliedAt}) · รายการที่ผูกกับสินค้าในคลัง</div>}
             </div>
           )}
-          {poRow && view === "po" && d.poShare && <PoDocActions prId={pr.id} poNo={poRow.poNo} share={d.poShare} canSend={canAct} busy={busy} act={act} terms={pr.payTerms ?? null} creditDays={pr.creditDays ?? null} accounts={d.accounts ?? []} canAddAccount={me.isApprover} status={pr.status} />}
+          {poRow && view === "po" && d.poShare && <PoDocActions prId={pr.id} poNo={poRow.poNo} share={d.poShare} canSend={canAct} busy={busy} act={act} terms={pr.payTerms ?? null} creditDays={pr.creditDays ?? null} accounts={d.accounts ?? []} canAddAccount={me.isApprover} status={pr.status} candidates={d.payCandidates ?? []} />}
 
           {poRow && view === "gr" && (
             <div>
@@ -318,11 +318,13 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
 }
 
 /** The PO as a document: open the PDF, the vendor's copy (no prices), copy the link, or push it to the vendor's LINE group (owner 2026-12-11 — what the old INVENTA order page did). */
-export function PoDocActions({ prId, poNo, share, canSend, busy, act, terms, creditDays, accounts, canAddAccount, status }: { prId: number; poNo: string; share: { url: string | null; hasGroup: boolean; sentAt: string | null; payStatus?: string; paidDate?: string | null; payNote?: string | null; payAccountId?: number | null }; canSend: boolean; busy: boolean; act: (b: Record<string, unknown>) => Promise<boolean>; terms: PayTerms | null; creditDays: number | null; accounts: PayAcct[]; canAddAccount: boolean; status: string }) {
+export function PoDocActions({ prId, poNo, share, canSend, busy, act, terms, creditDays, accounts, canAddAccount, status, candidates }: { candidates?: Array<{ expenseId: number; billDate: string; paidDate: string; vendorName: string; description: string; amount: number }>; prId: number; poNo: string; share: { url: string | null; hasGroup: boolean; sentAt: string | null; payStatus?: string; paidDate?: string | null; payNote?: string | null; payAccountId?: number | null }; canSend: boolean; busy: boolean; act: (b: Record<string, unknown>) => Promise<boolean>; terms: PayTerms | null; creditDays: number | null; accounts: PayAcct[]; canAddAccount: boolean; status: string }) {
   const [copied, setCopied] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
   const [payDate, setPayDate] = useState(new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10));
   const [payNote, setPayNote] = useState("");
+  const [matchId, setMatchId] = useState("");   // "" = no match, book a new entry in ACCOUNTA
+  const dayMatches = (candidates ?? []).filter((c) => c.paidDate === payDate);
   const [payAcct, setPayAcct] = useState(share.payAccountId ? String(share.payAccountId) : "");
   const [days, setDays] = useState(String(creditDays ?? ""));
   const paid = share.payStatus === "paid";
@@ -360,13 +362,31 @@ export function PoDocActions({ prId, poNo, share, canSend, busy, act, terms, cre
               <div className="space-y-2">
                 {accounts.length > 0 || canAddAccount ? <PayAccountPicker accounts={accounts} value={payAcct} onChange={setPayAcct} canAdd={canAddAccount} /> : null}
                 <div className="flex flex-wrap gap-2">
-                  <label className="text-xs text-slate-600">วันที่ชำระ<input type="date" className="input mt-1" value={payDate} onChange={(e) => setPayDate(e.target.value)} /></label>
+                  <label className="text-xs text-slate-600">วันที่ชำระ<input type="date" className="input mt-1" value={payDate} onChange={(e) => { setPayDate(e.target.value); setMatchId(""); }} /></label>
                   <label className="min-w-[12rem] flex-1 text-xs text-slate-600">หมายเหตุ (ถ้ามี)<input className="input mt-1" maxLength={200} placeholder="เช่น โอนมัดจำครบจำนวน" value={payNote} onChange={(e) => setPayNote(e.target.value)} /></label>
                 </div>
+                <fieldset className="space-y-1.5 rounded-xl border border-slate-200 bg-white p-2.5">
+                  <legend className="px-1 text-xs font-semibold text-slate-700">บันทึกใน ACCOUNTA</legend>
+                  {dayMatches.length > 0 ? (
+                    <>
+                      <p className="text-xs text-slate-500">มีรายการที่ชำระในวันที่ {payDate} แล้ว ต้องการจับคู่กับรายการใดหรือไม่</p>
+                      {dayMatches.map((c) => (
+                        <label key={c.expenseId} className={`flex cursor-pointer items-start gap-2 rounded-xl border p-2 text-sm ${matchId === String(c.expenseId) ? "border-teal-500 bg-teal-50" : "border-slate-200"}`}>
+                          <input type="radio" name="pay-match" className="mt-1 h-4 w-4 accent-teal-600" checked={matchId === String(c.expenseId)} onChange={() => setMatchId(String(c.expenseId))} />
+                          <span className="min-w-0 flex-1"><span className="block truncate font-medium text-slate-800">{c.vendorName || "ไม่ระบุผู้ขาย"}{c.description ? ` · ${c.description}` : ""}</span><span className="text-xs tabular-nums text-slate-500">฿{c.amount.toLocaleString("th-TH", { minimumFractionDigits: 2 })}</span></span>
+                        </label>
+                      ))}
+                      <label className={`flex cursor-pointer items-center gap-2 rounded-xl border p-2 text-sm ${matchId === "" ? "border-teal-500 bg-teal-50" : "border-slate-200"}`}>
+                        <input type="radio" name="pay-match" className="h-4 w-4 accent-teal-600" checked={matchId === ""} onChange={() => setMatchId("")} />
+                        <span className="text-slate-700">ไม่จับคู่ — สร้างรายการใหม่ใน ACCOUNTA</span>
+                      </label>
+                    </>
+                  ) : <p className="text-xs text-slate-500">ไม่พบรายการที่ชำระในวันที่ {payDate} ระบบจะสร้างรายการใหม่ใน ACCOUNTA เป็นชำระแล้ว รอเอกสารบิล</p>}
+                </fieldset>
                 <div className="flex flex-wrap justify-end gap-2">
                   {paid && <button type="button" className="btn-secondary text-xs" disabled={busy} onClick={async () => { if (await act({ action: "po_pay", po_paid: false })) setPayOpen(false); }}>กลับเป็นรอชำระ</button>}
                   <button type="button" className="btn-secondary text-xs" onClick={() => setPayOpen(false)}>ยกเลิก</button>
-                  <button type="button" className="btn-primary text-xs" disabled={busy || !payDate || (accounts.length > 0 && !payAcct)} onClick={async () => { if (await act({ action: "po_pay", po_paid: true, po_paid_date: payDate, po_pay_note: payNote.trim(), ...(payAcct ? { po_pay_account: Number(payAcct) } : {}) })) setPayOpen(false); }}>บันทึกว่าชำระแล้ว</button>
+                  <button type="button" className="btn-primary text-xs" disabled={busy || !payDate || (accounts.length > 0 && !payAcct)} onClick={async () => { if (await act({ action: "po_pay", po_paid: true, po_paid_date: payDate, po_pay_note: payNote.trim(), ...(payAcct ? { po_pay_account: Number(payAcct) } : {}), ...(matchId ? { po_match_expense: Number(matchId) } : {}) })) setPayOpen(false); }}>บันทึกว่าชำระแล้ว</button>
                 </div>
               </div>
             )}

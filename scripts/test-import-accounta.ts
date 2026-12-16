@@ -89,6 +89,54 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   const i = received("ยังไม่ได้บิล");
   P.importToAccounta(i, { ...base, billPending: true, payment: { kind: "credit", dueMode: "on_receipt" } }, v);
   ok("no bill yet: tagged รอเอกสาร", exps(i).every((x) => x.awaiting_doc === 1));
+
+  // advance payment books ACCOUNTA at payment time (owner 2026-12-16)
+  const ordered = (title: string) => {
+    const id = P.createPr({ branchId: nama, category: gd, title, memoSkipReason: "ทดสอบ", overBudgetReason: "ไม่มีงบ", items: [{ description: "ผัก", qty: 10, unit: "กก.", unit_price: 100 }] }, v);
+    db.prepare("UPDATE purchase_requests SET status = 'approved' WHERE id = ?").run(id);
+    P.issuePo(id, { vendorName: "ร้านทดสอบ" }, v);
+    return id;
+  };
+  const poOf = (id: number) => db.prepare("SELECT pay_status, pay_expense_id AS eid, pay_expense_auto AS auto FROM purchase_orders WHERE pr_id = ?").get(id) as { pay_status: string; eid: number | null; auto: number };
+  const mkExp = (paid: string, amt: number) => Number(db.prepare("INSERT INTO accounta_expenses (branch_id, bill_date, category, amount_total, review_status, payment_status, paid_date) VALUES (?, ?, ?, ?, 'confirmed', 'paid', ?)").run(nama, paid, gd, amt, paid).lastInsertRowid);
+  const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+  const day = (n: number) => new Date(Date.now() + 7 * 3600_000 - n * 86400_000).toISOString().slice(0, 10);
+  // no entry that day -> a paid placeholder is created
+  const p1 = ordered("จ่ายล่วงหน้า สร้างใหม่");
+  const r1 = P.payPo(p1, { paidDate: day(1), accountId: bank }, v);
+  const x1 = db.prepare("SELECT * FROM accounta_expenses WHERE id = ?").get(r1.expenseId) as Record<string, unknown>;
+  ok("no entry that day: a paid ACCOUNTA entry is created and linked", !r1.matched && x1.payment_status === "paid" && x1.paid_date === day(1) && x1.amount_total === 1000 && x1.cash_account_id === bank && x1.awaiting_doc === 1 && exps(p1).length === 1 && poOf(p1).auto === 1);
+  P.unpayPo(p1, v);
+  ok("back to รอชำระ removes the entry it created", poOf(p1).pay_status === "pending" && !db.prepare("SELECT 1 FROM accounta_expenses WHERE id = ?").get(r1.expenseId) && exps(p1).length === 0);
+  // an entry exists that day -> matched, nothing created
+  const mine = mkExp(day(2), 1000), wrongDay = mkExp(day(3), 1000);
+  ok("the candidates are paid, unlinked entries of the branch", P.listPayCandidates(p1).some((c) => c.expenseId === mine));
+  ok("an entry paid on another day cannot be matched", code(() => P.payPo(p1, { paidDate: day(2), expenseId: wrongDay }, v)) === "pay_match_invalid");
+  const before = (db.prepare("SELECT COUNT(*) n FROM accounta_expenses").get() as { n: number }).n;
+  const r2 = P.payPo(p1, { paidDate: day(2), expenseId: mine }, v);
+  ok("a matched entry is linked, no new entry", r2.matched && (db.prepare("SELECT COUNT(*) n FROM accounta_expenses").get() as { n: number }).n === before && poOf(p1).eid === mine && poOf(p1).auto === 0);
+  ok("a linked entry is no longer a candidate", !P.listPayCandidates(p1).some((c) => c.expenseId === mine));
+  ok("cancelling a PO with a booked payment is refused", code(() => P.cancelPr(p1, v)) === "po_in_use");
+  P.unpayPo(p1, v);
+  ok("back to รอชำระ only releases a matched entry (it stays in ACCOUNTA)", !!db.prepare("SELECT 1 FROM accounta_expenses WHERE id = ?").get(mine) && exps(p1).length === 0);
+  ok("a future payment date is refused", code(() => P.payPo(p1, { paidDate: "2999-01-01" }, v)) === "invalid_account");
+  // receiving + importing afterwards: the placeholder is replaced, a matched entry is kept, never booked twice
+  const p2 = ordered("จ่ายล่วงหน้า แล้วรับของ");
+  P.payPo(p2, { paidDate: day(1), accountId: bank }, v);
+  P.receivePo(p2, "ครบ", v);
+  ok("receiving the goods does not close the PR because of the payment entry", P.getPr(p2)!.status === "received");
+  ok("another payment method is refused once the payment is booked", code(() => P.importToAccounta(p2, { ...base, payment: { kind: "credit", dueMode: "on_receipt" } }, v)) === "already_paid");
+  P.importToAccounta(p2, { ...base, payment: { kind: "prepaid" } }, v);
+  const e2 = exps(p2);
+  ok("import replaces the placeholder with the real bill: one paid entry, dated by the payment", e2.length === 1 && e2[0].payment_status === "paid" && e2[0].paid_date === day(1) && e2[0].awaiting_doc === 0 && poOf(p2).eid === null && P.getPr(p2)!.status === "closed");
+  const p3 = ordered("จ่ายล่วงหน้า จับคู่แล้วรับของ");
+  const mine3 = mkExp(day(1), 1000);
+  P.payPo(p3, { paidDate: day(1), expenseId: mine3 }, v);
+  P.receivePo(p3, "ครบ", v);
+  const n3 = (db.prepare("SELECT COUNT(*) n FROM accounta_expenses").get() as { n: number }).n;
+  P.importToAccounta(p3, { ...base, payment: { kind: "prepaid" } }, v);
+  ok("import with a matched entry keeps it and books nothing twice", (db.prepare("SELECT COUNT(*) n FROM accounta_expenses").get() as { n: number }).n === n3 && exps(p3).map((x) => x.id).join() === String(mine3) && P.getPr(p3)!.status === "closed");
+  void today;
   cleanup();
   if (failed) { console.error(`${failed} failed`); process.exit(1); }
   console.log("all passed");
