@@ -4183,6 +4183,9 @@ function runMigrations(db: Database.Database): void {
     if (!cols("purchase_orders").includes("paid_date")) db.exec("ALTER TABLE purchase_orders ADD COLUMN paid_date TEXT");
     if (!cols("purchase_orders").includes("pay_account_id")) db.exec("ALTER TABLE purchase_orders ADD COLUMN pay_account_id INTEGER REFERENCES accounta_cash_accounts(id)");   // the account a PO paid in advance was paid from
     if (!cols("purchase_orders").includes("pay_note")) db.exec("ALTER TABLE purchase_orders ADD COLUMN pay_note TEXT");
+    // The ACCOUNTA entry booked when an advance payment is recorded (owner 2026-12-16): matched to an existing entry, or created as a paid placeholder (pay_expense_auto = 1).
+    if (!cols("purchase_orders").includes("pay_expense_id")) db.exec("ALTER TABLE purchase_orders ADD COLUMN pay_expense_id INTEGER");
+    if (!cols("purchase_orders").includes("pay_expense_auto")) db.exec("ALTER TABLE purchase_orders ADD COLUMN pay_expense_auto INTEGER NOT NULL DEFAULT 0");
   }
   // Daily Service Charge leak alert (owner 2026-11-30): one LINE card per branch per day at most, when something would make people fall out of SVC.
   db.exec(`CREATE TABLE IF NOT EXISTS svc_leak_alert_log (branch_id INTEGER NOT NULL, sent_date TEXT NOT NULL, total INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (branch_id, sent_date));`);

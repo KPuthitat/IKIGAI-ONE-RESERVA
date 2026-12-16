@@ -9,6 +9,7 @@
 //    linked (closed) — from then on the ACCOUNTA bills are the actual spend, so nothing is counted twice.
 import { isPayTerms, type PayTerms } from "./pay-terms";
 import { getDb } from "./db";
+import { setPoPayment } from "./purchase-po-doc";
 import { addStockQty, onHandQty } from "./inventa-stock";
 import { compareProblems } from "./quotes";
 import { approvalState, autoCapacity, canApprove, capacitiesFor, departmentsOf, rolesFor, ruleForPr, type Position } from "./pr-authority";
@@ -23,13 +24,15 @@ export type PrStatus = "draft" | "submitted" | "approved" | "rejected" | "ordere
 
 export type PurchasingErrorCode =
   | "not_found" | "forbidden" | "bad_status" | "po_in_use" | "no_items" | "invalid_item" | "invalid_category" | "invalid_vendor" | "invalid_amount"
-  | "over_budget_reason_required" | "memo_skip_reason_required" | "reject_note_required" | "own_request" | "not_authorised" | "over_limit" | "bad_capacity" | "invalid_department" | "bill_invalid" | "invalid_vat" | "invalid_terms" | "invalid_account" | "bill_taken" | "no_bills" | "invalid_branch" | "compare_required" | "receive_diff_reason_required" | "invoice_invalid" | "invoice_duplicate" | "already_imported" | "po_not_paid" | "receive_empty" | "lump_invalid";
+  | "over_budget_reason_required" | "memo_skip_reason_required" | "reject_note_required" | "own_request" | "not_authorised" | "over_limit" | "bad_capacity" | "invalid_department" | "bill_invalid" | "already_paid" | "pay_match_invalid" | "invalid_vat" | "invalid_terms" | "invalid_account" | "bill_taken" | "no_bills" | "invalid_branch" | "compare_required" | "receive_diff_reason_required" | "invoice_invalid" | "invoice_duplicate" | "already_imported" | "po_not_paid" | "receive_empty" | "lump_invalid";
 export class PurchasingError extends Error { constructor(public code: PurchasingErrorCode, public detail?: string) { super(code); } }
 export const PURCHASING_ERROR_TH: Record<PurchasingErrorCode, string> = {
   not_found: "ไม่พบรายการ",
   receive_diff_reason_required: "จำนวนที่รับหรือยอดตามใบกำกับไม่ตรงกับใบขอซื้อ ต้องเขียนเหตุผลก่อนบันทึก",
   invoice_invalid: "ข้อมูลใบกำกับภาษีไม่ถูกต้อง (ต้องมีเลขที่เอกสารถ้าเป็นใบกำกับภาษี วันที่ต้องเป็นวันจริงและไม่เกินวันนี้)",
   already_imported: "ใบสั่งซื้อนี้นำเข้า ACCOUNTA ไปแล้ว",
+  already_paid: "ใบสั่งซื้อนี้บันทึกการชำระล่วงหน้าไว้ใน ACCOUNTA แล้ว ให้เลือกวิธีชำระแบบ ชำระล่วงหน้า",
+  pay_match_invalid: "รายการ ACCOUNTA ที่เลือกจับคู่ไม่ได้ (ต้องเป็นรายการของสาขานี้ ชำระแล้วในวันที่ระบุ และยังไม่ผูกกับใบสั่งซื้อใด)",
   po_not_paid: "ใบสั่งซื้อนี้ยังไม่ได้บันทึกว่าชำระล่วงหน้า — บันทึกการชำระเงินที่ใบสั่งซื้อก่อน หรือเลือกวิธีชำระอื่น",
   invoice_duplicate: "มีบิลเลขที่นี้ของผู้ขายรายนี้ในบัญชีแล้ว (กันบันทึกซ้ำ)",
   invalid_account: "บัญชีที่เลือกไม่ถูกต้อง",
@@ -687,6 +690,7 @@ export function receiveWithInvoice(prId: number, input: ReceiveInvoiceInput, vie
   if (cur.status !== "ordered") throw new PurchasingError("bad_status");
   const db = getDb();
   const po = getPo(prId); if (!po) throw new PurchasingError("bad_status");
+  if ((db.prepare("SELECT pay_expense_id AS id FROM purchase_orders WHERE id = ?").get(po.id) as { id: number | null }).id) throw new PurchasingError("already_paid");
   const items = listItems(prId);
   const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
   if (!realDay(input.invoiceDate) || input.invoiceDate > today) throw new PurchasingError("invoice_invalid");
@@ -770,7 +774,9 @@ export function importToAccounta(prId: number, input: ImportInput, viewer: Viewe
   if (cur.status !== "received") throw new PurchasingError("bad_status");
   const db = getDb();
   const po = getPo(prId); if (!po) throw new PurchasingError("bad_status");
-  if ((db.prepare("SELECT COUNT(*) n FROM purchase_order_bills WHERE po_id = ?").get(po.id) as { n: number }).n > 0) throw new PurchasingError("already_imported");
+  const payRow = db.prepare("SELECT pay_expense_id AS id, pay_expense_auto AS auto FROM purchase_orders WHERE id = ?").get(po.id) as { id: number | null; auto: number };
+  if (((db.prepare("SELECT COUNT(*) n FROM purchase_order_bills WHERE po_id = ? AND expense_id IS NOT ?").get(po.id, payRow.id) as { n: number }).n) > 0) throw new PurchasingError("already_imported");
+  if (payRow.id && input.payment.kind !== "prepaid") throw new PurchasingError("already_paid");
   const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
   if (!realDay(input.billDate) || input.billDate > today) throw new PurchasingError("invoice_invalid");
   const invoiceNo = (input.invoiceNo ?? "").trim().slice(0, 60);
@@ -858,7 +864,13 @@ export function importToAccounta(prId: number, input: ImportInput, viewer: Viewe
   db.transaction(() => {
     for (const c of checked) db.prepare("UPDATE purchase_request_items SET invoice_unit_price = ?, category = ? WHERE pr_id = ? AND line_no = ?").run(c.price, c.category === cur.category ? null : c.category, prId, c.lineNo);
     db.prepare("UPDATE purchase_orders SET invoice_no = ?, invoice_date = ?, invoice_total = ?, receive_diff_reason = ? WHERE pr_id = ?").run(invoiceNo || null, input.billDate, total, differs ? reason : null, prId);
-    slices.forEach((s, si) => {
+    // paid in advance and already booked when the payment was recorded: an entry the buyer matched stays as it is; the placeholder we made is replaced by the real bill below
+    if (payRow.id) {
+      if (payRow.auto) db.prepare("DELETE FROM accounta_expenses WHERE id = ?").run(payRow.id);
+      else { expenseIds.push(payRow.id); }
+      db.prepare("UPDATE purchase_orders SET pay_expense_id = NULL, pay_expense_auto = 0 WHERE id = ?").run(po.id);
+    }
+    if (!(payRow.id && !payRow.auto)) slices.forEach((s, si) => {
       const taxDoc = input.hasTaxInvoice && !input.billPending;
       const id = createExpense(viewer.userId, {
         branch_id: cur.branchId, company_id: branch?.company_id ?? null, bill_date: input.billDate, vendor_id: accountaVendorId(vendor), vendor_name: vendor || null,
@@ -874,7 +886,7 @@ export function importToAccounta(prId: number, input: ImportInput, viewer: Viewe
       expenseIds.push(id);
       void si;
     });
-    for (const id of expenseIds) db.prepare("INSERT INTO purchase_order_bills (po_id, expense_id, linked_by) VALUES (?, ?, ?)").run(po.id, id, viewer.userId);
+    for (const id of expenseIds) db.prepare("INSERT OR IGNORE INTO purchase_order_bills (po_id, expense_id, linked_by) VALUES (?, ?, ?)").run(po.id, id, viewer.userId);
   })();
   refreshClosed(prId);
   return { expenseIds, total, difference };
@@ -902,7 +914,7 @@ export function listLinkableBills(prId: number): LinkedBill[] {
 function refreshClosed(prId: number): void {
   const db = getDb();
   const pr = load(prId);
-  const bills = (db.prepare("SELECT COUNT(*) AS n FROM purchase_order_bills pb JOIN purchase_orders po ON po.id = pb.po_id WHERE po.pr_id = ?").get(prId) as { n: number }).n;
+  const bills = (db.prepare("SELECT COUNT(*) AS n FROM purchase_order_bills pb JOIN purchase_orders po ON po.id = pb.po_id WHERE po.pr_id = ? AND pb.expense_id IS NOT po.pay_expense_id").get(prId) as { n: number }).n;
   if (pr.status === "received" && bills > 0) db.prepare("UPDATE purchase_requests SET status = 'closed', updated_at = datetime('now') WHERE id = ?").run(prId);
   else if (pr.status === "closed" && bills === 0) db.prepare("UPDATE purchase_requests SET status = 'received', updated_at = datetime('now') WHERE id = ?").run(prId);
 }
@@ -975,6 +987,7 @@ export function pairBill(prId: number, placeholderId: number, realId: number, vi
     for (const id of gone) db.prepare("DELETE FROM purchase_order_bills WHERE po_id = ? AND expense_id = ?").run(po.id, id);
     db.prepare("INSERT INTO purchase_order_bills (po_id, expense_id, linked_by) VALUES (?, ?, ?)").run(po.id, realId, viewer.userId);
     for (const id of gone) db.prepare("DELETE FROM accounta_expenses WHERE id = ? AND COALESCE(awaiting_doc, 0) = 1").run(id);
+    db.prepare("UPDATE purchase_orders SET pay_expense_id = NULL, pay_expense_auto = 0 WHERE id = ? AND pay_expense_id IN (" + gone.map(() => "?").join(",") + ")").run(po.id, ...gone);   // the real bill now stands for the advance payment
   })();
   refreshClosed(prId);
 }
@@ -984,7 +997,77 @@ export function unlinkBill(prId: number, expenseId: number, viewer: Viewer): voi
   if (!canActOnBranch(viewer, pr.branchId)) throw new PurchasingError("forbidden");
   const po = getPo(prId); if (!po) throw new PurchasingError("bad_status");
   getDb().prepare("DELETE FROM purchase_order_bills WHERE po_id = ? AND expense_id = ?").run(po.id, expenseId);
+  getDb().prepare("UPDATE purchase_orders SET pay_expense_id = NULL, pay_expense_auto = 0 WHERE id = ? AND pay_expense_id = ?").run(po.id, expenseId);
   refreshClosed(prId);
+}
+
+// ── Advance payment → ACCOUNTA (owner 2026-12-16) ──
+// Recording that a PO was paid in advance either matches an entry the accountant already booked that day, or books a new paid entry (a placeholder waiting for its bill).
+// Receiving the goods and importing the bill later reuses that entry instead of booking the payment twice (see importToAccounta).
+export type PayCandidate = { expenseId: number; billDate: string; paidDate: string; vendorName: string; description: string; amount: number };
+/** Confirmed, paid entries of the PO's branch that no PO owns yet — what an advance payment can be matched to (the page narrows them to the payment date). */
+export function listPayCandidates(prId: number): PayCandidate[] {
+  const pr = load(prId);
+  return (getDb().prepare(`SELECT e.id, e.bill_date, e.paid_date, COALESCE(e.vendor_name, '') AS vendor_name, COALESCE(e.description, '') AS description, e.amount_total
+      FROM accounta_expenses e WHERE e.branch_id = ? AND e.review_status = 'confirmed' AND e.payment_status = 'paid' AND e.paid_date IS NOT NULL AND e.paid_date >= date('now', '-45 days')
+        AND NOT EXISTS (SELECT 1 FROM purchase_order_bills pb WHERE pb.expense_id = e.id) ORDER BY e.paid_date DESC, e.id DESC LIMIT 120`).all(pr.branchId) as
+    Array<{ id: number; bill_date: string; paid_date: string; vendor_name: string; description: string; amount_total: number }>)
+    .map((r) => ({ expenseId: r.id, billDate: r.bill_date, paidDate: r.paid_date, vendorName: r.vendor_name, description: r.description, amount: r.amount_total }));
+}
+
+/** Drop the entry the last payment record booked: a placeholder we made is deleted, a matched entry is only released. */
+function releasePayEntry(poId: number): void {
+  const db = getDb();
+  const r = db.prepare("SELECT pay_expense_id AS id, pay_expense_auto AS auto FROM purchase_orders WHERE id = ?").get(poId) as { id: number | null; auto: number } | undefined;
+  if (!r?.id) return;
+  db.prepare("DELETE FROM purchase_order_bills WHERE po_id = ? AND expense_id = ?").run(poId, r.id);
+  if (r.auto) db.prepare("DELETE FROM accounta_expenses WHERE id = ? AND COALESCE(awaiting_doc, 0) = 1").run(r.id);
+  db.prepare("UPDATE purchase_orders SET pay_expense_id = NULL, pay_expense_auto = 0 WHERE id = ?").run(poId);
+}
+
+/** Back to "รอชำระ": the entry booked for the payment goes away (or is released if it was matched). */
+export function unpayPo(prId: number, viewer: Viewer): void {
+  const cur = load(prId);
+  if (!canActOnBranch(viewer, cur.branchId)) throw new PurchasingError("forbidden");
+  if (cur.status !== "ordered") throw new PurchasingError("bad_status");
+  const po = getPo(prId); if (!po) throw new PurchasingError("bad_status");
+  getDb().transaction(() => { releasePayEntry(po.id); setPoPayment(prId, { paid: false }); })();
+}
+
+/** Record the advance payment and book it in ACCOUNTA: link `expenseId` (an existing entry paid that day) or, without one, create a paid entry for the whole PO. */
+export function payPo(prId: number, a: { paidDate: string; payNote?: string | null; accountId?: number | null; expenseId?: number | null }, viewer: Viewer): { expenseId: number; matched: boolean } {
+  const cur = load(prId);
+  if (!canActOnBranch(viewer, cur.branchId)) throw new PurchasingError("forbidden");
+  if (cur.status !== "ordered") throw new PurchasingError("bad_status");
+  const po = getPo(prId); if (!po) throw new PurchasingError("bad_status");
+  const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+  if (!realDay(a.paidDate) || a.paidDate > today) throw new PurchasingError("invalid_account");
+  const db = getDb();
+  let expenseId = 0;
+  db.transaction(() => {
+    releasePayEntry(po.id);
+    setPoPayment(prId, { paid: true, paidDate: a.paidDate, payNote: a.payNote ?? null, accountId: a.accountId ?? null });
+    if (a.expenseId) {
+      const e = db.prepare("SELECT branch_id, review_status, payment_status, paid_date FROM accounta_expenses WHERE id = ?").get(a.expenseId) as { branch_id: number; review_status: string; payment_status: string; paid_date: string | null } | undefined;
+      if (!e || e.branch_id !== cur.branchId || e.review_status !== "confirmed" || e.payment_status !== "paid" || e.paid_date !== a.paidDate
+        || db.prepare("SELECT 1 FROM purchase_order_bills WHERE expense_id = ?").get(a.expenseId)) throw new PurchasingError("pay_match_invalid");
+      expenseId = a.expenseId;
+    } else {
+      const vendor = (po.vendorName || cur.vendorName || "").trim();
+      const branch = db.prepare("SELECT company_id FROM branches WHERE id = ?").get(cur.branchId) as { company_id: number | null } | undefined;
+      expenseId = createExpense(viewer.userId, {
+        branch_id: cur.branchId, company_id: branch?.company_id ?? null, bill_date: a.paidDate, vendor_id: accountaVendorId(vendor), vendor_name: vendor || null,
+        doc_type: "cash_bill", category: cur.category, description: `${cur.prNo} ${cur.title} · ชำระล่วงหน้า`.slice(0, 200),
+        amount_total: po.total, has_tax_invoice: false, vat_amount: 0, base_amount: po.total, awaiting_doc: true,
+        payment_status: "paid", payment_method: null, paid_date: a.paidDate, due_date: null, due_mode: null, invoice_no: null,
+        note: `ชำระล่วงหน้าตาม ${po.poNo} — ยังไม่ได้รับบิล (รอเอกสาร)${a.payNote ? ` · ${a.payNote}` : ""}`.slice(0, 500)
+      } as never);
+      if (a.accountId) db.prepare("UPDATE accounta_expenses SET cash_account_id = ? WHERE id = ?").run(a.accountId, expenseId);
+    }
+    db.prepare("INSERT INTO purchase_order_bills (po_id, expense_id, linked_by) VALUES (?, ?, ?)").run(po.id, expenseId, viewer.userId);
+    db.prepare("UPDATE purchase_orders SET pay_expense_id = ?, pay_expense_auto = ? WHERE id = ?").run(expenseId, a.expenseId ? 0 : 1, po.id);
+  })();
+  return { expenseId, matched: !!a.expenseId };
 }
 
 /** Who to tell: every active C-level user and super_admin who has a LINE id. */

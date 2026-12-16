@@ -50,6 +50,7 @@ export const Body = z.object({
   po_paid_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   po_pay_note: z.string().max(200).optional(),
   po_pay_account: z.number().int().positive().optional(),
+  po_match_expense: z.number().int().positive().optional(),
   imp: z.object({
     bill_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), bill_pending: z.boolean().optional(), has_tax_invoice: z.boolean(), invoice_no: z.string().max(60).optional(), note: z.string().max(500).optional(), diff_reason: z.string().max(500).optional(),
     lines: z.array(z.object({ line_no: z.number().int().positive(), unit_price: z.number().min(0).max(100_000_000), category: z.string().max(80).nullable().optional() })).max(100),
