@@ -914,6 +914,12 @@ function runMigrations(db: Database.Database): void {
       created_at TEXT NOT NULL,
       closed_at TEXT
     );
+    -- Hand-picked audience (owner 2026-12-17): when a survey has rows here it is for exactly these people; none = the old rule (branch_id / everyone).
+    CREATE TABLE IF NOT EXISTS survey_invitees (
+      survey_id INTEGER NOT NULL REFERENCES surveys(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      PRIMARY KEY (survey_id, user_id)
+    );
     CREATE TABLE IF NOT EXISTS survey_questions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       survey_id INTEGER NOT NULL REFERENCES surveys(id) ON DELETE CASCADE,

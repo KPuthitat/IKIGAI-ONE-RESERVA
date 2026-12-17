@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { apiUrl } from "@/lib/url";
 import EmptyState from "@/app/components/EmptyState";
 import Mascot from "@/app/components/Mascot";
+import AudiencePicker, { type Person } from "./AudiencePicker";
 import type { AdminSurveyRow, QuestionKind, SurveyResults } from "@/lib/surveys";
 
 type Draft = { kind: QuestionKind; label: string; optionsText: string; maxCount: number; required: boolean };
@@ -30,6 +31,8 @@ const lineNote = (l: LineResult): string => !l || l.skipped === "off" ? "" : l.o
 export default function Client() {
   const [rows, setRows] = useState<AdminSurveyRow[] | null>(null);
   const [branches, setBranches] = useState<Branch[]>([]);
+  const [people, setPeople] = useState<Person[]>([]);
+  const [picked, setPicked] = useState<Set<number>>(new Set()); const [pickedTouched, setPickedTouched] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [creating, setCreating] = useState(false);
   const [view, setView] = useState<number | null>(null);
@@ -37,15 +40,17 @@ export default function Client() {
   const [busy, setBusy] = useState(false);
   // the form
   const [title, setTitle] = useState(""); const [desc, setDesc] = useState(""); const [anon, setAnon] = useState(false);
-  const [branchId, setBranchId] = useState(""); const [closesOn, setClosesOn] = useState("");
+  const [closesOn, setClosesOn] = useState("");
   const [editId, setEditId] = useState<number | null>(null); const [editDesc, setEditDesc] = useState(""); const [editClose, setEditClose] = useState("");
   const [qs, setQs] = useState<Draft[]>([blank()]); const [sendLine, setSendLine] = useState(true);
 
   const load = useCallback(async () => {
     const r = await fetch(apiUrl("/api/admin/persona/surveys"), { cache: "no-store" }); const j = await r.json().catch(() => ({}));
-    if (j?.ok) { setRows(j.surveys); setBranches(j.branches); } else setRows([]);
+    if (j?.ok) { setRows(j.surveys); setBranches(j.branches); setPeople(j.people ?? []); } else setRows([]);
   }, []);
   useEffect(() => { load(); }, [load]);
+  // everyone is picked until the admin changes the choice
+  useEffect(() => { if (!pickedTouched) setPicked(new Set(people.map((p) => p.id))); }, [people, pickedTouched]);
 
   const openResults = useCallback(async (id: number) => {
     setView(id); setRes(null);
@@ -54,16 +59,17 @@ export default function Client() {
   }, []);
 
   async function create() {
+    if (people.length > 0 && picked.size === 0) { setMsg({ ok: false, text: "เลือกผู้รับแบบสำรวจอย่างน้อย 1 คน" }); return; }
     setBusy(true); setMsg(null);
     const body = {
-      title, description: desc, anonymous: anon, send_line: sendLine, branch_id: branchId ? Number(branchId) : null, closes_on: closesOn || null,
+      title, description: desc, anonymous: anon, send_line: sendLine, user_ids: picked.size < people.length ? Array.from(picked) : undefined, closes_on: closesOn || null,
       questions: qs.map((q) => ({ kind: q.kind, label: q.label, options: q.kind === "single" || q.kind === "multi" ? q.optionsText.split("\n").map((s) => s.trim()).filter(Boolean) : undefined, max_count: q.kind === "count" ? q.maxCount : undefined, required: q.required }))
     };
     const r = await fetch(apiUrl("/api/admin/persona/surveys"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({})); setBusy(false);
     if (r.ok && j?.ok) {
       setMsg({ ok: true, text: `สร้างแบบสำรวจแล้ว พนักงานเห็นที่แถบแจ้งเตือนและเมนูแบบสำรวจ${lineNote(j.line)}` });
-      setCreating(false); setTitle(""); setDesc(""); setAnon(false); setBranchId(""); setClosesOn(""); setQs([blank()]); await load();
+      setCreating(false); setTitle(""); setDesc(""); setAnon(false); setClosesOn(""); setPickedTouched(false); setQs([blank()]); await load();
     } else setMsg({ ok: false, text: j?.message ?? "สร้างไม่สำเร็จ" });
   }
   async function saveDetails(id: number) {
@@ -106,10 +112,10 @@ export default function Client() {
           <div><label className={lbl} htmlFor="sv-title">ชื่อแบบสำรวจ</label><input id="sv-title" className={field} maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="เช่น งานเลี้ยงปีใหม่ 2570" /></div>
           <div><label className={lbl} htmlFor="sv-desc">รายละเอียด (ไม่บังคับ)</label><textarea id="sv-desc" className={field} rows={2} maxLength={1000} value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="วัน เวลา สถานที่ หรือข้อความถึงพนักงาน" /></div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <div><label className={lbl} htmlFor="sv-branch">ผู้ตอบ</label>
-              <select id="sv-branch" className={field} value={branchId} onChange={(e) => setBranchId(e.target.value)}><option value="">พนักงานทุกสาขา</option>{branches.map((b) => <option key={b.id} value={b.id}>เฉพาะสาขา {b.name}</option>)}</select></div>
             <div><label className={lbl} htmlFor="sv-close">ตอบได้ถึงวันที่ (ไม่บังคับ)</label><input id="sv-close" type="date" className={field} value={closesOn} onChange={(e) => setClosesOn(e.target.value)} /></div>
           </div>
+          <AudiencePicker people={people} branches={branches} value={picked} onChange={(n) => { setPickedTouched(true); setPicked(n); }} />
+
           <label className="flex min-h-[48px] cursor-pointer items-start gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3">
             <input type="checkbox" className="mt-0.5 h-5 w-5 accent-teal-600" checked={anon} onChange={(e) => setAnon(e.target.checked)} />
             <span className="text-sm"><b className="text-slate-800">ไม่แสดงชื่อผู้ตอบ</b><br /><span className="text-slate-500">ผู้ดูแลระบบเห็นเฉพาะผลรวม เหมาะกับเรื่องความพึงพอใจ ถ้าต้องรู้ว่าใครไปงานเลี้ยง อย่าเลือกข้อนี้</span></span>
@@ -151,7 +157,7 @@ export default function Client() {
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
               <h2 className="text-lg font-bold text-slate-800">{s.title}</h2>
-              <p className="text-xs text-slate-500">{s.branchName ? `เฉพาะสาขา ${s.branchName}` : "พนักงานทุกสาขา"} · {s.questionCount} คำถาม{s.anonymous ? " · ไม่แสดงชื่อผู้ตอบ" : ""}{s.closesOn ? ` · ตอบได้ถึง ${dmy(s.closesOn)}` : ""}</p>
+              <p className="text-xs text-slate-500">{s.custom ? `เฉพาะผู้ที่เลือก ${s.audience} คน` : s.branchName ? `เฉพาะสาขา ${s.branchName}` : "พนักงานทุกสาขา"} · {s.questionCount} คำถาม{s.anonymous ? " · ไม่แสดงชื่อผู้ตอบ" : ""}{s.closesOn ? ` · ตอบได้ถึง ${dmy(s.closesOn)}` : ""}</p>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">{s.anonymous && <span className="pill pill-violet">เป็นความลับ</span>}{s.open ? <span className="pill pill-emerald">เปิดรับคำตอบ</span> : <span className="pill pill-slate">ปิดแล้ว</span>}</div>
           </div>

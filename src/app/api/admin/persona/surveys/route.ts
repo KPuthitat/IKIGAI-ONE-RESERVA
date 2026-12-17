@@ -10,7 +10,12 @@ import { adminGate, errorResponse, SurveyBody } from "@/lib/surveys-api";
 export async function GET() {
   const g = adminGate(); if ("error" in g) return g.error;
   const branches = getDb().prepare("SELECT id, name FROM branches WHERE status != 'closed' ORDER BY display_order, name").all() as Array<{ id: number; name: string }>;
-  return NextResponse.json({ ok: true, surveys: listForAdmin(), branches });
+  const people = (getDb().prepare(`SELECT u.id, u.display_name AS name, u.nickname_th AS nickname, COALESCE(NULLIF(TRIM(u.job_title),''),'ไม่ระบุตำแหน่ง') AS jobTitle,
+      (SELECT GROUP_CONCAT(ub.branch_id) FROM user_branches ub WHERE ub.user_id = u.id) AS branchIds
+      FROM users u WHERE u.role IN ('staff','admin') AND u.status NOT IN ('disabled','resigned','terminated') AND COALESCE(u.is_test_account,0) = 0
+      ORDER BY u.display_name COLLATE NOCASE`).all() as Array<{ id: number; name: string; nickname: string | null; jobTitle: string; branchIds: string | null }>)
+    .map((p) => ({ id: p.id, name: p.name, nickname: p.nickname, jobTitle: p.jobTitle, branchIds: (p.branchIds ?? "").split(",").filter(Boolean).map(Number) }));
+  return NextResponse.json({ ok: true, surveys: listForAdmin(), branches, people });
 }
 
 export async function POST(req: Request) {
@@ -20,7 +25,7 @@ export async function POST(req: Request) {
   const d = p.data;
   try {
     const id = createSurvey({
-      title: d.title, description: d.description, anonymous: d.anonymous, branchId: d.branch_id ?? null, closesOn: d.closes_on ?? null,
+      title: d.title, description: d.description, anonymous: d.anonymous, branchId: d.branch_id ?? null, userIds: d.user_ids, closesOn: d.closes_on ?? null,
       questions: d.questions.map((q) => ({ kind: q.kind, label: q.label, options: q.options, maxCount: q.max_count, required: q.required }))
     }, g.user.id);
     logPersonaAction(g.user.id, "survey_create", id);

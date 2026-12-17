@@ -116,6 +116,15 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("update details: clearing the date keeps the description", S.getSurvey(sec)!.closesOn === null && S.getSurvey(sec)!.description.length > 0);
   ok("update details: past date refused, missing survey not_found", throwsCode(() => S.updateSurveyDetails(sec, { closesOn: "2020-01-01" })) === "invalid_date" && throwsCode(() => S.updateSurveyDetails(999999, { description: "x" })) === "not_found");
 
+  // hand-picked audience
+  const pick = S.createSurvey({ title: "เฉพาะบางคน", userIds: [a], questions: [{ kind: "single", label: "ไปไหม", options: ["ไป", "ไม่ไป"] }] }, admin);
+  ok("picked audience: audience is exactly the invitees", S.audienceOf(pick, null).length === 1 && S.audienceOf(pick, null)[0] === a && S.getSurvey(pick)!.custom);
+  ok("picked audience: invitee sees it, others do not", S.listForUser(a).some((x) => x.id === pick) && !S.listForUser(b).some((x) => x.id === pick));
+  ok("picked audience: a non-invitee cannot answer", throwsCode(() => S.submitAnswers(pick, b, { [S.questionsOf(pick)[0].id]: "ไป" })) === "not_audience");
+  S.submitAnswers(pick, a, { [S.questionsOf(pick)[0].id]: "ไป" });
+  ok("picked audience: results count only the invitees", S.resultsOf(pick).audience === 1 && S.resultsOf(pick).responded === 1);
+  ok("picked audience: no active invitee found is refused", throwsCode(() => S.createSurvey({ title: "ว่าง", userIds: [999999], questions: [{ kind: "text", label: "x" }] }, admin)) === "no_audience");
+
   cleanup();
   if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
   console.log("\nALL PASS");
