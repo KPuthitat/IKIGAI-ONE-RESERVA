@@ -23,6 +23,7 @@
     "test:policy-notices": "node --import tsx scripts/test-policy-notices.ts",
     "test:surveys": "node --import tsx scripts/test-surveys.ts && node --import tsx scripts/test-survey-line.ts",
     "test:staff-photo": "node --import tsx scripts/test-staff-photo.ts",
+    "test:org-set-parent": "node --import tsx scripts/test-org-set-parent.ts",
     "test:svc-meeting-review": "node --import tsx scripts/test-svc-meeting-review.ts",
     "test:ot-budget": "node --import tsx scripts/test-ot-budget.ts",
     "test:break-skip": "node --import tsx scripts/test-break-skip-backdate.ts",
