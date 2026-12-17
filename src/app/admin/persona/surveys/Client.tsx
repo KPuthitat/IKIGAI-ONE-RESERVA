@@ -145,18 +145,19 @@ export default function Client() {
               <h2 className="text-lg font-bold text-slate-800">{s.title}</h2>
               <p className="text-xs text-slate-500">{s.branchName ? `เฉพาะสาขา ${s.branchName}` : "พนักงานทุกสาขา"} · {s.questionCount} คำถาม{s.anonymous ? " · ไม่แสดงชื่อผู้ตอบ" : ""}{s.closesOn ? ` · ตอบได้ถึง ${dmy(s.closesOn)}` : ""}</p>
             </div>
-            {s.open ? <span className="pill pill-emerald">เปิดรับคำตอบ</span> : <span className="pill pill-slate">ปิดแล้ว</span>}
+            <div className="flex flex-wrap items-center gap-1.5">{s.anonymous && <span className="pill pill-violet">เป็นความลับ</span>}{s.open ? <span className="pill pill-emerald">เปิดรับคำตอบ</span> : <span className="pill pill-slate">ปิดแล้ว</span>}</div>
           </div>
-          <div className="flex items-center gap-3">
-            <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-teal-500" style={{ width: `${s.audience ? Math.min(100, Math.round((s.responded / s.audience) * 100)) : 0}%` }} /></div>
-            <span className="text-sm font-semibold text-slate-700">ตอบแล้ว {s.responded}/{s.audience} คน</span>
+          <div className="flex items-center gap-3 rounded-2xl bg-slate-50 px-4 py-3">
+            <div className="h-3 flex-1 overflow-hidden rounded-full bg-white ring-1 ring-slate-200"><div className="h-full rounded-full bg-teal-500" style={{ width: `${s.audience ? Math.min(100, Math.round((s.responded / s.audience) * 100)) : 0}%` }} /></div>
+            <span className="whitespace-nowrap text-sm font-semibold text-slate-700">ตอบแล้ว {s.responded}/{s.audience} คน <span className="text-slate-400">({s.audience ? Math.round((s.responded / s.audience) * 100) : 0}%)</span></span>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button type="button" className="btn-sm is-brand" onClick={() => (view === s.id ? setView(null) : openResults(s.id))}>{view === s.id ? "ซ่อนผล" : "ดูผล"}</button>
             {s.open ? <button type="button" className="btn-sm" onClick={() => act(s.id, "close")}>ปิดรับคำตอบ</button> : <button type="button" className="btn-sm" onClick={() => act(s.id, "reopen")}>เปิดรับอีกครั้ง</button>}
             {s.open && <button type="button" className="btn-sm" onClick={() => act(s.id, "line_card")}>ส่งการ์ดเข้า LINE</button>}
             {s.open && s.responded < s.audience && <button type="button" className="btn-sm" onClick={() => act(s.id, "line_reminder")}>เตือนทาง LINE</button>}
             {!s.anonymous && <button type="button" className="btn-sm" onClick={() => { if (window.confirm(`เปลี่ยน “${s.title}” เป็นแบบไม่แสดงชื่อผู้ตอบ?\nหลังเปลี่ยน จะไม่เห็นว่าใครตอบอะไร และไม่เห็นรายชื่อผู้ที่ยังไม่ตอบ\nการ์ดในกลุ่ม LINE จะไม่ระบุชื่อผู้ตอบอีก\nเปลี่ยนกลับเป็นแบบแสดงชื่อไม่ได้`)) act(s.id, "make_anonymous"); }}>ทำให้เป็นความลับ</button>}
+            <span className="ml-auto" />
             <button type="button" className="btn-sm is-ghost !text-rose-600" onClick={() => { if (window.confirm(`ลบแบบสำรวจ “${s.title}” ถาวร?\nคำตอบที่มีอยู่ ${s.responded} คน จะหายทั้งหมดและกู้คืนไม่ได้\nการ์ดที่ส่งไปใน LINE แล้วจะยังอยู่ แต่กดตอบไม่ได้`)) act(s.id, "delete"); }}>ลบ</button>
           </div>
           {view === s.id && (res ? <Results r={res.results} text={res.text} /> : <p className="text-sm text-slate-400">กำลังโหลด…</p>)}
@@ -171,30 +172,30 @@ function Results({ r, text }: { r: SurveyResults; text: string }) {
   return (
     <div className="space-y-5 border-t border-slate-100 pt-4">
       <div className="grid grid-cols-2 gap-3">
-        <div className="stat-tile"><div className="text-2xl font-bold text-slate-800">{r.responded}</div><div className="text-xs text-slate-500">ตอบแล้ว</div></div>
-        <div className="stat-tile"><div className="text-2xl font-bold text-slate-800">{Math.max(0, r.audience - r.responded)}</div><div className="text-xs text-slate-500">ยังไม่ตอบ</div></div>
+        <div className="rounded-2xl bg-teal-50 px-4 py-3"><div className="text-3xl font-bold text-teal-700">{r.responded}</div><div className="text-xs text-teal-800">ตอบแล้ว</div></div>
+        <div className="rounded-2xl bg-amber-50 px-4 py-3"><div className="text-3xl font-bold text-amber-700">{Math.max(0, r.audience - r.responded)}</div><div className="text-xs text-amber-800">ยังไม่ตอบ</div></div>
       </div>
       {r.questions.map((q) => (
-        <div key={q.question.id} className="space-y-2">
+        <div key={q.question.id} className="space-y-2.5 rounded-2xl border border-slate-100 p-4">
           <h3 className="text-[15px] font-bold text-slate-800">{q.question.position}. {q.question.label} <span className="text-xs font-normal text-slate-400">({q.answered} คนตอบ)</span></h3>
           {(q.kind === "single" || q.kind === "multi") && q.options.map((o) => (
             <div key={o.option} className="space-y-1">
               <div className="flex items-center justify-between gap-3 text-sm"><span className="text-slate-700">{o.option}</span><b className="text-slate-800">{o.count} คน</b></div>
               <div className="h-2.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-teal-500" style={{ width: `${q.answered ? Math.round((o.count / q.answered) * 100) : 0}%` }} /></div>
-              {o.names.length > 0 && <details className="text-xs text-slate-500"><summary className="cursor-pointer select-none py-1">ดูรายชื่อ</summary><p className="leading-relaxed">{o.names.join(", ")}</p></details>}
+              {o.names.length > 0 && <details className="text-xs text-slate-500"><summary className="cursor-pointer select-none py-1">ดูรายชื่อ</summary><div className="flex flex-wrap gap-1.5 pb-1">{o.names.map((n, i) => <span key={i} className="pill pill-slate">{n}</span>)}</div></details>}
             </div>
           ))}
           {q.kind === "count" && (
             <>
               <p className="text-sm text-slate-700">รวมทั้งหมด <b className="text-lg text-slate-900">{q.totalPeople}</b> คน</p>
               <div className="flex flex-wrap gap-2">{q.spread.map((x) => <span key={x.value} className="pill pill-slate">{x.value} คน × {x.count}</span>)}</div>
-              {q.names.length > 0 && <details className="text-xs text-slate-500"><summary className="cursor-pointer select-none py-1">ดูรายชื่อ</summary><p className="leading-relaxed">{q.names.map((n) => `${n.name} (${n.value})`).join(", ")}</p></details>}
+              {q.names.length > 0 && <details className="text-xs text-slate-500"><summary className="cursor-pointer select-none py-1">ดูรายชื่อ</summary><div className="flex flex-wrap gap-1.5 pb-1">{q.names.map((n, i) => <span key={i} className="pill pill-slate">{`${n.name} (${n.value})`}</span>)}</div></details>}
             </>
           )}
           {q.kind === "text" && (q.items.length === 0 ? <p className="text-sm text-slate-400">ยังไม่มีความเห็น</p> : <ul className="space-y-2">{q.items.map((it, i) => <li key={i} className="rounded-2xl bg-slate-50 px-4 py-2.5 text-sm text-slate-700">{it.text}{it.name && <span className="mt-0.5 block text-xs text-slate-400">{it.name}</span>}</li>)}</ul>)}
         </div>
       ))}
-      {r.notResponded.length > 0 && <details className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900"><summary className="cursor-pointer select-none font-semibold">ยังไม่ตอบ {r.notResponded.length} คน</summary><p className="mt-2 leading-relaxed">{r.notResponded.join(", ")}</p></details>}
+      {r.notResponded.length > 0 && <details className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900"><summary className="cursor-pointer select-none font-semibold">ยังไม่ตอบ {r.notResponded.length} คน</summary><div className="mt-2 flex flex-wrap gap-1.5">{r.notResponded.map((n, i) => <span key={i} className="pill pill-amber">{n}</span>)}</div></details>}
       <button type="button" className="btn-secondary !rounded-2xl" onClick={async () => { try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* clipboard blocked */ } }}>{copied ? "คัดลอกแล้ว" : "คัดลอกสรุปผล (วางใน LINE)"}</button>
     </div>
   );
