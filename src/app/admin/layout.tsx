@@ -265,8 +265,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         { href: "/admin/accounta/recurring", label: "รายจ่ายประจำ (อัตโนมัติ)" },
         { href: "/admin/accounta/income", label: "รายรับ" },
         { href: "/admin/accounta/receivables", label: "ลูกหนี้ค้างชำระ" },
-        { href: "/admin/accounta/vendors", label: "ผู้จำหน่าย / คู่ค้า" },
-        { href: "/admin/accounta/vendors/register", label: "ลงทะเบียนคู่ค้า" },
         { href: "/admin/accounta/funding", label: "โอนเงินระหว่างบัญชี", badge: fundingAwaiting > 0 ? fundingAwaiting : undefined },
         { href: "/admin/accounta/cash-accounts", label: "ช่องทางการเงิน / บัญชี" },
         { href: "/admin/accounta/reconcile", label: "กระทบยอดบัญชีธนาคาร" },

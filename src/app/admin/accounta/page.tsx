@@ -37,7 +37,7 @@ export default function AccountaHome() {
         : "บิล/ใบเสร็จจากน้องฮูก · ตรวจแล้วลงบัญชี"
     },
     {
-      href: "/admin/accounta/vendors", icon: "briefcase", tone: "amber", eyebrow, cta,
+      href: "/staff/inventa/vendors", icon: "briefcase", tone: "amber", eyebrow, cta,
       title: en ? "Vendors / suppliers" : "ผู้จำหน่าย / คู่ค้า",
       sub: en
         ? "Vendors · tax id · default category"

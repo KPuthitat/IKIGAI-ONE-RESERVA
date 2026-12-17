@@ -126,6 +126,8 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
         { href: "/staff/inventa/count", label: t(lang, "inv.nav.count") },
         { href: "/staff/inventa/waste", label: t(lang, "inv.nav.waste") },
         ...(isAdminUser ? [{ href: "/staff/inventa/forecast", label: t(lang, "inv.nav.forecast") }] : []),
+        // Vendors moved here from ACCOUNTA (owner 2026-12-17); the pages still require accounta.manage.
+        ...(canModule(user, "accounta.manage") ? [{ href: "/staff/inventa/vendors", label: "ผู้จำหน่าย / คู่ค้า" }, { href: "/staff/inventa/vendors/register", label: "ลงทะเบียนคู่ค้า" }] : []),
         // Waste report + settings are admin/super_admin only (each page also
         // enforces access server-side).
         ...(isAdminUser ? [{ href: "/staff/inventa/waste/report", label: t(lang, "inv.nav.wasteReport") }] : []),
