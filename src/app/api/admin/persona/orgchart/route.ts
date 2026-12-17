@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requirePermission } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import {
-  addOrgPlacement, linkAllProfileSupervisors, removeOrgPlacement, addOrgParent, removeOrgParent, setOrgNodeDepartment
+  addOrgPlacement, linkAllProfileSupervisors, removeOrgPlacement, addOrgParent, removeOrgParent, setOrgNodeDepartment, setOrgParent
 } from "@/lib/org-chart";
 
 // POST /api/admin/persona/orgchart — edit a branch's org chart (v2, placements).
@@ -11,7 +11,7 @@ import {
 // branch must belong to the caller's company (resolved from their active branch).
 
 const Body = z.object({
-  action: z.enum(["add", "remove", "add-parent", "remove-parent", "department", "link-profile"]),
+  action: z.enum(["add", "remove", "add-parent", "remove-parent", "department", "link-profile", "set-parent"]),
   branchId: z.number().int().positive(),
   userId: z.number().int().positive().optional(),
   nodeId: z.number().int().positive().optional(),
@@ -55,6 +55,13 @@ export async function POST(req: Request) {
     case "add-parent": {
       if (d.nodeId == null || d.parentNodeId == null) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
       const err = addOrgParent(d.branchId, d.nodeId, d.parentNodeId);
+      if (err) return NextResponse.json({ error: err }, { status: 400 });
+      break;
+    }
+    case "set-parent": {
+      // Move under one boss (parentNodeId = the boss's box) or to the top (null). The key must be present so a missing field is not read as "top".
+      if (d.nodeId == null || d.parentNodeId === undefined) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
+      const err = setOrgParent(d.branchId, d.nodeId, d.parentNodeId);
       if (err) return NextResponse.json({ error: err }, { status: 400 });
       break;
     }

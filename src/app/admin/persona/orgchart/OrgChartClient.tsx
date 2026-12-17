@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useTransition } from "react";
+import { createContext, useContext, useState, useMemo, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { apiUrl } from "@/lib/url";
 import { nameWithPrefix } from "@/lib/name";
@@ -23,7 +23,7 @@ export type AutoChartLite = {
 export type OrgBranchData = {
   id: number; name: string;
   placements: OrgPlacementLite[];
-  candidates: Array<{ userId: number; displayName: string; titlePrefix: string | null; nickname: string | null; jobTitle: string | null }>;
+  candidates: Array<{ userId: number; displayName: string; titlePrefix: string | null; nickname: string | null; jobTitle: string | null; photo?: string | null }>;
   departments: string[];
   auto: AutoChartLite;
 };
@@ -44,6 +44,15 @@ function personName(m: { titlePrefix: string | null; displayName: string; nickna
   const base = nameWithPrefix(m.titlePrefix, m.displayName);
   return m.nickname?.trim() ? `${base} (${m.nickname.trim()})` : base;
 }
+
+/** Drawing the chart by hand (owner 2026-12-17): pick up a box (drag it, or tap it) and put it under a boss / at the top; the same for people not yet on the chart. */
+type Picked = { kind: "node" | "user"; id: number; branchId: number };
+type Draw = { sel: Picked | null; targets: Set<number>; onNode: (nodeId: number) => void; onDrop: (payload: string, targetNodeId: number | null) => void };
+const DrawCtx = createContext<Draw | null>(null);
+const parsePayload = (t: string): { kind: "node" | "user"; id: number } | null => {
+  const m = /^(node|user):(\d+)$/.exec(t);
+  return m ? { kind: m[1] as "node" | "user", id: Number(m[2]) } : null;
+};
 
 /** Who may be picked as a boss: only the tier 1 (หัวหน้างาน) and tier 2 (ผู้บริหาร) of this branch,
  *  one entry per person (their first box), so the list is short and never repeats a name. */
@@ -79,6 +88,7 @@ export default function OrgChartClient({
   const [addFor, setAddFor] = useState<number | null>(null);
   const [addUser, setAddUser] = useState<string>("");
   const [addParent, setAddParent] = useState<string>("");
+  const [sel, setSel] = useState<Picked | null>(null);   // what is picked up for moving / placing
 
   const errMap: Record<string, string> = {
     self: "ตั้งตัวเองเป็นหัวหน้าตัวเองไม่ได้",
@@ -103,6 +113,29 @@ export default function OrgChartClient({
     } catch { setErr("เชื่อมต่อไม่สำเร็จ"); return false; }
     finally { setBusy(false); }
   }
+
+  const bossNodeIds = (branch: OrgBranchData) => {
+    const ok = new Set([...branch.auto.tier1, ...branch.auto.tier2]);
+    return new Set(branch.placements.filter((p) => ok.has(p.userId)).map((p) => p.nodeId));
+  };
+  async function place(branch: OrgBranchData, p: { kind: "node" | "user"; id: number }, target: number | null) {
+    if (target != null && !bossNodeIds(branch).has(target)) { setErr("ตั้งเป็นหัวหน้าได้เฉพาะผู้บริหารหรือหัวหน้างาน — กำหนดชั้นได้ที่ สายบังคับบัญชา"); return; }
+    const done = p.kind === "node"
+      ? await post({ action: "set-parent", branchId: branch.id, nodeId: p.id, parentNodeId: target })
+      : await post({ action: "add", branchId: branch.id, userId: p.id, parentNodeId: target, fromProfile: false });
+    if (done) setSel(null);
+  }
+  const drawFor = (branch: OrgBranchData): Draw => ({
+    sel: sel && sel.branchId === branch.id ? sel : null,
+    targets: bossNodeIds(branch),
+    onNode: (nodeId) => {
+      if (sel && sel.branchId === branch.id) {
+        if (sel.kind === "node" && sel.id === nodeId) setSel(null);
+        else void place(branch, sel, nodeId);
+      } else { setErr(null); setSel({ kind: "node", id: nodeId, branchId: branch.id }); }
+    },
+    onDrop: (payload, target) => { const p = parsePayload(payload); if (p) void place(branch, p, target); }
+  });
 
   const editBranch = editing ? branches.find((b) => b.id === editing.branchId) ?? null : null;
   const editNode = editBranch?.placements.find((p) => p.nodeId === editing?.nodeId) ?? null;
@@ -208,7 +241,7 @@ export default function OrgChartClient({
               ) : (
                 <div className="flex flex-wrap items-center gap-2">
                   <button type="button" onClick={() => { setAddFor(b.id); setErr(null); }} disabled={busy || b.candidates.length === 0}
-                    className="btn-secondary disabled:opacity-50">+ เพิ่มคนเข้าผัง</button>
+                    className="btn-secondary disabled:opacity-50">เพิ่มจากรายการ</button>
                   <button type="button" disabled={busy}
                     onClick={async () => {
                       setBusy(true); setErr(null); setInfo(null);
@@ -223,10 +256,16 @@ export default function OrgChartClient({
                 </div>
               )}
 
-              {b.placements.length === 0 ? (
-                <p className="text-sm text-slate-400 py-8 text-center">ยังไม่มีใครในผังของสาขานี้ — กด “เพิ่มคนเข้าผัง”</p>
-              ) : (
-                <BranchTree branch={b} editable onEdit={(nodeId) => { setEditing({ branchId: b.id, nodeId }); setErr(null); }} />
+              <PlaceBar branch={b} sel={sel && sel.branchId === b.id ? sel : null} busy={busy}
+                onPickUser={(userId) => { setErr(null); setSel(sel?.kind === "user" && sel.id === userId && sel.branchId === b.id ? null : { kind: "user", id: userId, branchId: b.id }); }}
+                onTop={() => sel && place(b, sel, null)} onDropTop={(payload) => { const p = parsePayload(payload); if (p) void place(b, p, null); }}
+                onEdit={() => sel?.kind === "node" && setEditing({ branchId: b.id, nodeId: sel.id })}
+                onRemove={async () => { if (sel?.kind === "node" && window.confirm("เอากล่องนี้ออกจากผัง?") && await post({ action: "remove", branchId: b.id, nodeId: sel.id })) setSel(null); }}
+                onCancel={() => setSel(null)} />
+              {b.placements.length > 0 && (
+                <DrawCtx.Provider value={drawFor(b)}>
+                  <BranchTree branch={b} editable onEdit={(nodeId) => { setEditing({ branchId: b.id, nodeId }); setErr(null); }} />
+                </DrawCtx.Provider>
               )}
             </div>
           );
@@ -386,10 +425,21 @@ function BranchTree({ branch, placements, editable, onEdit }: {
 
 function OrgNode({ node, editable, onEdit }: { node: OrgTreeNode; editable: boolean; onEdit: (nodeId: number) => void }) {
   const dual = node.mgrCount > 1;
+  const draw = useContext(DrawCtx);
+  const [over, setOver] = useState(false);
+  const picked = draw?.sel?.kind === "node" && draw.sel.id === node.nodeId;
+  const isTarget = !!draw?.sel && draw.targets.has(node.nodeId) && !picked;
+  const canDrop = !!draw && draw.targets.has(node.nodeId);
+  const click = editable ? () => (draw ? draw.onNode(node.nodeId) : onEdit(node.nodeId)) : undefined;
   return (
     <li>
-      <div className={`inline-flex items-center gap-2.5 align-top rounded-2xl border px-3 py-2 bg-white shadow-sm text-left border-slate-200 ${editable ? "cursor-pointer hover:border-brand" : ""}`}
-        onClick={editable ? () => onEdit(node.nodeId) : undefined}
+      <div className={`inline-flex items-center gap-2.5 align-top rounded-2xl border px-3 py-2 bg-white shadow-sm text-left transition ${picked ? "border-teal-500 ring-2 ring-teal-400 bg-teal-50" : over ? "border-teal-500 bg-teal-50 ring-2 ring-teal-300" : isTarget ? "border-dashed border-teal-400" : "border-slate-200"} ${editable ? "cursor-pointer hover:border-brand" : ""}`}
+        onClick={click}
+        draggable={editable && !!draw}
+        onDragStart={editable && draw ? (e) => { e.dataTransfer.setData("text/plain", `node:${node.nodeId}`); e.dataTransfer.effectAllowed = "move"; } : undefined}
+        onDragOver={canDrop ? (e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (!over) setOver(true); } : undefined}
+        onDragLeave={canDrop ? () => setOver(false) : undefined}
+        onDrop={canDrop ? (e) => { e.preventDefault(); setOver(false); draw!.onDrop(e.dataTransfer.getData("text/plain"), node.nodeId); } : undefined}
         role={editable ? "button" : undefined}>
         <StaffAvatar userId={node.userId} photo={node.photo} name={node.displayName} size={44} />
         <div className="min-w-0">
@@ -421,5 +471,58 @@ function OrgNode({ node, editable, onEdit }: { node: OrgTreeNode; editable: bool
         </ul>
       )}
     </li>
+  );
+}
+
+
+/** The strip above a hand-drawn chart: people not on the chart yet (drag or tap), the "top of the chart" drop zone, and what to do with the picked box. */
+function PlaceBar({ branch, sel, busy, onPickUser, onTop, onDropTop, onEdit, onRemove, onCancel }: {
+  branch: OrgBranchData; sel: Picked | null; busy: boolean; onPickUser: (userId: number) => void; onTop: () => void;
+  onDropTop: (payload: string) => void; onEdit: () => void; onRemove: () => void; onCancel: () => void;
+}) {
+  const [overTop, setOverTop] = useState(false);
+  const placed = new Set(branch.placements.map((p) => p.userId));
+  const waiting = branch.candidates.filter((c) => !placed.has(c.userId));
+  const pickedNode = sel?.kind === "node" ? branch.placements.find((p) => p.nodeId === sel.id) ?? null : null;
+  const pickedUser = sel?.kind === "user" ? branch.candidates.find((c) => c.userId === sel.id) ?? null : null;
+  const who = pickedNode ?? pickedUser;
+  return (
+    <div className="space-y-2">
+      {waiting.length > 0 && (
+        <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3">
+          <div className="mb-2 text-xs font-semibold text-slate-600">ยังไม่อยู่ในผัง {waiting.length} คน — ลากไปวางใต้หัวหน้า หรือแตะชื่อแล้วแตะหัวหน้า</div>
+          <div className="flex flex-wrap gap-2">
+            {waiting.map((c) => {
+              const on = sel?.kind === "user" && sel.id === c.userId;
+              return (
+                <button key={c.userId} type="button" draggable onClick={() => onPickUser(c.userId)}
+                  onDragStart={(e) => { e.dataTransfer.setData("text/plain", `user:${c.userId}`); e.dataTransfer.effectAllowed = "move"; }}
+                  className={`inline-flex min-h-[44px] items-center gap-2 rounded-full border bg-white py-1 pl-1 pr-3 text-sm shadow-sm transition ${on ? "border-teal-500 ring-2 ring-teal-400 bg-teal-50" : "border-slate-200 hover:border-brand"}`}>
+                  <StaffAvatar userId={c.userId} photo={c.photo} name={c.displayName} size={32} />
+                  <span className="whitespace-nowrap text-slate-800">{personName(c)}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      <div onDragOver={(e) => { e.preventDefault(); if (!overTop) setOverTop(true); }} onDragLeave={() => setOverTop(false)}
+        onDrop={(e) => { e.preventDefault(); setOverTop(false); onDropTop(e.dataTransfer.getData("text/plain")); }}
+        className={`rounded-2xl border border-dashed px-3 py-2 text-center text-xs transition ${overTop ? "border-teal-500 bg-teal-50 text-teal-800" : "border-slate-300 text-slate-500"}`}>
+        {sel ? "วางที่นี่ = บนสุดของผัง (ไม่มีหัวหน้า)" : "ลากกล่องหรือชื่อมาวางที่นี่ = บนสุดของผัง · หรือแตะกล่องเพื่อเลือก แล้วแตะกล่องหัวหน้า"}
+      </div>
+      {who && (
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-teal-300 bg-teal-50 px-3 py-2">
+          <StaffAvatar userId={who.userId} photo={"photo" in who ? who.photo : null} name={who.displayName} size={32} />
+          <div className="min-w-0 flex-1 text-sm"><b className="text-slate-800">{personName(who)}</b><span className="text-slate-600"> — แตะกล่องหัวหน้าที่ต้องการให้ขึ้นตรง (กรอบเส้นประสีเขียว)</span></div>
+          <div className="flex flex-wrap gap-1.5">
+            <button type="button" className="btn-sm" disabled={busy} onClick={onTop}>วางบนสุด</button>
+            {pickedNode && <button type="button" className="btn-sm" disabled={busy} onClick={onEdit}>แก้รายละเอียด</button>}
+            {pickedNode && <button type="button" className="btn-sm is-ghost !text-rose-600" disabled={busy} onClick={onRemove}>เอาออกจากผัง</button>}
+            <button type="button" className="btn-sm is-ghost" onClick={onCancel}>ยกเลิก</button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

@@ -48,17 +48,17 @@ export function listBranchDepartments(branchId: number): string[] {
 /** Active employees of a branch — eligible to place on the chart. Duplicates
  *  are allowed (a person may already be placed), so nobody is filtered out. */
 export function listBranchOrgCandidates(branchId: number): Array<{
-  userId: number; displayName: string; titlePrefix: string | null; nickname: string | null; jobTitle: string | null;
+  userId: number; displayName: string; titlePrefix: string | null; nickname: string | null; jobTitle: string | null; photo: string | null;
 }> {
-  return getDb().prepare(`
+  return (getDb().prepare(`
     SELECT u.id AS userId, u.display_name AS displayName, u.title_prefix AS titlePrefix,
-           u.nickname_th AS nickname, u.job_title AS jobTitle
+           u.nickname_th AS nickname, u.job_title AS jobTitle, u.photo_path AS photoPath
       FROM users u JOIN user_branches ub ON ub.user_id = u.id
      WHERE ub.branch_id = ? AND u.role IN ('staff','admin','super_admin') AND ${ACTIVE}
      ORDER BY u.display_name COLLATE NOCASE
   `).all(branchId) as Array<{
-    userId: number; displayName: string; titlePrefix: string | null; nickname: string | null; jobTitle: string | null;
-  }>;
+    userId: number; displayName: string; titlePrefix: string | null; nickname: string | null; jobTitle: string | null; photoPath: string | null;
+  }>).map(({ photoPath, ...c }) => ({ ...c, photo: photoVersion(photoPath) }));
 }
 
 /** Branches of a company (for the branch switcher + company overview). */
@@ -157,6 +157,24 @@ export function addOrgParent(branchId: number, nodeId: number, parentNodeId: num
   db.prepare(
     "INSERT OR IGNORE INTO org_chart_edges (branch_id, node_id, parent_node_id) VALUES (?,?,?)"
   ).run(branchId, nodeId, parentNodeId);
+  return null;
+}
+
+/** Move a placement under ONE boss (replacing all its current bosses), or to the top when `parentNodeId` is null — the drag-and-drop / tap-to-place move.
+ *  Rejects self and cycles (checked against the chart as it will be, without this node's old edges). Returns an error code or null. */
+export function setOrgParent(branchId: number, nodeId: number, parentNodeId: number | null): string | null {
+  const db = getDb();
+  if (!nodeOnBranch(branchId, nodeId)) return "not_on_chart";
+  if (parentNodeId != null) {
+    if (nodeId === parentNodeId) return "self";
+    if (!nodeOnBranch(branchId, parentNodeId)) return "manager_not_on_chart";
+    const rest = listBranchEdges(branchId).filter((e) => e.nodeId !== nodeId);
+    if (wouldCreateCycle(rest, nodeId, parentNodeId)) return "cycle";
+  }
+  db.transaction(() => {
+    db.prepare("DELETE FROM org_chart_edges WHERE branch_id = ? AND node_id = ?").run(branchId, nodeId);
+    if (parentNodeId != null) db.prepare("INSERT OR IGNORE INTO org_chart_edges (branch_id, node_id, parent_node_id) VALUES (?,?,?)").run(branchId, nodeId, parentNodeId);
+  })();
   return null;
 }
 
