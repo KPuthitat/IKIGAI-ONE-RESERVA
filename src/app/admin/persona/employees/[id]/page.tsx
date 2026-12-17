@@ -10,6 +10,8 @@ import ProfileForm from "@/app/staff/persona/profile/ProfileForm";
 import { supervisorOptionsFor, supervisorIdsOf } from "@/lib/org-structure";
 import { nameWithPrefix } from "@/lib/name";
 import ImpersonateButton from "./ImpersonateButton";
+import PhotoUploader from "./PhotoUploader";
+import { photoVersion } from "@/lib/staff-photo";
 
 export const dynamic = "force-dynamic";
 
@@ -120,6 +122,8 @@ export default function AdminEmployeeProfilePage({
           <ImpersonateButton targetId={id} targetName={nameWithPrefix(row.title_prefix, row.display_name)} />
         )}
       </div>
+
+      <PhotoUploader userId={id} name={nameWithPrefix(row.title_prefix, row.display_name)} photo={photoVersion((row as { photo_path?: string | null }).photo_path)} />
 
       {notFilled && (
         <div className="card border-l-4 border-amber-400 bg-amber-50/50">

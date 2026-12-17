@@ -4,8 +4,9 @@ import { useMemo, useState } from "react";
 import { buildOrgForest, type OrgPlacementBase, type OrgTreeNode } from "@/lib/org-chart-tree";
 import { departmentTone, DEPARTMENTS } from "@/lib/org-vocab";
 import { nameWithPrefix } from "@/lib/name";
+import StaffAvatar from "@/app/components/StaffAvatar";
 
-type Person = { userId: number; displayName: string; titlePrefix: string | null; nickname: string | null; jobTitle: string | null; department: string | null };
+type Person = { photo?: string | null; userId: number; displayName: string; titlePrefix: string | null; nickname: string | null; jobTitle: string | null; department: string | null };
 export type StaffChart = {
   branchId: number; branchName: string;
   placements: Array<Person & { nodeId: number; parentNodeIds: number[]; sortOrder: number; role: string }>;
@@ -75,9 +76,10 @@ export default function Client({ meId, charts, initialBranchId }: { meId: number
 
 function PersonRow({ p, tone }: { p: Person; tone: "boss" | "report" }) {
   return (
-    <li className={`rounded-lg border px-3 py-2 text-sm ${tone === "boss" ? "border-amber-300 bg-amber-50" : "border-emerald-300 bg-emerald-50"}`}>
-      <div className="font-medium text-slate-900">{nameOf(p)}</div>
-      <div className="text-xs text-slate-600">{[p.jobTitle, p.department].filter(Boolean).join(" · ")}</div>
+    <li className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-sm ${tone === "boss" ? "border-amber-300 bg-amber-50" : "border-emerald-300 bg-emerald-50"}`}>
+      <StaffAvatar userId={p.userId} photo={p.photo} name={p.displayName} size={40} />
+      <div className="min-w-0"><div className="font-medium text-slate-900">{nameOf(p)}</div>
+      <div className="text-xs text-slate-600">{[p.jobTitle, p.department].filter(Boolean).join(" · ")}</div></div>
     </li>
   );
 }
@@ -112,10 +114,13 @@ function Node({ node, meId, bossIds, reportIds }: { node: OrgTreeNode; meId: num
   const ring = me ? "border-amber-700 bg-amber-100 ring-2 ring-amber-600" : bossIds.has(node.userId) ? "border-amber-300 bg-amber-50" : reportIds.has(node.userId) ? "border-emerald-300 bg-emerald-50" : "border-slate-200 bg-white";
   return (
     <li>
-      <div className={`inline-block align-top rounded-xl border px-3 py-2 shadow-sm text-left ${ring}`}>
-        <div className="font-semibold text-slate-800 text-sm whitespace-nowrap">{nameOf(node)}{me ? " (ท่าน)" : ""}</div>
-        {node.jobTitle && <div className="text-[11px] text-slate-500 whitespace-nowrap">{node.jobTitle}</div>}
-        {node.department && <span className={`inline-block mt-1 text-[10px] font-bold px-1.5 py-0.5 rounded-full border ${deptTone(node.department)}`}>{node.department}</span>}
+      <div className={`inline-flex items-center gap-2.5 align-top rounded-2xl border px-3 py-2 shadow-sm text-left ${ring}`}>
+        <StaffAvatar userId={node.userId} photo={node.photo} name={node.displayName} size={44} />
+        <div className="min-w-0">
+          <div className="font-semibold text-slate-800 text-sm whitespace-nowrap">{nameOf(node)}{me ? " (ท่าน)" : ""}</div>
+          {node.jobTitle && <div className="text-[11px] text-slate-500 whitespace-nowrap">{node.jobTitle}</div>}
+          {node.department && <span className={`inline-block mt-1 text-[10px] font-bold px-1.5 py-0.5 rounded-full border ${deptTone(node.department)}`}>{node.department}</span>}
+        </div>
       </div>
       {node.children.length > 0 && <ul>{node.children.map((c) => <Node key={c.key} node={c} meId={meId} bossIds={bossIds} reportIds={reportIds} />)}</ul>}
     </li>

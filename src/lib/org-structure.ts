@@ -16,13 +16,14 @@
 // The org chart is DERIVED from these three sources — nothing is drawn by hand.
 
 import { getDb } from "./db";
+import { photoVersion } from "./staff-photo";
 import { nameWithPrefix } from "./name";
 import type { OrgPlacementBase } from "./org-chart-tree";
 import { DEPARTMENT_KEYS, departmentLabel, type ChainRank } from "./org-vocab";
 
 const ACTIVE = "u.status NOT IN ('disabled','resigned','terminated') AND u.is_test_account = 0";
 
-export type ChainPerson = { id: number; display_name: string; title_prefix: string | null; nickname_th: string | null; job_title: string | null; department: string | null; supervisor_user_id: number | null; supervisor_ids: number[]; role: string };
+export type ChainPerson = { photo_path?: string | null; id: number; display_name: string; title_prefix: string | null; nickname_th: string | null; job_title: string | null; department: string | null; supervisor_user_id: number | null; supervisor_ids: number[]; role: string };
 
 /** A person's supervisors in order (first = primary). Falls back to the single column. */
 export function supervisorIdsOf(userId: number): number[] {
@@ -48,7 +49,7 @@ function people(ids: Iterable<number>): ChainPerson[] {
   const list = [...ids];
   if (!list.length) return [];
   const rows = getDb().prepare(
-    `SELECT u.id, u.display_name, u.title_prefix, u.nickname_th, u.job_title, u.department, u.supervisor_user_id, u.role
+    `SELECT u.id, u.display_name, u.title_prefix, u.nickname_th, u.job_title, u.department, u.supervisor_user_id, u.role, u.photo_path
      FROM users u WHERE u.id IN (${list.map(() => "?").join(",")}) AND ${ACTIVE} ORDER BY u.display_name`
   ).all(...list) as Array<Omit<ChainPerson, "supervisor_ids">>;
   return rows.map((r) => ({ ...r, supervisor_ids: supervisorIdsOf(r.id) }));
@@ -201,7 +202,7 @@ export function buildAutoOrgChart(branchId: number): AutoOrgChart {
     return {
       nodeId: p.id, userId: p.id, displayName: p.display_name, titlePrefix: p.title_prefix, nickname: p.nickname_th,
       jobTitle: p.job_title, role: p.role, department: departmentLabel(p.department), sortOrder: sortOrder(p.id),
-      parentNodeIds: parents
+      parentNodeIds: parents, photo: photoVersion(p.photo_path)
     };
   });
   // Department headcount (members of this branch only, not borrowed executives).

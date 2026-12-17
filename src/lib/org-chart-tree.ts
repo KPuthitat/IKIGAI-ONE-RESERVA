@@ -5,6 +5,8 @@
 export type OrgPlacementBase = {
   nodeId: number; userId: number; displayName: string; titlePrefix: string | null; nickname: string | null;
   jobTitle: string | null; role: string; department: string | null; sortOrder: number; parentNodeIds: number[];
+  /** Version stamp of the profile photo (file name), or null when the person has none — the image itself is /api/persona/photo/<userId>?v=<photo>. */
+  photo?: string | null;
 };
 export type OrgTreeNode = OrgPlacementBase & { children: OrgTreeNode[]; key: string; mgrCount: number };
 
