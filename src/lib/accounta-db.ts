@@ -4,7 +4,7 @@
 // time axes power the accrual-vs-cashflow split: bill_date (ตามบิล) and
 // paid_date (กระแสเงินสด). See lib/accounta.ts for the pure helpers.
 
-import { mergedTargetByName } from "./vendor-merge";
+import { mergedTargetByName, employeeNameMatcher } from "./vendor-merge";
 import { computeRunRateForecast, closedWeekdaysOf, listClosedDates, prCommitments, unlinkedBillsSpent } from "./purchase-quota";
 import { getDb } from "./db";
 import {
@@ -1084,11 +1084,12 @@ export type VendorManageRow = { id: number; name: string; tax_id: string | null;
 /** Full vendor list for the manage page (incl. id + needs_review flag). */
 export function listVendorsManage(branchId: number | null): VendorManageRow[] {
   if (branchId == null) return [];
-  return getDb().prepare(
+  const isStaff = employeeNameMatcher();   // staff are not trading partners (owner 2026-12-17)
+  return (getDb().prepare(
     `SELECT id, name, tax_id, category, COALESCE(needs_review,0) AS needs_review, line_group_id
        FROM inventa_suppliers WHERE active = 1 AND branch_id = ?
       ORDER BY needs_review DESC, name COLLATE NOCASE`
-  ).all(branchId) as VendorManageRow[];
+  ).all(branchId) as VendorManageRow[]).filter((v) => !isStaff(v.name));
 }
 
 /** Edit a vendor in this branch (rename / fix tax id / category). Clears the
