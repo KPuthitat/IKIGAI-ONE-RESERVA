@@ -14,6 +14,17 @@ export type SimilarGroup = { vendors: SimilarVendor[]; suggestedKeepId: number; 
 export class VendorMergeError extends Error { constructor(public code: "invalid" | "not_found" | "branch_mismatch" | "already_undone" | "keep_inactive" | "name_taken") { super(code); } }
 
 const norm = (s: string) => (s ?? "").toLowerCase().replace(/บริษัท|จำกัด|\(มหาชน\)|หจก\.?|ห้างหุ้นส่วน|ร้าน|co\.?,?|ltd\.?|inc\.?/g, "").replace(/[\s.\-_,()'"/]/g, "");
+/** Payee names that are staff, not trading partners (owner 2026-12-17: "พนักงาน ไม่ใช่คู่ค้า") — "พนักงานประจำ …", or a name that contains an employee's full name
+ *  ("กรมสรรพากร · ภาษีหัก ณ ที่จ่าย (นาย …)"). Such rows stay out of the vendor list and the look-alike suggestions. */
+export function employeeNameMatcher(): (name: string) => boolean {
+  const compact = (t: string) => (t ?? "").replace(/\s+/g, "");
+  const names = (getDb().prepare("SELECT display_name FROM users WHERE role IN ('staff','admin') AND TRIM(COALESCE(display_name,'')) <> ''").all() as Array<{ display_name: string }>)
+    .map((r) => compact(r.display_name)).filter((n) => n.length >= 6);
+  return (name) => {
+    const c = compact(name);
+    return /^พนักงาน/.test(c) || names.some((n) => c.includes(n));
+  };
+}
 const digits = (s: string | null) => (s ?? "").replace(/\D/g, "");
 
 function lev(a: string, b: string): number {
@@ -66,7 +77,9 @@ function usageOf(branchId: number, v: { id: number; name: string }): VendorUsage
 
 /** Groups of look-alike active vendors of a branch, each with a suggested keeper (tax id, approved registration, most used). */
 export function similarVendorGroups(branchId: number): SimilarGroup[] {
-  const rows = getDb().prepare("SELECT id, name, tax_id, category, line_group_id, reg_status FROM inventa_suppliers WHERE branch_id = ? AND active = 1 ORDER BY id").all(branchId) as Array<Omit<SimilarVendor, "usage">>;
+  const isStaff = employeeNameMatcher();
+  const rows = (getDb().prepare("SELECT id, name, tax_id, category, line_group_id, reg_status FROM inventa_suppliers WHERE branch_id = ? AND active = 1 ORDER BY id").all(branchId) as Array<Omit<SimilarVendor, "usage">>)
+    .filter((r) => !isStaff(r.name));
   const ignored = new Set((getDb().prepare("SELECT a_id, b_id FROM vendor_merge_ignores WHERE branch_id = ?").all(branchId) as Array<{ a_id: number; b_id: number }>).map((r) => `${r.a_id}|${r.b_id}`));
   const parent = rows.map((_, i) => i);
   const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
