@@ -17,7 +17,7 @@ import ApproverAssign from "./ApproverAssign";
 import PayAccountPicker, { acctLabel, type PayAcct } from "./PayAccountPicker";
 import { PAY_TERMS, type PayTerms } from "@/lib/pay-terms";
 import { ApprovalCard, BudgetImpactCard } from "./PrInfographics";
-import { api, KIND_LABEL, STATUS, type Detail, type Overview, type View } from "./types";
+import { api, KIND_LABEL, STATUS, type Detail, type Item, type Overview, type View } from "./types";
 
 const URL_ = "/api/admin/accounta/purchasing";
 
@@ -33,6 +33,8 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
   const [pin, setPin] = useState(false);
   const [rejecting, setRejecting] = useState(false); const [note, setNote] = useState("");
   const [po, setPo] = useState({ vendor: "", date: "", note: "" }); const [recvNote, setRecvNote] = useState("");
+  const [recvLines, setRecvLines] = useState<Record<number, RecvLine>>({});   // line no → what really arrived (owner 2026-12-16)
+  const [billDay, setBillDay] = useState("");   // show only the bills of this day when linking
   const [picked, setPicked] = useState<number[]>([]);
   const [skip, setSkip] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
@@ -163,14 +165,25 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
             <div>
               <div className="font-semibold text-slate-700 mb-1">บิลที่ผูก (ACCOUNTA)</div>
               {bills.length === 0 ? <div className="text-slate-400">ยังไม่ได้ผูกบิล — ผูกบิลแล้วยอดนี้จะเปลี่ยนจาก “ผูกพัน” เป็น “ใช้จริง”</div> : (
-                <ul className="divide-y divide-slate-100">
-                  {bills.map((b) => (
-                    <li key={b.expenseId} className="py-1 flex items-center gap-2"><span className="w-24 text-slate-500">{b.billDate}</span><span className="flex-1">{b.vendorName} {b.description}{b.awaitingDoc && <span className="pill pill-amber ml-1">รอเอกสาร</span>}</span><span className="tabular-nums">{fmtMoney(b.amount)}</span>
-                      {canAct && b.awaitingDoc && <button type="button" className="btn-sm is-ok !min-h-[30px] !px-2.5 !text-[12px]" disabled={busy} onClick={() => window.confirm("ได้รับบิล/ใบกำกับภาษีฉบับจริงแล้ว? จะเอาป้าย “รอเอกสาร” ออก") && act({ action: "bill_received", expense_id: b.expenseId })}>✓ ได้รับบิลแล้ว</button>}
-                      {canAct && <button type="button" className="btn-sm is-ghost !min-h-[30px] !px-2.5 !text-[12px] !text-rose-600" disabled={busy} onClick={() => act({ action: "unlink_bill", expense_id: b.expenseId })}>เอาออก</button>}</li>
-                  ))}
-                  <li className="py-1 flex justify-between font-semibold"><span>รวมบิล</span><span className="tabular-nums">฿{fmtMoney(bills.reduce((s, b) => s + b.amount, 0))} <span className="text-xs font-normal text-slate-400">(ใบสั่งซื้อ฿{fmtMoney(poRow.total)})</span></span></li>
-                </ul>
+                <div className="overflow-x-auto rounded-xl border border-slate-100">
+                  <table className="data-table is-compact min-w-[32rem]">
+                    <thead><tr><th>วันที่บิล</th><th>ผู้ขาย / รายการ</th><th className="text-right">ยอด (บาท)</th>{canAct && <th aria-label="จัดการ" />}</tr></thead>
+                    <tbody>
+                      {bills.map((b) => (
+                        <tr key={b.expenseId}>
+                          <td className="whitespace-nowrap tabular-nums text-slate-600">{b.billDate}</td>
+                          <td><span className="font-medium text-slate-800">{b.vendorName}</span> <span className="text-slate-600">{b.description}</span>{b.awaitingDoc && <span className="pill pill-amber ml-1">รอเอกสาร</span>}</td>
+                          <td className="text-right tabular-nums font-medium text-slate-800">{fmtMoney(b.amount)}</td>
+                          {canAct && <td className="whitespace-nowrap text-right">
+                            {b.awaitingDoc && <button type="button" className="btn-sm is-ok mr-1.5" disabled={busy} onClick={() => window.confirm("ได้รับบิล/ใบกำกับภาษีฉบับจริงแล้ว? จะเอาป้าย “รอเอกสาร” ออก") && act({ action: "bill_received", expense_id: b.expenseId })}>ได้รับบิลแล้ว</button>}
+                            <button type="button" className="btn-sm is-ghost !text-rose-600" disabled={busy} onClick={() => act({ action: "unlink_bill", expense_id: b.expenseId })}>เอาออก</button>
+                          </td>}
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot><tr><td colSpan={2} className="px-3 py-2.5 text-sm font-semibold text-slate-700">รวมบิล <span className="text-xs font-normal text-slate-400">(ใบสั่งซื้อ ฿{fmtMoney(poRow.total)})</span></td><td className="px-3 py-2.5 text-right tabular-nums font-semibold text-slate-800">฿{fmtMoney(bills.reduce((t, b) => t + b.amount, 0))}</td>{canAct && <td />}</tr></tfoot>
+                  </table>
+                </div>
               )}
               {canAct && (d?.matches?.length ?? 0) > 0 && (
                 <div className="mt-2 rounded-xl border border-violet-200 bg-violet-50/60 p-3">
@@ -186,12 +199,27 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
               {canAct && linkable.length > 0 && (
                 <div className="mt-2 rounded-xl border border-slate-200 p-3">
                   <div className="text-xs text-slate-500 mb-1">บิลที่ลงบัญชีแล้วของสาขา/หมวดนี้ที่ยังไม่ผูก — เลือกที่ตรงกับใบสั่งซื้อนี้</div>
-                  <ul className="max-h-40 overflow-y-auto">
-                    {linkable.map((b) => (
-                      <li key={b.expenseId}><label className="flex items-center gap-2 py-0.5 cursor-pointer"><input type="checkbox" checked={picked.includes(b.expenseId)} onChange={(e) => setPicked((p) => (e.target.checked ? [...p, b.expenseId] : p.filter((x) => x !== b.expenseId)))} />
-                        <span className="w-24 text-slate-500">{b.billDate}</span><span className="flex-1 truncate">{b.vendorName} {b.description}</span><span className="tabular-nums">{fmtMoney(b.amount)}</span></label></li>
-                    ))}
-                  </ul>
+                  <div className="mb-2 flex flex-wrap items-center gap-2">
+                    <label className="flex items-center gap-2 text-xs text-slate-600">เลือกดูเฉพาะบิลของวันที่<input type="date" className="input !w-auto !py-1 text-sm" value={billDay} onChange={(e) => setBillDay(e.target.value)} /></label>
+                    {billDay && <button type="button" className="btn-sm is-ghost" onClick={() => setBillDay("")}>ดูทุกวัน</button>}
+                  </div>
+                  {billDay && linkable.every((b) => b.billDate !== billDay) && <div className="mb-1 text-xs text-amber-700">ไม่พบบิลของวันที่ {billDay} (แสดงเฉพาะบิลของสาขา/หมวดนี้ที่ลงในช่วง 30 วันก่อนอนุมัติจนถึงปัจจุบัน)</div>}
+                  <div className="max-h-64 overflow-auto rounded-xl border border-slate-100">
+                    <table className="data-table is-compact min-w-[34rem]">
+                      <thead className="sticky top-0 z-10"><tr><th className="w-10" aria-label="เลือก" /><th>วันที่บิล</th><th>ผู้ขาย</th><th>รายการ</th><th className="text-right">ยอด (บาท)</th></tr></thead>
+                      <tbody>
+                        {linkable.filter((b) => !billDay || b.billDate === billDay).map((b) => (
+                          <tr key={b.expenseId} className={`cursor-pointer ${picked.includes(b.expenseId) ? "bg-teal-50" : ""}`} onClick={() => setPicked((p) => (p.includes(b.expenseId) ? p.filter((x) => x !== b.expenseId) : [...p, b.expenseId]))}>
+                            <td><input type="checkbox" className="h-4 w-4 accent-teal-600" aria-label={`เลือกบิล ${b.vendorName}`} checked={picked.includes(b.expenseId)} onClick={(e) => e.stopPropagation()} onChange={(e) => setPicked((p) => (e.target.checked ? [...p, b.expenseId] : p.filter((x) => x !== b.expenseId)))} /></td>
+                            <td className="whitespace-nowrap tabular-nums text-slate-600">{b.billDate}</td>
+                            <td className="font-medium text-slate-800">{b.vendorName || "—"}</td>
+                            <td className="text-slate-600">{b.description || "—"}</td>
+                            <td className="text-right tabular-nums font-medium text-slate-800">{fmtMoney(b.amount)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                   <button type="button" className="btn-secondary text-sm mt-2" disabled={busy || picked.length === 0} onClick={() => act({ action: "link_bills", expense_ids: picked }, () => setPicked([]))}>ผูกบิลที่เลือก ({picked.length})</button>
                 </div>
               )}
@@ -285,8 +313,9 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
               <div className="space-y-2">
                 <div className="text-xs text-slate-600">ขั้นที่ 1 · รับสินค้า — ของมาถึงแล้วกดรับ ระบบเพิ่มสต็อกให้ ยังไม่ลงบัญชี</div>
                 {items.some((i) => i.inventaItemId) && <div className="text-xs text-emerald-800">รายการที่มีป้าย “คลัง” จะเพิ่มเข้าสต็อก INVENTA ของสาขาโดยอัตโนมัติ (ครั้งเดียว)</div>}
+                <ReceiveLines items={items} value={recvLines} onChange={setRecvLines} />
                 <input className="input w-full" maxLength={500} placeholder="หมายเหตุการรับของ (ถ้ามี) เช่น ของขาด 1 ถุง" value={recvNote} onChange={(e) => setRecvNote(e.target.value)} />
-                <button type="button" className="btn-primary text-sm" disabled={busy} onClick={() => window.confirm("ยืนยันว่าได้รับสินค้าแล้ว?") && act({ action: "receive", note: recvNote })}>รับสินค้า</button>
+                <button type="button" className="btn-primary min-h-[44px] text-sm" disabled={busy} onClick={() => window.confirm("ยืนยันว่าได้รับสินค้าแล้ว? จำนวนและราคาที่กรอกจะใช้เพิ่มสต็อกและเป็นยอดตั้งต้นของบิล") && act({ action: "receive", note: recvNote, recv_lines: items.map((i) => { const l = recvLines[i.lineNo]; return { line_no: i.lineNo, qty: l ? Number(l.qty) : i.qty, unit_price: l ? Number(l.price) : i.unitPrice }; }) })}>รับสินค้า</button>
               </div>
             )}
             {view === "gr" && st === "received" && canAct && bills.length === 0 && (
@@ -425,6 +454,44 @@ export function PoDocActions({ prId, poNo, share, canSend, busy, act, terms, cre
         </section>
       </div>
       <p className="text-[11px] text-slate-500">ฉบับผู้ขายแสดงเฉพาะรายการ จำนวน และหน่วย ไม่แสดงราคา</p>
+    </div>
+  );
+}
+
+
+type RecvLine = { qty: string; price: string; amt?: string };   // amt = the line total as typed (so a half-typed decimal is not rewritten)
+
+/** Step 1 of receiving: what really arrived and at what price. The order's quantity and price are the starting point; a price per kilo can differ every day. */
+function ReceiveLines({ items, value, onChange }: { items: Item[]; value: Record<number, RecvLine>; onChange: (v: Record<number, RecvLine>) => void }) {
+  const cur = (i: Item) => value[i.lineNo] ?? { qty: String(i.qty), price: String(i.unitPrice) };
+  const set = (i: Item, patch: Partial<RecvLine>) => onChange({ ...value, [i.lineNo]: { ...cur(i), amt: undefined, ...patch } });
+  const num = (t: string) => { const n = Number(t); return Number.isFinite(n) && n >= 0 ? n : 0; };
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const amountOf = (i: Item) => r2(num(cur(i).qty) * num(cur(i).price));
+  const ordered = r2(items.reduce((t, i) => t + i.amount, 0)), now = r2(items.reduce((t, i) => t + amountOf(i), 0)), diff = r2(now - ordered);
+  return (
+    <div className="space-y-2 rounded-xl border border-slate-200 p-3">
+      <div className="text-xs text-slate-600">กรอกจำนวนที่ได้รับจริงและราคาที่คิดจริง ใช้เป็นยอดตั้งต้นของบิลและต้นทุนในคลัง แก้ราคาต่อหน่วย หรือแก้ยอดรวมของรายการก็ได้ (เช่น เนื้อหมูที่ราคาต่อกิโลกรัมไม่เท่ากันทุกวัน)</div>
+      <ul className="space-y-2">
+        {items.map((i) => {
+          const c = cur(i);
+          const changed = num(c.qty) !== i.qty || num(c.price) !== i.unitPrice;
+          return (
+            <li key={i.lineNo} className={`rounded-xl border p-2.5 ${changed ? "border-amber-300 bg-amber-50/60" : "border-slate-200"}`}>
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm"><span className="font-medium text-slate-800">{i.description}</span><span className="text-xs text-slate-500">สั่ง {i.qty.toLocaleString("th-TH")} {i.unit} × ฿{fmtMoney(i.unitPrice)} = ฿{fmtMoney(i.amount)}</span></div>
+              <div className="mt-1.5 grid grid-cols-3 gap-2">
+                <label className="text-[11px] text-slate-500">ได้รับ ({i.unit || "หน่วย"})<input className="input mt-0.5 w-full text-right" inputMode="decimal" value={c.qty} onChange={(e) => set(i, { qty: e.target.value.replace(/[^0-9.]/g, "") })} /></label>
+                <label className="text-[11px] text-slate-500">ราคาต่อหน่วย<input className="input mt-0.5 w-full text-right" inputMode="decimal" value={c.price} onChange={(e) => set(i, { price: e.target.value.replace(/[^0-9.]/g, "") })} /></label>
+                <label className="text-[11px] text-slate-500">รวม (บาท)<input className="input mt-0.5 w-full text-right" inputMode="decimal" value={c.amt ?? String(amountOf(i))} onChange={(e) => { const t = e.target.value.replace(/[^0-9.]/g, ""); const a = num(t); const q = num(c.qty); set(i, { amt: t, price: q > 0 ? String(Math.round((a / q) * 10000) / 10000) : c.price }); }} /></label>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-sm">
+        <span className="text-slate-600">รวมที่ได้รับจริง (ก่อน VAT) <b className="tabular-nums text-slate-800">฿{fmtMoney(now)}</b></span>
+        <span className={`text-xs font-semibold tabular-nums ${diff === 0 ? "text-slate-400" : diff > 0 ? "text-rose-600" : "text-emerald-700"}`}>{diff === 0 ? "ตรงกับใบสั่งซื้อ" : `${diff > 0 ? "สูงกว่า" : "ต่ำกว่า"}ใบสั่งซื้อ ฿${fmtMoney(Math.abs(diff))}`}</span>
+      </div>
     </div>
   );
 }
