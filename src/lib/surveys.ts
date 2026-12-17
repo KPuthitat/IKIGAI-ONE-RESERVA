@@ -13,7 +13,7 @@ export const KIND_LABEL: Record<QuestionKind, string> = { single: "เลือ�
 
 export type SurveyErrorCode =
   | "invalid_title" | "no_questions" | "too_many_questions" | "invalid_question" | "invalid_options" | "invalid_date"
-  | "not_found" | "closed" | "not_audience" | "invalid_answer" | "missing_answer";
+  | "not_found" | "closed" | "not_audience" | "invalid_answer" | "missing_answer" | "no_audience";
 export class SurveyError extends Error { constructor(public code: SurveyErrorCode, message?: string) { super(message ?? code); } }
 export const SURVEY_ERROR_TH: Record<SurveyErrorCode, string> = {
   invalid_title: "กรุณาใส่ชื่อแบบสำรวจ (ไม่เกิน 120 ตัวอักษร)",
@@ -26,7 +26,8 @@ export const SURVEY_ERROR_TH: Record<SurveyErrorCode, string> = {
   closed: "แบบสำรวจนี้ปิดรับคำตอบแล้ว",
   not_audience: "ท่านไม่ได้อยู่ในกลุ่มผู้ตอบแบบสำรวจนี้",
   invalid_answer: "คำตอบบางข้อไม่ถูกต้อง",
-  missing_answer: "กรุณาตอบคำถามที่จำเป็นให้ครบ"
+  missing_answer: "กรุณาตอบคำถามที่จำเป็นให้ครบ",
+  no_audience: "ไม่พบผู้ได้รับแบบสำรวจที่เลือก กรุณาเลือกอย่างน้อย 1 คน"
 };
 
 export const MAX_QUESTIONS = 12;
@@ -34,17 +35,17 @@ const bkkToday = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0
 const nowIso = () => new Date().toISOString();
 
 export type QuestionInput = { kind: QuestionKind; label: string; options?: string[]; maxCount?: number; required?: boolean };
-export type SurveyInput = { title: string; description?: string; anonymous?: boolean; branchId?: number | null; closesOn?: string | null; questions: QuestionInput[] };
+export type SurveyInput = { title: string; description?: string; anonymous?: boolean; branchId?: number | null; /** hand-picked audience; empty/absent = every active person (of branchId when given) */ userIds?: number[]; closesOn?: string | null; questions: QuestionInput[] };
 export type Question = { id: number; position: number; kind: QuestionKind; label: string; options: string[]; maxCount: number; required: boolean };
 export type AnswerValue = string | string[] | number;
 
-type SurveyRow = { id: number; title: string; description: string; status: "open" | "closed"; anonymous: number; branch_id: number | null; closes_on: string | null; created_at: string; closed_at: string | null; branch_name?: string | null };
-export type Survey = { id: number; title: string; description: string; anonymous: boolean; branchId: number | null; branchName: string | null; closesOn: string | null; createdAt: string; closedAt: string | null; open: boolean };
+type SurveyRow = { id: number; title: string; description: string; status: "open" | "closed"; anonymous: number; branch_id: number | null; closes_on: string | null; created_at: string; closed_at: string | null; inv?: number; branch_name?: string | null };
+export type Survey = { id: number; title: string; description: string; anonymous: boolean; branchId: number | null; branchName: string | null; closesOn: string | null; createdAt: string; closedAt: string | null; open: boolean; /** audience was hand-picked */ custom: boolean };
 const toSurvey = (r: SurveyRow, today = bkkToday()): Survey => ({
   id: r.id, title: r.title, description: r.description, anonymous: r.anonymous === 1, branchId: r.branch_id, branchName: r.branch_name ?? null,
-  closesOn: r.closes_on, createdAt: r.created_at, closedAt: r.closed_at, open: r.status === "open" && (!r.closes_on || today <= r.closes_on)
+  closesOn: r.closes_on, createdAt: r.created_at, closedAt: r.closed_at, custom: (r.inv ?? 0) > 0, open: r.status === "open" && (!r.closes_on || today <= r.closes_on)
 });
-const SURVEY_COLS = "s.id, s.title, s.description, s.status, s.anonymous, s.branch_id, s.closes_on, s.created_at, s.closed_at, b.name AS branch_name";
+const SURVEY_COLS = "s.id, s.title, s.description, s.status, s.anonymous, s.branch_id, s.closes_on, s.created_at, s.closed_at, b.name AS branch_name, (SELECT COUNT(*) FROM survey_invitees i WHERE i.survey_id = s.id) AS inv";
 
 const ACTIVE = "u.role IN ('staff','admin') AND u.status NOT IN ('disabled','resigned','terminated') AND COALESCE(u.is_test_account,0) = 0";
 
@@ -52,7 +53,16 @@ const ACTIVE = "u.role IN ('staff','admin') AND u.status NOT IN ('disabled','res
 export function audienceIds(branchId: number | null): number[] {
   return (getDb().prepare(`SELECT u.id FROM users u WHERE ${ACTIVE} AND (? IS NULL OR EXISTS (SELECT 1 FROM user_branches ub WHERE ub.user_id = u.id AND ub.branch_id = ?))`).all(branchId, branchId) as Array<{ id: number }>).map((r) => r.id);
 }
-function inAudience(s: { branchId: number | null }, userId: number): boolean {
+/** Who a survey is for: its hand-picked invitees (still active), else the branch / everyone rule. */
+export function audienceOf(surveyId: number, branchId: number | null): number[] {
+  const db = getDb();
+  if (db.prepare("SELECT 1 FROM survey_invitees WHERE survey_id = ? LIMIT 1").get(surveyId))
+    return (db.prepare(`SELECT u.id FROM survey_invitees i JOIN users u ON u.id = i.user_id WHERE i.survey_id = ? AND ${ACTIVE}`).all(surveyId) as Array<{ id: number }>).map((r) => r.id);
+  return audienceIds(branchId);
+}
+function inAudience(s: { id: number; branchId: number | null }, userId: number): boolean {
+  if (getDb().prepare("SELECT 1 FROM survey_invitees WHERE survey_id = ? LIMIT 1").get(s.id))
+    return !!getDb().prepare(`SELECT 1 FROM survey_invitees i JOIN users u ON u.id = i.user_id WHERE i.survey_id = ? AND i.user_id = ? AND ${ACTIVE}`).get(s.id, userId);
   return !!getDb().prepare(`SELECT 1 FROM users u WHERE u.id = ? AND ${ACTIVE} AND (? IS NULL OR EXISTS (SELECT 1 FROM user_branches ub WHERE ub.user_id = u.id AND ub.branch_id = ?))`).get(userId, s.branchId, s.branchId);
 }
 
@@ -78,20 +88,44 @@ export function createSurvey(input: SurveyInput, createdBy: number): number {
   if (input.questions.length > MAX_QUESTIONS) throw new SurveyError("too_many_questions");
   const qs = input.questions.map(cleanQuestion);
   const closesOn = input.closesOn || null;
+  const db0 = getDb();
+  const wanted = Array.from(new Set((input.userIds ?? []).filter((n) => Number.isInteger(n) && n > 0)));
+  const invitees = wanted.length ? (db0.prepare(`SELECT u.id FROM users u WHERE ${ACTIVE} AND u.id IN (${wanted.map(() => "?").join(",")})`).all(...wanted) as Array<{ id: number }>).map((r) => r.id) : [];
+  if (wanted.length && !invitees.length) throw new SurveyError("no_audience");
+  // the LINE card goes to a branch's group only when every invitee works at that one branch
+  let branchId = input.branchId ?? null;
+  if (invitees.length) {
+    const bs = (db0.prepare(`SELECT DISTINCT branch_id b FROM user_branches WHERE user_id IN (${invitees.map(() => "?").join(",")})`).all(...invitees) as Array<{ b: number }>).map((r) => r.b);
+    branchId = bs.length === 1 ? bs[0] : null;
+  }
   if (closesOn && (!/^\d{4}-\d{2}-\d{2}$/.test(closesOn) || closesOn < bkkToday())) throw new SurveyError("invalid_date");
   const db = getDb();
   return db.transaction(() => {
     const id = Number(db.prepare("INSERT INTO surveys (title, description, anonymous, branch_id, closes_on, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-      .run(title, (input.description ?? "").trim().slice(0, 1000), input.anonymous ? 1 : 0, input.branchId ?? null, closesOn, createdBy, nowIso()).lastInsertRowid);
+      .run(title, (input.description ?? "").trim().slice(0, 1000), input.anonymous ? 1 : 0, branchId, closesOn, createdBy, nowIso()).lastInsertRowid);
+    for (const uid of invitees) db.prepare("INSERT INTO survey_invitees (survey_id, user_id) VALUES (?, ?)").run(id, uid);
     const ins = db.prepare("INSERT INTO survey_questions (survey_id, position, kind, label, options, max_count, required) VALUES (?, ?, ?, ?, ?, ?, ?)");
     qs.forEach((q, i) => ins.run(id, i + 1, q.kind, q.label, JSON.stringify(q.options), q.maxCount, q.required ? 1 : 0));
     return id;
   })();
 }
 
+/** Edit the details of an existing survey: the description and the closing date (owner 2026-12-17: the survey lacked a way to fill in details afterwards). */
+export function updateSurveyDetails(id: number, d: { description?: string; closesOn?: string | null }): void {
+  if (!getSurvey(id)) throw new SurveyError("not_found");
+  if (d.closesOn && (!/^\d{4}-\d{2}-\d{2}$/.test(d.closesOn) || d.closesOn < bkkToday())) throw new SurveyError("invalid_date");
+  const db = getDb();
+  if (d.description !== undefined) db.prepare("UPDATE surveys SET description = ? WHERE id = ?").run(d.description.trim().slice(0, 1000), id);
+  if (d.closesOn !== undefined) db.prepare("UPDATE surveys SET closes_on = ? WHERE id = ?").run(d.closesOn || null, id);
+}
 export function closeSurvey(id: number): void {
   const r = getDb().prepare("UPDATE surveys SET status = 'closed', closed_at = ? WHERE id = ? AND status = 'open'").run(nowIso(), id);
   if (!r.changes && !getDb().prepare("SELECT 1 FROM surveys WHERE id = ?").get(id)) throw new SurveyError("not_found");
+}
+/** Make a survey anonymous after the fact (owner 2026-12-17). One way only: going back would show who answered what to people who were told it is secret. */
+export function makeSurveyAnonymous(id: number): void {
+  const r = getDb().prepare("UPDATE surveys SET anonymous = 1 WHERE id = ?").run(id);
+  if (!r.changes) throw new SurveyError("not_found");
 }
 export function reopenSurvey(id: number): void {
   const r = getDb().prepare("UPDATE surveys SET status = 'open', closed_at = NULL, closes_on = CASE WHEN closes_on < ? THEN NULL ELSE closes_on END WHERE id = ?").run(bkkToday(), id);
@@ -130,7 +164,7 @@ export function listForAdmin(): AdminSurveyRow[] {
       (SELECT COUNT(*) FROM survey_responses r WHERE r.survey_id = s.id) AS responded,
       (SELECT COUNT(*) FROM survey_questions q WHERE q.survey_id = s.id) AS qn
     FROM surveys s LEFT JOIN branches b ON b.id = s.branch_id ORDER BY s.id DESC LIMIT 100`).all() as Array<SurveyRow & { responded: number; qn: number }>;
-  return rows.map((r) => ({ ...toSurvey(r), audience: audienceIds(r.branch_id).length, responded: r.responded, questionCount: r.qn }));
+  return rows.map((r) => ({ ...toSurvey(r), audience: audienceOf(r.id, r.branch_id).length, responded: r.responded, questionCount: r.qn }));
 }
 
 export type UserSurveyRow = Survey & { answered: boolean };
@@ -138,8 +172,9 @@ export type UserSurveyRow = Survey & { answered: boolean };
 export function listForUser(userId: number): UserSurveyRow[] {
   const rows = getDb().prepare(`SELECT ${SURVEY_COLS}, EXISTS(SELECT 1 FROM survey_responses r WHERE r.survey_id = s.id AND r.user_id = ?) AS answered
     FROM surveys s LEFT JOIN branches b ON b.id = s.branch_id
-    WHERE (s.branch_id IS NULL OR EXISTS (SELECT 1 FROM user_branches ub WHERE ub.user_id = ? AND ub.branch_id = s.branch_id))
-    ORDER BY s.id DESC LIMIT 40`).all(userId, userId) as Array<SurveyRow & { answered: number }>;
+    WHERE CASE WHEN EXISTS (SELECT 1 FROM survey_invitees i WHERE i.survey_id = s.id) THEN EXISTS (SELECT 1 FROM survey_invitees i WHERE i.survey_id = s.id AND i.user_id = ?)
+               ELSE (s.branch_id IS NULL OR EXISTS (SELECT 1 FROM user_branches ub WHERE ub.user_id = ? AND ub.branch_id = s.branch_id)) END
+    ORDER BY s.id DESC LIMIT 40`).all(userId, userId, userId) as Array<SurveyRow & { answered: number }>;
   const list = rows.map((r) => ({ ...toSurvey(r), answered: r.answered === 1 }));
   return [...list.filter((s) => s.open), ...list.filter((s) => !s.open).slice(0, 5)];
 }
@@ -217,7 +252,7 @@ export function dueSoon(today: string): Array<{ survey: Survey; audience: number
   const rows = getDb().prepare(`SELECT ${SURVEY_COLS} FROM surveys s LEFT JOIN branches b ON b.id = s.branch_id WHERE s.status = 'open' AND s.closes_on IS NOT NULL AND s.closes_on BETWEEN ? AND ?`).all(today, tomorrow) as SurveyRow[];
   return rows.map((r) => {
     const survey = toSurvey(r, today);
-    return { survey, audience: audienceIds(r.branch_id).length, responded: (getDb().prepare("SELECT COUNT(*) n FROM survey_responses WHERE survey_id = ?").get(r.id) as { n: number }).n };
+    return { survey, audience: audienceOf(r.id, r.branch_id).length, responded: (getDb().prepare("SELECT COUNT(*) n FROM survey_responses WHERE survey_id = ?").get(r.id) as { n: number }).n };
   }).filter((x) => x.survey.open && x.responded < x.audience);
 }
 
@@ -236,7 +271,7 @@ export function resultsOf(surveyId: number): SurveyResults {
   if (!survey) throw new SurveyError("not_found");
   const db = getDb(), named = !survey.anonymous;
   const nameOf = new Map<number, string>();
-  const audience = audienceIds(survey.branchId);
+  const audience = audienceOf(survey.id, survey.branchId);
   if (named) for (const r of db.prepare(`SELECT u.id, ${sqlNameWithPrefix("u")} AS name FROM users u WHERE ${ACTIVE}`).all() as Array<{ id: number; name: string }>) nameOf.set(r.id, r.name);
   const responders = new Set((db.prepare("SELECT user_id FROM survey_responses WHERE survey_id = ?").all(surveyId) as Array<{ user_id: number }>).map((r) => r.user_id));
   const questions: QuestionResult[] = questionsOf(surveyId).map((q) => {

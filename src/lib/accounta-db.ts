@@ -2444,6 +2444,33 @@ function sumOpExpense(rows: Array<{ cat: string; amt: number }>, nameToCode: Map
   return round2(s);
 }
 
+export type YearBranchCol = { branchId: number | null; name: string; sales: number; cog: number; col: number; other: number; costTotal: number; profit: number; profitPct: number | null; cogPct: number | null; colPct: number | null; salesByMonth: number[] };
+export type CompanyYearByBranch = { year: number; branches: YearBranchCol[]; total: YearBranchCol; /** company-level cost that belongs to no branch (already inside `total`) */ unassignedCost: number };
+
+/** The whole year, branch by branch and for the company (owner 2026-12-17: "ภาพรวมแยกสาขา รวมทั้งบริษัท รายปี"). Same cost-rule basis as the monthly cards. */
+export function companyYearByBranch(companyId: number, year: number): CompanyYearByBranch {
+  const db = getDb();
+  const y = String(year);
+  const range = { start: `${y}-01-01`, end: `${y}-12-31` };
+  const rows = db.prepare("SELECT id, name FROM branches WHERE company_id = ? ORDER BY display_order, name").all(companyId) as Array<{ id: number; name: string }>;
+  const pick = (rule: CostRule) => {
+    const cog = rule.segs.filter((x) => x.kind === "cog").reduce((a, x) => a + x.amount, 0);
+    const col = rule.segs.filter((x) => x.kind === "col").reduce((a, x) => a + x.amount, 0);
+    return { cog: round2(cog), col: round2(col), other: round2(rule.costTotal - cog - col), costTotal: rule.costTotal, profit: rule.profit, profitPct: rule.profitPct, cogPct: rule.sales > 0 ? round2((cog / rule.sales) * 100) : null, colPct: rule.sales > 0 ? round2((col / rule.sales) * 100) : null };
+  };
+  const monthsOf = (m: Map<number, number>) => Array.from({ length: 12 }, (_, i) => m.get(i + 1) ?? 0);
+  const branches: YearBranchCol[] = rows.map((b) => {
+    const sales = branchSalesForRange(b.id, range.start, range.end);
+    const rule = costRuleBreakdown({ branchId: b.id, ...range, sales });
+    return { branchId: b.id, name: b.name, sales, ...pick(rule), salesByMonth: monthsOf(branchSalesByMonth(b.id, y)) };
+  });
+  const sales = round2(branches.reduce((a, b) => a + b.sales, 0));
+  const rule = costRuleBreakdown({ companyId, ...range, sales });
+  const total: YearBranchCol = { branchId: null, name: "รวมบริษัท", sales, ...pick(rule), salesByMonth: Array.from({ length: 12 }, (_, i) => round2(branches.reduce((a, b) => a + b.salesByMonth[i], 0))) };
+  const unassignedCost = round2(Math.max(0, total.costTotal - branches.reduce((a, b) => a + b.costTotal, 0)));
+  return { year, branches, total, unassignedCost };
+}
+
 export function companyOverviewMonth(companyId: number, month: string): CompanyOverviewMonth {
   const db = getDb();
   const co = db.prepare("SELECT name_th AS name, vat_registered AS vat FROM companies WHERE id = ?")

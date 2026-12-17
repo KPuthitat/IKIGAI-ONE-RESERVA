@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requirePermission } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { companyFinancialYear, type CompanyFinancialYear, companyOverviewMonth, companyCostStructure, costRuleBreakdown, monthBounds } from "@/lib/accounta-db";
+import { companyFinancialYear, type CompanyFinancialYear, companyOverviewMonth, companyCostStructure, costRuleBreakdown, monthBounds, companyYearByBranch } from "@/lib/accounta-db";
 import CostRuleBar from "../daybook/CostRuleBar";
 import { annualProjectionForBranches } from "@/lib/salesa-analytics";
 import { fmtMoney } from "@/lib/format";
@@ -94,6 +94,7 @@ export default function CompanyOverviewPage({
   const year = /^\d{4}$/.test(searchParams.year ?? "") ? Number(searchParams.year) : nowYear;
   const data: CompanyFinancialYear = companyFinancialYear(companyId, year);
   const yearOptions = [nowYear, nowYear - 1, nowYear - 2];
+  const yb = companyYearByBranch(companyId, year);
 
   // Live monthly dashboard (owner 2026-07-29) — company totals + per-branch
   // comparison + this-month tax.
@@ -185,6 +186,72 @@ export default function CompanyOverviewPage({
           </div>
         </div>
       )}
+
+      {/* ══ ภาพรวมรายปี แยกสาขา และรวมบริษัท — owner 2026-12-17 ══ */}
+      <div className="card space-y-3">
+        <div>
+          <h2 className="font-bold text-slate-800">ภาพรวมรายปี พ.ศ. {year + 543} · แยกสาขาและรวมบริษัท</h2>
+          <p className="text-[11px] text-slate-500 mt-0.5">ยอดขายและต้นทุนตามกฎ 100% ของทั้งปี ไม่รวมงบลงทุนและการชำระเงินกู้ · เลือกปีได้ที่มุมขวาบน</p>
+        </div>
+        <div className="overflow-x-auto -mx-1 px-1">
+          <table className="data-table is-compact min-w-[560px]">
+            <thead>
+              <tr>
+                <th>รายการ</th>
+                {yb.branches.map((b) => <th key={b.branchId} className="text-right">{b.name}</th>)}
+                <th className="text-right">รวมบริษัท</th>
+              </tr>
+            </thead>
+            <tbody>
+              {([
+                ["ยอดขาย", (c) => fmtMoney(c.sales), false],
+                ["ต้นทุนวัตถุดิบ/สินค้า (COG)", (c) => `${fmtMoney(c.cog)}${c.cogPct != null ? ` · ${c.cogPct.toFixed(1)}%` : ""}`, false],
+                ["ค่าแรง (COL)", (c) => `${fmtMoney(c.col)}${c.colPct != null ? ` · ${c.colPct.toFixed(1)}%` : ""}`, false],
+                ["ต้นทุนอื่นๆ", (c) => fmtMoney(c.other), false],
+                ["ต้นทุนรวม", (c) => fmtMoney(c.costTotal), false],
+                ["กำไรจากการดำเนินงาน", (c) => `${fmtMoney(c.profit)}${c.profitPct != null ? ` · ${c.profitPct.toFixed(1)}%` : ""}`, true]
+              ] as Array<[string, (c: typeof yb.total) => string, boolean]>).map(([label, f, strong]) => (
+                <tr key={label}>
+                  <td className={strong ? "font-semibold" : ""}>{label}</td>
+                  {yb.branches.map((b) => <td key={b.branchId} className={`text-right tabular-nums ${strong ? `font-semibold ${b.profit >= 0 ? "text-emerald-700" : "text-rose-600"}` : ""}`}>{f(b)}</td>)}
+                  <td className={`text-right tabular-nums font-semibold ${strong ? (yb.total.profit >= 0 ? "text-emerald-700" : "text-rose-600") : ""}`}>{f(yb.total)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {yb.unassignedCost > 0 && (
+          <p className="text-[11px] text-slate-500">ต้นทุนรวมบริษัทมีค่าใช้จ่ายระดับบริษัทที่ไม่ผูกกับสาขา {fmtMoney(yb.unassignedCost)} จึงมากกว่าผลรวมของแต่ละสาขา</p>
+        )}
+        <div>
+          <div className="text-sm font-semibold text-slate-700 mb-1">ยอดขายรายเดือน</div>
+          <div className="overflow-x-auto -mx-1 px-1">
+            <table className="data-table is-compact min-w-[560px]">
+              <thead>
+                <tr>
+                  <th>เดือน</th>
+                  {yb.branches.map((b) => <th key={b.branchId} className="text-right">{b.name}</th>)}
+                  <th className="text-right">รวมบริษัท</th>
+                </tr>
+              </thead>
+              <tbody>
+                {Array.from({ length: 12 }, (_, i) => (
+                  <tr key={i}>
+                    <td>{TH_MON_ABBR[i + 1]}</td>
+                    {yb.branches.map((b) => <td key={b.branchId} className="text-right tabular-nums">{b.salesByMonth[i] ? fmtMoney(b.salesByMonth[i]) : "–"}</td>)}
+                    <td className="text-right tabular-nums font-semibold">{yb.total.salesByMonth[i] ? fmtMoney(yb.total.salesByMonth[i]) : "–"}</td>
+                  </tr>
+                ))}
+                <tr>
+                  <td className="font-semibold">รวมทั้งปี</td>
+                  {yb.branches.map((b) => <td key={b.branchId} className="text-right tabular-nums font-semibold">{fmtMoney(b.sales)}</td>)}
+                  <td className="text-right tabular-nums font-bold">{fmtMoney(yb.total.sales)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
 
       {/* กฎ 100% ของทั้งบริษัท (owner 2026-12-08) — อยู่บนสุดของสรุปเดือน */}
       <div className="flex flex-wrap items-center gap-1 text-sm" role="group" aria-label="เลือกสาขาสำหรับกฎ 100%">

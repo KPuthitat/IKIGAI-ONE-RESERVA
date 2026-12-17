@@ -98,6 +98,33 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("other surveys are untouched", !!S.getSurvey(id) && S.questionsOf(id).length === 4);
   ok("deleting a missing survey is a not_found", throwsCode(() => S.deleteSurvey(del)) === "not_found");
 
+  // making a named survey secret afterwards: names vanish from results, one way
+  const sec = S.createSurvey({ title: "ลับภายหลัง", questions: [{ kind: "single", label: "ไปไหม", options: ["ไป", "ไม่ไป"] }] }, admin);
+  S.submitAnswers(sec, a, { [S.questionsOf(sec)[0].id]: "ไป" });
+  const before = S.resultsOf(sec);
+  ok("named survey shows who answered", before.questions[0].kind === "single" && before.questions[0].options[0].names.length === 1);
+  S.makeSurveyAnonymous(sec);
+  const after = S.resultsOf(sec);
+  ok("after making it secret: counts stay, names and the not-answered list are gone", after.survey.anonymous && after.questions[0].kind === "single" && after.questions[0].options[0].count === 1 && after.questions[0].options[0].names.length === 0 && after.notResponded.length === 0);
+  ok("making a missing survey secret is a not_found", throwsCode(() => S.makeSurveyAnonymous(999999)) === "not_found");
+
+  // details can be filled in / changed afterwards
+  S.updateSurveyDetails(sec, { description: "  วันที่ 20 ธ.ค. เวลา 18:00 น.  ", closesOn: "2099-01-01" });
+  const upd = S.getSurvey(sec)!;
+  ok("update details: description trimmed, closing date set", upd.description === "วันที่ 20 ธ.ค. เวลา 18:00 น." && upd.closesOn === "2099-01-01");
+  S.updateSurveyDetails(sec, { closesOn: null });
+  ok("update details: clearing the date keeps the description", S.getSurvey(sec)!.closesOn === null && S.getSurvey(sec)!.description.length > 0);
+  ok("update details: past date refused, missing survey not_found", throwsCode(() => S.updateSurveyDetails(sec, { closesOn: "2020-01-01" })) === "invalid_date" && throwsCode(() => S.updateSurveyDetails(999999, { description: "x" })) === "not_found");
+
+  // hand-picked audience
+  const pick = S.createSurvey({ title: "เฉพาะบางคน", userIds: [a], questions: [{ kind: "single", label: "ไปไหม", options: ["ไป", "ไม่ไป"] }] }, admin);
+  ok("picked audience: audience is exactly the invitees", S.audienceOf(pick, null).length === 1 && S.audienceOf(pick, null)[0] === a && S.getSurvey(pick)!.custom);
+  ok("picked audience: invitee sees it, others do not", S.listForUser(a).some((x) => x.id === pick) && !S.listForUser(b).some((x) => x.id === pick));
+  ok("picked audience: a non-invitee cannot answer", throwsCode(() => S.submitAnswers(pick, b, { [S.questionsOf(pick)[0].id]: "ไป" })) === "not_audience");
+  S.submitAnswers(pick, a, { [S.questionsOf(pick)[0].id]: "ไป" });
+  ok("picked audience: results count only the invitees", S.resultsOf(pick).audience === 1 && S.resultsOf(pick).responded === 1);
+  ok("picked audience: no active invitee found is refused", throwsCode(() => S.createSurvey({ title: "ว่าง", userIds: [999999], questions: [{ kind: "text", label: "x" }] }, admin)) === "no_audience");
+
   cleanup();
   if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
   console.log("\nALL PASS");

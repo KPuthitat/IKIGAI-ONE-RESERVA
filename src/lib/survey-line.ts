@@ -7,7 +7,7 @@ import { routeFor } from "./line-routing";
 import { sendLinePush } from "./line";
 import { getPlatformChannel } from "./messaging-channels";
 import { claimReminder } from "./payment-reminders";
-import { SurveyError, dueSoon, getSurvey, questionsOf, saveQuickAnswer, audienceIds, type Question, type Survey } from "./surveys";
+import { SurveyError, dueSoon, getSurvey, questionsOf, saveQuickAnswer, audienceOf, type Question, type Survey } from "./surveys";
 
 const SEC = 45 * 86400;
 const sign = (body: string, secret: string) => crypto.createHmac("sha256", secret).update(body).digest("hex").slice(0, 20);
@@ -30,7 +30,7 @@ export function surveyFlex(s: Survey, qs: Question[], secret: string, appUrl: st
   if (o.reminder) body.push(text(`ตอบแล้ว ${o.reminder.responded} จาก ${o.reminder.audience} คน ยังไม่ตอบ ${Math.max(0, o.reminder.audience - o.reminder.responded)} คน`, { weight: "bold", color: "#b45309" }));
   if (s.description) body.push(text(s.description, { margin: "md" }));
   if (first) body.push(text(`${first.label}${qs.length > 1 ? ` (และอีก ${qs.length - 1} คำถามในระบบ)` : ""}`, { weight: "bold", margin: "md" }));
-  const meta = [s.branchName ? `เฉพาะสาขา ${s.branchName}` : "พนักงานทุกสาขา", s.closesOn ? `ตอบได้ถึงวันที่ ${dmy(s.closesOn)}` : "", s.anonymous ? "ไม่แสดงชื่อผู้ตอบ" : ""].filter(Boolean).join(" · ");
+  const meta = [s.custom ? "เฉพาะผู้ที่ได้รับเชิญ" : s.branchName ? `เฉพาะสาขา ${s.branchName}` : "พนักงานทุกสาขา", s.closesOn ? `ตอบได้ถึงวันที่ ${dmy(s.closesOn)}` : "", s.anonymous ? "ไม่แสดงชื่อผู้ตอบ" : ""].filter(Boolean).join(" · ");
   body.push(text(meta, { color: "#64748b", size: "xs", margin: "md" }));
   const footer: unknown[] = [];
   if (first?.kind === "single") first.options.slice(0, 10).forEach((opt, i) => footer.push({ type: "button", style: i === 0 ? "primary" : "secondary", color: i === 0 ? "#0FA596" : undefined, height: "sm", action: { type: "postback", label: opt.slice(0, 20), data: surveyData(s.id, first.id, i, secret), displayText: opt.slice(0, 300) } }));
@@ -79,7 +79,7 @@ export async function sendSurveyCard(surveyId: number, o: SurveyCardOpts = {}): 
 export async function sendSurveyReminder(surveyId: number): Promise<{ ok: boolean; skipped?: string; error?: string }> {
   const s = getSurvey(surveyId);
   if (!s) return { ok: false, skipped: "not_found" };
-  const r = await sendSurveyCard(surveyId, { reminder: { responded: (getDb().prepare("SELECT COUNT(*) n FROM survey_responses WHERE survey_id = ?").get(surveyId) as { n: number }).n, audience: audienceIds(s.branchId).length } });
+  const r = await sendSurveyCard(surveyId, { reminder: { responded: (getDb().prepare("SELECT COUNT(*) n FROM survey_responses WHERE survey_id = ?").get(surveyId) as { n: number }).n, audience: audienceOf(s.id, s.branchId).length } });
   return r;
 }
 
