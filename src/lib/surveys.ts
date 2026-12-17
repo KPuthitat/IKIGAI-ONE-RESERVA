@@ -93,6 +93,11 @@ export function closeSurvey(id: number): void {
   const r = getDb().prepare("UPDATE surveys SET status = 'closed', closed_at = ? WHERE id = ? AND status = 'open'").run(nowIso(), id);
   if (!r.changes && !getDb().prepare("SELECT 1 FROM surveys WHERE id = ?").get(id)) throw new SurveyError("not_found");
 }
+/** Make a survey anonymous after the fact (owner 2026-12-17). One way only: going back would show who answered what to people who were told it is secret. */
+export function makeSurveyAnonymous(id: number): void {
+  const r = getDb().prepare("UPDATE surveys SET anonymous = 1 WHERE id = ?").run(id);
+  if (!r.changes) throw new SurveyError("not_found");
+}
 export function reopenSurvey(id: number): void {
   const r = getDb().prepare("UPDATE surveys SET status = 'open', closed_at = NULL, closes_on = CASE WHEN closes_on < ? THEN NULL ELSE closes_on END WHERE id = ?").run(bkkToday(), id);
   if (!r.changes) throw new SurveyError("not_found");
