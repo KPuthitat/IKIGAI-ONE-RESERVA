@@ -7,10 +7,11 @@ import { nameWithPrefix } from "@/lib/name";
 import Link from "next/link";
 import { buildOrgForest, descendantsOf, type OrgTreeNode } from "@/lib/org-chart-tree";
 import { departmentTone, DEPARTMENTS } from "@/lib/org-vocab";
+import StaffAvatar from "@/app/components/StaffAvatar";
 
 export type OrgPlacementLite = {
   nodeId: number; userId: number; displayName: string; titlePrefix: string | null; nickname: string | null;
-  jobTitle: string | null; role: string; department: string | null; sortOrder: number; parentNodeIds: number[];
+  jobTitle: string | null; role: string; department: string | null; sortOrder: number; parentNodeIds: number[]; photo?: string | null;
 };
 export type OrgIssueLite = { userId: number; name: string; kind: string; text: string };
 export type AutoChartLite = {
@@ -387,9 +388,11 @@ function OrgNode({ node, editable, onEdit }: { node: OrgTreeNode; editable: bool
   const dual = node.mgrCount > 1;
   return (
     <li>
-      <div className={`inline-block align-top rounded-xl border px-3 py-2 bg-white shadow-sm text-left border-slate-200 ${editable ? "cursor-pointer hover:border-brand" : ""}`}
+      <div className={`inline-flex items-center gap-2.5 align-top rounded-2xl border px-3 py-2 bg-white shadow-sm text-left border-slate-200 ${editable ? "cursor-pointer hover:border-brand" : ""}`}
         onClick={editable ? () => onEdit(node.nodeId) : undefined}
         role={editable ? "button" : undefined}>
+        <StaffAvatar userId={node.userId} photo={node.photo} name={node.displayName} size={44} />
+        <div className="min-w-0">
         {editable ? (
           <div className="font-semibold text-slate-800 text-sm whitespace-nowrap">{personName(node)}</div>
         ) : (
@@ -409,6 +412,7 @@ function OrgNode({ node, editable, onEdit }: { node: OrgTreeNode; editable: bool
             <span className="inline-block text-[10px] font-bold px-1.5 py-0.5 rounded-full border bg-slate-100 text-slate-500 border-slate-200"
               title="ขึ้นตรงกับหัวหน้าหลายคน">ขึ้นตรง {node.parentNodeIds.length}</span>
           )}
+        </div>
         </div>
       </div>
       {node.children.length > 0 && (

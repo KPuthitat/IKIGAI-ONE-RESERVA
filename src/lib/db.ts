@@ -6193,6 +6193,7 @@ function runMigrations(db: Database.Database): void {
   // Face-scan opt-in photo URL (path under /uploads/face/<uuid>.jpg
   // when present). Optional — not all branches use face scan.
   userCol("face_photo_url",     "TEXT");
+  userCol("photo_path",         "TEXT");      // staff profile photo (owner 2026-12-17): file under data/staff-photos, shown on the org chart
   // Group-insurance enrolment month (owner 2026-08-02): YYYY-MM the ฿350/month
   // SVC withholding starts from. Chosen by hand because enrolment isn't always on
   // the hire date (the owner waits for a cycle). NULL = not enrolled → no

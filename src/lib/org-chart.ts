@@ -5,6 +5,7 @@
 // See db.ts:org_chart_nodes / org_chart_edges.
 
 import { getDb } from "./db";
+import { photoVersion } from "./staff-photo";
 import { wouldCreateCycle, type OrgPlacementBase } from "./org-chart-tree";
 import { supervisorIdsOf } from "./org-structure";
 
@@ -18,12 +19,12 @@ export function listBranchOrgPlacements(branchId: number): OrgPlacement[] {
   const db = getDb();
   const nodes = db.prepare(`
     SELECT o.id AS nodeId, o.user_id AS userId, u.display_name AS displayName, u.title_prefix AS titlePrefix,
-           u.nickname_th AS nickname, u.job_title AS jobTitle, u.role AS role,
+           u.nickname_th AS nickname, u.job_title AS jobTitle, u.role AS role, u.photo_path AS photoPath,
            o.department AS department, o.sort_order AS sortOrder
       FROM org_chart_nodes o JOIN users u ON u.id = o.user_id
      WHERE o.branch_id = ? AND ${ACTIVE}
      ORDER BY o.sort_order, u.display_name COLLATE NOCASE
-  `).all(branchId) as Array<Omit<OrgPlacement, "parentNodeIds">>;
+  `).all(branchId) as Array<Omit<OrgPlacement, "parentNodeIds" | "photo"> & { photoPath: string | null }>;
   const edges = db.prepare(
     "SELECT node_id AS nodeId, parent_node_id AS parentNodeId FROM org_chart_edges WHERE branch_id = ?"
   ).all(branchId) as Array<{ nodeId: number; parentNodeId: number }>;
@@ -32,7 +33,7 @@ export function listBranchOrgPlacements(branchId: number): OrgPlacement[] {
     if (!parents.has(e.nodeId)) parents.set(e.nodeId, []);
     parents.get(e.nodeId)!.push(e.parentNodeId);
   }
-  return nodes.map((n) => ({ ...n, parentNodeIds: parents.get(n.nodeId) ?? [] }));
+  return nodes.map(({ photoPath, ...n }) => ({ ...n, parentNodeIds: parents.get(n.nodeId) ?? [], photo: photoVersion(photoPath) }));
 }
 
 /** Distinct department labels used on a branch (for suggestions). */

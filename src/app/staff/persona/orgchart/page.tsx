@@ -17,7 +17,7 @@ export default function StaffOrgChartPage({ searchParams }: { searchParams: { br
     const byId = new Map(a.placements.map((p) => [p.nodeId, p]));
     const bosses = mine ? mine.parentNodeIds.map((id) => byId.get(id)).filter((p): p is NonNullable<typeof p> => !!p) : [];
     const reports = mine ? a.placements.filter((p) => p.parentNodeIds.includes(mine.nodeId)) : [];
-    const lite = (p: (typeof a.placements)[number]) => ({ userId: p.userId, displayName: p.displayName, titlePrefix: p.titlePrefix, nickname: p.nickname, jobTitle: p.jobTitle, department: p.department });
+    const lite = (p: (typeof a.placements)[number]) => ({ photo: p.photo ?? null, userId: p.userId, displayName: p.displayName, titlePrefix: p.titlePrefix, nickname: p.nickname, jobTitle: p.jobTitle, department: p.department });
     return {
       branchId: b.id, branchName: b.name,
       placements: a.placements.map((p) => ({ ...lite(p), nodeId: p.nodeId, parentNodeIds: p.parentNodeIds, sortOrder: p.sortOrder, role: p.role })),
