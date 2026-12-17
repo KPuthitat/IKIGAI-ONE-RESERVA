@@ -89,6 +89,14 @@ export function createSurvey(input: SurveyInput, createdBy: number): number {
   })();
 }
 
+/** Edit the details of an existing survey: the description and the closing date (owner 2026-12-17: the survey lacked a way to fill in details afterwards). */
+export function updateSurveyDetails(id: number, d: { description?: string; closesOn?: string | null }): void {
+  if (!getSurvey(id)) throw new SurveyError("not_found");
+  if (d.closesOn && (!/^\d{4}-\d{2}-\d{2}$/.test(d.closesOn) || d.closesOn < bkkToday())) throw new SurveyError("invalid_date");
+  const db = getDb();
+  if (d.description !== undefined) db.prepare("UPDATE surveys SET description = ? WHERE id = ?").run(d.description.trim().slice(0, 1000), id);
+  if (d.closesOn !== undefined) db.prepare("UPDATE surveys SET closes_on = ? WHERE id = ?").run(d.closesOn || null, id);
+}
 export function closeSurvey(id: number): void {
   const r = getDb().prepare("UPDATE surveys SET status = 'closed', closed_at = ? WHERE id = ? AND status = 'open'").run(nowIso(), id);
   if (!r.changes && !getDb().prepare("SELECT 1 FROM surveys WHERE id = ?").get(id)) throw new SurveyError("not_found");

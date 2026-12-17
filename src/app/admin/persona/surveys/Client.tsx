@@ -38,6 +38,7 @@ export default function Client() {
   // the form
   const [title, setTitle] = useState(""); const [desc, setDesc] = useState(""); const [anon, setAnon] = useState(false);
   const [branchId, setBranchId] = useState(""); const [closesOn, setClosesOn] = useState("");
+  const [editId, setEditId] = useState<number | null>(null); const [editDesc, setEditDesc] = useState(""); const [editClose, setEditClose] = useState("");
   const [qs, setQs] = useState<Draft[]>([blank()]); const [sendLine, setSendLine] = useState(true);
 
   const load = useCallback(async () => {
@@ -64,6 +65,13 @@ export default function Client() {
       setMsg({ ok: true, text: `สร้างแบบสำรวจแล้ว พนักงานเห็นที่แถบแจ้งเตือนและเมนูแบบสำรวจ${lineNote(j.line)}` });
       setCreating(false); setTitle(""); setDesc(""); setAnon(false); setBranchId(""); setClosesOn(""); setQs([blank()]); await load();
     } else setMsg({ ok: false, text: j?.message ?? "สร้างไม่สำเร็จ" });
+  }
+  async function saveDetails(id: number) {
+    setBusy(true);
+    const r = await fetch(apiUrl(`/api/admin/persona/surveys/${id}`), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "update_details", description: editDesc, closes_on: editClose || null }) });
+    const j = await r.json().catch(() => ({})); setBusy(false);
+    setMsg(r.ok ? { ok: true, text: "บันทึกรายละเอียดแล้ว กดส่งการ์ดเข้า LINE อีกครั้งหากต้องการแจ้งรายละเอียดใหม่ในกลุ่ม" } : { ok: false, text: j?.message ?? "บันทึกไม่สำเร็จ" });
+    if (r.ok) { setEditId(null); await load(); }
   }
   async function act(id: number, action: "close" | "reopen" | "line_card" | "line_reminder" | "delete" | "make_anonymous") {
     const r = await fetch(apiUrl(`/api/admin/persona/surveys/${id}`), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) });
@@ -147,6 +155,17 @@ export default function Client() {
             </div>
             <div className="flex flex-wrap items-center gap-1.5">{s.anonymous && <span className="pill pill-violet">เป็นความลับ</span>}{s.open ? <span className="pill pill-emerald">เปิดรับคำตอบ</span> : <span className="pill pill-slate">ปิดแล้ว</span>}</div>
           </div>
+          {editId === s.id ? (
+            <div className="space-y-3 rounded-2xl border border-teal-200 bg-teal-50/40 p-4">
+              <div><label className={lbl} htmlFor={`ed-${s.id}`}>รายละเอียด</label><textarea id={`ed-${s.id}`} className={field} rows={5} maxLength={1000} value={editDesc} onChange={(e) => setEditDesc(e.target.value)} placeholder="วัน เวลา สถานที่ ค่าใช้จ่าย การแต่งกาย หรือข้อมูลที่ผู้ตอบควรทราบ" /><p className="mt-1 text-xs text-slate-400">{editDesc.length}/1000 ตัวอักษร พนักงานเห็นรายละเอียดนี้ในหน้าแบบสำรวจและในการ์ด LINE</p></div>
+              <div className="max-w-xs"><label className={lbl} htmlFor={`ec-${s.id}`}>ตอบได้ถึงวันที่ (ไม่บังคับ)</label><input id={`ec-${s.id}`} type="date" className={field} value={editClose} onChange={(e) => setEditClose(e.target.value)} /></div>
+              <div className="flex gap-2"><button type="button" className="btn-primary" disabled={busy} onClick={() => saveDetails(s.id)}>บันทึกรายละเอียด</button><button type="button" className="btn-secondary" onClick={() => setEditId(null)}>ยกเลิก</button></div>
+            </div>
+          ) : s.description ? (
+            <p className="whitespace-pre-line rounded-2xl bg-slate-50 px-4 py-3 text-sm leading-relaxed text-slate-700">{s.description}</p>
+          ) : (
+            <p className="rounded-2xl border border-dashed border-slate-200 px-4 py-3 text-sm text-slate-400">ยังไม่มีรายละเอียด กด “แก้ไขรายละเอียด” เพื่อใส่วัน เวลา สถานที่</p>
+          )}
           <div className="flex items-center gap-3 rounded-2xl bg-slate-50 px-4 py-3">
             <div className="h-3 flex-1 overflow-hidden rounded-full bg-white ring-1 ring-slate-200"><div className="h-full rounded-full bg-teal-500" style={{ width: `${s.audience ? Math.min(100, Math.round((s.responded / s.audience) * 100)) : 0}%` }} /></div>
             <span className="whitespace-nowrap text-sm font-semibold text-slate-700">ตอบแล้ว {s.responded}/{s.audience} คน <span className="text-slate-400">({s.audience ? Math.round((s.responded / s.audience) * 100) : 0}%)</span></span>
@@ -156,6 +175,7 @@ export default function Client() {
             {s.open ? <button type="button" className="btn-sm" onClick={() => act(s.id, "close")}>ปิดรับคำตอบ</button> : <button type="button" className="btn-sm" onClick={() => act(s.id, "reopen")}>เปิดรับอีกครั้ง</button>}
             {s.open && <button type="button" className="btn-sm" onClick={() => act(s.id, "line_card")}>ส่งการ์ดเข้า LINE</button>}
             {s.open && s.responded < s.audience && <button type="button" className="btn-sm" onClick={() => act(s.id, "line_reminder")}>เตือนทาง LINE</button>}
+            <button type="button" className="btn-sm" onClick={() => { setEditId(s.id); setEditDesc(s.description ?? ""); setEditClose(s.closesOn ?? ""); }}>แก้ไขรายละเอียด</button>
             {!s.anonymous && <button type="button" className="btn-sm" onClick={() => { if (window.confirm(`เปลี่ยน “${s.title}” เป็นแบบไม่แสดงชื่อผู้ตอบ?\nหลังเปลี่ยน จะไม่เห็นว่าใครตอบอะไร และไม่เห็นรายชื่อผู้ที่ยังไม่ตอบ\nการ์ดในกลุ่ม LINE จะไม่ระบุชื่อผู้ตอบอีก\nเปลี่ยนกลับเป็นแบบแสดงชื่อไม่ได้`)) act(s.id, "make_anonymous"); }}>ทำให้เป็นความลับ</button>}
             <span className="ml-auto" />
             <button type="button" className="btn-sm is-ghost !text-rose-600" onClick={() => { if (window.confirm(`ลบแบบสำรวจ “${s.title}” ถาวร?\nคำตอบที่มีอยู่ ${s.responded} คน จะหายทั้งหมดและกู้คืนไม่ได้\nการ์ดที่ส่งไปใน LINE แล้วจะยังอยู่ แต่กดตอบไม่ได้`)) act(s.id, "delete"); }}>ลบ</button>
