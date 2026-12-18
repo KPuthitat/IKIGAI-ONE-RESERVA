@@ -52,7 +52,7 @@ export default function ShiftCloseDefaultsToggle({
     {
       key: "service_charge",
       defaultLabel: "เซอร์วิสชาร์จวันนี้",
-      hint: "ยอด SVC ของวันนี้ก่อนหารแบ่ง",
+      hint: "ยอดเซอร์วิสชาร์จ ของวันนี้ก่อนหารแบ่ง",
       in_red_box: initial.service_charge.in_red_box,
       label: initial.service_charge.label ?? "",
       display_order: initial.service_charge.display_order

@@ -1,7 +1,7 @@
 import type { MissingOutStats } from "@/lib/missing-out";
 
-const MON = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
-const monLabel = (ym: string) => `${MON[Number(ym.slice(5, 7)) - 1]} ${String((Number(ym.slice(0, 4)) + 543) % 100).padStart(2, "0")}`;
+const MON = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
+const monLabel = (ym: string) => `${MON[Number(ym.slice(5, 7)) - 1]} ${Number(ym.slice(0, 4)) + 543}`;
 
 // Statistics of forgotten clock-outs (owner 2026-11-09): how often, who, how it was caught, and how
 // fast the warning letter gets acknowledged (clock-in stays blocked until then).

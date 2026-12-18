@@ -81,7 +81,7 @@ export function collectParts(userId: number, companyId: number, yearMonth: strin
   for (const b of batches) {
     const payDate = svcBatchPayDates(b.id).svcPayDate;
     if (payDate.slice(0, 7) !== yearMonth) continue;
-    if (b.status !== "paid" && b.status !== "posted") { if (b.status === "finalized") notes.push(`SVC เดือน ${b.year_month} ปิดยอดแล้วแต่ยังไม่ทำจ่าย — ยังไม่นับ`); continue; }
+    if (b.status !== "paid" && b.status !== "posted") { if (b.status === "finalized") notes.push(`เซอร์วิสชาร์จ เดือน ${b.year_month} ปิดยอดแล้วแต่ยังไม่ทำจ่าย — ยังไม่นับ`); continue; }
     const r = computeBranchSvcPayout(b.branch_id, b.year_month).find((x) => x.userId === userId);
     if (!r || (r.net <= 0 && r.wht <= 0)) continue;
     parts.push({ source: "svc", ref: `${b.year_month}@${b.branch_id}`, payDate, paid: round2(r.net + r.wht + r.groupInsurance), tax: round2(r.wht), sso: 0 });

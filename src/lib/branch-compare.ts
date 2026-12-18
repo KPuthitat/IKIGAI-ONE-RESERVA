@@ -244,7 +244,7 @@ function mondayOf(iso: string): string {
   return d.toISOString().slice(0, 10);
 }
 const addDays = (iso: string, n: number): string => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-const TH_MONTHS = ["", "ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+const TH_MONTHS = ["", "มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
 const thDate = (iso: string) => { const [y, m, d] = iso.split("-").map(Number); return `${d} ${TH_MONTHS[m]} ${y + 543}`; };
 
 export function compareRange(p: ComparePeriodInput, todayIso: string): InsightRange {

@@ -674,7 +674,7 @@ function computeSvcClampedMinutesByDay(
           && !rosteredSomewhere.has(`${userId}:${date}`)) {
         let arr = excludedByUser.get(userId);
         if (!arr) { arr = []; excludedByUser.set(userId, arr); }
-        arr.push({ date, reason: "ลงเวลาวันที่ไม่มีกะในตาราง — ไม่นับ SVC" });
+        arr.push({ date, reason: "ลงเวลาวันที่ไม่มีกะในตาราง — ไม่นับเซอร์วิสชาร์จ" });
         continue;
       }
       const reqUntil = otByUser.get(userId)?.get(date);

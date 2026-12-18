@@ -391,7 +391,7 @@ export default function PayrollMonthlySummaryPage({
               {colSales > 0 ? (
                 <>
                   <div>COL (รวมรายรับ) <b className="text-slate-700">{fmtMoney(colIncome)}</b> ÷ ยอดขายสุทธิทุกสาขา <b className="text-slate-700">{fmtMoney(colSales)}</b></div>
-                  <div>ไม่รวม SVC/เบี้ยประชุม ({fmtMoney(colExSvc)}): <b className="text-slate-700">{colPctExSvc == null ? "—" : `${colPctExSvc.toLocaleString("th-TH", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`}</b></div>
+                  <div>ไม่รวมเซอร์วิสชาร์จ/เบี้ยประชุม ({fmtMoney(colExSvc)}): <b className="text-slate-700">{colPctExSvc == null ? "—" : `${colPctExSvc.toLocaleString("th-TH", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`}</b></div>
                 </>
               ) : <div>ยังไม่มียอดขายของเดือนนี้ในระบบ (SALESA) จึงยังคำนวณ % ไม่ได้</div>}
               <div className="text-[11px] text-slate-400">ยอดขาย = ยอดขายสุทธิ (nett) ทุกสาขา เดือนปฏิทินเดียวกับที่เลือก · COL = ยอดที่จ่ายในเดือนนี้ตามการ์ด “รวมรายรับ”</div>

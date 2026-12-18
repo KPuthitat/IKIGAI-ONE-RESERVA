@@ -6,7 +6,7 @@ import { apiUrl } from "@/lib/url";
 type Change = { id: number; kind: "monthly" | "hourly"; oldAmount: number | null; newAmount: number; effectiveDate: string; reason: string | null; source: "edit" | "manual"; recordedByName: string | null; recordedAt: string; changePct: number | null };
 
 const money = (n: number) => n.toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+const MONTHS = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
 const thDate = (iso: string) => { const [y, m, d] = iso.split("-").map(Number); return `${d} ${MONTHS[m - 1]} ${y + 543}`; };
 
 // ประวัติการปรับเงินเดือน (owner 2026-12-04): previous → current, effective date, reason. Record only — payroll still reads the current value.

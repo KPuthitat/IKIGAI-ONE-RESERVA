@@ -95,7 +95,7 @@ const IMG_DIR = path.join(process.cwd(), "data", "test-policy-images"); fs.rmSyn
   ok("a cancelled notice disappears from the employee's list", P.listForUser(c).every((n) => n.id !== id2) && code(() => P.publish(id2)) === "bad_status");
 
   // LINE text
-  ok("meeting time reads in Thai with the weekday", N.thaiMeetingTime(TH) === "วันพฤหัสบดีที่ 15 ต.ค. 2569 เวลา 14:00 น.");
+  ok("meeting time reads in Thai with the weekday", N.thaiMeetingTime(TH) === "วันพฤหัสบดีที่ 15 ตุลาคม 2569 เวลา 14:00 น.");
   const flex = N.letterFlex({ title: "t", topics: Array.from({ length: 9 }, (_, i) => `หัวข้อ ${i + 1}`), ackDeadline: "2026-10-20", reminder: true, url: "https://x/y" });
   const body = JSON.stringify(flex);
   ok("the LINE card lists at most 6 topics and says how many more, with the deadline", body.includes("และอีก 3 หัวข้อ") && !body.includes("หัวข้อ 7") && body.includes("20/10/2026") && flex.altText.startsWith("เตือน"));

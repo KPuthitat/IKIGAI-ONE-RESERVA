@@ -1718,7 +1718,7 @@ function EditModal({
                 </span>
               </label>
               {/* ไม่รับส่วนแบ่งเซอร์วิสชาร์จ — แยกจาก "ไม่ต้องลงเวลา" (owner 2026-07-21).
-                  ค่าเริ่มต้นทุกคนในสาขารับ SVC; ติ๊กเพื่อตัดออกจากกองกลาง. แสดงทุกประเภทงาน. */}
+                  ค่าเริ่มต้นทุกคนในสาขารับเซอร์วิสชาร์จ; ติ๊กเพื่อตัดออกจากกองกลาง. แสดงทุกประเภทงาน. */}
               <label className="flex items-start gap-2 rounded-lg border border-slate-200 px-3 py-2 cursor-pointer hover:bg-slate-50">
                 <input type="checkbox" className="mt-0.5" checked={noSvc}
                   onChange={(e) => setNoSvc(e.target.checked)} />
