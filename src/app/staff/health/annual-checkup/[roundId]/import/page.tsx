@@ -5,6 +5,7 @@ import { getDb } from "@/lib/db";
 import { getRoundOverview, isAnnualCheckupInvalid } from "@/lib/annual-checkup-db";
 import { requireClinicalUser } from "@/lib/annual-checkup-api";
 import ImportClient from "./ImportClient";
+import XrayBulk from "./XrayBulk";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "นำเข้าผลจากไฟล์แล็บ · NOKHOOK OS PORTAL" };
@@ -19,8 +20,9 @@ export default function LabImportPage({ params }: { params: { roundId: string } 
   return (
     <div className="space-y-4">
       <Link href={`/staff/health/annual-checkup/${roundId}`} className="text-sm text-slate-500 hover:text-brand">← กลับรายชื่อ</Link>
-      <h1 className="text-xl font-bold text-slate-800">นำเข้าผลจากไฟล์แล็บ · {data.round.name}</h1>
+      <h1 className="text-xl font-bold text-slate-800">นำเข้าผลจากไฟล์แล็บและแนบเอกซเรย์ · {data.round.name}</h1>
       <ImportClient roundId={roundId} people={data.subjects.length} coded={coded} />
+      <XrayBulk roundId={roundId} />
     </div>
   );
 }
