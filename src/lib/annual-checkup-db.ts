@@ -797,6 +797,15 @@ export function attachResultFile(actor: AcActor, orderId: number, f: { filePath:
   })());
 }
 
+/** The round's chest X-ray orders with the state of their result (read only; used to match files to people). */
+export function chestXrayOrders(roundId: number): Array<{ id: number; user_id: number | null; external_id: number | null; order_status: string; result_status: string | null; file_path: string | null }> {
+  return getDb().prepare(`
+    SELECT o.id, o.user_id, o.external_id, o.status AS order_status, r.status AS result_status, r.file_path
+      FROM annual_checkup_orders o JOIN annual_checkup_tests t ON t.id = o.test_id
+      LEFT JOIN annual_checkup_results r ON r.order_id = o.id
+     WHERE o.round_id = ? AND t.code = 'CXR'`).all(roundId) as ReturnType<typeof chestXrayOrders>;
+}
+
 /** Where a result's file is, for clinical staff (the route streams it). Audited. */
 export function getResultFileClinical(actor: AcActor, resultId: number): { path: string; mime: string } | null {
   const a = requireRecorder(actor);
