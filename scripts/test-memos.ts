@@ -75,6 +75,17 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("who sees what: the author and the signers see the memo; an unrelated staff user does not; executives see all", M.listMemos(V).length === 3 && M.listMemos(view(e1, "admin")).length >= 2 && M.listMemos(view(staff, "staff")).length === 0 && M.listMemos(view(top, "super_admin")).length === 3);
   ok("audit log has the whole story", M.getMemoDetail(id).events.map((e) => e.action).join(",") === "create,submit,sign,sign,approved,open_pr");
 
+  // memorandum layout: purposes, CC and the printed document
+  const dm = M.createMemo({ ...input([e1, e2]), purposes: ["approve", "info", "other"], purposeOther: "ติดตามผล", ccIds: [staff, e1, staff] }, V);
+  const dd = M.getMemoDetail(dm);
+  ok("purposes and the other-text are kept; the default is approve", dd.purposes.join(",") === "approve,info,other" && dd.purposeOther === "ติดตามผล" && M.getMemoDetail(M.createMemo(input([e1]), V)).purposes.join(",") === "approve");
+  ok("CC keeps people of the system once, never the signers", dd.cc.length === 1 && dd.cc[0].userId === staff);
+  ok("a CC person must be an active account", err(() => M.createMemo({ ...input([e1]), ccIds: [999999] }, V)) === "bad_signer");
+  const D = require("../src/lib/memo-doc") as typeof import("../src/lib/memo-doc");
+  const html = D.memoDocumentHtml(dd, { company: "บริษัททดสอบ" });
+  ok("the document names From (author), To (signers), CC and ticks the purposes", html.includes("จาก / From") && html.includes("ถึง / To") && html.includes(dd.author.name) && dd.signers.every((x) => html.includes(x.name)) && html.includes(dd.cc[0].name) && (html.match(/class="cb on"/g) ?? []).length === 3);
+  ok("the document escapes what people typed", D.memoDocumentHtml({ ...dd, subject: "<script>x</script>" }).includes("&lt;script&gt;") && D.memoDate("2026-12-18 09:00:00") === "18/12/2569");
+
   cleanup();
   if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
   console.log("\nall memo checks passed");

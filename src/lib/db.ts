@@ -4367,6 +4367,15 @@ function runMigrations(db: Database.Database): void {
     addM("from_account_id", "from_account_id INTEGER REFERENCES accounta_cash_accounts(id)"); // funding: SCB …
     addM("to_account_id", "to_account_id INTEGER REFERENCES accounta_cash_accounts(id)");     // … → KBANK
     addM("week_start", "week_start TEXT");
+    // The memorandum layout (owner 2026-12-18): why it is sent (ticked boxes) + the people copied. From = the author, To = the signers (all people in the system).
+    addM("purposes", "purposes TEXT NOT NULL DEFAULT 'approve'");              // comma list of: approve | comment | info | other
+    addM("purpose_other", "purpose_other TEXT NOT NULL DEFAULT ''");
+    db.exec(`CREATE TABLE IF NOT EXISTS memo_cc (
+      memo_id INTEGER NOT NULL REFERENCES memos(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      sort_no INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (memo_id, user_id)
+    )`);
     const pcols = (db.prepare("PRAGMA table_info(purchase_requests)").all() as Array<{ name: string }>).map((c) => c.name);
     if (!pcols.includes("pay_account_id")) db.exec("ALTER TABLE purchase_requests ADD COLUMN pay_account_id INTEGER REFERENCES accounta_cash_accounts(id)");
     // delegated_for (owner 2026-12-05): the supervisor a staff member keyed this PR on behalf of (NULL = keyed by their own right).

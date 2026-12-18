@@ -32,20 +32,24 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export type MemoItemInput = { description: string; qty: number; unit?: string; unit_price: number; inventa_item_id?: number | null };
 export type MemoKind = "purchase" | "funding";
+import { MEMO_PURPOSES, type MemoPurpose } from "./memo-purposes";
+export { MEMO_PURPOSES, type MemoPurpose };
 export type MemoInput = {
+  /** why it is sent; none given = approve */ purposes?: MemoPurpose[]; purposeOther?: string; /** people copied (CC) */ ccIds?: number[];
   kind?: MemoKind; branchId: number; subject: string; body?: string; category: string; neededDate?: string | null; vendorId?: number | null; vendorName?: string;
   vatRate?: number; items: MemoItemInput[]; signerIds: number[];
   payAccountId?: number | null;                                   // purchase: the account the PR will be paid from
   fromAccountId?: number | null; toAccountId?: number | null; weekStart?: string | null; amount?: number;   // funding: SCB → KBANK for one week
 };
-export type MemoSigner = { userId: number; name: string; status: "pending" | "signed" | "rejected"; signedAt: string | null; comment: string; signature: string | null };
+export type MemoPerson = { userId: number; name: string; position: string };
+export type MemoSigner = { userId: number; name: string; position?: string; status: "pending" | "signed" | "rejected"; signedAt: string | null; comment: string; signature: string | null };
 export type MemoRow = {
   id: number; memoNo: string; branchId: number; branchName: string; authorId: number; authorName: string; subject: string; body: string; category: string; neededDate: string | null;
   vendorId: number | null; vendorName: string; vatRate: number; subtotal: number; vatAmount: number; total: number; status: MemoStatus; submittedAt: string | null; approvedAt: string | null;
   prId: number | null; prNo: string | null; createdAt: string; signed: number; signerCount: number;
   kind: MemoKind; payAccountId: number | null; payAccountName: string | null; fromAccountId: number | null; fromAccountName: string | null; toAccountId: number | null; toAccountName: string | null; weekStart: string | null;
 };
-export type MemoDetail = MemoRow & { items: Array<{ lineNo: number; description: string; qty: number; unit: string; unitPrice: number; amount: number; inventaItemId: number | null }>; signers: MemoSigner[]; events: Array<{ at: string; actor: string; action: string; detail: string }> };
+export type MemoDetail = MemoRow & { purposes: MemoPurpose[]; purposeOther: string; cc: MemoPerson[]; author: MemoPerson; items: Array<{ lineNo: number; description: string; qty: number; unit: string; unitPrice: number; amount: number; inventaItemId: number | null }>; signers: MemoSigner[]; events: Array<{ at: string; actor: string; action: string; detail: string }> };
 
 type Db = {
   id: number; memo_no: string; branch_id: number; branch_name: string; author_id: number; author_name: string; subject: string; body: string; category: string; needed_date: string | null;
@@ -94,6 +98,13 @@ export function signerChoices(): Array<{ id: number; name: string; role: string;
       FROM users u WHERE u.status NOT IN ('disabled','resigned','terminated') AND COALESCE(u.is_test_account, 0) = 0 AND (u.role IN ('admin','super_admin') OR COALESCE(u.is_c_level, 0) = 1)
      ORDER BY COALESCE(u.is_c_level, 0) DESC, u.display_name`).all() as Array<{ id: number; display_name: string; title_prefix: string | null; role: string; c: number; sig: number }>;
   return rows.map((r) => ({ id: r.id, name: `${r.title_prefix ?? ""}${r.display_name}`, role: r.role, cLevel: r.c === 1, hasSignature: r.sig === 1 }));
+}
+
+/** Everyone who can be copied on a memo: any active person in the system (owner 2026-12-18). */
+export function ccChoices(): Array<{ id: number; name: string; position: string }> {
+  return (getDb().prepare(`SELECT u.id, u.display_name, u.title_prefix, u.job_title FROM users u
+    WHERE u.status NOT IN ('disabled','resigned','terminated') AND COALESCE(u.is_test_account, 0) = 0 AND u.role IN ('staff','admin','super_admin') ORDER BY u.display_name COLLATE NOCASE`).all() as Array<{ id: number; display_name: string; title_prefix: string | null; job_title: string | null }>)
+    .map((r) => ({ id: r.id, name: `${r.title_prefix ?? ""}${r.display_name}`, position: (r.job_title ?? "").trim() }));
 }
 
 // ── saving ──
@@ -161,6 +172,13 @@ function writeBody(memoId: number, input: MemoInput, authorId: number, kind: Mem
   }
   const sins = db.prepare("INSERT INTO memo_signers (memo_id, user_id, sort_no) VALUES (?,?,?)");
   signerIds.forEach((u, n) => sins.run(memoId, u, n + 1));
+  // purposes + copied people (a person in the system; the author and the signers are already on the memo)
+  const purposes = Array.from(new Set((input.purposes ?? []).filter((p): p is MemoPurpose => ["approve", "comment", "info", "other"].includes(p))));
+  db.prepare("UPDATE memos SET purposes = ?, purpose_other = ? WHERE id = ?").run((purposes.length ? purposes : ["approve"]).join(","), purposes.includes("other") ? String(input.purposeOther ?? "").trim().slice(0, 200) : "", memoId);
+  db.prepare("DELETE FROM memo_cc WHERE memo_id = ?").run(memoId);
+  const ccOk = db.prepare("SELECT 1 FROM users WHERE id = ? AND status NOT IN ('disabled','resigned','terminated') AND COALESCE(is_test_account, 0) = 0");
+  const cins = db.prepare("INSERT OR IGNORE INTO memo_cc (memo_id, user_id, sort_no) VALUES (?,?,?)");
+  Array.from(new Set(input.ccIds ?? [])).filter((u) => u !== authorId && !signerIds.includes(u)).forEach((u, n) => { if (!ccOk.get(u)) throw new MemoError("bad_signer"); cins.run(memoId, u, n + 1); });
 }
 
 export function createMemo(input: MemoInput, viewer: Viewer): number {
@@ -335,5 +353,11 @@ export function getMemoDetail(id: number): MemoDetail {
     .map((r) => ({ userId: r.user_id, name: `${r.title_prefix ?? ""}${r.display_name}`, status: r.status, signedAt: r.signed_at, comment: r.comment, signature: r.signature_png }));
   const events = (db.prepare("SELECT e.created_at, COALESCE(u.display_name, 'ระบบ') AS actor, e.action, e.detail FROM memo_events e LEFT JOIN users u ON u.id = e.actor_id WHERE e.memo_id = ? ORDER BY e.id").all(id) as
     Array<{ created_at: string; actor: string; action: string; detail: string }>).map((r) => ({ at: r.created_at, actor: r.actor, action: r.action, detail: r.detail }));
-  return { ...m, items, signers, events };
+  const person = (uid: number): MemoPerson => {
+    const r = db.prepare("SELECT display_name, title_prefix, job_title FROM users WHERE id = ?").get(uid) as { display_name: string; title_prefix: string | null; job_title: string | null } | undefined;
+    return { userId: uid, name: r ? `${r.title_prefix ?? ""}${r.display_name}` : "", position: (r?.job_title ?? "").trim() };
+  };
+  const cc = (db.prepare("SELECT user_id FROM memo_cc WHERE memo_id = ? ORDER BY sort_no").all(id) as Array<{ user_id: number }>).map((r) => person(r.user_id));
+  const pr = db.prepare("SELECT purposes, purpose_other FROM memos WHERE id = ?").get(id) as { purposes: string; purpose_other: string };
+  return { ...m, purposes: pr.purposes.split(",").filter(Boolean) as MemoPurpose[], purposeOther: pr.purpose_other, cc, author: person(m.authorId), items, signers: signers.map((s) => ({ ...s, position: person(s.userId).position })), events };
 }
