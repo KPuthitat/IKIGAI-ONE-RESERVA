@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { apiUrl } from "@/lib/url";
 import type { MemoDetail, MemoRow, MemoStatus } from "@/lib/memos";
 import SignaturePad from "./SignaturePad";
+import { memoDocumentHtml } from "@/lib/memo-doc";
+import { MEMO_PURPOSES, type MemoPurpose } from "@/lib/memo-purposes";
 import PurchaseFlowChart from "@/app/components/PurchaseFlowChart";
 import TrackLinkButton from "@/app/components/TrackLinkButton";
 import QuoteCompare from "@/app/components/QuoteCompare";
@@ -12,12 +14,13 @@ import type { Flow } from "@/lib/purchase-flow";
 type Choice = { id: number; name: string; role: string; cLevel: boolean; hasSignature: boolean };
 type ListData = {
   me: { userId: number; hasSignature: boolean; isCLevel: boolean; role: string }; memos: MemoRow[]; awaiting: MemoRow[];
-  branches: Array<{ id: number; name: string }>; vendors: Record<number, Array<{ id: number; name: string }>>; categories: Array<{ name: string; kind: string }>; signers: Choice[];
+  branches: Array<{ id: number; name: string }>; vendors: Record<number, Array<{ id: number; name: string }>>; categories: Array<{ name: string; kind: string }>; signers: Choice[]; people: Array<{ id: number; name: string; position: string }>;
   accounts: Array<{ id: number; name: string; last4: string | null; purpose: string | null }>; executiveIds: number[]; topExecIds: number[];
 };
 type FormItem = { description: string; qty: string; unit: string; unit_price: string; inventa_item_id?: number | null; stockHint?: string };
 type LowStock = { itemId: number; name: string; unit: string; onHand: number; safety: number; suggestQty: number; unitCost: number; supplierId: number | null; supplierName: string | null };
 type Form = { id?: number; branch_id: number; subject: string; body: string; category: string; needed_date: string; vendor_id: number | null; vendor_name: string; vat_rate: 0 | 7; items: FormItem[]; signer_ids: number[];
+  purposes: MemoPurpose[]; purpose_other: string; cc_ids: number[];
   kind: "purchase" | "funding"; pay_account_id: number | null; from_account_id: number | null; to_account_id: number | null; week_start: string; amount: string };
 
 const STATUS: Record<MemoStatus, { th: string; cls: string }> = {
@@ -37,7 +40,7 @@ function fromLowStock(f: Form, items: LowStock[]): Form {
 }
 const blank = (branch: number, kind: "purchase" | "funding" = "purchase", accounts: ListData["accounts"] = []): Form => ({ kind, pay_account_id: null, week_start: "", amount: "",
   from_account_id: kind === "funding" ? (accounts.find((a) => a.purpose === "working") ?? accounts[0])?.id ?? null : null, to_account_id: kind === "funding" ? accounts.find((a) => a.purpose === "procurement")?.id ?? null : null,
-  branch_id: branch, subject: "", body: "", category: "", needed_date: "", vendor_id: null, vendor_name: "", vat_rate: 0, items: [{ description: "", qty: "1", unit: "", unit_price: "" }], signer_ids: [] });
+  branch_id: branch, subject: "", body: "", category: "", needed_date: "", vendor_id: null, vendor_name: "", vat_rate: 0, items: [{ description: "", qty: "1", unit: "", unit_price: "" }], signer_ids: [], purposes: ["approve"], purpose_other: "", cc_ids: [] });
 
 async function call(method: string, path: string, body?: unknown): Promise<{ ok: boolean; status: number; j: Record<string, unknown> }> {
   try {
@@ -51,19 +54,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 function printMemo(m: MemoDetail) {
   const w = window.open("", "_blank", "width=900,height=1000");
   if (!w) return;
-  const rows = m.items.map((i) => `<tr><td>${i.lineNo}</td><td>${esc(i.description)}</td><td class="r">${i.qty} ${esc(i.unit)}</td><td class="r">${baht(i.unitPrice)}</td><td class="r">${baht(i.amount)}</td></tr>`).join("");
-  const sig = m.signers.map((s) => `<div class="sig"><div class="img">${s.signature ? `<img src="${s.signature}" alt="">` : ""}</div><div class="n">(${esc(s.name)})</div><div class="d">${s.status === "signed" ? `ลงนามเมื่อ ${esc(when(s.signedAt))}` : s.status === "rejected" ? `ไม่เห็นชอบ: ${esc(s.comment)}` : "ยังไม่ลงนาม"}</div></div>`).join("");
-  w.document.write(`<!doctype html><html lang="th"><head><meta charset="utf-8"><title>${esc(m.memoNo)}</title><style>
-    body{font-family:'LINE Seed Sans TH',system-ui,sans-serif;color:#0f172a;margin:28px;font-size:14px;line-height:1.55} h1{font-size:20px;margin:0 0 4px} .m{color:#475569;font-size:12px}
-    table{width:100%;border-collapse:collapse;margin:10px 0} td,th{border:1px solid #94a3b8;padding:5px 8px;text-align:left} .r{text-align:right} .sigs{display:flex;flex-wrap:wrap;gap:24px;margin-top:28px}
-    .sig{width:200px;text-align:center} .img{height:70px;display:flex;align-items:flex-end;justify-content:center;border-bottom:1px solid #334155} .img img{max-height:66px;max-width:190px} .n{margin-top:4px;font-weight:600} .d{font-size:11px;color:#475569}
-  </style></head><body><h1>บันทึกข้อความ (Memorandum) ${m.kind === "funding" ? "ขอเบิกเงิน" : "ขอซื้อ"}</h1><div class="m">${esc(m.memoNo)} · ${esc(m.branchName)} · ผู้ขอ ${esc(m.authorName)}${m.prNo ? ` · ใบขอซื้อ ${esc(m.prNo)}` : ""}</div>
-    <p><b>เรื่อง</b> ${esc(m.subject)}</p>${m.body ? `<p>${esc(m.body).replace(/\n/g, "<br>")}</p>` : ""}
-    ${m.kind === "funding" ? `<p class="m">โอนจาก ${esc(m.fromAccountName ?? "—")} ไปยัง ${esc(m.toAccountName ?? "—")}${m.weekStart ? ` · สัปดาห์เริ่ม ${esc(m.weekStart)}` : ""}</p><p><b>จำนวนเงินที่ขอเบิก ${baht(m.total)} บาท</b></p>` : `<p class="m">หมวด ${esc(m.category)} · ผู้จำหน่าย ${esc(m.vendorName || "—")} · วันที่ต้องการ ${esc(m.neededDate ?? "—")}${m.payAccountName ? ` · จ่ายจาก ${esc(m.payAccountName)}` : ""}</p>
-    <table><thead><tr><th>#</th><th>รายการ</th><th class="r">จำนวน</th><th class="r">ราคา/หน่วย</th><th class="r">รวม</th></tr></thead><tbody>${rows}
-    <tr><td colspan="4" class="r">รวมก่อนภาษี</td><td class="r">${baht(m.subtotal)}</td></tr>${m.vatRate ? `<tr><td colspan="4" class="r">VAT ${m.vatRate}%</td><td class="r">${baht(m.vatAmount)}</td></tr>` : ""}
-    <tr><td colspan="4" class="r"><b>ยอดรวม</b></td><td class="r"><b>${baht(m.total)}</b></td></tr></tbody></table>`}
-    <div class="sigs">${sig}</div><script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`);
+  w.document.write(memoDocumentHtml(m, { origin: window.location.origin, autoPrint: true }));
   w.document.close();
 }
 
@@ -156,7 +147,7 @@ export default function MemosClient({ openId }: { openId: number | null }) {
         onSave={async (f, send) => {
           setBusy(true); setMsg(null);
           const body = { id: f.id, kind: f.kind, pay_account_id: f.pay_account_id, from_account_id: f.from_account_id, to_account_id: f.to_account_id, week_start: f.week_start || null, amount: f.kind === "funding" ? Number(f.amount) || undefined : undefined, branch_id: f.branch_id, subject: f.subject, body: f.body, category: f.category, needed_date: f.needed_date || null, vendor_id: f.vendor_id, vendor_name: f.vendor_name, vat_rate: f.vat_rate,
-            items: f.items.filter((i) => i.description.trim()).map((i) => ({ description: i.description.trim(), qty: Number(i.qty), unit: i.unit, unit_price: Number(i.unit_price), inventa_item_id: i.inventa_item_id ?? null })), signer_ids: f.signer_ids };
+            items: f.items.filter((i) => i.description.trim()).map((i) => ({ description: i.description.trim(), qty: Number(i.qty), unit: i.unit, unit_price: Number(i.unit_price), inventa_item_id: i.inventa_item_id ?? null })), signer_ids: f.signer_ids, purposes: f.purposes, purpose_other: f.purposes.includes("other") ? f.purpose_other : "", cc_ids: f.cc_ids };
           const r = await call("POST", "/api/admin/memos", { action: "save", memo: body });
           if (!r.ok) { setBusy(false); setMsg({ ok: false, text: (r.j.message as string) ?? "บันทึกไม่สำเร็จ" }); return; }
           const id = r.j.id as number;
@@ -165,7 +156,7 @@ export default function MemosClient({ openId }: { openId: number | null }) {
         }} />}
 
       {detail && !form && <MemoView m={detail} flow={flow} onChanged={() => { load(); open(detail.id); }} data={data} busy={busy} act={act} onEdit={() => setForm({ id: detail.id, branch_id: detail.branchId, subject: detail.subject, body: detail.body, category: detail.category, needed_date: detail.neededDate ?? "", vendor_id: detail.vendorId, vendor_name: detail.vendorName,
-        vat_rate: detail.vatRate === 7 ? 7 : 0, items: detail.items.map((i) => ({ description: i.description, qty: String(i.qty), unit: i.unit, unit_price: String(i.unitPrice), inventa_item_id: i.inventaItemId ?? null })), signer_ids: detail.signers.map((s) => s.userId),
+        vat_rate: detail.vatRate === 7 ? 7 : 0, items: detail.items.map((i) => ({ description: i.description, qty: String(i.qty), unit: i.unit, unit_price: String(i.unitPrice), inventa_item_id: i.inventaItemId ?? null })), signer_ids: detail.signers.map((s) => s.userId), purposes: detail.purposes, purpose_other: detail.purposeOther, cc_ids: detail.cc.map((c) => c.userId),
           kind: detail.kind, pay_account_id: detail.payAccountId, from_account_id: detail.fromAccountId, to_account_id: detail.toAccountId, week_start: detail.weekStart ?? "", amount: detail.kind === "funding" ? String(detail.total) : "" })}
         onNeedSignature={() => setPad(true)} onClose={() => setDetail(null)} />}
 
@@ -219,6 +210,13 @@ function MemoView({ m, flow, onChanged, data, busy, act, onEdit, onNeedSignature
           </tbody>
         </table>
       </div></>}
+
+      <details className="rounded-2xl border border-slate-200">
+        <summary className="cursor-pointer select-none px-4 py-3 min-h-[44px] text-sm font-semibold text-slate-800">ดูตัวอย่างเอกสารบันทึกข้อความ</summary>
+        <div className="overflow-x-auto border-t border-slate-100 bg-slate-100 p-3">
+          <iframe title="ตัวอย่างบันทึกข้อความ" className="mx-auto block h-[1100px] w-[210mm] max-w-none rounded-lg bg-white shadow" srcDoc={memoDocumentHtml(m, { origin: typeof window !== "undefined" ? window.location.origin : "" })} />
+        </div>
+      </details>
 
       <div>
         <div className="font-semibold text-slate-800 text-sm mb-2">ผู้ลงนาม ({m.signed}/{m.signerCount})</div>
@@ -338,6 +336,21 @@ function MemoForm({ form, data, busy, onChange, onSave, onCancel }: { form: Form
       </div>}
 
       <div className="space-y-2">
+        <div className="text-sm font-semibold text-slate-800">เหตุผลที่ส่งบันทึกข้อความ</div>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {MEMO_PURPOSES.map((p) => (
+            <label key={p.key} className={`flex min-h-[48px] cursor-pointer items-center gap-3 rounded-xl border px-3 py-2 ${form.purposes.includes(p.key) ? "border-brand bg-brand/5" : "border-slate-200"}`}>
+              <input type="checkbox" checked={form.purposes.includes(p.key)} onChange={() => set("purposes", form.purposes.includes(p.key) ? form.purposes.filter((x) => x !== p.key) : [...form.purposes, p.key])} />
+              <span className="text-sm">{p.th}</span>
+            </label>
+          ))}
+        </div>
+        {form.purposes.includes("other") && <input className="input w-full" maxLength={200} value={form.purpose_other} onChange={(e) => set("purpose_other", e.target.value)} placeholder="ระบุเรื่องที่ให้ดำเนินการ" />}
+      </div>
+
+      <CcPicker people={data.people ?? []} exclude={form.signer_ids} value={form.cc_ids} onChange={(ids) => set("cc_ids", ids)} />
+
+      <div className="space-y-2">
         <div className="text-sm font-semibold text-slate-800">ผู้ที่ต้องลงนาม (เลือกได้หลายคน — ลงนามครบทุกคนจึงอนุมัติบันทึกข้อความ)</div>
         {funding && <p className="text-xs text-violet-800">การเบิกเงินต้องเลือกผู้ลงนามให้ครบตามอำนาจอนุมัติของบัญชีต้นทางและยอดนี้ — ผู้บริหารมีป้ายกำกับ</p>}
         <ul className="grid gap-2 sm:grid-cols-2">
@@ -356,5 +369,19 @@ function MemoForm({ form, data, busy, onChange, onSave, onCancel }: { form: Form
         <button type="button" className="btn-primary min-h-[44px] px-5" disabled={busy || !valid} onClick={() => onSave(form, true)}>บันทึกและส่งขอลงนาม</button>
       </div>
     </section>
+  );
+}
+
+function CcPicker({ people, exclude, value, onChange }: { people: Array<{ id: number; name: string; position: string }>; exclude: number[]; value: number[]; onChange: (ids: number[]) => void }) {
+  const [q, setQ] = useState("");
+  const chosen = people.filter((p) => value.includes(p.id));
+  const hits = q.trim() ? people.filter((p) => !value.includes(p.id) && !exclude.includes(p.id) && `${p.name} ${p.position}`.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 8) : [];
+  return (
+    <div className="space-y-2">
+      <div className="text-sm font-semibold text-slate-800">สำเนาถึง (CC) <span className="font-normal text-slate-500">· เลือกจากรายชื่อพนักงานในระบบ ไม่บังคับ</span></div>
+      {chosen.length > 0 && <div className="flex flex-wrap gap-1.5">{chosen.map((p) => <button key={p.id} type="button" className="pill pill-slate min-h-[32px]" onClick={() => onChange(value.filter((x) => x !== p.id))} aria-label={`เอา ${p.name} ออก`}>{p.name}{p.position ? ` (${p.position})` : ""} ×</button>)}</div>}
+      <input className="input w-full" value={q} onChange={(e) => setQ(e.target.value)} placeholder="พิมพ์ชื่อหรือตำแหน่งเพื่อค้นหา" />
+      {hits.length > 0 && <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">{hits.map((p) => <li key={p.id}><button type="button" className="flex min-h-[44px] w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50" onClick={() => { onChange([...value, p.id]); setQ(""); }}><span>{p.name}</span><span className="text-xs text-slate-400">{p.position}</span></button></li>)}</ul>}
+    </div>
   );
 }
