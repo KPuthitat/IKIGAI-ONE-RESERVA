@@ -118,7 +118,7 @@ export function generateSvcSummaryPdf(d: SvcPdfData): Promise<Buffer> {
       const bNumW = 120;
       const bCols: Array<{ label: string } & Col> = [
         { key: "name", label: "สาขา", w: contentW - 4 * bNumW, align: "left" },
-        { key: "collected", label: "SVC เก็บได้", w: bNumW, align: "right" },
+        { key: "collected", label: "เซอร์วิสชาร์จ เก็บได้", w: bNumW, align: "right" },
         { key: "staff", label: "ส่วนพนักงาน", w: bNumW, align: "right" },
         { key: "net", label: "จ่ายสุทธิ", w: bNumW, align: "right" },
         { key: "hc", label: "จำนวนคน", w: bNumW, align: "right" }

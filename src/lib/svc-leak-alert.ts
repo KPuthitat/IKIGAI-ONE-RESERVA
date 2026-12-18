@@ -27,7 +27,7 @@ export function alertSummary(branchId: number, today: string): AlertSummary {
   return { total: parts.reduce((s, p) => s + p.unrostered + p.missing + p.noRoster + p.nextNoRoster, 0), parts };
 }
 
-const THAI_MONTH = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+const THAI_MONTH = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
 const dm = (d: string) => `${Number(d.slice(8, 10))} ${THAI_MONTH[Number(d.slice(5, 7)) - 1]}`;
 const monthTh = (ym: string) => `${THAI_MONTH[Number(ym.slice(5, 7)) - 1]} ${Number(ym.slice(0, 4)) + 543}`;
 
@@ -63,7 +63,7 @@ export function svcLeakAlertFlex(args: { branchName: string; today: string; summ
       header: { type: "box", layout: "vertical", paddingAll: "16px", backgroundColor: color, contents: [
         { type: "text", text: "ตรวจตกหล่น Service Charge", size: "xs", color: "#c9b27a", weight: "bold" },
         { type: "text", text: args.branchName, size: "lg", color: "#ffffff", weight: "bold", margin: "xs", wrap: true },
-        { type: "text", text: `ประจำวันที่ ${args.today} · คนเหล่านี้กำลังจะเสียสิทธิ์ SVC ถ้าไม่แก้`, size: "xxs", color: "#c9b27a", margin: "xs", wrap: true } ] },
+        { type: "text", text: `ประจำวันที่ ${args.today} · คนเหล่านี้กำลังจะเสียสิทธิ์เซอร์วิสชาร์จ ถ้าไม่แก้`, size: "xxs", color: "#c9b27a", margin: "xs", wrap: true } ] },
       body: { type: "box", layout: "vertical", spacing: "none", paddingAll: "16px", contents: body },
       footer: { type: "box", layout: "vertical", spacing: "sm", paddingAll: "16px", contents: [
         { type: "button", style: "primary", color, height: "sm", action: { type: "uri", label: "เปิดหน้าตรวจตกหล่น", uri: `${PUBLIC_BASE}/admin/persona/service-charge/check?month=${month}` } } ] }

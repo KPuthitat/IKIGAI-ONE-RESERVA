@@ -232,11 +232,11 @@ export const FAQ_ENTRIES: FaqEntry[] = [
       "A) ผู้ปิดกะกรอกในแบบฟอร์ม shift_close ทุกวัน — ที่ /staff/persona/shift/close มีช่อง 'ยอดเซอร์วิสชาร์จวันนี้'\n\n" +
       "B) แอดมินกรอกย้อนหลังที่ /admin/persona/service-charge — แก้ไขได้ ทุกการแก้จะถูก log ว่าใครแก้เมื่อไหร่\n\n" +
       "ระบบแบ่งให้พนักงาน 60% (หารตามชั่วโมงทำงาน) เข้าบริษัท 40% อัตโนมัติ\n" +
-      "ถ้าพนักงานสายเกิน 20% ของเวลาที่มอบหมายในเดือนนั้น = ตัดสิทธิ์ SVC ทั้งเดือน",
+      "ถ้าพนักงานสายเกิน 20% ของเวลาที่มอบหมายในเดือนนั้น = ตัดสิทธิ์เซอร์วิสชาร์จ ทั้งเดือน",
     answer_en:
       "Two ways: (A) closing-shift staff fills it on the shift_close form, or (B) admin enters/edits at /admin/persona/service-charge. System splits 60/40 to staff/company; staff late >20% monthly forfeits their share.",
     keywords: ["เซอร์วิสชาร์จ", "svc", "service charge", "ทิป", "tip", "กองกลาง"],
-    link: { href: "/admin/persona/service-charge", label_th: "ไปหน้า SVC", label_en: "Go to SVC" }
+    link: { href: "/admin/persona/service-charge", label_th: "ไปหน้าเซอร์วิสชาร์จ", label_en: "Go to SVC" }
   },
   {
     id: "branch-settings-gps",

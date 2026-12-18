@@ -19,7 +19,7 @@ export const SVC_LINK_ERROR_TH: Record<SvcLinkError["code"], string> = {
   forbidden: "เฉพาะผู้ดูแลระบบของบริษัทปลายทางเท่านั้นที่ตั้งค่านี้ได้", invalid: "ข้อมูลไม่ถูกต้อง", not_found: "ไม่พบรายการ",
   same_company: "สาขาต้นทางและปลายทางต้องเป็นคนละบริษัท", not_member: "พนักงานไม่ได้เป็นสมาชิกของสาขาต้นทาง",
   overlap: "พนักงานคนนี้มีการตั้งค่าที่ซ้อนช่วงวันที่นี้อยู่แล้ว", month_closed: "เดือนนี้ปิดยอดแล้ว แก้ไม่ได้ (มีผลเฉพาะเดือนที่ยังเปิดอยู่)",
-  too_early: "ตั้งค่าย้อนไปก่อนเดือนที่ระบบเริ่มคำนวณ SVC ไม่ได้"
+  too_early: "ตั้งค่าย้อนไปก่อนเดือนที่ระบบเริ่มคำนวณเซอร์วิสชาร์จ ไม่ได้"
 };
 
 export type SvcLink = {
@@ -197,7 +197,7 @@ export function crossBranchShiftWarning(userId: number, date: string, activeBran
   const linked = link && (link.targetBranchId === activeBranchId || link.sourceBranchId === activeBranchId);
   if (!linked) return "พนักงานคนนี้มีกะที่สาขาอื่นในวันเดียวกันแล้ว — ตรวจสอบว่าเวลาไม่ซ้อนกัน";
   const o = rows.find((r) => r.bid === link.sourceBranchId || r.bid === link.targetBranchId) ?? rows[0];
-  return `พนักงานคนนี้มีกะที่ ${o.bname} ในวันเดียวกัน (${o.st ?? "?"}–${o.et ?? "?"}) และชั่วโมงที่นั่นถูกนับกอง SVC ร่วมกัน — ตรวจสอบว่าเวลาไม่ซ้อนกัน`;
+  return `พนักงานคนนี้มีกะที่ ${o.bname} ในวันเดียวกัน (${o.st ?? "?"}–${o.et ?? "?"}) และชั่วโมงที่นั่นถูกนับกองเซอร์วิสชาร์จ ร่วมกัน — ตรวจสอบว่าเวลาไม่ซ้อนกัน`;
 }
 
 /** Read-only status for the SOURCE branch's admins: which of their people currently count at another company's SVC pool. */

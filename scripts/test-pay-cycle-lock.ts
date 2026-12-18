@@ -49,7 +49,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   const realNow = Date.now;
   Date.now = () => new Date("2027-03-20T10:00:00+07:00").getTime();
   const r = O.fileOtRequest(db, { userId: pt, branchId: br, kind: "after", workDate: "2027-03-10", until: "21:00", reason: "ลืมกดขอ ทำจริง" });
-  ok("a past-cycle OT request is refused as pay_cycle_closed with the pay date in the message", !r.ok && r.error === "pay_cycle_closed" && /เกินรอบจ่าย/.test(r.message ?? "") && /15 มี.ค. 2570/.test(r.message ?? ""));
+  ok("a past-cycle OT request is refused as pay_cycle_closed with the pay date in the message", !r.ok && r.error === "pay_cycle_closed" && /เกินรอบจ่าย/.test(r.message ?? "") && /15 มีนาคม 2570/.test(r.message ?? ""));
   const rb = O.fileOtRequest(db, { userId: pt, branchId: br, kind: "break", workDate: "2027-03-10", reason: "ลืมกดขอ ทำจริง" });
   ok("a past-cycle break request is refused too", !rb.ok && rb.error === "pay_cycle_closed");
   Date.now = realNow;

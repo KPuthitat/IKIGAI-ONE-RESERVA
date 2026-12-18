@@ -13,7 +13,7 @@ export type PayCycleCheck = { closed: boolean; payDate: string; periodStart: str
 const DAY = 86400_000;
 const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
 const utc = (d: string) => new Date(`${d}T00:00:00Z`).getTime();
-const TH_MON = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+const TH_MON = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
 export const thDate = (d: string): string => { const [y, m, day] = d.split("-").map(Number); return `${day} ${TH_MON[m - 1]} ${y + 543}`; };
 
 export function payCycleClosedMessage(c: Pick<PayCycleCheck, "payDate">): string {
