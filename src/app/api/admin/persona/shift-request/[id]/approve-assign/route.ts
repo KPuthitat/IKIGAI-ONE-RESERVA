@@ -1,3 +1,4 @@
+import { markPendingEdit } from "@/lib/roster-lock";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
@@ -96,8 +97,10 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   decideShiftRequest(user.id, id, "approved", parsed.data.note?.trim() || null);
   logPersonaAction(user.id, "shift_request.approve_assign", id);
   recordPublish(branchId, reqRow.work_date.slice(0, 7), "edit", user.id, null);
+  markPendingEdit(branchId, reqRow.work_date.slice(0, 7));
   if (reqRow.kind === "swap" && reqRow.off_date && reqRow.off_date.slice(0, 7) !== reqRow.work_date.slice(0, 7)) {
     recordPublish(branchId, reqRow.off_date.slice(0, 7), "edit", user.id, null);
+    markPendingEdit(branchId, reqRow.off_date.slice(0, 7));
   }
 
   return NextResponse.json({ ok: true });

@@ -22,6 +22,7 @@
 
 import { getDb, type Branch } from "./db";
 import { nameWithPrefix } from "./name";
+import { rosterAnnounceItems } from "./roster-lock";
 import { listDraftExpensesForBranch, listUnpaidExpensesForBranch } from "./accounta-db";
 
 const PUBLIC_BASE = (process.env.PUBLIC_BASE_URL ?? "https://ikigaimedihealth.com").replace(/\/$/, "");
@@ -57,6 +58,7 @@ export type PendingDigest = {
   ot: PendingDigestItem[];
   accountaDraft: PendingDigestItem[];   // scanned ACCOUNTA bills awaiting review
   accountaUnpaid: PendingDigestItem[];  // confirmed bills still unpaid (ค้างชำระ)
+  roster: PendingDigestItem[];          // roster months waiting to be announced / re-announced (owner 2026-12-19)
 };
 
 /** Collect the still-pending shift-change + leave requests for a
@@ -128,7 +130,10 @@ export function buildPendingDigest(branchId: number): PendingDigest {
     return ` · ครบกำหนด ${due}`;
   };
 
+  const rosterRows = rosterAnnounceItems(branchId, today);
+
   return {
+    roster: rosterRows,
     shiftChange: shiftRows.map((r) => ({
       name: nameWithPrefix(r.title_prefix, r.display_name),
       detail: r.kind === "swap"
@@ -175,7 +180,7 @@ export function buildPendingDigest(branchId: number): PendingDigest {
  *  uses this to decide whether to actually push (an empty digest is
  *  pointless), while still stamping the dedupe date either way. */
 export function hasPendingItems(d: PendingDigest): boolean {
-  return d.shiftChange.length > 0 || d.leave.length > 0 || d.ot.length > 0 || d.accountaDraft.length > 0 || d.accountaUnpaid.length > 0;
+  return d.shiftChange.length > 0 || d.leave.length > 0 || d.ot.length > 0 || d.accountaDraft.length > 0 || d.accountaUnpaid.length > 0 || d.roster.length > 0;
 }
 
 /** Build the LINE Flex card. Navy header + two name-bulleted sections
@@ -190,7 +195,7 @@ export function pendingDigestFlex(args: {
   headerColor?: string | null;
 }): { type: "flex"; altText: string; contents: Record<string, unknown> } {
   const headerColor = args.headerColor || "#1a2b50";
-  const total = args.digest.shiftChange.length + args.digest.leave.length + args.digest.ot.length + args.digest.accountaDraft.length + args.digest.accountaUnpaid.length;
+  const total = args.digest.shiftChange.length + args.digest.leave.length + args.digest.ot.length + args.digest.accountaDraft.length + args.digest.accountaUnpaid.length + args.digest.roster.length;
   const altText =
     `สรุปคำขอค้าง ${total} รายการ · ${args.branchName}`;
 
@@ -248,6 +253,7 @@ export function pendingDigestFlex(args: {
   // A card is about ONE branch: /go signs in if needed, switches to that branch, then opens the page.
   const link = (path: string) => (args.branchId ? `${PUBLIC_BASE}/go?branch=${args.branchId}&to=${encodeURIComponent(path)}` : `${PUBLIC_BASE}${path}`);
   const menuFor = [
+    { items: args.digest.roster, label: "ประกาศตารางเวร", path: "/admin/persona/roster" },
     { items: args.digest.shiftChange, label: "ตอบรับคำขอเปลี่ยนเวลางาน", path: "/admin/persona/shift-requests" },
     { items: args.digest.leave, label: "ตอบรับคำขอลางาน", path: "/admin/persona/leave" },
     { items: args.digest.ot, label: "ตอบรับคำขอ OT (ล่วงเวลา)", path: "/admin/persona/ot-approvals" },
@@ -284,6 +290,8 @@ export function pendingDigestFlex(args: {
       body: {
         type: "box", layout: "vertical", spacing: "none", paddingAll: "16px",
         contents: [
+          ...section("ตารางเวรรอประกาศ", args.digest.roster),
+          { type: "separator", margin: "lg", color: "#eeeeee" },
           ...section("คำขอเปลี่ยนเวลางาน", args.digest.shiftChange),
           { type: "separator", margin: "lg", color: "#eeeeee" },
           ...section("คำขอลางานรออนุมัติ", args.digest.leave),

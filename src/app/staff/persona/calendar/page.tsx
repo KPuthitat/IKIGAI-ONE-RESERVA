@@ -8,6 +8,7 @@
 // The page is read-only — staff can't move assignments around, only
 // the supervisor edits the master roster.
 
+import { isPublished } from "@/lib/roster-lock";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { requireStaffOrAdmin } from "@/lib/auth";
@@ -65,6 +66,7 @@ export default function StaffCalendarPage({
 
   const assignments = listAssignmentsForUserMonth(user.id, branch.id, month);
   const lastPublish = getLastPublish(branch.id, month);
+  const monthPublished = isPublished(branch.id, month);
 
   // For the calendar grid view we also fetch every assignment in the
   // branch so a staff can see who they're sharing the day with —
@@ -146,7 +148,7 @@ export default function StaffCalendarPage({
         </p>
       </div>
 
-      {lastPublish ? (
+      {lastPublish && monthPublished ? (
         <div className="card bg-emerald-50 border-emerald-200 text-sm text-emerald-800">
           ✓ {t(lang, lastPublish.kind === "publish"
             ? "staff.persona.calendar.publishedAt"

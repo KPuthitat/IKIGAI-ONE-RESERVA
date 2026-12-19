@@ -7,6 +7,7 @@
 // approved/rejected/cancelled) without the leave system's escalation
 // cron — the request shows in the admin review list until actioned.
 
+import { markPendingEdit } from "./roster-lock";
 import { getDb } from "./db";
 import { sendLinePush } from "./line";
 import { getPlatformChannel, isChannelReady } from "./messaging-channels";
@@ -263,6 +264,7 @@ export function recordExtraShiftOnBehalf(a: {
     }
   })();
   recordPublish(a.branchId, a.workDate.slice(0, 7), "edit", a.adminId, null);
+  markPendingEdit(a.branchId, a.workDate.slice(0, 7));   // an approved request changes a published month: it waits for the edit announcement
   const recomputed: number[] = [];
   for (const p of db.prepare(
     "SELECT id FROM payroll_periods WHERE status = 'draft' AND period_start <= ? AND period_end >= ?"
@@ -298,6 +300,7 @@ export function rosterFromApprovedRequest(a: { branchId: number; adminId: number
   if (occupiedPositionIdsOnDate(a.branchId, r.work_date).includes(positionId)) return { ok: false, error: "slot_taken" };
   upsertAssignment({ branchId: a.branchId, date: r.work_date, positionId, userId: r.user_id, shiftCodeId, actingUserId: a.adminId });
   recordPublish(a.branchId, r.work_date.slice(0, 7), "edit", a.adminId, null);
+  markPendingEdit(a.branchId, r.work_date.slice(0, 7));
   const recomputed: number[] = [];
   for (const p of db.prepare("SELECT id FROM payroll_periods WHERE status = 'draft' AND period_start <= ? AND period_end >= ?").all(r.work_date, r.work_date) as Array<{ id: number }>) {
     try { recomputeLine(db, p.id, r.user_id); recomputed.push(p.id); } catch { /* no line for this person in that period / not draft — skip */ }

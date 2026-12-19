@@ -13,6 +13,7 @@
 // The grid is rendered entirely server-side; the client component is
 // only for the assign modal + publish button.
 
+import { getMonthState } from "@/lib/roster-lock";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { requireAdmin } from "@/lib/auth";
@@ -77,6 +78,7 @@ export default function AdminRosterPage({
   const positions = listPositions(branch.id);
   const assignments = listAssignmentsForMonth(branch.id, month);
   const lastPublish = getLastPublish(branch.id, month);
+  const monthState = getMonthState(branch.id, month);
   // Approved-leave overlay → "${userId}:${date}" -> leave type. Lets the grid
   // grey out on-leave staff so the admin sees the slot needs a substitute.
   const leaveMap: Record<string, string> = {};
@@ -298,6 +300,9 @@ export default function AdminRosterPage({
             }))}
             leaveMap={leaveMap}
             holidayMap={holidayMap}
+            monthStatus={monthState.status}
+            pendingEdit={monthState.pending_edit}
+            unlockReason={monthState.unlock_reason}
           />
         )
       )}

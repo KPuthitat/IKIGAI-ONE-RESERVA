@@ -12,7 +12,7 @@ ok("other hosts, protocol-relative, backslash, traversal and non-app paths are r
 
 console.log("digest buttons");
 const item = { name: "นาย ก", detail: "x", ref: null };
-const digest: PendingDigest = { shiftChange: [], leave: [item], ot: [item], accountaDraft: [], accountaUnpaid: [item] };
+const digest: PendingDigest = { shiftChange: [], leave: [item], ot: [item], accountaDraft: [], roster: [], accountaUnpaid: [item] };
 const flex = pendingDigestFlex({ branchName: "AT HOME CLINIC", branchId: 3, reportDate: "2026-12-04", digest });
 const buttons = ((flex.contents as { footer: { contents: Array<{ action: { uri: string; label: string } }> } }).footer.contents).map((b) => b.action);
 ok("one button per pending type (leave, OT, unpaid bills)", buttons.length === 3);

@@ -1,3 +1,4 @@
+import { unpublishedWithAssignments } from "@/lib/roster-lock";
 import { missingOutClockInGate } from "@/lib/missing-out";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -362,6 +363,12 @@ export async function POST(req: Request) {
         { error: "no_shift_today", supervisorName: sup?.name ?? null },
         { status: 403 }
       );
+    }
+
+    // Roster not announced yet (owner 2026-12-19): a month's roster must be published before anyone clocks in on it.
+    // An approved shift request still opens its own day (that approval is the announcement for that person).
+    if (!approvedToday && unpublishedWithAssignments(clockBranchId, todayBkk.slice(0, 7))) {
+      return NextResponse.json({ error: "roster_not_published" }, { status: 403 });
     }
 
     // ── Late clock-IN guard (owner 2026-12-04, 0-minute grace) ──────────

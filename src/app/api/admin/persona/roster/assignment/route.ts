@@ -8,6 +8,15 @@ import {
   deleteAssignment,
   recordPublish
 } from "@/lib/roster";
+import { editBlocked, markPendingEdit, removalBlocked, ROSTER_LOCK_MESSAGES } from "@/lib/roster-lock";
+
+type Prev = { user_id: number; kind: string };
+function previousAt(branchId: number, date: string, positionId: number): Prev | undefined {
+  return getDb().prepare(`
+    SELECT ra.user_id, sc.kind FROM roster_assignments ra JOIN shift_codes sc ON sc.id = ra.shift_code_id
+    WHERE ra.branch_id = ? AND ra.assignment_date = ? AND ra.position_id = ?
+  `).get(branchId, date, positionId) as Prev | undefined;
+}
 
 // Roster assignment endpoints.
 //   POST   = upsert one (date, position) → (user, shift_code) cell
@@ -61,6 +70,20 @@ export async function POST(req: Request) {
   ).get(user.activeBranchId, d.date, d.user_id, d.position_id) as { position_id: number } | undefined;
   if (clash) return NextResponse.json({ error: "user_already_assigned_today" }, { status: 409 });
 
+  // Lock + leave policy (owner 2026-12-19): a published month is locked until unlocked with PIN + reason, and
+  // nobody is taken off a work day without an approved leave (leave must be filed properly).
+  const ymNew = d.date.slice(0, 7);
+  const locked = editBlocked(user.activeBranchId, ymNew);
+  if (locked) return NextResponse.json({ error: locked, message: ROSTER_LOCK_MESSAGES[locked] }, { status: 423 });
+  const prev = previousAt(user.activeBranchId, d.date, d.position_id);
+  if (prev && prev.kind === "work") {
+    const nowKind = (db.prepare("SELECT kind FROM shift_codes WHERE id = ?").get(d.shift_code_id) as { kind: string }).kind;
+    if (prev.user_id !== d.user_id || nowKind !== "work") {
+      const rb = removalBlocked(user.activeBranchId, prev.user_id, d.date);
+      if (rb) return NextResponse.json({ error: rb, message: ROSTER_LOCK_MESSAGES[rb] }, { status: 409 });
+    }
+  }
+
   const r = upsertAssignment({
     branchId: user.activeBranchId,
     date: d.date,
@@ -74,6 +97,7 @@ export async function POST(req: Request) {
   // We don't fire LINE here — that's done via the dedicated /publish
   // endpoint to avoid notification spam during a long editing session.
   recordPublish(user.activeBranchId, ym, "edit", user.id, null);
+  markPendingEdit(user.activeBranchId, ym);
   logPersonaAction(
     user.id,
     r.created ? "roster.assignment.create" : "roster.assignment.update",
@@ -91,6 +115,14 @@ export async function DELETE(req: Request) {
   const parsed = DeleteBody.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) return NextResponse.json({ error: "invalid_body", detail: parsed.error.flatten() }, { status: 400 });
   const d = parsed.data;
+  const ymDel = d.date.slice(0, 7);
+  const lockedDel = editBlocked(user.activeBranchId, ymDel);
+  if (lockedDel) return NextResponse.json({ error: lockedDel, message: ROSTER_LOCK_MESSAGES[lockedDel] }, { status: 423 });
+  const prevDel = previousAt(user.activeBranchId, d.date, d.position_id);
+  if (prevDel && prevDel.kind === "work") {
+    const rb = removalBlocked(user.activeBranchId, prevDel.user_id, d.date);
+    if (rb) return NextResponse.json({ error: rb, message: ROSTER_LOCK_MESSAGES[rb] }, { status: 409 });
+  }
   const removed = deleteAssignment({
     branchId: user.activeBranchId,
     date: d.date,
@@ -98,6 +130,7 @@ export async function DELETE(req: Request) {
   });
   const ym = d.date.slice(0, 7);
   recordPublish(user.activeBranchId, ym, "edit", user.id, null);
+  markPendingEdit(user.activeBranchId, ym);
   logPersonaAction(user.id, "roster.assignment.delete", d.position_id);
   return NextResponse.json({ ok: true, removed });
 }
