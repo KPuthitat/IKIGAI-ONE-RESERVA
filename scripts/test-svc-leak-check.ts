@@ -49,6 +49,13 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("a person elsewhere on the roster that day (branch transfer) is not a leak", (() => { roster(d, "2026-11-10"); db.prepare("INSERT INTO user_branches (user_id, branch_id) VALUES (?,?)").run(d, nama); const wn = Number(db.prepare("INSERT INTO shift_codes (branch_id, code, name, start_time, end_time, kind) VALUES (?, 'M', 'เช้า', '09:00', '18:00', 'work')").run(nama).lastInsertRowid); const pn = Number(db.prepare("INSERT INTO roster_positions (branch_id, title) VALUES (?, 'x')").run(nama).lastInsertRowid); db.prepare("INSERT INTO roster_assignments (branch_id, position_id, user_id, assignment_date, shift_code_id) VALUES (?,?,?,?,?)").run(nama, pn, d, "2026-11-12", wn); clock(d, "2026-11-12", "09:00", "18:00"); return !L.svcLeakCheck(hypo, YM, "2026-11-30").unrostered.some((u) => u.userId === d); })());
   ok("another branch's clock-ins are not mixed in", L.svcLeakCheck(nama, YM, "2026-11-30").unrostered.length === 0);
 
+  ok("no certification filed → cert is null, nothing nearby", L.svcLeakCheck(hypo, YM, "2026-11-30").missingPunch.find((u) => u.userId === c)?.cert === null);
+  db.prepare("INSERT INTO time_certifications (requested_by, reason, proposed_ts, original_ts, status, created_at, kind, entry_type, work_date, branch_id) VALUES (?,?,?,?,?,?,?,?,?,?)")
+    .run(c, "ลืมกด", "2026-11-06T09:00:00.000Z", "2026-11-06T09:00:00.000Z", "pending", "2026-11-07T00:00:00.000Z", "missing", "out", "2026-11-06", hypo);
+  ok("a pending certification is shown as pending", L.svcLeakCheck(hypo, YM, "2026-11-30").missingPunch.find((u) => u.userId === c)?.cert === "pending");
+  db.prepare("UPDATE time_certifications SET status = 'rejected' WHERE requested_by = ?").run(c);
+  ok("a rejected certification is shown as rejected", L.svcLeakCheck(hypo, YM, "2026-11-30").missingPunch.find((u) => u.userId === c)?.cert === "rejected");
+
   cleanup();
   if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
   console.log("\nall SVC leak check checks passed");

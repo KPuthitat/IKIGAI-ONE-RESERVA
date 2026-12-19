@@ -11,7 +11,7 @@ import { svcLeakCheck, estimateLostSvc, type LeakPerson } from "@/lib/svc-leak-c
 import { fmtMoney } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "ตรวจตกหล่น Service Charge · PERSONA" };
+export const metadata: Metadata = { title: "ตรวจตกหล่นเซอร์วิสชาร์จ · PERSONA" };
 
 // Who is about to lose Service Charge (owner 2026-11-30). Read-only: shows what the calculation will drop while the roster can still be fixed.
 const THAI_MONTH = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
@@ -56,7 +56,7 @@ export default function SvcCheckPage({ searchParams }: { searchParams: { month?:
     <div className="space-y-4">
       <div>
         <Link href={`/admin/persona/service-charge?month=${month}`} className="text-sm text-slate-500 hover:text-brand">← Service Charge</Link>
-        <h1 className="text-2xl font-bold text-slate-800 mt-1">ตรวจตกหล่น Service Charge</h1>
+        <h1 className="text-2xl font-bold text-slate-800 mt-1">ตรวจตกหล่นเซอร์วิสชาร์จ</h1>
         <p className="text-sm text-slate-500">{branch.name} · ดูก่อนปิดเดือนว่าใครกำลังจะเสียสิทธิ์ เพราะเซอร์วิสชาร์จ นับเฉพาะวันที่มีกะในตารางงานและลงเวลาครบ หน้านี้ดูอย่างเดียว ไม่แก้ตารางหรือยอดใด ๆ</p>
       </div>
 
@@ -87,7 +87,7 @@ export default function SvcCheckPage({ searchParams }: { searchParams: { month?:
         effect="วันนั้นไม่ได้เซอร์วิสชาร์จ เลย ระบบตัดทิ้งพร้อมข้อความ “ลงเวลาวันที่ไม่มีกะในตาราง”"
         fix={`ถ้าเป็นวันที่ทำงานจริง ให้ลงกะวันนั้นในตารางงาน (${branch.name}) แล้วเซอร์วิสชาร์จ คำนวณใหม่เองเมื่อเปิดหน้านี้อีกครั้ง ถ้าไม่ใช่ ให้ตรวจเรื่องการลงเวลา`}>
         <ul className="divide-y divide-slate-100 text-sm">
-          {c.unrostered.map((u) => <li key={`${u.userId}:${u.date}`} className="py-2 flex flex-wrap items-center gap-x-3 gap-y-1"><span className="w-16 tabular-nums text-slate-500">{dm(u.date)}</span>{who(u)}<span className="text-slate-500 tabular-nums">เข้า {u.clockIn ?? "—"} · ออก {u.clockOut ?? "—"}</span>{est(u.userId, u.date)}{u.approvedRequest && <span className="chip bg-sky-100 text-sky-800 text-[11px]">มีคำขอเพิ่มกะอนุมัติแล้ว แต่ยังไม่อยู่ในตาราง</span>}<Link className="btn-sm" href={punchHref(u.userId, u.date)}>ดูเวลาที่ลง</Link>{u.request && <RosterFixButton requestId={u.request.id} defaultPositionId={u.request.positionId} defaultShiftCodeId={u.request.shiftCodeId} positions={posOpts} shifts={shiftOpts} needsPin={needsPin} />}</li>)}
+          {c.unrostered.map((u) => <li key={`${u.userId}:${u.date}`} className="py-2 flex flex-wrap items-center gap-x-3 gap-y-1"><span className="w-28 shrink-0 whitespace-nowrap tabular-nums text-slate-500">{dm(u.date)}</span>{who(u)}<span className="text-slate-500 tabular-nums">เข้า {u.clockIn ?? "—"} · ออก {u.clockOut ?? "—"}</span>{est(u.userId, u.date)}{u.approvedRequest && <span className="chip bg-sky-100 text-sky-800 text-[11px]">มีคำขอเพิ่มกะอนุมัติแล้ว แต่ยังไม่อยู่ในตาราง</span>}<Link className="btn-sm" href={punchHref(u.userId, u.date)}>ดูเวลาที่ลง</Link>{u.request && <RosterFixButton requestId={u.request.id} defaultPositionId={u.request.positionId} defaultShiftCodeId={u.request.shiftCodeId} positions={posOpts} shifts={shiftOpts} needsPin={needsPin} />}</li>)}
         </ul>
       </Section>
 
@@ -95,7 +95,7 @@ export default function SvcCheckPage({ searchParams }: { searchParams: { month?:
         effect="วันนั้นถูกตัดออกจากเซอร์วิสชาร์จ (ไม่รับรองเวลา) ส่วนค่าตอบแทนรายวันยังคิดตามตาราง"
         fix="กดปุ่ม “ตรวจและแก้เวลา” ที่แต่ละรายการ ระบบพาไปหน้าเวลาลงของคนนั้นในวันนั้น เพิ่มหรือแก้เวลาเข้า-ออกได้ทันที ระบบบันทึกเหตุผลและคำนวณค่าตอบแทนใหม่ให้ หรือให้พนักงานยืนยันเวลาเองที่หน้าลงเวลาก็ได้ แล้ววันนั้นจะกลับมานับ">
         <ul className="divide-y divide-slate-100 text-sm">
-          {c.missingPunch.map((u) => <li key={`${u.userId}:${u.date}`} className="py-2 flex flex-wrap items-center gap-x-3 gap-y-1"><span className="w-16 tabular-nums text-slate-500">{dm(u.date)}</span>{who(u)}<span className="text-slate-500 tabular-nums">{u.kind === "no_out" ? `เข้า ${u.clockIn ?? "—"} · ไม่มีเวลาออก` : `ไม่มีเวลาเข้า · ออก ${u.clockOut ?? "—"}`}</span>{est(u.userId, u.date)}<span className="flex-1" /><Link className="btn-sm is-brand" href={punchHref(u.userId, u.date)}>ตรวจและแก้เวลา</Link></li>)}
+          {c.missingPunch.map((u) => <li key={`${u.userId}:${u.date}`} className="py-2 flex flex-wrap items-center gap-x-3 gap-y-1"><span className="w-28 shrink-0 whitespace-nowrap tabular-nums text-slate-500">{dm(u.date)}</span>{who(u)}<span className="text-slate-500 tabular-nums">{u.kind === "no_out" ? `เข้า ${u.clockIn ?? "—"} · ไม่มีเวลาออก` : `ไม่มีเวลาเข้า · ออก ${u.clockOut ?? "—"}`}</span>{est(u.userId, u.date)}{u.cert === "pending" && <span className="chip bg-sky-100 text-sky-800 text-[11px]">พนักงานส่งรับรองเวลาแล้ว รอผู้อนุมัติ</span>}{u.cert === "approved" && <span className="chip bg-amber-100 text-amber-800 text-[11px]">อนุมัติรับรองแล้ว แต่เวลาของวันนี้ยังไม่ครบ</span>}{u.cert === "rejected" && <span className="chip bg-rose-100 text-rose-800 text-[11px]">ไม่อนุมัติการรับรองเวลา</span>}{u.nearby && <span className="chip bg-slate-100 text-slate-700 text-[11px]">มีเวลา{u.kind === "no_out" ? "ออก" : "เข้า"}ของวันข้างเคียง {u.nearby} (กะข้ามเที่ยงคืน?)</span>}<span className="flex-1" /><Link className="btn-sm is-brand" href={punchHref(u.userId, u.date)}>ตรวจและแก้เวลา</Link></li>)}
         </ul>
       </Section>
 

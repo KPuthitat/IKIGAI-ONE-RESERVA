@@ -12,7 +12,13 @@ export type UnrosteredDay = LeakPerson & {
   /** the approved request itself, so the shift can be put on the roster from it */
   request: { id: number; kind: "extra_shift" | "swap"; positionId: number | null; shiftCodeId: number | null } | null;
 };
-export type MissingPunchDay = LeakPerson & { date: string; kind: "no_out" | "no_in"; clockIn: string | null; clockOut: string | null };
+export type MissingPunchDay = LeakPerson & {
+  date: string; kind: "no_out" | "no_in"; clockIn: string | null; clockOut: string | null;
+  /** the person's time certification (รับรองเวลา) for this day: pending = waiting for the approver, approved = still incomplete, rejected, null = none filed */
+  cert: "pending" | "approved" | "rejected" | null;
+  /** the matching punch sits on the neighbouring calendar day (a shift over midnight): "YYYY-MM-DD HH:MM" */
+  nearby: string | null;
+};
 export type LeakCheck = {
   branchId: number; yearMonth: string; today: string;
   /** clock-ins on a day with no work shift at ANY branch → the day earns no SVC */
@@ -30,6 +36,7 @@ export type LeakCheck = {
 
 const bkk = (iso: string) => new Date(new Date(iso).getTime() + 7 * 3600_000).toISOString();
 const bkkDate = (iso: string) => bkk(iso).slice(0, 10);
+const bkkDateOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const bkkTime = (iso: string) => bkk(iso).slice(11, 16);
 const nextMonthOf = (ym: string) => { const [y, m] = ym.split("-").map(Number); return new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7); };
 const lastDay = (ym: string) => { const [y, m] = ym.split("-").map(Number); return `${ym}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0")}`; };
@@ -71,6 +78,11 @@ export function svcLeakCheck(branchId: number, yearMonth: string, today = new Da
   for (const r of db.prepare("SELECT id, user_id, work_date, kind, position_id, shift_code_id FROM shift_change_requests WHERE status = 'approved' AND (branch_id IS NULL OR branch_id = ?) AND work_date >= ? AND work_date <= ? ORDER BY id").all(branchId, start, end) as Array<{ id: number; user_id: number; work_date: string; kind: "extra_shift" | "swap"; position_id: number | null; shift_code_id: number | null }>)
     approved.set(`${r.user_id}:${r.work_date}`, { id: r.id, kind: r.kind, positionId: r.position_id, shiftCodeId: r.shift_code_id });
 
+  const certRows = db.prepare("SELECT requested_by AS uid, work_date AS d, status FROM time_certifications WHERE kind = 'missing' AND work_date >= ? AND work_date <= ?").all(start, end) as Array<{ uid: number; d: string; status: "pending" | "approved" | "rejected" }>;
+  const certOf = (uid: number, d: string): MissingPunchDay["cert"] => {
+    const st = certRows.filter((r) => r.uid === uid && r.d === d).map((r) => r.status);
+    return st.includes("approved") ? "approved" : st.includes("pending") ? "pending" : st.includes("rejected") ? "rejected" : null;
+  };
   const unrostered: UnrosteredDay[] = [], missingPunch: MissingPunchDay[] = [];
   const byUserDay = new Map<string, Array<{ user_id: number; ts: string; type: "in" | "out" }>>();
   for (const e of entries) { if (!byId.has(e.user_id)) continue; const k = `${e.user_id}:${bkkDate(e.ts)}`; (byUserDay.get(k) ?? byUserDay.set(k, []).get(k)!).push(e); }
@@ -80,7 +92,14 @@ export function svcLeakCheck(branchId: number, yearMonth: string, today = new Da
     const ins = list.filter((e) => e.type === "in").map((e) => e.ts).sort(), outs = list.filter((e) => e.type === "out").map((e) => e.ts).sort();
     const clockIn = ins.length ? bkkTime(ins[0]) : null, clockOut = outs.length ? bkkTime(outs[outs.length - 1]) : null;
     if (list.length > 0 && (unpaired > 0 || shifts.length === 0)) {
-      if (date < today) missingPunch.push({ ...person(uid), date, kind: unpaired > 0 ? "no_out" : "no_in", clockIn, clockOut });   // today may still be at work
+      if (date < today) {   // today may still be at work
+        const kind = unpaired > 0 ? "no_out" as const : "no_in" as const;
+        const day = new Date(`${date}T00:00:00Z`).getTime();
+        const other = bkkDateOf(day + (kind === "no_out" ? 86400_000 : -86400_000));
+        const near = byUserDay.get(`${uid}:${other}`)?.filter((e) => e.type === (kind === "no_out" ? "out" : "in")).map((e) => e.ts).sort();
+        const nearTs = near?.length ? (kind === "no_out" ? near[0] : near[near.length - 1]) : null;
+        missingPunch.push({ ...person(uid), date, kind, clockIn, clockOut, cert: certOf(uid, date), nearby: nearTs ? `${bkkDate(nearTs)} ${bkkTime(nearTs)}` : null });
+      }
       continue;   // payroll-style: the day is dropped, the no-schedule rule is not stacked on top
     }
     if (shifts.length > 0 && !rostered.has(key)) unrostered.push({ ...person(uid), date, clockIn, clockOut, approvedRequest: approved.has(key), request: approved.get(key) ?? null });
