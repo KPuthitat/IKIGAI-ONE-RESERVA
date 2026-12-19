@@ -547,7 +547,7 @@ export default function CompanyServiceChargePage({
                           </td>
                           <td className="py-2 pr-3">
                             <SvcGrossOverrideEditor userId={r.userId} yearMonth={month}
-                              gross={r.grossAllocation} extra={(mtgByUser.get(r.userId)?.gross ?? 0) + (dutyByUser.get(r.userId)?.gross ?? 0)} original={r.grossOriginal ?? null}
+                              gross={r.grossAllocation} extra={mtgByUser.get(r.userId)?.gross ?? 0} dutyExtra={dutyByUser.get(r.userId)?.gross ?? 0} original={r.grossOriginal ?? null}
                               overridden={!!r.grossOverridden} canEdit={canEditGross} />
                           </td>
                           <td className="py-2 pr-3 text-right align-top">
