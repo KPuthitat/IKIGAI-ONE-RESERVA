@@ -76,7 +76,7 @@ export default function ShiftCloseForm({
   requireDailyRevenue = true,
   filesOwnIncome = false,
   clinicCash = null,
-  incomeChannels = [],
+  incomeChannels: incomeChannelsProp = [],
   materialQuota = null,
   previousData = null,
   reportDate,
@@ -192,6 +192,25 @@ export default function ShiftCloseForm({
     const v = previousData?.bill_count;
     return typeof v === "number" ? String(v) : "";
   });
+  // Channels can be added here by staff (owner 2026-12-19), so the list is state, seeded from the branch's list.
+  const [incomeChannels, setIncomeChannels] = useState(incomeChannelsProp);
+  const [addingChannel, setAddingChannel] = useState(false);
+  const [newChannel, setNewChannel] = useState("");
+  const [channelBusy, setChannelBusy] = useState(false);
+  const [channelErr, setChannelErr] = useState<string | null>(null);
+  async function addChannel() {
+    const name = newChannel.trim();
+    if (name.length < 2) return;
+    setChannelBusy(true); setChannelErr(null);
+    try {
+      const res = await fetch(apiUrl("/api/persona/income-channel"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || !j.ok) { setChannelErr("เพิ่มช่องทางไม่สำเร็จ กรุณาลองใหม่"); return; }
+      const c = j.channel as { id: number; name: string; is_credit: number };
+      setIncomeChannels((prev) => (prev.some((p) => p.id === c.id) ? prev : [...prev, c]));
+      setNewChannel(""); setAddingChannel(false);
+    } finally { setChannelBusy(false); }
+  }
   // Per-channel sales (owner 2026-06-21). Keyed by channel id. Empty = 0; the
   // day's total is the sum. Pre-fill from a report being edited (match by name).
   const [channelAmounts, setChannelAmounts] = useState<Record<number, string>>(() => {
@@ -665,6 +684,20 @@ export default function ShiftCloseForm({
               </div>
             ))}
           </div>
+          {addingChannel ? (
+            <div className="rounded-xl border border-slate-200 p-3 space-y-2">
+              <label className="text-sm text-slate-700">ชื่อช่องทางรับเงินใหม่</label>
+              <input className="input text-sm" maxLength={40} placeholder="เช่น บัตรเครดิต American Express" value={newChannel} onChange={(e) => setNewChannel(e.target.value)} />
+              <p className="text-[11px] text-slate-500">ช่องทางนี้จะถูกเพิ่มให้ทั้งสาขา และยอดจะลงในบัญชีรายรับ (ACCOUNTA) ให้อัตโนมัติ โปรดตรวจตัวสะกดก่อนบันทึก</p>
+              {channelErr && <div className="text-xs text-rose-600">{channelErr}</div>}
+              <div className="flex gap-2">
+                <button type="button" className="btn-secondary flex-1" disabled={channelBusy} onClick={() => { setAddingChannel(false); setNewChannel(""); setChannelErr(null); }}>ยกเลิก</button>
+                <button type="button" className="btn-primary flex-1" disabled={channelBusy || newChannel.trim().length < 2} onClick={addChannel}>{channelBusy ? "กำลังบันทึก" : "บันทึกช่องทาง"}</button>
+              </div>
+            </div>
+          ) : (
+            <button type="button" className="btn-secondary w-full" onClick={() => setAddingChannel(true)}>เพิ่มช่องทางรับเงิน</button>
+          )}
           {/* Live totals — total sales (accrual) = sum; cash vs outstanding split */}
           <div className="rounded-lg p-3 text-sm space-y-1 border bg-slate-50 border-slate-200">
             <div className="flex justify-between">
