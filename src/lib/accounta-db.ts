@@ -61,6 +61,9 @@ export type ExpenseRow = {
   note: string | null;
   created_at: string;
   updated_at: string;
+  /** the purchase order this bill came from, and how many ACCOUNTA postings the same bill was split into by category (owner 2026-12-19) */
+  bill_po_no?: string | null;
+  bill_parts?: number;
 };
 
 // ── Reference lists ────────────────────────────────────────────────
@@ -1178,7 +1181,13 @@ const SELECT_EXPENSE = `
   SELECT e.*,
          b.name AS branch_name,
          c.name_th AS company_name,
-         (e.doc_path IS NOT NULL) AS has_doc
+         (e.doc_path IS NOT NULL) AS has_doc,
+         (SELECT po.po_no FROM purchase_order_bills pb JOIN purchase_orders po ON po.id = pb.po_id WHERE pb.expense_id = e.id LIMIT 1) AS bill_po_no,
+         (SELECT COUNT(*) FROM purchase_order_bills pb
+            JOIN purchase_order_bills px ON px.po_id = pb.po_id
+            JOIN accounta_expenses ex ON ex.id = px.expense_id
+           WHERE pb.expense_id = e.id AND ex.bill_date = e.bill_date AND COALESCE(ex.invoice_no, '') = COALESCE(e.invoice_no, '')
+             AND COALESCE(ex.vendor_name, '') = COALESCE(e.vendor_name, '')) AS bill_parts
     FROM accounta_expenses e
     LEFT JOIN branches b  ON b.id = e.branch_id
     LEFT JOIN companies c ON c.id = e.company_id

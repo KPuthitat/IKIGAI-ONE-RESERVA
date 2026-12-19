@@ -3,6 +3,7 @@
 // The profit box is a VIEW of where the month's profit comes from, not money moved: real profit is still sales − real spend. A month can be CLOSED once its bills and payroll are
 // in; the numbers are then locked as a snapshot. Money amounts are rounded to satang; the sales base is the forecast / real sales / target of lib/budget-plan.ts.
 import { getDb, logPersonaAction } from "./db";
+import { PR_SHARE_SQL } from "./purchase-quota";
 import { actualByKey, getPlanPcts, pctFor, planKeyOfCategory, planLines, PROFIT_KEY, salesBasis, type SalesBasis } from "./budget-plan";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -33,7 +34,7 @@ function heldByKey(branchId: number, ym: string): Record<string, number> {
   const db = getDb();
   const cats = db.prepare("SELECT code, name FROM accounta_categories WHERE active = 1").all() as Array<{ code: string | null; name: string }>;
   const out: Record<string, number> = {};
-  for (const r of db.prepare(`SELECT category AS c, SUM(total) AS a FROM purchase_requests WHERE branch_id = ? AND status IN (${COMMITTED.map(() => "?").join(",")}) AND substr(COALESCE(needed_date, created_at), 1, 7) = ? GROUP BY category`).all(branchId, ...COMMITTED, ym) as Array<{ c: string; a: number }>) {
+  for (const r of db.prepare(`SELECT category AS c, SUM(share) AS a FROM (${PR_SHARE_SQL}) WHERE branch_id = ? AND status IN (${COMMITTED.map(() => "?").join(",")}) AND substr(COALESCE(needed_date, created_at), 1, 7) = ? GROUP BY category`).all(branchId, ...COMMITTED, ym) as Array<{ c: string; a: number }>) {
     const cat = cats.find((x) => x.name === r.c);
     const key = cat ? planKeyOfCategory(cat) : null;
     if (key) out[key] = round2((out[key] ?? 0) + r.a);
