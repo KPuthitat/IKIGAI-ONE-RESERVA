@@ -97,6 +97,7 @@ export default function InventaClient({
   // "ยังไม่ตั้งราคาทุน" — items with no usable cost (owner-pinned cost_price
   // nor a derived unit_cost), so the owner can find + price them (owner F5).
   const [noCostOnly, setNoCostOnly] = useState(false);
+  const [noAcctOnly, setNoAcctOnly] = useState(false);
   const [sortBy, setSortBy] = useState<
     "name" | "code" | "qty_asc" | "qty_desc" | "cost_desc" | "low_first"
   >("name");
@@ -146,6 +147,7 @@ export default function InventaClient({
       if (supFilter && String(i.supplier_id ?? "") !== supFilter) return false;
       if (locFilter && (i.storage_location ?? "") !== locFilter) return false;
       if (noCostOnly && (i.cost_price ?? i.unit_cost ?? 0) > 0) return false;
+      if (noAcctOnly && (i.accounta_category ?? "").trim()) return false;
       if (!term) return true;
       return [
         i.name, i.generic_name, i.item_code, i.barcode,
@@ -170,12 +172,12 @@ export default function InventaClient({
       }
     }[sortBy];
     return [...out].sort(cmp);
-  }, [items, q, freqFilter, catFilter, supFilter, locFilter, noCostOnly, sortBy]);
+  }, [items, q, freqFilter, catFilter, supFilter, locFilter, noCostOnly, noAcctOnly, sortBy]);
 
   const activeFilterCount =
-    (catFilter ? 1 : 0) + (supFilter ? 1 : 0) + (locFilter ? 1 : 0) + (freqFilter ? 1 : 0) + (noCostOnly ? 1 : 0);
+    (catFilter ? 1 : 0) + (supFilter ? 1 : 0) + (locFilter ? 1 : 0) + (freqFilter ? 1 : 0) + (noCostOnly ? 1 : 0) + (noAcctOnly ? 1 : 0);
   function clearFilters() {
-    setCatFilter(""); setSupFilter(""); setLocFilter(""); setFreqFilter(""); setNoCostOnly(false);
+    setCatFilter(""); setSupFilter(""); setLocFilter(""); setFreqFilter(""); setNoCostOnly(false); setNoAcctOnly(false);
   }
 
   // Scan: USB scanners type the code then send Enter. Look it up — a
@@ -308,6 +310,13 @@ export default function InventaClient({
                 ? "bg-rose-600 text-white border-rose-600 font-bold"
                 : "border-slate-300 text-slate-600 hover:bg-slate-50"}`}>
             ยังไม่ตั้งราคาทุน
+          </button>
+          <button type="button" onClick={() => setNoAcctOnly((v) => !v)}
+            className={`text-xs px-3 py-1.5 rounded-full border whitespace-nowrap ${
+              noAcctOnly
+                ? "bg-rose-600 text-white border-rose-600 font-bold"
+                : "border-slate-300 text-slate-600 hover:bg-slate-50"}`}>
+            ยังไม่ระบุหมวดบัญชี
           </button>
         </div>
 
@@ -453,6 +462,7 @@ export default function InventaClient({
                         )}
                       </>
                     )}
+                    {!(i.accounta_category ?? "").trim() && <span className="pill pill-amber mt-0.5" title="สินค้านี้ยังไม่ได้ระบุหมวดค่าใช้จ่ายใน ACCOUNTA จึงตัดงบตามหมวดของใบขอซื้อ">ยังไม่ระบุหมวดบัญชี</span>}
                     </div>
                   </td>
                   <td className="py-2 pr-2 text-xs whitespace-nowrap">
@@ -590,8 +600,8 @@ function ItemModal({
   const [categoryOpts, setCategoryOpts] = useState<string[]>(opts("category"));
   const [addingCat, setAddingCat] = useState(false);
   // ACCOUNTA category this item's purchases post to (owner 2026-12-12)
-  const [acctCats, setAcctCats] = useState<string[]>([]);
-  useEffect(() => { void fetch(apiUrl("/api/inventa/accounta-categories"), { cache: "no-store" }).then((r) => r.json()).then((j) => { if (Array.isArray(j?.categories)) setAcctCats(j.categories as string[]); }).catch(() => {}); }, []);
+  const [acctCats, setAcctCats] = useState<Array<{ name: string; label: string }>>([]);
+  useEffect(() => { void fetch(apiUrl("/api/inventa/accounta-categories"), { cache: "no-store" }).then((r) => r.json()).then((j) => { if (Array.isArray(j?.options)) setAcctCats(j.options as Array<{ name: string; label: string }>); }).catch(() => {}); }, []);
 
   // Add a new category lookup inline (super_admin only — matches the
   // /api/inventa/lookups POST guard). Then select it.
@@ -662,6 +672,8 @@ function ItemModal({
   async function save() {
     setErr(null);
     if (!f.name.trim()) { setErr(t("inv.err.name")); return; }
+    // a new item must say which ACCOUNTA category its purchases post to (owner 2026-12-19): quotas and budgets read it
+    if (!item && !f.accounta_category.trim()) { setErr("กรุณาเลือกหมวดค่าใช้จ่ายใน ACCOUNTA ของสินค้านี้"); return; }
     setBusy(true);
     try {
       const body = {
@@ -778,10 +790,11 @@ function ItemModal({
               placeholder={t("inv.f.codePh")} />
           </div>
           <div className="col-span-2">
-            <label className="label">หมวดค่าใช้จ่ายใน ACCOUNTA</label>
+            <label className="label">หมวดค่าใช้จ่ายใน ACCOUNTA{!item && <span className="text-rose-600"> *</span>}</label>
             <select className="input" value={f.accounta_category} onChange={(e) => up("accounta_category", e.target.value)}>
-              <option value="">ตามหมวดของใบขอซื้อ (ไม่ระบุ)</option>
-              {acctCats.map((c) => <option key={c} value={c}>{c}</option>)}
+              <option value="">{item ? "ตามหมวดของใบขอซื้อ (ยังไม่ระบุ)" : "เลือกหมวดบัญชีของสินค้านี้"}</option>
+              {f.accounta_category && !acctCats.some((c) => c.name === f.accounta_category) && <option value={f.accounta_category}>{f.accounta_category}</option>}
+              {acctCats.map((c) => <option key={c.name} value={c.name}>{c.label}</option>)}
             </select>
             <p className="text-[11px] text-slate-500 mt-0.5">ใช้แยกบิลที่มีทั้ง COL และของใช้สิ้นเปลืองอื่นๆ — เมื่อรับสินค้า ระบบลงบัญชีแยกตามหมวดของแต่ละรายการ</p>
           </div>
