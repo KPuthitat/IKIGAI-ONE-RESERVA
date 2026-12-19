@@ -14,7 +14,7 @@ export type Po = { poNo: string; vendorName: string; total: number; expectedDate
 export type Overview = {
   year: number; activeBranchId?: number | null; me: { userId: number; isApprover: boolean; isSuperAdmin?: boolean; adminBranchIds: number[]; positionOnly?: boolean };
   branches: Array<{ id: number; name: string }>; departments?: Record<number, string[]>; phrases?: Record<number, { titles: string[]; reasons: string[] }>; vendors: Record<number, Array<{ id: number; name: string; creditDays?: number | null }>>;
-  categories: Array<{ name: string; kind: Kind }>; usage: Usage[]; prs: Pr[];
+  categories: Array<{ name: string; kind: Kind }>; catScope?: import("@/lib/category-scope").CategoryScopeData; usage: Usage[]; prs: Pr[];
   accounts: Array<{ id: number; name: string; last4: string | null; purpose: string | null }>;
   /** The prepared text for "why no Memo" (owner 2026-12-08). */
   memoSkipDefault?: string;

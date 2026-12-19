@@ -1,5 +1,6 @@
 "use client";
 
+import { visibleCategories, type CategoryScopeData } from "@/lib/category-scope";
 import { useCallback, useEffect, useState } from "react";
 import { apiUrl } from "@/lib/url";
 import type { MemoDetail, MemoRow, MemoStatus } from "@/lib/memos";
@@ -14,7 +15,7 @@ import type { Flow } from "@/lib/purchase-flow";
 type Choice = { id: number; name: string; role: string; cLevel: boolean; hasSignature: boolean };
 type ListData = {
   me: { userId: number; hasSignature: boolean; isCLevel: boolean; role: string }; memos: MemoRow[]; awaiting: MemoRow[];
-  branches: Array<{ id: number; name: string }>; vendors: Record<number, Array<{ id: number; name: string }>>; categories: Array<{ name: string; kind: string }>; signers: Choice[]; people: Array<{ id: number; name: string; position: string }>;
+  branches: Array<{ id: number; name: string }>; vendors: Record<number, Array<{ id: number; name: string }>>; categories: Array<{ name: string; kind: string }>; catScope?: CategoryScopeData; signers: Choice[]; people: Array<{ id: number; name: string; position: string }>;
   accounts: Array<{ id: number; name: string; last4: string | null; purpose: string | null }>; executiveIds: number[]; topExecIds: number[];
 };
 type FormItem = { description: string; qty: string; unit: string; unit_price: string; inventa_item_id?: number | null; stockHint?: string };
@@ -303,7 +304,7 @@ function MemoForm({ form, data, busy, onChange, onSave, onCancel }: { form: Form
           <label className="block text-sm"><span className="label">สำหรับสัปดาห์ที่เริ่มวันที่</span><input type="date" className="input w-full min-h-[44px]" value={form.week_start} onChange={(e) => set("week_start", e.target.value)} /></label>
         </>}
         {!funding && <label className="block text-sm"><span className="label">จ่ายจากบัญชี</span><select className="input w-full min-h-[44px]" value={form.pay_account_id ?? ""} onChange={(e) => set("pay_account_id", e.target.value ? Number(e.target.value) : null)}><option value="">ยังไม่ระบุ</option>{data.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}{a.last4 ? ` · ${a.last4}` : ""}</option>)}</select></label>}
-        {!funding && <label className="block text-sm"><span className="label">หมวดค่าใช้จ่าย</span><select className="input w-full min-h-[44px]" value={form.category} onChange={(e) => set("category", e.target.value)}><option value="">เลือกหมวด</option>{data.categories.map((c) => <option key={c.name} value={c.name}>{c.name}{c.kind === "capex" ? " (รายจ่ายลงทุน)" : ""}</option>)}</select></label>}
+        {!funding && <label className="block text-sm"><span className="label">หมวดค่าใช้จ่าย</span><select className="input w-full min-h-[44px]" value={form.category} onChange={(e) => set("category", e.target.value)}><option value="">เลือกหมวด</option>{visibleCategories(data.categories, data.catScope, form.branch_id).map((c) => <option key={c.name} value={c.name}>{c.label}{c.kind === "capex" ? " (รายจ่ายลงทุน)" : ""}</option>)}</select></label>}
         <label className="block text-sm sm:col-span-2"><span className="label">เรื่อง</span><input className="input w-full min-h-[44px]" maxLength={200} value={form.subject} onChange={(e) => set("subject", e.target.value)} placeholder="เช่น ขอซื้อเครื่องปรับอากาศ ห้องคลินิก" /></label>
         <label className="block text-sm sm:col-span-2"><span className="label">เหตุผล / รายละเอียด</span><textarea className="input w-full" rows={3} maxLength={4000} value={form.body} onChange={(e) => set("body", e.target.value)} /></label>
         {!funding && <><label className="block text-sm"><span className="label">วันที่ต้องการของ</span><input type="date" className="input w-full min-h-[44px]" value={form.needed_date} onChange={(e) => set("needed_date", e.target.value)} /></label>

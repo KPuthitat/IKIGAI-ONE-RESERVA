@@ -3,7 +3,7 @@ import { hasExplicitPct, planKeyOfCategory } from "@/lib/budget-plan";
 import { NextResponse } from "next/server";
 import { getDb, logPersonaAction } from "@/lib/db";
 import { verifyAdminPin } from "@/lib/admin-pin";
-import { listCategories } from "@/lib/accounta-db";
+import { listCategories, categoryScope } from "@/lib/accounta-db";
 import { approvalState, capacitiesFor, departmentsOf } from "@/lib/pr-authority";
 import { buildFlow } from "@/lib/purchase-flow";
 import { fundWarning } from "@/lib/funding";
@@ -67,7 +67,7 @@ export async function GET(req: Request) {
     me: { userId: g.user.id, isApprover: isApprover(g.viewer), isSuperAdmin: g.user.role === "super_admin", adminBranchIds: g.viewer.adminBranchIds, positionOnly: g.positionOnly },
     branches, vendors, phrases: phrasesFor(ids), departments: Object.fromEntries(ids.map((i) => [i, departmentsOf(i)])),
     accounts: listBankAccounts().map((a) => ({ id: a.id, name: a.name, last4: a.accountLast4, purpose: a.purpose, bank: a.bankName, type: a.accountType ?? null })),
-    categories: listCategories().map((c) => ({ name: c.name, kind: c.name === CAPEX_CATEGORY_NAME ? "capex" : "opex" })),
+    categories: listCategories().map((c) => ({ name: c.name, kind: c.name === CAPEX_CATEGORY_NAME ? "capex" : "opex" })), catScope: categoryScope(),
     usage: g.positionOnly ? [] : usageTable(year, ids),
     prs: g.positionOnly ? listPrs({ branchIds: ids, year }).filter((r) => r.status === "submitted" && awaitingOrDecidedBy(r.id, g.user.id)) : listPrs({ branchIds: ids, year }),
     memoSkipDefault: memoSkipDefault(),

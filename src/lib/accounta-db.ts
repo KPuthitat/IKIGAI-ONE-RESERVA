@@ -91,19 +91,67 @@ export function listCategories(): CategoryRow[] {
   ).all() as CategoryRow[];
 }
 
-export function createCategory(d: { name: string; code?: string | null }): number {
+/** Which categories each branch hides, what it calls them, and the categories only one branch owns (owner 2026-12-19). Keyed by category NAME. */
+export type CategoryScope = { hidden: Record<number, string[]>; alias: Record<number, Record<string, string>>; only: Record<string, number> };
+
+export function categoryScope(): CategoryScope {
+  const db = getDb();
+  const out: CategoryScope = { hidden: {}, alias: {}, only: {} };
+  for (const r of db.prepare("SELECT c.name, b.branch_id, b.alias, b.hidden FROM accounta_category_branch b JOIN accounta_categories c ON c.id = b.category_id").all() as Array<{ name: string; branch_id: number; alias: string | null; hidden: number }>) {
+    if (r.hidden) (out.hidden[r.branch_id] ??= []).push(r.name);
+    if (r.alias && r.alias.trim()) (out.alias[r.branch_id] ??= {})[r.name] = r.alias.trim();
+  }
+  for (const r of db.prepare("SELECT name, branch_id FROM accounta_categories WHERE branch_id IS NOT NULL").all() as Array<{ name: string; branch_id: number }>) out.only[r.name] = r.branch_id;
+  return out;
+}
+
+/** The categories a branch may pick, each with the label that branch uses. Without a branch: every active category. */
+export function listCategoriesForBranch(branchId: number | null | undefined): Array<CategoryRow & { label: string }> {
+  const all = listCategories();
+  const sc = categoryScope();
+  return all
+    .filter((c) => branchId == null ? true : (sc.only[c.name] == null || sc.only[c.name] === branchId) && !(sc.hidden[branchId] ?? []).includes(c.name))
+    .map((c) => ({ ...c, label: (branchId != null && sc.alias[branchId]?.[c.name]) || c.name }));
+}
+
+/** May this branch put a new document under this category? (Existing documents are never touched.) */
+export function categoryAllowedFor(branchId: number, name: string): boolean {
+  const sc = categoryScope();
+  if (sc.only[name] != null && sc.only[name] !== branchId) return false;
+  return !(sc.hidden[branchId] ?? []).includes(name);
+}
+
+/** Categories the system itself reads by code (cost of goods, labour, tax, capex …): a branch may rename them but never hide them. */
+export const CATEGORY_LOCKED_CODES = new Set(["GD", "CP", "LN", "LB", "WHT", "SSO"]);
+
+export function setCategoryForBranch(branchId: number, categoryId: number, d: { alias?: string | null; hidden?: boolean }): void {
+  const db = getDb();
+  const c = db.prepare("SELECT id, code, name, branch_id FROM accounta_categories WHERE id = ?").get(categoryId) as { id: number; code: string | null; name: string; branch_id: number | null } | undefined;
+  if (!c) throw new Error("not_found");
+  if (c.branch_id != null && c.branch_id !== branchId) throw new Error("other_branch");
+  if (d.hidden && c.code && CATEGORY_LOCKED_CODES.has(c.code)) throw new Error("locked");
+  const cur = db.prepare("SELECT alias, hidden FROM accounta_category_branch WHERE category_id = ? AND branch_id = ?").get(categoryId, branchId) as { alias: string | null; hidden: number } | undefined;
+  const alias = d.alias !== undefined ? (d.alias?.trim().slice(0, 80) || null) : (cur?.alias ?? null);
+  const hidden = d.hidden !== undefined ? (d.hidden ? 1 : 0) : (cur?.hidden ?? 0);
+  if (!alias && !hidden) { db.prepare("DELETE FROM accounta_category_branch WHERE category_id = ? AND branch_id = ?").run(categoryId, branchId); return; }
+  db.prepare(`INSERT INTO accounta_category_branch (category_id, branch_id, alias, hidden, updated_at) VALUES (?,?,?,?,CURRENT_TIMESTAMP)
+              ON CONFLICT(category_id, branch_id) DO UPDATE SET alias = excluded.alias, hidden = excluded.hidden, updated_at = CURRENT_TIMESTAMP`).run(categoryId, branchId, alias, hidden);
+}
+
+export function createCategory(d: { name: string; code?: string | null; branchId?: number | null }): number {
   const name = d.name.trim();
   const existing = getDb().prepare(
-    "SELECT id FROM accounta_categories WHERE name = ? COLLATE NOCASE"
-  ).get(name) as { id: number } | undefined;
+    "SELECT id, branch_id FROM accounta_categories WHERE name = ? COLLATE NOCASE"
+  ).get(name) as { id: number; branch_id: number | null } | undefined;
   if (existing) {
+    if ((existing.branch_id ?? null) !== (d.branchId ?? null)) throw new Error("name_taken");   // same name already used by a shared / another branch's category
     getDb().prepare("UPDATE accounta_categories SET active = 1 WHERE id = ?").run(existing.id);
     return existing.id;
   }
   const max = (getDb().prepare("SELECT COALESCE(MAX(sort_order),0) AS m FROM accounta_categories").get() as { m: number }).m;
   const info = getDb().prepare(
-    "INSERT INTO accounta_categories (code, name, sort_order) VALUES (?, ?, ?)"
-  ).run(d.code?.trim() || null, name, max + 10);
+    "INSERT INTO accounta_categories (code, name, sort_order, branch_id) VALUES (?, ?, ?, ?)"
+  ).run(d.code?.trim() || null, name, max + 10, d.branchId ?? null);
   return Number(info.lastInsertRowid);
 }
 

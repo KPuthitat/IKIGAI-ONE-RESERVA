@@ -1,5 +1,6 @@
 "use client";
 
+import { visibleCategories, categoryLabel, type CategoryScopeData } from "@/lib/category-scope";
 import { MoveBar, MoveHistory, PickBox, useSelection } from "../MoveBranch";
 import { Fragment, useState, useRef, useTransition, useMemo } from "react";
 import Link from "next/link";
@@ -149,6 +150,7 @@ export default function ExpensesClient(props: {
   companies: Ref[];
   vendors: Vendor[];
   categories: Category[];
+  catScope?: CategoryScopeData;
   paymentMethods: Method[];
   expenseChannels: string[];
   initialExpenses: Expense[];
@@ -212,6 +214,13 @@ export default function ExpensesClient(props: {
   const [err, setErr] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState<FormState>(blankForm(props.paymentMethods[0]?.name ?? ""));
+  // the categories of the branch on the bill, under that branch's own names; a category already on the bill stays selectable (owner 2026-12-19)
+  const formBranch = form.branch_id ? Number(form.branch_id) : (props.activeBranchId ?? null);
+  const formCats = (() => {
+    const v = visibleCategories(categories, props.catScope, formBranch);
+    const cur = form.category && !v.some((c) => c.name === form.category) ? categories.find((c) => c.name === form.category) : null;
+    return cur ? [...v, { ...cur, label: categoryLabel(cur.name, props.catScope, formBranch) }] : v;
+  })();
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => ({ ...f, [k]: v }));
   const prefilledVendorRef = useRef<string | null>(null);
 
@@ -1301,7 +1310,7 @@ export default function ExpensesClient(props: {
                   <select className="input" value={form.category}
                     onChange={(e) => { if (e.target.value === "__add__") setNewCat(""); else set("category", e.target.value); }}>
                     <option value="">— เลือก —</option>
-                    {categories.map((c) => <option key={c.id} value={c.name}>{c.code ? `${c.code} · ${c.name}` : c.name}</option>)}
+                    {formCats.map((c) => <option key={c.id} value={c.name}>{c.code ? `${c.code} · ${c.label}` : c.label}</option>)}
                     <option value="__add__">+ เพิ่มประเภทใหม่…</option>
                   </select>
                 ) : (

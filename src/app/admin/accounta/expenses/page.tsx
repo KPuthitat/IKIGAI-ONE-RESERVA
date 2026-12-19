@@ -4,7 +4,7 @@ import { requirePermission } from "@/lib/auth";
 import { getSystemSettings } from "@/lib/db";
 import {
   listBranches, listCompanies, listVendors, listExpenses, summarise, ocrUsageStats,
-  listCategories, listPaymentMethods, categoryBudget, listPaymentChannels, vendorLastBills
+  listCategories, categoryScope, listPaymentMethods, categoryBudget, listPaymentChannels, vendorLastBills
 } from "@/lib/accounta-db";
 import { listUnpaidAdvancePos } from "@/lib/payment-reminders";
 import { fmtMoney } from "@/lib/format";
@@ -93,6 +93,7 @@ export default function AccountaExpensesPage({ searchParams }: { searchParams: {
         companies={listCompanies()}
         vendors={vendorOpts}
         categories={listCategories()}
+        catScope={categoryScope()}
         paymentMethods={listPaymentMethods()}
         expenseChannels={expenseChannels}
         // Branch-locked to the active branch (owner 2026-07-03) — like the
