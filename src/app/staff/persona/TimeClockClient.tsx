@@ -740,6 +740,7 @@ function ClockAction({
         else if (data.error === "no_clock_in_today") setErrorMsg("ยังไม่ได้ลงเวลาเข้างานวันนี้ — กรุณาไปรับรองเวลาเข้าก่อน");
         else if (data.error === "clocked_in_elsewhere") setErrorMsg(`ลงเวลาเข้างานที่${data.branchName ? ` ${data.branchName}` : "สาขาอื่น"}ไว้แล้วแต่ยังไม่ได้ลงเวลาออก — ต้องมีเวลาออกก่อนจึงเข้างานใหม่ได้ กรุณายื่นรับรองเวลาออกงานก่อน`);
         else if (data.error === "already_clocked_in") setErrorMsg("วันนี้ลงเวลาเข้างานไปแล้ว");
+        else if (data.error === "roster_not_published") setErrorMsg("ตารางเวรเดือนนี้ยังไม่ได้ประกาศ จึงยังลงเวลาเข้างานไม่ได้ กรุณาแจ้งผู้ดูแลสาขาให้ประกาศตารางก่อน");
         else if (data.error === "no_shift_today") setErrorMsg(
           data.supervisorName
             ? `วันนี้คุณไม่มีกะงาน — ถ้าต้องการมาทำงาน ให้ส่ง "ขอเพิ่มกะ" และรอการอนุมัติจากหัวหน้างาน (${data.supervisorName}) ก่อน`

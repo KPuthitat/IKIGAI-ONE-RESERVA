@@ -4534,6 +4534,31 @@ function runMigrations(db: Database.Database): void {
       ON roster_publish_log(branch_id, year_month, published_at);
   `);
 
+  // Roster announce/lock state per (branch, month) — owner 2026-12-19. A month with no row is a
+  // DRAFT (clock-in blocked, edits free). Publishing creates the row (locked). Editing a published month
+  // needs a PIN unlock with a reason; `pending_edit` stays 1 until the edit is announced.
+  // First creation grandfathers every month that already has assignments as published, so nobody is locked out at deploy.
+  const hadMonthState = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='roster_month_state'").get();
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS roster_month_state (
+      branch_id INTEGER NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
+      year_month TEXT NOT NULL,
+      published_at TEXT NOT NULL,
+      published_by INTEGER REFERENCES users(id),
+      unlocked_at TEXT,
+      unlocked_by INTEGER REFERENCES users(id),
+      unlock_reason TEXT,
+      pending_edit INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (branch_id, year_month)
+    );
+  `);
+  if (!hadMonthState) {
+    db.exec(`
+      INSERT OR IGNORE INTO roster_month_state (branch_id, year_month, published_at)
+      SELECT DISTINCT branch_id, substr(assignment_date, 1, 7), CURRENT_TIMESTAMP FROM roster_assignments
+    `);
+  }
+
   // Seed default shift codes + positions per branch on first migration.
   // Mirrors the spreadsheet the owner currently uses (NAMA roster) so
   // there's no blank-slate phase. Idempotent — only seeds when the

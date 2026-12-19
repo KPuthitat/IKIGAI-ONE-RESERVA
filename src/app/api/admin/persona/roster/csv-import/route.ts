@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionUser, userHasBranch } from "@/lib/auth";
+import { isPublished } from "@/lib/roster-lock";
 import { getDb, logPersonaAction } from "@/lib/db";
 import { upsertAssignment, recordPublish } from "@/lib/roster";
 
@@ -187,6 +188,11 @@ export async function POST(req: Request) {
     }
     if (!shiftByCode.has(shiftCode.toLowerCase())) {
       errors.push({ line: i + 1, reason: `unknown_shift_code:${shiftCode}` });
+      continue;
+    }
+    // A published month is changed cell by cell (PIN unlock + reason), never by a bulk import (owner 2026-12-19).
+    if (isPublished(user.activeBranchId, date.slice(0, 7))) {
+      errors.push({ line: i + 1, reason: `month_published:${date.slice(0, 7)}` });
       continue;
     }
     rows.push({ lineNo: i + 1, parsed: { date, position, username, shiftCode } });

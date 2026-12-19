@@ -80,8 +80,12 @@ function splitName(
 }
 
 export default function RosterClient({
-  month, daysInMonth, positions, shiftCodes, staff, assignments, leaveMap, holidayMap = {}
+  month, daysInMonth, positions, shiftCodes, staff, assignments, leaveMap, holidayMap = {},
+  monthStatus = "draft", pendingEdit = false, unlockReason = null
 }: {
+  monthStatus?: "draft" | "locked" | "unlocked";
+  pendingEdit?: boolean;
+  unlockReason?: string | null;
   month: string;          // YYYY-MM
   daysInMonth: number;
   positions: Position[];
@@ -100,6 +104,9 @@ export default function RosterClient({
   const [publishOpen, setPublishOpen] = useState(false);
   const [publishKind, setPublishKind] = useState<"publish" | "edit">("publish");
   const [publishNote, setPublishNote] = useState("");
+  const [unlockOpen, setUnlockOpen] = useState(false);
+  const [unlockReasonText, setUnlockReasonText] = useState("");
+  const [unlockPin, setUnlockPin] = useState("");
 
   // 2026-05-31: focus-employee filter. Owner request — when admin is
   // tracking "who got scheduled when", the noise of 13 other names
@@ -202,7 +209,7 @@ export default function RosterClient({
         })
       });
       const j = await res.json().catch(() => ({}));
-      if (!res.ok || !j.ok) { setErr(j.error ?? t("common.error")); return; }
+      if (!res.ok || !j.ok) { setErr(j.message ?? j.error ?? t("common.error")); return; }
       setEditing(null);
       refresh();
       if (j.warning) window.alert(`⚠ ${j.warning}`);
@@ -220,8 +227,28 @@ export default function RosterClient({
         body: JSON.stringify({ date: args.date, position_id: args.positionId })
       });
       const j = await res.json().catch(() => ({}));
-      if (!res.ok || !j.ok) { setErr(j.error ?? t("common.error")); return; }
+      if (!res.ok || !j.ok) { setErr(j.message ?? j.error ?? t("common.error")); return; }
       setEditing(null);
+      refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function unlock() {
+    setBusy(true); setErr(null);
+    try {
+      const res = await fetch(apiUrl("/api/admin/persona/roster/unlock"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ year_month: month, reason: unlockReasonText.trim(), pin: unlockPin })
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || !j.ok) {
+        setErr(j.error === "bad_pin" ? "รหัส PIN ไม่ถูกต้อง" : j.error === "no_pin" ? "ยังไม่ได้ตั้งรหัส PIN" : j.error ?? t("common.error"));
+        return;
+      }
+      setUnlockOpen(false); setUnlockReasonText(""); setUnlockPin("");
       refresh();
     } finally {
       setBusy(false);
@@ -241,7 +268,7 @@ export default function RosterClient({
         })
       });
       const j = await res.json().catch(() => ({}));
-      if (!res.ok || !j.ok) { setErr(j.error ?? t("common.error")); return; }
+      if (!res.ok || !j.ok) { setErr(j.message ?? (j.error === "empty_month" ? "เดือนนี้ยังไม่มีการลงตาราง" : j.error === "already_published" ? "ตารางเดือนนี้ประกาศไปแล้ว" : j.error === "nothing_to_announce" ? "ยังไม่มีการแก้ไขที่ต้องประกาศ" : j.error) ?? t("common.error")); return; }
       setPublishOpen(false);
       setPublishNote("");
       refresh();
@@ -532,26 +559,57 @@ export default function RosterClient({
         </p>
       </div>
 
-      {/* Publish button */}
-      <div className="card flex items-center gap-3 flex-wrap">
-        <div className="flex-1">
+      {/* Announce / lock state (owner 2026-12-19) */}
+      <div className={`card flex items-center gap-3 flex-wrap ${monthStatus === "draft" ? "border-amber-300 bg-amber-50" : monthStatus === "unlocked" ? "border-sky-300 bg-sky-50" : ""}`}>
+        <div className="flex-1 min-w-[16rem]">
           <h3 className="font-bold text-slate-800 text-sm">
-            {t("admin.persona.roster.publish.title")}
+            {monthStatus === "draft" ? "ตารางเดือนนี้ยังไม่ได้ประกาศ" : monthStatus === "locked" ? "ตารางเดือนนี้ประกาศแล้วและล็อกอยู่" : pendingEdit ? "รอประกาศแก้ไข" : "ปลดล็อกอยู่ ยังไม่มีการแก้ไข"}
           </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            {t("admin.persona.roster.publish.help")}
+          <p className="text-xs text-slate-600 mt-0.5">
+            {monthStatus === "draft"
+              ? "พนักงานยังลงเวลาเข้างานตามตารางนี้ไม่ได้ จนกว่าจะกดประกาศตาราง"
+              : monthStatus === "locked"
+                ? "การแก้ไขต้องปลดล็อกด้วยรหัส PIN พร้อมระบุเหตุผลก่อน และต้องกดประกาศแก้ไขทุกครั้ง หากพนักงานต้องการลา ให้ยื่นใบลาให้ถูกต้อง ไม่สามารถถอนชื่อออกจากกะที่ประกาศแล้วได้"
+                : `เหตุผลที่ปลดล็อก: ${unlockReason ?? "-"} · การแก้ไขมีผลทันที แต่ต้องกดประกาศแก้ไขเพื่อแจ้งพนักงานและล็อกตารางกลับ`}
           </p>
         </div>
-        <button type="button"
-          onClick={() => { setPublishKind("publish"); setPublishOpen(true); }}
-          className="text-sm px-4 py-2 rounded-full bg-brand text-white font-bold hover:opacity-90">
-          {t("admin.persona.roster.publish.publishBtn")}
-        </button>
-        <button type="button"
-          onClick={() => { setPublishKind("edit"); setPublishOpen(true); }}
-          className="text-sm px-4 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50">
-          {t("admin.persona.roster.publish.editBtn")}
-        </button>
+        {monthStatus === "draft" && (
+          <button type="button"
+            onClick={() => { setPublishKind("publish"); setPublishOpen(true); }}
+            className="text-sm px-4 py-2 rounded-full bg-brand text-white font-bold hover:opacity-90">
+            ประกาศตาราง
+          </button>
+        )}
+        {monthStatus === "locked" && (
+          <button type="button" onClick={() => setUnlockOpen(true)}
+            className="text-sm px-4 py-2 rounded-full border border-slate-300 text-slate-700 hover:bg-slate-50">
+            ปลดล็อกเพื่อแก้ไข
+          </button>
+        )}
+        {monthStatus === "unlocked" && pendingEdit && (
+          <button type="button"
+            onClick={() => { setPublishKind("edit"); setPublishOpen(true); }}
+            className="text-sm px-4 py-2 rounded-full bg-brand text-white font-bold hover:opacity-90">
+            ประกาศแก้ไข
+          </button>
+        )}
+        {monthStatus === "unlocked" && !pendingEdit && (
+          <button type="button" disabled={busy}
+            onClick={async () => {
+              setBusy(true); setErr(null);
+              try {
+                const res = await fetch(apiUrl("/api/admin/persona/roster/publish"), {
+                  method: "POST", headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ year_month: month, kind: "relock" })
+                });
+                const j = await res.json().catch(() => ({}));
+                if (!res.ok || !j.ok) setErr(j.error ?? t("common.error")); else refresh();
+              } finally { setBusy(false); }
+            }}
+            className="text-sm px-4 py-2 rounded-full border border-slate-300 text-slate-700 hover:bg-slate-50">
+            ยกเลิกการปลดล็อก
+          </button>
+        )}
       </div>
 
       {err && <div className="text-sm text-rose-600 text-center">✗ {err}</div>}
@@ -578,6 +636,28 @@ export default function RosterClient({
           onClear={clearCell}
           t={t}
         />
+      )}
+
+      {unlockOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) setUnlockOpen(false); }}>
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
+            <h3 className="font-bold text-slate-800">ปลดล็อกตาราง <span className="text-brand">· {month}</span></h3>
+            <p className="text-sm text-slate-600">ระบุเหตุผลที่ต้องแก้ไขและยืนยันด้วยรหัส PIN การแก้ไขมีผลทันที และต้องกดประกาศแก้ไขทุกครั้งหลังแก้เสร็จ</p>
+            <div>
+              <label className="label">เหตุผล</label>
+              <textarea className="input min-h-[80px]" maxLength={500} value={unlockReasonText} onChange={(e) => setUnlockReasonText(e.target.value)} />
+            </div>
+            <div>
+              <label className="label">รหัส PIN</label>
+              <input className="input" type="password" inputMode="numeric" maxLength={4} autoComplete="off" value={unlockPin} onChange={(e) => setUnlockPin(e.target.value.replace(/\D/g, ""))} />
+            </div>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setUnlockOpen(false)} disabled={busy} className="flex-1 py-2.5 rounded-lg border border-slate-300 text-slate-700 text-sm">{t("common.cancel")}</button>
+              <button type="button" onClick={unlock} disabled={busy || unlockReasonText.trim().length < 3 || unlockPin.length !== 4}
+                className="flex-1 py-2.5 rounded-lg bg-brand text-white text-sm font-bold disabled:opacity-50">ปลดล็อก</button>
+            </div>
+          </div>
+        </div>
       )}
 
       {publishOpen && (

@@ -6,6 +6,7 @@
 // the swap is unambiguous (the common case: each person works one shift/day).
 // If either has multiple shifts that day we block and tell them to ask an admin.
 
+import { markPendingEdit } from "./roster-lock";
 import { getDb } from "./db";
 import { sendLinePush } from "./line";
 import { getPlatformChannel, isChannelReady } from "./messaging-channels";
@@ -180,6 +181,7 @@ export function respondSwap(targetUserId: number, id: number, action: "accept" |
     db.prepare("UPDATE shift_swap_requests SET status = 'accepted', decided_at = CURRENT_TIMESTAMP WHERE id = ?").run(id);
   });
   tx();
+  markPendingEdit(req.branch_id, req.swap_date.slice(0, 7));
 
   // After the swap: A now works B's old shift, B works A's old shift.
   pushToUser(req.initiator_user_id, `ขอสลับกะ [${req.ref_no}] — ${nameOf(targetUserId)} กดรับแล้ว ✓\nวันที่ ${req.swap_date} คุณเข้ากะ ${b.assignment.shiftLabel}`);
