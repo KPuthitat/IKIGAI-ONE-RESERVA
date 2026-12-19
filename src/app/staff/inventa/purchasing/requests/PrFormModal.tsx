@@ -1,5 +1,6 @@
 "use client";
 
+import { visibleCategories, categoryLabel } from "@/lib/category-scope";
 import ItemCodeAdd from "@/app/components/ItemCodeAdd";
 import VendorPicker from "./VendorPicker";
 import ItemNameInput from "./ItemNameInput";
@@ -64,7 +65,7 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
   // A request belongs to the branch the person is working in (owner 2026-12-12): its vendors, items, approvers and budget are all that branch's, so the branch is fixed, not switchable.
   const activeAllowed = data.activeBranchId != null && allowed.some((b) => b.id === data.activeBranchId) ? data.activeBranchId : null;
   const [branchId, setBranchId] = useState<number>(activeAllowed ?? (defaultBranch && allowed.some((b) => b.id === defaultBranch) ? defaultBranch : (allowed[0]?.id ?? 0)));
-  const [category, setCategory] = useState(data.categories[0]?.name ?? "");
+  const [category, setCategory] = useState(visibleCategories(data.categories, data.catScope, activeAllowed ?? defaultBranch ?? allowed[0]?.id)[0]?.name ?? data.categories[0]?.name ?? "");
   const [title, setTitle] = useState(""); const [reason, setReason] = useState(""); const [needed, setNeeded] = useState("");
   const [vendorId, setVendorId] = useState<string>(""); const [vendorName, setVendorName] = useState("");
   const [vatText, setVatText] = useState("");
@@ -113,6 +114,8 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
   const remaining = usage?.remaining ?? 0;
   const after = Math.round((remaining - total) * 100) / 100;
   const isOver = total > 0 && after < 0;
+  const cats = visibleCategories(data.categories, data.catScope, branchId);   // this branch's categories under its own names (owner 2026-12-19)
+  useEffect(() => { if (cats.length && !cats.some((c) => c.name === category)) setCategory(cats[0].name); }, [branchId]); // eslint-disable-line react-hooks/exhaustive-deps
   const kind = data.categories.find((c) => c.name === category)?.kind ?? "opex";
   const vendors = data.vendors[branchId] ?? [];
   const set = (i: number, patch: Partial<Row>) => setRows((rs) => rs.map((r, k) => (k === i ? { ...r, ...patch } : r)));
@@ -148,7 +151,7 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="field"><span>สาขา</span><select className="input" value={branchId} disabled={!!editId || activeAllowed != null} onChange={(e) => { setBranchId(Number(e.target.value)); setVendorId(""); }}>{allowed.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
               <label className="field"><span>หมวดค่าใช้จ่าย <span className={`tag ${kind === "capex" ? "tag-info" : "tag-mute"} ml-1`}>{KIND_LABEL[kind]}</span></span>
-                <select className="input" value={category} onChange={(e) => setCategory(e.target.value)}>{data.categories.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}</select></label>
+                <select className="input" value={category} onChange={(e) => setCategory(e.target.value)}>{cats.map((c) => <option key={c.name} value={c.name}>{c.label}</option>)}</select></label>
               <label className="block"><span className="label">จ่ายจากบัญชี</span>
                 <select className="input" value={payAccount} onChange={(e) => setPayAccount(e.target.value)}><option value="">ไม่ระบุ</option>{data.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}{a.last4 ? ` · ${a.last4}` : ""}</option>)}</select>
                 <span className="text-[11px] text-slate-500">บัญชีที่เลือกกำหนดว่าใครอนุมัติได้ และกี่คน ตามยอดเงิน</span></label>
@@ -197,7 +200,7 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
                       <div className="block text-[11px] text-slate-500">รวม (฿)<div className="mt-0.5 flex h-[42px] items-center justify-end rounded-xl bg-white px-3 text-sm font-semibold tabular-nums text-slate-800 whitespace-nowrap">{fmtMoney(n(r.qty) * n(r.price))}</div></div>
                     </div>
                     <select className="input w-full !py-1.5 text-xs text-slate-600" value={r.category ?? ""} onChange={(e) => set(i, { category: e.target.value })} aria-label="หมวดค่าใช้จ่ายของรายการ">
-                      <option value="">หมวดบัญชี: ตามหัวใบขอซื้อ ({category})</option>{data.categories.filter((c) => c.name !== category).map((c) => <option key={c.name} value={c.name}>หมวดบัญชี: {c.name}</option>)}
+                      <option value="">หมวดบัญชี: ตามหัวใบขอซื้อ ({categoryLabel(category, data.catScope, branchId)})</option>{cats.filter((c) => c.name !== category).map((c) => <option key={c.name} value={c.name}>หมวดบัญชี: {c.label}</option>)}
                     </select>
                   </div>
                 ))}

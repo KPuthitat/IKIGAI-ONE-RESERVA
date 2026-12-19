@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { logPersonaAction, getDb } from "@/lib/db";
-import { listCategories } from "@/lib/accounta-db";
+import { listCategories, categoryScope } from "@/lib/accounta-db";
 import { CAPEX_CATEGORY_NAME } from "@/lib/accounta";
 import { getPr } from "@/lib/purchasing";
 import { awaitingMySignature, canSee, cancelMemo, createMemo, getMemoDetail, getSignature, listMemos, MemoError, openPrFromMemo, rejectMemo, reopenMemo, signerChoices, ccChoices, signMemo, submitMemo, updateMemo, type MemoInput } from "@/lib/memos";
@@ -34,7 +34,7 @@ export async function GET(req: Request) {
   return NextResponse.json({
     ok: true, me: { userId: g.user.id, hasSignature: !!getSignature(g.user.id), isCLevel: g.viewer.isCLevel, role: g.user.role },
     memos: listMemos(g.viewer), awaiting: awaitingMySignature(g.user.id), branches, vendors,
-    categories: listCategories().map((c) => ({ name: c.name, kind: c.name === CAPEX_CATEGORY_NAME ? "capex" : "opex" })), signers: signerChoices().filter((s) => s.id !== g.user.id), people: ccChoices().filter((s) => s.id !== g.user.id),
+    categories: listCategories().map((c) => ({ name: c.name, kind: c.name === CAPEX_CATEGORY_NAME ? "capex" : "opex" })), catScope: categoryScope(), signers: signerChoices().filter((s) => s.id !== g.user.id), people: ccChoices().filter((s) => s.id !== g.user.id),
     accounts: listBankAccounts().map((a) => ({ id: a.id, name: a.name, last4: a.accountLast4, purpose: a.purpose })), executiveIds: executiveIds(), topExecIds: topExecIds()
   });
 }

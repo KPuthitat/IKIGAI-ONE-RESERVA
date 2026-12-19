@@ -15,7 +15,7 @@ import { addStockQty, onHandQty } from "./inventa-stock";
 import { compareProblems } from "./quotes";
 import { approvalState, autoCapacity, canApprove, capacitiesFor, departmentsOf, rolesFor, ruleForPr, type Position } from "./pr-authority";
 import { CAPEX_CATEGORY_NAME } from "./accounta";
-import { ledgerDashboard, COL_CODES, createExpense, createCashAccount } from "./accounta-db";
+import { ledgerDashboard, COL_CODES, createExpense, createCashAccount, categoryAllowedFor } from "./accounta-db";
 import { actualByKey, annualBudgetOfKey, getPlanPcts, hasExplicitPct, pctFor, planKeyOfCategory, planLines, salesBasis } from "./budget-plan";
 import { delegatedBranchIds, activeDelegation } from "./pr-delegation";
 import { materialQuotaFor } from "./material-budget";
@@ -93,6 +93,10 @@ export type BudgetUsage = { branchId: number; category: string; kind: Kind; budg
   /** "month" = the budget is this month's (COG / COL: forecast sales × goal % − month to date); default is the whole year. */ scope?: "year" | "month"; ym?: string;
   /** How a month's budget was worked out (shown on the PR). */ calc?: { forecast: number; forecastSource: string; pct: number; mtd: number } };
 
+/** A branch may not put NEW documents under a category it hides or another branch owns (owner 2026-12-19). */
+function categoryOkForBranch(category: string, branchId: number): boolean {
+  return categoryAllowedFor(branchId, category);
+}
 function categoryExists(category: string): boolean {
   return !!getDb().prepare("SELECT 1 FROM accounta_categories WHERE name = ? AND active = 1").get(category);
 }
@@ -283,7 +287,7 @@ function prepare(input: PrInput, viewer: Viewer) {
   if (!canActOnBranch(viewer, input.branchId) && input.category !== materialCategoryName()) throw new PurchasingError("forbidden");
   const db = getDb();
   if (!db.prepare("SELECT 1 FROM branches WHERE id = ?").get(input.branchId)) throw new PurchasingError("invalid_branch");
-  if (!categoryExists(input.category)) throw new PurchasingError("invalid_category");
+  if (!categoryExists(input.category) || !categoryOkForBranch(input.category, input.branchId)) throw new PurchasingError("invalid_category");
   const title = (input.title ?? "").trim();
   if (!title || title.length > 200) throw new PurchasingError("invalid_item");
   const lump = input.lumpSum ?? null;

@@ -9870,6 +9870,19 @@ function runMigrations(db: Database.Database): void {
   // Cost month = the month BEFORE the bill (owner 2026-12-11: water / electricity paid this month are last month's usage). NULL = the default for the
   // category (utilities UT → 1 month back, everything else 0 = the bill date); a number overrides it.
   if (!(db.prepare("PRAGMA table_info(accounta_categories)").all() as Array<{ name: string }>).some((c) => c.name === "cost_lag_months")) db.exec("ALTER TABLE accounta_categories ADD COLUMN cost_lag_months INTEGER");
+  // Per-branch categories (owner 2026-12-19): the category NAME stays the one key every table uses; a branch may show it under its own
+  // name (alias), hide it from its pickers, or own a category nobody else sees (branch_id).
+  if (!(db.prepare("PRAGMA table_info(accounta_categories)").all() as Array<{ name: string }>).some((c) => c.name === "branch_id")) db.exec("ALTER TABLE accounta_categories ADD COLUMN branch_id INTEGER REFERENCES branches(id)");
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS accounta_category_branch (
+      category_id INTEGER NOT NULL REFERENCES accounta_categories(id) ON DELETE CASCADE,
+      branch_id   INTEGER NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
+      alias       TEXT,
+      hidden      INTEGER NOT NULL DEFAULT 0,
+      updated_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (category_id, branch_id)
+    );
+  `);
   const catCount = (db.prepare("SELECT COUNT(*) AS c FROM accounta_categories").get() as { c: number }).c;
   if (catCount === 0) {
     const seedCat = db.prepare(
