@@ -9,6 +9,7 @@
 //    linked (closed) — from then on the ACCOUNTA bills are the actual spend, so nothing is counted twice.
 import { isPayTerms, type PayTerms } from "./pay-terms";
 import { getDb } from "./db";
+import { PR_SHARE_SQL, prCategoryParts } from "./purchase-quota";
 import { setPoPayment } from "./purchase-po-doc";
 import { addStockQty, onHandQty } from "./inventa-stock";
 import { compareProblems } from "./quotes";
@@ -125,7 +126,8 @@ export function usageTable(year: number, branchIds: number[]): BudgetUsage[] {
   for (const r of db.prepare(`SELECT branch_id AS b, category AS c, SUM(amount_total) AS a FROM accounta_expenses
                                WHERE branch_id IN (${q}) AND substr(bill_date, 1, 4) = ? AND review_status = 'confirmed' AND category IS NOT NULL AND category != ''
                                GROUP BY branch_id, category`).all(...branchIds, String(year)) as Array<{ b: number; c: string; a: number }>) slot(r.b, r.c).actual = round2(r.a);
-  for (const r of db.prepare(`SELECT branch_id AS b, category AS c, SUM(total) AS a FROM purchase_requests
+  // by the LINES' categories, not the PR header (owner 2026-12-19): a PR can mix COG and office supplies
+  for (const r of db.prepare(`SELECT branch_id AS b, category AS c, SUM(share) AS a FROM (${PR_SHARE_SQL})
                                WHERE branch_id IN (${q}) AND status IN (${COMMITTED.map(() => "?").join(",")}) AND substr(COALESCE(needed_date, created_at), 1, 4) = ?
                                GROUP BY branch_id, category`).all(...branchIds, ...COMMITTED, String(year)) as Array<{ b: number; c: string; a: number }>) slot(r.b, r.c).committed = round2(r.a);
   // The plan percent drives the budget of COG, COL and every line given a percent of its own (owner 2026-12-09): budget = Σ of the
@@ -183,7 +185,7 @@ export function monthlyUsageOf(branchId: number, category: string, ym: string): 
   const mtd = round2(actualByKey(branchId, ym, today)[key] ?? 0);   // month to date: through today, not the whole month
   // PRs of the month in the same plan line (COL = the three payroll categories)
   const names = (db.prepare("SELECT code, name FROM accounta_categories WHERE active = 1").all() as Array<{ code: string | null; name: string }>).filter((c) => planKeyOfCategory(c) === key).map((c) => c.name);
-  const committed = names.length ? round2((db.prepare(`SELECT COALESCE(SUM(total), 0) AS a FROM purchase_requests WHERE branch_id = ? AND category IN (${names.map(() => "?").join(",")}) AND status IN (${COMMITTED.map(() => "?").join(",")}) AND substr(COALESCE(needed_date, created_at), 1, 7) = ?`).get(branchId, ...names, ...COMMITTED, ym) as { a: number }).a) : 0;
+  const committed = names.length ? round2((db.prepare(`SELECT COALESCE(SUM(share), 0) AS a FROM (${PR_SHARE_SQL}) WHERE branch_id = ? AND category IN (${names.map(() => "?").join(",")}) AND status IN (${COMMITTED.map(() => "?").join(",")}) AND substr(COALESCE(needed_date, created_at), 1, 7) = ?`).get(branchId, ...names, ...COMMITTED, ym) as { a: number }).a) : 0;
   return { branchId, category, kind: "opex", budget, actual: mtd, committed, remaining: round2(budget - mtd - committed), derived: true, scope: "month", ym, calc: { forecast: basis.basis, forecastSource: basis.source, pct, mtd } };
 }
 
@@ -454,7 +456,7 @@ export function quotaImpact(pr: PrRow): QuotaImpact | null {
   try {
     if (pr.status === "rejected" || pr.status === "cancelled") return null;
     const gd = getDb().prepare("SELECT name FROM accounta_categories WHERE code = 'GD'").get() as { name: string } | undefined;
-    if (!gd || pr.category !== gd.name) return null;
+    if (!gd || !prCategoryParts(pr.id).some((x) => x.category === gd.name)) return null;   // any line of the material category (owner 2026-12-19)
     const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
     if (pr.createdAt.slice(0, 7) !== today.slice(0, 7)) return null;
     const md = ledgerDashboard(pr.branchId, "month", today);
@@ -466,15 +468,24 @@ export function quotaImpact(pr: PrRow): QuotaImpact | null {
 
 /** What approving this PR would do to its category's budget (the PR's own value is already inside `committed` once submitted). Over the
  *  monthly material quota also counts as over budget: the reason is required and the approvers see the flag (never a hard block). */
-export function budgetImpact(pr: PrRow): { usage: BudgetUsage; afterRemaining: number; over: boolean; quota: QuotaImpact | null } {
+export type BudgetPart = { category: string; share: number; usage: BudgetUsage; afterRemaining: number; over: boolean };
+export function budgetImpact(pr: PrRow): { usage: BudgetUsage; afterRemaining: number; over: boolean; quota: QuotaImpact | null; parts: BudgetPart[] } {
   const year = Number((pr.neededDate ?? pr.createdAt).slice(0, 4));
   const ym = (pr.neededDate ?? pr.createdAt).slice(0, 7);
-  // COG and COL are steered by the month (forecast × goal % − MTD); every other category keeps its yearly budget
-  const usage = monthlyUsageOf(pr.branchId, pr.category, ym) ?? usageOf(year, pr.branchId, pr.category);
   const alreadyCounted = COMMITTED.includes(pr.status) || pr.status === "closed";   // closed: its bills are the actual spend
-  const afterRemaining = round2(alreadyCounted ? usage.remaining : usage.remaining - pr.total);
+  // COG and COL are steered by the month (forecast × goal % − MTD); every other category keeps its yearly budget
+  const usageFor = (category: string) => monthlyUsageOf(pr.branchId, category, ym) ?? usageOf(year, pr.branchId, category);
+  // each category on the PR's lines is measured on its own (owner 2026-12-19: one PO may mix COG and office supplies)
+  const parts: BudgetPart[] = prCategoryParts(pr.id).map((p) => {
+    const usage = usageFor(p.category);
+    const afterRemaining = round2(alreadyCounted ? usage.remaining : usage.remaining - p.share);
+    return { category: p.category, share: p.share, usage, afterRemaining, over: afterRemaining < 0 };
+  });
+  const usage = usageFor(pr.category);
+  const head = parts.find((x) => x.category === pr.category);
+  const afterRemaining = head ? head.afterRemaining : round2(alreadyCounted ? usage.remaining : usage.remaining - pr.total);
   const quota = quotaImpact(pr);
-  return { usage, afterRemaining, over: afterRemaining < 0 || (quota?.over ?? false), quota };
+  return { usage, afterRemaining, over: parts.some((x) => x.over) || afterRemaining < 0 || (quota?.over ?? false), quota, parts };
 }
 
 /** Draft → submitted. Over-budget PRs need a reason. Returns the PR (for notifying the approvers). */

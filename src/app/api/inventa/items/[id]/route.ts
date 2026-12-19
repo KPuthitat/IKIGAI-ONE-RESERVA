@@ -4,6 +4,7 @@ import { getSessionUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { unitCostFrom } from "@/lib/inventa";
 import { ensureItemCode } from "@/lib/inventa-item-code";
+import { followItemCategory } from "@/lib/purchase-quota";
 
 // PATCH  /api/inventa/items/[id] — edit an item
 // DELETE /api/inventa/items/[id] — soft-delete (active = 0); the row is
@@ -62,8 +63,8 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   const d = parsed.data;
 
   const db = getDb();
-  const row = db.prepare("SELECT id, count_mode FROM inventa_items WHERE id = ?")
-    .get(id) as { id: number; count_mode: string | null } | undefined;
+  const row = db.prepare("SELECT id, count_mode, accounta_category FROM inventa_items WHERE id = ?")
+    .get(id) as { id: number; count_mode: string | null; accounta_category: string | null } | undefined;
   if (!row) return NextResponse.json({ error: "not_found" }, { status: 404 });
   // Effective mode after this patch — drives the safety_stock interpretation.
   const effectiveMode = d.count_mode ?? row.count_mode ?? "discrete";
@@ -132,7 +133,9 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   db.prepare(`UPDATE inventa_items SET ${fields.join(", ")} WHERE id = ?`)
     .run(...vals);
   ensureItemCode(db, id);
-  return NextResponse.json({ ok: true });
+  // a move to another ACCOUNTA category follows into the open purchase lines, so every quota and budget reads it at once (owner 2026-12-19)
+  const moved = d.accounta_category !== undefined ? followItemCategory(id, row.accounta_category, d.accounta_category) : 0;
+  return NextResponse.json({ ok: true, purchaseLinesMoved: moved });
 }
 
 export async function DELETE(_req: Request, { params }: { params: { id: string } }) {

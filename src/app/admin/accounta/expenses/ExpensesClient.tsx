@@ -69,6 +69,7 @@ type VendorLastBill = {
 };
 type Vendor = { id: number; name: string; tax_id: string | null; category: string | null; last_bill?: VendorLastBill | null };
 type Expense = {
+  bill_po_no?: string | null; bill_parts?: number;
   id: number; branch_id: number | null; branch_name: string | null;
   company_id: number | null; company_name: string | null;
   bill_date: string; vendor_id: number | null; vendor_name: string | null; invoice_no: string | null;
@@ -1150,7 +1151,7 @@ export default function ExpensesClient(props: {
                     {docTypeLabel(e.doc_type) && (
                       <span className="pill pill-slate mt-0.5">{docTypeLabel(e.doc_type)}</span>
                     )}
-                    {e.description && <div className="text-[11px] text-slate-500">{e.description}</div>}
+                    {e.description && <div className="text-[11px] text-slate-500">{e.description}</div>}{(e.bill_parts ?? 0) > 1 && <div className="mt-0.5"><span className="pill pill-violet" title="บิลใบเดียวกันที่แยกลงหลายหมวดหมู่ตามรายการสินค้า">บิลเดียวกัน · แยก {e.bill_parts} หมวดหมู่ · {e.bill_po_no}</span></div>}
                     <div className="flex gap-2">
                       {e.has_doc && (
                         <a href={apiUrl(`/api/accounta/expenses/${e.id}/doc`)} target="_blank" rel="noreferrer"

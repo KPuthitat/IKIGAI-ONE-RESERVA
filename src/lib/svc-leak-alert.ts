@@ -57,11 +57,11 @@ export function svcLeakAlertFlex(args: { branchName: string; today: string; summ
   const month = args.summary.parts[args.summary.parts.length - 1].yearMonth;
   return {
     type: "flex",
-    altText: `ตรวจตกหล่น Service Charge ${args.summary.total} รายการ · ${args.branchName}`,
+    altText: `ตรวจตกหล่นเซอร์วิสชาร์จ ${args.summary.total} รายการ · ${args.branchName}`,
     contents: {
       type: "bubble", size: "mega",
       header: { type: "box", layout: "vertical", paddingAll: "16px", backgroundColor: color, contents: [
-        { type: "text", text: "ตรวจตกหล่น Service Charge", size: "xs", color: "#c9b27a", weight: "bold" },
+        { type: "text", text: "ตรวจตกหล่นเซอร์วิสชาร์จ", size: "xs", color: "#c9b27a", weight: "bold" },
         { type: "text", text: args.branchName, size: "lg", color: "#ffffff", weight: "bold", margin: "xs", wrap: true },
         { type: "text", text: `ประจำวันที่ ${args.today} · คนเหล่านี้กำลังจะเสียสิทธิ์เซอร์วิสชาร์จ ถ้าไม่แก้`, size: "xxs", color: "#c9b27a", margin: "xs", wrap: true } ] },
       body: { type: "box", layout: "vertical", spacing: "none", paddingAll: "16px", contents: body },

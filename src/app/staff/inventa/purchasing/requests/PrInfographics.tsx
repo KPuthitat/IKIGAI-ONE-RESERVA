@@ -59,6 +59,20 @@ export function BudgetImpactCard({ impact, pr }: { impact: Impact; pr: Pr }) {
         <Meter title={u.scope === "month" ? `งบของหมวดนี้ · เดือน ${u.ym}` : `งบ${KIND_LABEL[pr.kind]} ของหมวดนี้ทั้งปี`} limit={u.budget} actual={u.actual} others={others} thisPr={u.budget > 0 ? thisPr : 0} remaining={impact.afterRemaining} over={impact.over} note="เกินงบหมวด ต้องมีเหตุผล" />
         {q && <Meter title="โควตาวัตถุดิบเดือนนี้" limit={q.monthBudget} actual={Math.max(0, q.spent - pr.total)} others={0} thisPr={Math.min(pr.total, q.spent)} remaining={q.remaining} over={q.over} note="เกินโควตา ต้องใส่เหตุผลและแจ้งผู้อนุมัติ" />}
       </div>
+      {(impact.parts?.length ?? 0) > 1 && (
+        <div className="mt-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
+          <div className="mb-1 font-semibold text-slate-500">ใบนี้มีสินค้าหลายหมวดหมู่ แต่ละหมวดตัดงบของตัวเอง</div>
+          <ul className="divide-y divide-slate-100">
+            {impact.parts!.map((p) => (
+              <li key={p.category} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-1">
+                <span className="min-w-0 flex-1 break-words text-slate-700">{p.category}</span>
+                <span className="tabular-nums text-slate-500">ใบนี้ {bahtShort(p.share)}</span>
+                <span className={`tabular-nums font-semibold ${p.over ? "text-rose-700" : "text-emerald-700"}`}>{p.usage.budget > 0 ? `คงเหลือ ${bahtShort(p.afterRemaining)}` : "ยังไม่ได้ตั้งงบ"}{p.over ? " · เกินงบ" : ""}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {u.scope === "month" && u.calc && (
         <div className="mt-1.5 rounded-lg bg-slate-50 px-3 py-1.5 text-[11px] leading-relaxed text-slate-600">
           งบเดือนนี้ = ยอดคาดการณ์ <b>{bahtShort(u.calc.forecast)}</b> ({SRC_TH[u.calc.forecastSource] ?? u.calc.forecastSource}) × เป้า <b>{u.calc.pct}%</b> = <b>{bahtShort(u.budget)}</b> · หักใช้จริงสะสมเดือนนี้ <b>{bahtShort(u.calc.mtd)}</b>{u.committed > 0 ? <> และใบที่ผูกพัน <b>{bahtShort(u.committed)}</b></> : null} → คงเหลือ <b>{bahtShort(u.remaining)}</b>

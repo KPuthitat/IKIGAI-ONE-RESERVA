@@ -9,6 +9,7 @@
 
 import type Database from "better-sqlite3";
 import { getDb } from "./db";
+import { PR_SHARE_SQL } from "./purchase-quota";
 import { allocateLaborCostByBranch } from "./payroll-branch-cost";
 import { branchBaseHourlyRate, pairShifts } from "./payroll-compute";
 
@@ -42,7 +43,7 @@ export function pendingCosts(o: { branchId?: number | null; companyId?: number |
   if (gd) {
     const draft = (db.prepare(`SELECT COALESCE(SUM(amount_total),0) a, COUNT(*) n FROM accounta_expenses WHERE review_status = 'draft' AND category = ? AND branch_id IN (${q}) AND bill_date BETWEEN ? AND ?`).get(gd, ...ids, o.start, o.end)) as { a: number; n: number };
     if (draft.a > 0) out.cog.push({ label: "บิลรอตรวจ (LINE)", amount: round2(draft.a), hint: `${draft.n} บิลที่ส่งเข้ามาแล้วแต่ยังไม่ได้ยืนยันในบัญชี` });
-    const held = (db.prepare(`SELECT COALESCE(SUM(total),0) a, COUNT(*) n FROM purchase_requests WHERE category = ? AND branch_id IN (${q}) AND status IN (${COMMITTED.map(() => "?").join(",")}) AND substr(COALESCE(needed_date, created_at),1,10) BETWEEN ? AND ?`).get(gd, ...ids, ...COMMITTED, o.start, o.end)) as { a: number; n: number };
+    const held = (db.prepare(`SELECT COALESCE(SUM(share),0) a, COUNT(DISTINCT pr_id) n FROM (${PR_SHARE_SQL}) WHERE category = ? AND branch_id IN (${q}) AND status IN (${COMMITTED.map(() => "?").join(",")}) AND substr(COALESCE(needed_date, created_at),1,10) BETWEEN ? AND ?`).get(gd, ...ids, ...COMMITTED, o.start, o.end)) as { a: number; n: number };
     if (held.a > 0) out.cog.push({ label: "ใบขอซื้อที่ผูกพันแล้ว ยังไม่ลงบิล", amount: round2(held.a), hint: `${held.n} ใบ อนุมัติ/สั่งซื้อ/รับของแล้วแต่ยังไม่ผูกบิล · ถ้าบิลลงบัญชีแล้วแต่ยังไม่ผูกกับใบขอซื้อ อาจนับซ้ำ — ผูกบิลเพื่อให้ตัวเลขถูก` });
   }
 
