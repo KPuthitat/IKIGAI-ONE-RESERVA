@@ -3733,6 +3733,12 @@ function runMigrations(db: Database.Database): void {
     );
     CREATE INDEX IF NOT EXISTS idx_special_duty_audit_scope ON special_duty_audit(branch_id, year_month, at);
   `);
+  // A change request raised from a leave request (owner 2026-12-20): approving the leave applies the named substitute,
+  // rejecting / cancelling the leave withdraws the request.
+  if (!(db.prepare("PRAGMA table_info(special_duty_change_requests)").all() as Array<{ name: string }>).some((c) => c.name === "leave_id")) {
+    db.exec("ALTER TABLE special_duty_change_requests ADD COLUMN leave_id INTEGER");
+  }
+
   // Mid-month positions (owner 2026-11-21): a position added after the start-of-month booking has
   // closed carries the date it starts; NULL = a normal whole-month position.
   if (!columnExists(db, "special_duty_positions", "start_date")) db.exec("ALTER TABLE special_duty_positions ADD COLUMN start_date TEXT");

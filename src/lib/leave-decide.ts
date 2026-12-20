@@ -5,6 +5,7 @@
 
 import { getDb } from "./db";
 import { notifyLeaveEvent } from "./approval-notify";
+import { onLeaveDecided } from "./leave-duty-cover";
 import { canActOnRequestTiered, type TierLevel } from "./approval-tiers";
 
 export type Decision = "approved" | "rejected" | "revision_requested";
@@ -42,6 +43,7 @@ export function applyLeaveDecision(id: number, row: LeaveRow, actor: Actor, deci
     return { status: "pending", tier: 2 };
   }
   db.prepare("UPDATE leave_requests SET status = ?, decided_by = ?, decided_at = ?, decision_note = ? WHERE id = ?").run(decision, actor.id, nowIso, note ?? null, id);
+  onLeaveDecided(id, decision, actor.id);
   if (decision === "approved" || decision === "rejected") {
     notifyLeaveEvent({ requestId: id, event: decision, decidedTier: (row.current_tier as TierLevel | null) ?? undefined })
       .catch((e) => console.warn("leave notify (decision) failed", e));
