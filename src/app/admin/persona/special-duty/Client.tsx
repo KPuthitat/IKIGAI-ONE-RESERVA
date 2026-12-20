@@ -499,14 +499,15 @@ export default function Client({ month }: { month: string }) {
                           const j = await r.json(); setSelected(null);
                           setPick({ positionId: p.id, positionName: p.name, date, list: j.candidates ?? [], others: j.others ?? [] });
                         }}
-                        className={`rounded-xl border px-0.5 py-1 text-center leading-tight min-h-[3.2rem] ${row ? (row.status === "approved" ? "border-emerald-600 bg-emerald-200" : row.status === "submitted" ? "border-amber-500 bg-amber-100" : row.status === "absent" ? "border-rose-600 bg-rose-200" : row.status === "covered" ? "border-brand/50 bg-brand/10" : row.source === "booked" ? "border-emerald-300 bg-emerald-50" : "border-sky-300 bg-sky-50") : isOpen ? "border-rose-300 bg-rose-50" : "border-[var(--card-border)] text-slate-300"}`}>
+                        className={`rounded-xl border px-0.5 py-1 text-center leading-tight min-h-[3.2rem] ${row?.performerName && row.status !== "covered" ? "ring-2 ring-violet-400 " : ""}${row ? (row.status === "approved" ? "border-emerald-600 bg-emerald-200" : row.status === "submitted" ? "border-amber-500 bg-amber-100" : row.status === "absent" ? "border-rose-600 bg-rose-200" : row.status === "covered" ? "border-violet-500 bg-violet-100" : row.source === "booked" ? "border-emerald-300 bg-emerald-50" : "border-sky-300 bg-sky-50") : isOpen ? "border-rose-300 bg-rose-50" : "border-[var(--card-border)] text-slate-300"}`}>
                         <div className="text-xs text-slate-500">{d}</div>
-                        <div className="text-[10px] text-slate-800 break-words">{row ? row.name : isOpen ? "ว่าง" : ""}</div>
+                        <div className="text-[10px] text-slate-800 break-words">{row ? (row.performerName ?? row.name) : isOpen ? "ว่าง" : ""}</div>
+                        {row?.performerName && <div className="text-[9px] text-violet-700">ทำแทน</div>}
                       </button>
                     );
                   })}
                 </div>
-                <p className="text-xs text-slate-500">สีเขียวอ่อนคือพนักงานเลือกเอง สีฟ้าคือผู้จัดการมอบหมาย สีแดงอ่อนคือวันที่ว่าง สีเหลืองคือรอตรวจหลักฐาน สีเขียวเข้มคือตรวจรับแล้ว สีม่วงคือมีผู้แทน สีแดงเข้มคือขาดปฏิบัติงาน</p>
+                <p className="text-xs text-slate-500">สีเขียวอ่อนคือพนักงานเลือกเอง สีฟ้าคือผู้จัดการมอบหมาย สีแดงอ่อนคือวันที่ว่าง สีเหลืองคือรอตรวจหลักฐาน สีเขียวเข้มคือตรวจรับแล้ว สีม่วงคือเปลี่ยนผู้ปฏิบัติงานแล้ว (แสดงชื่อผู้ทำแทนและคำว่า ทำแทน กรอบม่วงคือส่งหลักฐานหรือตรวจรับแล้วโดยผู้ทำแทน) สีแดงเข้มคือขาดปฏิบัติงาน</p>
               </section>
             );
           })}
