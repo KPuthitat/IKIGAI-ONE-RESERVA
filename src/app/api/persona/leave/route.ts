@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { createCoverRequests, dutyDaysInLeave, missingCover, type CoverChoice } from "@/lib/leave-duty-cover";
 import { isBranchChainReady, pickInitialTier } from "@/lib/approval-tiers";
 import { notifyLeaveEvent, notifyHrLeaveRequest } from "@/lib/approval-notify";
 import {
@@ -172,6 +173,17 @@ export async function POST(req: Request) {
     }
   }
 
+  // ตำแหน่งงานค่าตอบแทนพิเศษ (owner 2026-12-20): a duty day inside the leave must be covered — a named substitute, or "ask the supervisor".
+  let cover: CoverChoice[] = [];
+  try {
+    const raw = JSON.parse(String(form.get("duty_cover") || "[]"));
+    if (Array.isArray(raw)) cover = raw.filter((c) => c && Number.isInteger(c.day_id)).map((c) => ({ day_id: Number(c.day_id), user_id: Number.isInteger(c.user_id) ? Number(c.user_id) : null }));
+  } catch { /* treated as no choices */ }
+  const uncovered = missingCover(user.id, date_from, date_to, cover);
+  if (uncovered.length > 0) {
+    return NextResponse.json({ error: "duty_cover_required", days: dutyDaysInLeave(user.id, date_from, date_to).filter((d) => uncovered.includes(d.dayId)).map((d) => ({ day_id: d.dayId, date: d.date, position: d.positionName })) }, { status: 400 });
+  }
+
   // Save attachment ถ้ามี (และผ่าน validation)
   let evidenceFilename: string | null = null;
   if (hasFile) {
@@ -229,6 +241,11 @@ export async function POST(req: Request) {
     nowIso, initialTier
   );
 
+  const leaveId = Number(result.lastInsertRowid);
+  const coverFailed = cover.length > 0
+    ? createCoverRequests({ leaveId, userId: user.id, leaveType: type, refNo, from: date_from, to: date_to, cover })
+    : [];
+
   // Fire-and-forget owl notification — DM primary approver +
   // backup-in-chain. Failures logged at the helper level; the API
   // response doesn't depend on push success.
@@ -241,5 +258,5 @@ export async function POST(req: Request) {
   notifyHrLeaveRequest(Number(result.lastInsertRowid))
     .catch((e) => console.warn("leave notify HR failed", e));
 
-  return NextResponse.json({ ok: true, id: result.lastInsertRowid, ref_no: refNo });
+  return NextResponse.json({ ok: true, id: result.lastInsertRowid, ref_no: refNo, duty_cover_failed: coverFailed });
 }

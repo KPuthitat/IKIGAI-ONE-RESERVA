@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { apiUrl } from "@/lib/url";
 import { humanizeApiError } from "@/lib/error-messages";
@@ -152,6 +152,10 @@ export default function LeaveClient({
   const [reason, setReason] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [isSpecial, setIsSpecial] = useState(false);
+  // ตำแหน่งงานค่าตอบแทนพิเศษ inside the leave (owner 2026-12-20): each day needs a named substitute or "ask the supervisor".
+  type DutyDay = { dayId: number; date: string; positionName: string; candidates: Array<{ id: number; name: string }> };
+  const [dutyDays, setDutyDays] = useState<DutyDay[]>([]);
+  const [dutyChoice, setDutyChoice] = useState<Record<number, string>>({});   // dayId -> "" | "ask" | userId
   const [busy, setBusy] = useState(false);
   const [sentFlash, setSentFlash] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -263,7 +267,17 @@ export default function LeaveClient({
     onPublicHoliday.length > 0           // วันหยุดนักขัตฤกษ์
   ));
 
+  useEffect(() => {
+    if (!formOpen || !from || !to || from > to) { setDutyDays([]); return; }
+    let live = true;
+    fetch(apiUrl(`/api/persona/leave/duty-days?from=${from}&to=${to}`))
+      .then((r) => r.json()).then((j) => { if (live) setDutyDays(Array.isArray(j.days) ? j.days : []); })
+      .catch(() => { if (live) setDutyDays([]); });
+    return () => { live = false; };
+  }, [formOpen, from, to]);
+
   function reset() {
+    setDutyDays([]); setDutyChoice({});
     setType(eligibleTypes[0] ?? "sick");
     setFrom(tomorrow);
     setTo(tomorrow);
@@ -319,9 +333,14 @@ export default function LeaveClient({
       return;
     }
 
+    if (dutyDays.some((d) => !dutyChoice[d.dayId])) { setErr("ในช่วงที่ลามีวันตำแหน่งงานค่าตอบแทนพิเศษ กรุณาเลือกผู้ทำงานแทนหรือกดแจ้งหัวหน้างานช่วยจัดคนให้ครบทุกวัน"); return; }
+
     setBusy(true);
     try {
       const fd = new FormData();
+      if (dutyDays.length > 0) {
+        fd.append("duty_cover", JSON.stringify(dutyDays.map((d) => ({ day_id: d.dayId, user_id: dutyChoice[d.dayId] === "ask" ? null : Number(dutyChoice[d.dayId]) }))));
+      }
       fd.append("type", type);
       fd.append("date_from", from);
       fd.append("date_to", to);
@@ -344,6 +363,9 @@ export default function LeaveClient({
           ? (data.message || data.error || t("common.error"))
           : translated);
         return;
+      }
+      if (Array.isArray(data.duty_cover_failed) && data.duty_cover_failed.length > 0) {
+        window.alert("ส่งใบลาแล้ว แต่บางวันของตำแหน่งงานพิเศษส่งเรื่องหาคนแทนไม่สำเร็จ กรุณาแจ้งหัวหน้างานให้จัดคนแทนในวันดังกล่าว");
       }
       reset();
       setFormOpen(false);
@@ -681,6 +703,36 @@ export default function LeaveClient({
                     </div>
                   </div>
                 </label>
+              </div>
+            )}
+
+            {dutyDays.length > 0 && (
+              <div className="rounded-2xl border-2 border-violet-300 bg-violet-50 p-3 space-y-3">
+                <div>
+                  <div className="font-semibold text-violet-900 text-sm">ตำแหน่งงานค่าตอบแทนพิเศษในช่วงที่ลา</div>
+                  <p className="text-xs text-violet-800 mt-1">คุณมีวันปฏิบัติงานตำแหน่งพิเศษในช่วงที่ลา ต้องมีคนทำแทนทุกวัน เลือกชื่อผู้ทำแทนถ้าหาได้ ถ้าหาไม่ได้ให้กดแจ้งหัวหน้างานช่วยจัดคนให้ ผู้ทำแทนจะมีผลเมื่อใบลาได้รับอนุมัติ</p>
+                </div>
+                {dutyDays.map((d) => {
+                  const v = dutyChoice[d.dayId] ?? "";
+                  return (
+                    <div key={d.dayId} className="rounded-xl bg-white border border-violet-200 p-2.5 space-y-2">
+                      <div className="text-sm"><b>{d.positionName}</b> · {d.date.slice(8, 10)}/{d.date.slice(5, 7)}/{d.date.slice(0, 4)}</div>
+                      <select className="input text-sm" value={v === "ask" ? "" : v} onChange={(e) => setDutyChoice((p) => ({ ...p, [d.dayId]: e.target.value }))} disabled={v === "ask"}>
+                        <option value="">เลือกชื่อผู้ทำแทน</option>
+                        {d.candidates.map((c) => <option key={c.id} value={String(c.id)}>{c.name}</option>)}
+                      </select>
+                      {d.candidates.length === 0 && v !== "ask" && <p className="text-[11px] text-amber-700">ยังไม่มีผู้ที่ทำแทนวันนี้ได้ (ต้องมีกะในตารางวันนั้นและไม่ได้ลา)</p>}
+                      {v === "ask" ? (
+                        <div className="flex items-center justify-between gap-2 text-xs text-violet-900">
+                          <span>จะแจ้งหัวหน้างานให้ช่วยจัดคนทำแทนวันนี้</span>
+                          <button type="button" className="btn-secondary btn-sm" onClick={() => setDutyChoice((p) => ({ ...p, [d.dayId]: "" }))}>เปลี่ยนใจ</button>
+                        </div>
+                      ) : (
+                        <button type="button" className="btn-secondary w-full" onClick={() => setDutyChoice((p) => ({ ...p, [d.dayId]: "ask" }))}>แจ้งหัวหน้างานช่วยจัดคนให้</button>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
 

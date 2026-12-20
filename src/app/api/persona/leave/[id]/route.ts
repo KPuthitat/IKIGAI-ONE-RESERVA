@@ -1,3 +1,4 @@
+import { onLeaveDecided } from "@/lib/leave-duty-cover";
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
@@ -30,6 +31,7 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
   db.prepare(
     "UPDATE leave_requests SET status = 'cancelled' WHERE id = ?"
   ).run(id);
+  onLeaveDecided(id, "cancelled", null);   // special-duty cover requests raised with this leave are withdrawn
 
   return NextResponse.json({ ok: true });
 }
