@@ -425,16 +425,23 @@ export default function CompanyServiceChargePage({
                   <th className="py-1.5 pr-3 text-right">วันที่ตรวจรับแล้ว</th>
                   <th className="py-1.5 pr-3 text-right">ยังรอตรวจรับ</th>
                   <th className="py-1.5 pr-3 text-right">ก่อนภาษี</th>
+                  <th className="py-1.5 pr-3 text-right">ภาษีหัก ณ ที่จ่าย</th>
                   <th className="py-1.5 pr-3 text-right">สุทธิ (หลังภาษี)</th>
                 </tr>
               </thead>
               <tbody>
                 {dutyReview.people.map((p) => (
                   <tr key={p.userId} className="border-b border-slate-100 last:border-0">
-                    <td className="py-1.5 pr-3 text-slate-800">{p.name}</td>
+                    <td className="py-1.5 pr-3 text-slate-800">
+                      {p.name}
+                      {(dutyByUser.get(p.userId)?.wht ?? 0) > 0
+                        ? <span className="pill pill-amber ml-2">หักภาษี ณ ที่จ่าย 3%</span>
+                        : p.gross > 0 && <span className="pill pill-slate ml-2">ไม่หักภาษี</span>}
+                    </td>
                     <td className="py-1.5 pr-3 text-right tabular-nums">{p.days || "—"}</td>
                     <td className={`py-1.5 pr-3 text-right tabular-nums ${p.pendingDays > 0 ? "text-amber-600 font-semibold" : "text-slate-400"}`}>{p.pendingDays || "—"}</td>
                     <td className="py-1.5 pr-3 text-right tabular-nums">{p.gross > 0 ? fmtMoney(p.gross) : "—"}</td>
+                    <td className="py-1.5 pr-3 text-right tabular-nums text-amber-700">{(dutyByUser.get(p.userId)?.wht ?? 0) > 0 ? fmtMoney(dutyByUser.get(p.userId)!.wht) : "—"}</td>
                     <td className="py-1.5 pr-3 text-right tabular-nums text-emerald-700">{dutyByUser.get(p.userId) ? fmtMoney(dutyByUser.get(p.userId)!.net) : "—"}</td>
                   </tr>
                 ))}
@@ -445,6 +452,7 @@ export default function CompanyServiceChargePage({
                   <td className="py-1.5 pr-3 text-right tabular-nums">{dutyReview.approvedDays}</td>
                   <td className="py-1.5 pr-3 text-right tabular-nums">{dutyReview.pendingDays || "—"}</td>
                   <td className="py-1.5 pr-3 text-right tabular-nums">{fmtMoney(dutyReview.totalGross)}</td>
+                  <td className="py-1.5 pr-3 text-right tabular-nums text-amber-700">{dutyTotals.wht > 0 ? fmtMoney(dutyTotals.wht) : "—"}</td>
                   <td className="py-1.5 pr-3 text-right tabular-nums text-emerald-700">{fmtMoney(dutyTotals.net)}</td>
                 </tr>
               </tfoot>
