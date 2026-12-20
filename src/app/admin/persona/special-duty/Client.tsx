@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { apiUrl } from "@/lib/url";
 import EmptyState from "@/app/components/EmptyState";
 import LineLogo from "@/app/components/LineLogo";
+import { KIND_BOX, LEGEND, dayCaption, dayKind, shortName } from "./day-style";
 
 type Position = { id: number; slotNo: number; name: string; dailyRate: number; startDate?: string | null };
 type Row = { id: number; positionId: number; date: string; userId: number; name: string; source: "booked" | "assigned"; status: string; performerName: string | null; reviewNote: string | null; evidenceCount: number; presentAtWork: boolean; replacement: { fromName: string; toName: string; reasonText: string; at: string } | null };
@@ -44,7 +45,25 @@ function Sheet({ onClose, children }: { onClose: () => void; children: ReactNode
   );
 }
 
+/** A card whose body the manager can hide (owner 2026-12-20: ซ่อนได้). The choice is remembered in this browser. */
+function Fold({ id, title, tone = "", children }: { id: string; title: ReactNode; tone?: string; children: ReactNode }) {
+  const key = `sd-fold-${id}`;
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => { try { setHidden(window.localStorage.getItem(key) === "1"); } catch { /* ignore */ } }, [key]);
+  const toggle = () => { const n = !hidden; setHidden(n); try { window.localStorage.setItem(key, n ? "1" : "0"); } catch { /* ignore */ } };
+  return (
+    <div className={`card space-y-3 ${tone}`}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="font-bold text-ink">{title}</h2>
+        <button type="button" className="btn-sm is-ghost shrink-0" aria-expanded={!hidden} onClick={toggle}>{hidden ? "แสดง" : "ซ่อน"}</button>
+      </div>
+      {!hidden && children}
+    </div>
+  );
+}
+
 export default function Client({ month }: { month: string }) {
+  const todayIso = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
   const router = useRouter();
   const [data, setData] = useState<Data | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -135,8 +154,7 @@ export default function Client({ month }: { month: string }) {
 
       {!data.month.enabled ? <EmptyState>เดือนนี้ยังไม่เปิดใช้ตำแหน่งงานค่าตอบแทนพิเศษ</EmptyState> : (
         <>
-          <div className="card space-y-2">
-            <h2 className="font-bold text-ink">ขั้นตอน</h2>
+          <Fold id="steps" title="ขั้นตอน">
             {st === "awaiting_roster" && (
               <>
                 <p className="text-sm text-slate-600">เมื่อประกาศตารางงานประจำเดือนของสาขานี้ ระบบจะเปิดให้พนักงานเลือกวันและแจ้งผ่าน LINE ให้โดยอัตโนมัติ หรือกดปุ่มด้านล่างเพื่อเปิดให้เลือกวันของสาขานี้ทันที (แต่ละสาขาเปิดแยกกัน ไม่เกี่ยวกับสาขาอื่น)</p>
@@ -227,11 +245,10 @@ export default function Client({ month }: { month: string }) {
               </>
             )}
             {["special_published", "in_progress", "settled"].includes(st) && <p className="text-sm text-slate-600">ประกาศตารางแล้ว พนักงานในสาขาเห็นรายชื่อผู้ปฏิบัติงานแต่ไม่เห็นค่าตอบแทน{st !== "settled" && " · ระหว่างเดือนหัวหน้าสาขายังเพิ่มหรือถอนวันที่ยังมาไม่ถึงได้ (กดวันที่ว่างเพื่อมอบหมาย) ระบบแจ้งพนักงานที่เกี่ยวข้องทาง LINE"}</p>}
-          </div>
+          </Fold>
 
           {(data.released ?? []).length > 0 && (
-            <div className="card space-y-2 !border-amber-400" aria-label="วันที่ถูกปล่อยเพราะตารางเปลี่ยน">
-              <h2 className="font-bold text-slate-800">วันที่ถูกปล่อยเพราะตารางงานเปลี่ยน ({data.released!.length})</h2>
+            <Fold id="released" tone="!border-amber-400" title={<>วันที่ถูกปล่อยเพราะตารางงานเปลี่ยน <span className="tag tag-warn ml-1">{data.released!.length}</span></>}>
               <div className="text-sm text-slate-600 space-y-1.5">
                 <p>รายการนี้คือวันตำแหน่งพิเศษที่พนักงานเลือกไว้ แต่ระบบถอนออกให้อัตโนมัติ เพราะตารางงานถูกแก้แล้วพนักงานคนนั้นไม่มีกะทำงานในวันดังกล่าว ผลคือวันนั้นว่างและพนักงานไม่ได้ค่าตอบแทนพิเศษของวันนั้น</p>
                 <p><b>ถ้าถอนผิด หรือภายหลังพนักงานกลับมามีกะแล้ว</b> กด “คืนวันนี้” วันนั้นจะกลับไปเป็นของพนักงานคนเดิม พนักงานได้รับแจ้งทาง LINE และส่งหลักฐานได้ตามปกติ</p>
@@ -258,7 +275,7 @@ export default function Client({ month }: { month: string }) {
                   );
                 })}
               </ul>
-            </div>
+            </Fold>
           )}
 
           {data.swaps.length > 0 && (
@@ -483,14 +500,30 @@ export default function Client({ month }: { month: string }) {
             const cells: Array<number | null> = [...Array(first).fill(null), ...Array.from({ length: last }, (_, i) => i + 1)];
             return (
               <section key={p.id} className="card space-y-2">
-                <h2 className="font-bold text-ink">{p.name}{p.startDate && <span className="ml-2 tag tag-warn">ตำแหน่งกลางเดือน · เริ่ม {p.startDate}</span>}</h2>
-                <div className="grid grid-cols-7 gap-1 text-center text-xs text-slate-500">{HEAD.map((h) => <div key={h}>{h}</div>)}</div>
-                <div className="grid grid-cols-7 gap-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-bold text-ink">{p.name}{p.startDate && <span className="ml-2 tag tag-warn">ตำแหน่งกลางเดือน · เริ่ม {p.startDate}</span>}</h2>
+                  <div className="flex flex-wrap gap-1.5 text-[11.5px] font-semibold">
+                    {(() => {
+                      const rows = data.rows.filter((r) => r.positionId === p.id);
+                      const n = (k: string) => rows.filter((r) => dayKind(r, false) === k).length;
+                      return (<>
+                        <span className="tag tag-ok">ตรวจรับแล้ว {n("approved")}</span>
+                        {n("submitted") > 0 && <span className="tag tag-warn">รอตรวจ {n("submitted")}</span>}
+                        {n("substitute") > 0 && <span className="tag bg-violet-100 text-violet-700">ทำแทน {n("substitute")}</span>}
+                        {n("absent") > 0 && <span className="tag tag-bad">ขาด {n("absent")}</span>}
+                        {openSet.size > 0 && <span className="tag bg-rose-50 text-rose-700">ว่าง {openSet.size}</span>}
+                      </>);
+                    })()}
+                  </div>
+                </div>
+                <div className="grid grid-cols-7 gap-1.5 text-center text-xs font-semibold text-slate-500">{HEAD.map((h) => <div key={h}>{h}</div>)}</div>
+                <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
                   {cells.map((d, i) => {
                     if (d == null) return <div key={`b${i}`} />;
                     const date = `${month}-${String(d).padStart(2, "0")}`;
                     const row = byDate.get(date);
                     const isOpen = openSet.has(date);
+                    const kind = dayKind(row, isOpen);
                     return (
                       <button key={date} type="button" disabled={!row && !((canEdit || midEdit(p.id)) && isOpen)}
                         onClick={async () => {
@@ -499,15 +532,23 @@ export default function Client({ month }: { month: string }) {
                           const j = await r.json(); setSelected(null);
                           setPick({ positionId: p.id, positionName: p.name, date, list: j.candidates ?? [], others: j.others ?? [] });
                         }}
-                        className={`rounded-xl border px-0.5 py-1 text-center leading-tight min-h-[3.2rem] ${row?.performerName && row.status !== "covered" ? "ring-2 ring-violet-400 " : ""}${row ? (row.status === "approved" ? "border-emerald-600 bg-emerald-200" : row.status === "submitted" ? "border-amber-500 bg-amber-100" : row.status === "absent" ? "border-rose-600 bg-rose-200" : row.status === "covered" ? "border-violet-500 bg-violet-100" : row.source === "booked" ? "border-emerald-300 bg-emerald-50" : "border-sky-300 bg-sky-50") : isOpen ? "border-rose-300 bg-rose-50" : "border-[var(--card-border)] text-slate-300"}`}>
-                        <div className="text-xs text-slate-500">{d}</div>
-                        <div className="text-[10px] text-slate-800 break-words">{row ? (row.performerName ?? row.name) : isOpen ? "ว่าง" : ""}</div>
-                        {row?.performerName && <div className="text-[9px] text-violet-700">ทำแทน</div>}
+                        className={`rounded-2xl border px-1 py-1.5 text-center leading-tight min-h-[3.6rem] sm:min-h-[3.9rem] transition ${kind ? KIND_BOX[kind] : "border-slate-100 text-slate-300"} ${row || isOpen ? "hover:shadow-md" : ""} ${date === todayIso ? "ring-2 ring-slate-800/70 ring-offset-1" : ""}`}>
+                        <div className="text-[11px] font-semibold opacity-60">{d}</div>
+                        {row && <div className="text-[11px] font-semibold break-words"><span className="sm:hidden">{shortName(row.performerName ?? row.name)}</span><span className="hidden sm:inline">{row.performerName ?? row.name}</span></div>}
+                        {kind && <div className="hidden sm:block text-[10px] opacity-80 mt-0.5">{dayCaption(kind, row)}</div>}
+                        {kind === "substitute" && <div className="sm:hidden text-[9px] font-bold">ทำแทน</div>}
+                        {kind === "open" && <div className="sm:hidden text-[9px]">ว่าง</div>}
                       </button>
                     );
                   })}
                 </div>
-                <p className="text-xs text-slate-500">สีเขียวอ่อนคือพนักงานเลือกเอง สีฟ้าคือผู้จัดการมอบหมาย สีแดงอ่อนคือวันที่ว่าง สีเหลืองคือรอตรวจหลักฐาน สีเขียวเข้มคือตรวจรับแล้ว สีม่วงคือเปลี่ยนผู้ปฏิบัติงานแล้ว (แสดงชื่อผู้ทำแทนและคำว่า ทำแทน กรอบม่วงคือส่งหลักฐานหรือตรวจรับแล้วโดยผู้ทำแทน) สีแดงเข้มคือขาดปฏิบัติงาน</p>
+                <div className="flex flex-wrap gap-x-4 gap-y-1.5 pt-1">
+                  {LEGEND.map((l) => (
+                    <span key={l.kind} className="inline-flex items-center gap-1.5 text-xs text-slate-600">
+                      <span className={`inline-block h-3.5 w-3.5 rounded-md border ${KIND_BOX[l.kind]}`} />{l.label}
+                    </span>
+                  ))}
+                </div>
               </section>
             );
           })}
