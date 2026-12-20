@@ -3991,6 +3991,15 @@ function runMigrations(db: Database.Database): void {
       reviewed_by INTEGER REFERENCES users(id),
       PRIMARY KEY (year_month, user_id)
     );
+    -- Per-person "ทำรายการแล้ว" marker (owner 2026-12-20): ticked once the transfer
+    -- has been keyed in SCB Anywhere. Checklist only — touches no money.
+    CREATE TABLE IF NOT EXISTS svc_line_transfers (
+      year_month     TEXT NOT NULL,
+      user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      transferred_at TEXT NOT NULL DEFAULT (datetime('now')),
+      transferred_by INTEGER REFERENCES users(id),
+      PRIMARY KEY (year_month, user_id)
+    );
     -- Manual lump-sum meeting fee (เบี้ยประชุมเหมาจ่าย, owner 2026-09-20): until
     -- meeting-time is tracked, the approver types a per-person gross amount for a
     -- month; it rides that month's service-charge payout (payslip / bank CSV /

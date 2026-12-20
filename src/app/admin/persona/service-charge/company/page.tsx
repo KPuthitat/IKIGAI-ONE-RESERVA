@@ -21,6 +21,7 @@ import {
   isManualSvcMonth,
   svcPayoutIsCompanyWide,
   listSvcLineReviews,
+  listSvcLineTransfers,
   listManualMeetingFees,
   meetingFeeByUserCompany,
   dutyFeeByUserCompany,
@@ -35,6 +36,7 @@ import SvcForfeitExemptButton from "../SvcForfeitExemptButton";
 import SvcAttendancePanel, { type PanelRow } from "./SvcAttendancePanel";
 import { svcAttendanceApplies, getSvcCriteriaReview, pendingLeaveCountForMonth } from "@/lib/svc-attendance";
 import SvcReviewButton from "../SvcReviewButton";
+import SvcTransferButton from "../SvcTransferButton";
 import SvcMeetingFeeSummary from "./SvcMeetingFeeSummary";
 import { dutyPayoutReview } from "@/lib/special-duty-payout";
 import CollapsibleCard from "./CollapsibleCard";
@@ -96,6 +98,8 @@ export default function CompanyServiceChargePage({
   const canManagePayout = userCanViewPayroll(user);
   // "ตรวจแล้ว" sign-off state per person for this month (owner 2026-09-20).
   const reviews = listSvcLineReviews(month);
+  const transfers = listSvcLineTransfers(month);
+  const transferredCount = summary.rows.filter((r) => transfers.has(r.userId)).length;
   const reviewedCount = summary.rows.filter((r) => reviews.has(r.userId)).length;
   // Manual lump-sum meeting fees for the month (owner 2026-09-20) — paid WITH the
   // service charge; the amount here is gross (pre-WHT).
@@ -479,6 +483,11 @@ export default function CompanyServiceChargePage({
               {reviewedCount === summary.rows.length ? "✓ " : ""}ตรวจแล้ว {reviewedCount}/{summary.rows.length} คน
             </span>
           )}
+          {summary.rows.length > 0 && (
+            <span className={`text-sm font-medium ${transferredCount === summary.rows.length ? "text-sky-600" : "text-slate-500"}`}>
+              {transferredCount === summary.rows.length ? "✓ " : ""}ทำรายการแล้ว {transferredCount}/{summary.rows.length} คน
+            </span>
+          )}
         </div>
         {summary.rows.length === 0 ? (
           <div className="text-center py-10">
@@ -635,6 +644,13 @@ export default function CompanyServiceChargePage({
                                 yearMonth={month}
                                 reviewed={reviews.has(r.userId)}
                                 reviewedByName={reviews.get(r.userId)?.reviewedByName ?? null}
+                                canEdit={canManagePayout}
+                              />
+                              <SvcTransferButton
+                                userId={r.userId}
+                                yearMonth={month}
+                                done={transfers.has(r.userId)}
+                                doneByName={transfers.get(r.userId)?.reviewedByName ?? null}
                                 canEdit={canManagePayout}
                               />
                               <CompanySvcCalcModal
