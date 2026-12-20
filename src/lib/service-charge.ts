@@ -1391,6 +1391,40 @@ export function setSvcLineReview(yearMonth: string, userId: number, reviewed: bo
   }
 }
 
+// ── Per-line "ทำรายการแล้ว" (keyed into SCB Anywhere) marker (owner 2026-12-20) ──
+// Checklist only — touches no money; absence = not yet keyed.
+
+/** Transferred (user → who/when) for a month. */
+export function listSvcLineTransfers(yearMonth: string): Map<number, SvcLineReview> {
+  const rows = getDb().prepare(`
+    SELECT t.user_id AS userId, t.transferred_at AS at,
+           u.display_name AS byName, u.title_prefix AS byPrefix
+    FROM svc_line_transfers t
+    LEFT JOIN users u ON u.id = t.transferred_by
+    WHERE t.year_month = ?
+  `).all(yearMonth) as Array<{ userId: number; at: string; byName: string | null; byPrefix: string | null }>;
+  const m = new Map<number, SvcLineReview>();
+  for (const r of rows) {
+    m.set(r.userId, { reviewedAt: r.at, reviewedByName: r.byName ? nameWithPrefix(r.byPrefix, r.byName) : null });
+  }
+  return m;
+}
+
+/** Toggle the "ทำรายการแล้ว" mark for a (month, user). */
+export function setSvcLineTransfer(yearMonth: string, userId: number, done: boolean, byUserId: number): void {
+  const db = getDb();
+  if (done) {
+    db.prepare(`
+      INSERT INTO svc_line_transfers (year_month, user_id, transferred_at, transferred_by)
+      VALUES (?, ?, datetime('now'), ?)
+      ON CONFLICT(year_month, user_id) DO UPDATE SET
+        transferred_at = datetime('now'), transferred_by = excluded.transferred_by
+    `).run(yearMonth, userId, byUserId);
+  } else {
+    db.prepare("DELETE FROM svc_line_transfers WHERE year_month = ? AND user_id = ?").run(yearMonth, userId);
+  }
+}
+
 export type SvcDeductionItem = { id: number; amount: number; reason: string | null };
 
 /** All ad-hoc SVC deductions for a month, grouped by user (owner 2026-08-20). */
