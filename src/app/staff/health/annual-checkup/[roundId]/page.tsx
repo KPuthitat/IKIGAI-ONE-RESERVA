@@ -56,6 +56,8 @@ export default function RoundOverviewPage({ params, searchParams }: { params: { 
     : s.verified === s.required && s.required > 0 ? { th: "รอเปิดผล", cls: "bg-sky-100 text-sky-700" }
     : s.recorded === s.required && s.required > 0 ? (s.submitted ? { th: "รอแพทย์ตรวจสอบ", cls: "bg-violet-100 text-violet-700" } : { th: "ลงผลครบ ยังไม่ส่งแพทย์", cls: "bg-indigo-100 text-indigo-700" })
     : s.recorded === 0 ? { th: "ยังไม่ลงผล", cls: "bg-slate-100 text-slate-600" } : { th: "ลงผลบางส่วน", cls: "bg-amber-100 text-amber-800" };
+  // a person with tests marked "รอผล" shows it after the state, so a released booklet with a result still to come is not mistaken for complete
+  const stateOf = (s: (typeof data.subjects)[number]) => { const x = state(s); return s.awaiting > 0 ? { ...x, th: `${x.th} · รอผล ${s.awaiting} รายการ` } : x; };
   const allItems = loadItems(getDb());
   const firstItem = (testCode: string) => allItems.find((i) => i.test === testCode && !i.hidden && !i.computed && i.kind !== "file")?.code ?? null;
   const pct = (n: number, d: number) => (d > 0 ? Math.round((n / d) * 100) : 0);
@@ -116,7 +118,7 @@ export default function RoundOverviewPage({ params, searchParams }: { params: { 
         {subjects.length === 0 && <p className="text-sm text-slate-500 py-4 text-center">ไม่พบรายชื่อที่ตรงกับตัวกรอง</p>}
         <ul className="divide-y divide-slate-100">
           {subjects.map((s) => {
-            const st = state(s);
+            const st = stateOf(s);
             return (
               <li key={s.key}>
                 <Link href={`/staff/health/annual-checkup/${roundId}/person/${s.key}`} className="flex items-center gap-3 py-2.5 min-h-[56px] hover:bg-slate-50 -mx-2 px-2 rounded-lg">

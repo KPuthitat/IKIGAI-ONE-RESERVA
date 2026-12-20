@@ -32,7 +32,7 @@ export default function PersonPage({ params }: { params: { roundId: string; key:
   };
   const rows: PersonRow[] = clinical.results.map((x) => ({
     order_id: x.order_id as number, order_status: x.order_status as PersonRow["order_status"], code: x.code as string, name_th: x.name_th as string, test_unit: (x.test_unit as string | null) ?? null,
-    value_kind: x.value_kind as string, waive_reason: (x.waive_reason as string | null) ?? null, external_lab_name: (x.external_lab_name as string | null) ?? null,
+    value_kind: x.value_kind as string, waive_reason: (x.waive_reason as string | null) ?? null, external_lab_name: (x.external_lab_name as string | null) ?? null, awaiting: x.awaiting_result === 1,
     result_id: (x.result_id as number | null) ?? null, revision: (x.revision as number | null) ?? null, result_status: (x.result_status as PersonRow["result_status"]) ?? null,
     value_num: (x.value_num as number | null) ?? null, value_text: (x.value_text as string | null) ?? null, unit: (x.unit as string | null) ?? null, ref_text: (x.ref_text as string | null) ?? null,
     interpretation: (x.interpretation as PersonRow["interpretation"]) ?? null, has_file: (x.has_file as number) ?? 0, verified_at: (x.verified_at as string | null) ?? null, released_at: (x.released_at as string | null) ?? null,
@@ -63,7 +63,7 @@ export default function PersonPage({ params }: { params: { roundId: string; key:
         </details>
       )}
       <SubmitPanel roundId={roundId} subject={params.key} submission={clinical.submission} released={!!conclusion?.released_at}
-        allRecorded={rows.filter((x) => x.order_status !== "waived").every((x) => x.result_id != null)} />
+        allRecorded={rows.filter((x) => x.order_status !== "waived" && !(x.awaiting && x.result_id == null)).every((x) => x.result_id != null)} />
       {approver && <UnlockPanel unlockedUntil={unlockExpiry(user)} />}
       <PersonClient rows={rows} roundId={roundId} subject={params.key} externalId={subject.externalId ?? null}
         needsName={header.kind === "external" && /^รอเพิ่มรายชื่อ/.test(header.label)} isApprover={approver} unlocked={isUnlocked(user)} />

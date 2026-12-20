@@ -353,6 +353,27 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
     return c.results.some((x) => x.has_file === 1) && !JSON.stringify(c).includes("lab-001.pdf");
   })());
 
+  // ── 7w. "รอผล" (owner 2026-12-20): a test whose result is not back yet does not hold up the rest ──
+  {
+    const WT = mkUser("emp-wait", "staff", [nama]);
+    const oDone = order(WT, "HAV"), oWait = order(WT, "CXR");
+    const resDone = G.recordResult({ id: R }, oDone, { valueText: "ปกติ" });
+    ok("W1 sending to the doctor is refused while a test has no result", err(() => G.submitToDoctor({ id: R }, round, { userId: WT })) === "not_all_recorded");
+    ok("W2 only a clinic recorder marks a test รอผล", err(() => G.setOrderAwaiting({ id: HR }, oWait, true)) === "not_recorder");
+    G.setOrderAwaiting({ id: R }, oWait, true);
+    ok("W3 a test with a result cannot be marked รอผล", err(() => G.setOrderAwaiting({ id: R }, oDone, true)) === "order_has_result");
+    ok("W4 marked รอผล: the rest goes to the doctor", G.submitToDoctor({ id: R }, round, { userId: WT }).submitted_at.length > 0);
+    G.verifyResult({ id: D }, resDone, { licenseUnlocked: true });
+    G.saveConclusion({ id: D }, round, { userId: WT }, { summary: "normal" }, { licenseUnlocked: true });
+    ok("W5 the doctor releases what is ready (1 test), the รอผล test stays out", G.releaseSubject({ id: D }, round, { userId: WT }, { licenseUnlocked: true }) === 1
+      && G.getMyReleasedResults({ id: WT }, round).results.length === 1);
+    const resLate = G.recordResult({ id: R }, oWait, { valueText: "ปกติ" });
+    ok("W6 once its result is entered it is required again: release waits for the doctor", err(() => G.releaseSubject({ id: D }, round, { userId: WT }, { licenseUnlocked: true })) === "not_all_verified");
+    G.verifyResult({ id: D }, resLate, { licenseUnlocked: true });
+    ok("W7 approved, it is released and the person is told about the new result", G.releaseSubject({ id: D }, round, { userId: WT }, { licenseUnlocked: true }) === 1
+      && (db.prepare("SELECT COUNT(*) n FROM annual_checkup_revision_notices WHERE user_id = ?").get(WT) as { n: number }).n === 1);
+  }
+
   // ── 8b. phase 5: the employee's own view, the LINE notice, the printable report for outside people ──
   const EN = await import("../src/lib/annual-checkup-employee");
   const SS = await import("../src/lib/annual-checkup-session");

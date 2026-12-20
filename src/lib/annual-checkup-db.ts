@@ -165,7 +165,10 @@ function normalizeInput(d: ResultInput) {
   };
 }
 
-type OrderRow = { id: number; round_id: number; user_id: number | null; external_id: number | null; status: "ordered" | "waived" | "external_lab" };
+/** A test that counts toward "everything recorded / verified / released": not waived, and not marked "รอผล" while it still has no result. */
+const REQ = "(o.status <> 'waived' AND NOT (o.awaiting_result = 1 AND r.id IS NULL))";
+
+type OrderRow = { id: number; round_id: number; user_id: number | null; external_id: number | null; status: "ordered" | "waived" | "external_lab"; awaiting_result?: number };
 const loadOrder = (orderId: number): OrderRow => {
   const o = getDb().prepare("SELECT id, round_id, user_id, external_id, status FROM annual_checkup_orders WHERE id = ?").get(orderId) as OrderRow | undefined;
   if (!o) throw new AnnualCheckupInvalid("order_not_found");
@@ -296,6 +299,22 @@ export function setOrderWaived(actor: AcActor, orderId: number, waived: boolean,
   })());
 }
 
+/**
+ * Mark one ordered test "รอผล" (done, result not back yet) or take the mark off. Only a test with no result and not waived; audited.
+ * The mark lets the person be sent to the doctor and released without that test; when its result arrives it is entered as usual.
+ */
+export function setOrderAwaiting(actor: AcActor, orderId: number, awaiting: boolean): void {
+  const a = requireRecorder(actor);
+  const db = getDb();
+  guard(() => db.transaction(() => {
+    const o = loadOrder(orderId);
+    if (o.status === "waived") throw new AnnualCheckupInvalid("order_waived");
+    if (awaiting && db.prepare("SELECT 1 FROM annual_checkup_results WHERE order_id = ?").get(orderId)) throw new AnnualCheckupInvalid("order_has_result");
+    db.prepare("UPDATE annual_checkup_orders SET awaiting_result = ? WHERE id = ?").run(awaiting ? 1 : 0, orderId);
+    audit(a.id, awaiting ? "order.awaiting" : "order.unawaiting", o, o.round_id, o.id);
+  })());
+}
+
 export function getOrderClinical(actor: AcActor, orderId: number): { waive_reason: string | null; external_lab_name: string | null } | null {
   const a = requireRecorder(actor);
   const o = loadOrder(orderId);
@@ -313,7 +332,7 @@ export function getSubjectClinical(actor: AcActor, roundId: number, subject: AcS
   const col = subject.userId != null ? "o.user_id" : "o.external_id";
   const id = subject.userId ?? subject.externalId;
   const results = db.prepare(`
-    SELECT o.id AS order_id, o.status AS order_status, t.code, t.name_th, t.name_en, t.unit AS test_unit,
+    SELECT o.id AS order_id, o.status AS order_status, o.awaiting_result, t.code, t.name_th, t.name_en, t.unit AS test_unit,
            oc.waive_reason, oc.external_lab_name,
            r.id AS result_id, r.revision, r.status AS result_status, r.value_num, r.value_text, r.value_json, r.unit, r.ref_text,
            t.value_kind, r.interpretation, CASE WHEN r.file_path IS NOT NULL THEN 1 ELSE 0 END AS has_file, r.recorded_by, r.recorded_at, r.verified_by, r.verified_at, r.released_at
@@ -418,10 +437,11 @@ export function releaseSubject(actor: AcActor, roundId: number, subject: AcSubje
     const concl = db.prepare(`SELECT id, released_at FROM annual_checkup_conclusions WHERE round_id = ? AND ${ccol} = ?`).get(roundId, id) as { id: number; released_at: string | null } | undefined;
     if (!concl) throw new AnnualCheckupInvalid("no_conclusion");
     const rows = db.prepare(`
-      SELECT o.status AS order_status, r.id AS result_id, r.status AS result_status
+      SELECT o.status AS order_status, o.awaiting_result, r.id AS result_id, r.status AS result_status
         FROM annual_checkup_orders o LEFT JOIN annual_checkup_results r ON r.order_id = o.id WHERE o.round_id = ? AND ${col} = ?
-    `).all(roundId, id) as Array<{ order_status: string; result_id: number | null; result_status: string | null }>;
-    const required = rows.filter((x) => x.order_status !== "waived");
+    `).all(roundId, id) as Array<{ order_status: string; awaiting_result: number; result_id: number | null; result_status: string | null }>;
+    // "รอผล" with no result yet is left out: the rest is released now, that test when its result is entered and approved
+    const required = rows.filter((x) => x.order_status !== "waived" && !(x.awaiting_result === 1 && x.result_id == null));
     if (required.length === 0) throw new AnnualCheckupInvalid("nothing_to_release");
     if (required.some((x) => x.result_status !== "verified" && x.result_status !== "released")) throw new AnnualCheckupInvalid("not_all_verified");
     let n = 0;
@@ -566,9 +586,9 @@ export function getProgress(actor: AcActor, roundId: number): Progress {
   const db = getDb();
   const rows = db.prepare(`
     SELECT o.user_id, o.external_id, COALESCE(p.name_th, 'ไม่ระบุ') AS payer,
-           SUM(o.status <> 'waived') AS required,
-           SUM(o.status <> 'waived' AND r.id IS NOT NULL) AS recorded,
-           SUM(o.status <> 'waived' AND r.status = 'released') AS released
+           SUM(${REQ}) AS required,
+           SUM(${REQ} AND r.id IS NOT NULL) AS recorded,
+           SUM(${REQ} AND r.status = 'released') AS released
       FROM annual_checkup_orders o LEFT JOIN annual_checkup_results r ON r.order_id = o.id
       LEFT JOIN annual_checkup_payers p ON p.id = o.payer_id
      WHERE o.round_id = ? GROUP BY o.user_id, o.external_id, p.name_th
@@ -613,6 +633,7 @@ export function listRoundsClinical(actor: AcActor): RoundSummary[] {
 export type SubjectRow = {
   key: string; kind: "employee" | "external"; label: string; code: string | null; payer: string;
   required: number; recorded: number; verified: number; released: number; hasConclusion: boolean; conclusionReleased: boolean;
+  awaiting: number;                        // tests marked "รอผล" that still have no result (not counted in required)
   submitted: boolean;                      // the recorder has sent this person's results to the doctor
   returned: boolean;                       // the doctor sent them back to be fixed and nobody has sent them again
 };
@@ -628,10 +649,11 @@ export function getRoundOverview(actor: AcActor, roundId: number): { round: { id
   const rows = db.prepare(`
     SELECT o.user_id, o.external_id, u.display_name, u.title_prefix, u.employee_code, e.full_name, e.sort_no,
            COALESCE(p.name_th, ep.name_th, 'ไม่ระบุ') AS payer,
-           SUM(o.status <> 'waived') AS required,
-           SUM(o.status <> 'waived' AND r.id IS NOT NULL) AS recorded,
-           SUM(o.status <> 'waived' AND r.status IN ('verified','released')) AS verified,
-           SUM(o.status <> 'waived' AND r.status = 'released') AS released,
+           SUM(${REQ}) AS required,
+           SUM(${REQ} AND r.id IS NOT NULL) AS recorded,
+           SUM(${REQ} AND r.status IN ('verified','released')) AS verified,
+           SUM(${REQ} AND r.status = 'released') AS released,
+           SUM(o.status <> 'waived' AND o.awaiting_result = 1 AND r.id IS NULL) AS awaiting,
            MAX(c.id) AS concl_id, MAX(c.released_at) AS concl_released, MAX(sb.id) AS sub_id,
            MAX(EXISTS (SELECT 1 FROM annual_checkup_returns rt WHERE rt.round_id = o.round_id AND rt.resolved_at IS NULL AND ((o.user_id IS NOT NULL AND rt.user_id = o.user_id) OR (o.external_id IS NOT NULL AND rt.external_id = o.external_id)))) AS returned
       FROM annual_checkup_orders o
@@ -642,11 +664,11 @@ export function getRoundOverview(actor: AcActor, roundId: number): { round: { id
       LEFT JOIN annual_checkup_submissions sb ON sb.round_id = o.round_id AND ((o.user_id IS NOT NULL AND sb.user_id = o.user_id) OR (o.external_id IS NOT NULL AND sb.external_id = o.external_id))
      WHERE o.round_id = ? GROUP BY o.user_id, o.external_id
   `).all(roundId) as Array<{ user_id: number | null; external_id: number | null; display_name: string | null; title_prefix: string | null; employee_code: string | null;
-    full_name: string | null; sort_no: number | null; payer: string; required: number; recorded: number; verified: number; released: number; concl_id: number | null; concl_released: string | null; sub_id: number | null; returned: number }>;
+    full_name: string | null; sort_no: number | null; payer: string; required: number; recorded: number; verified: number; released: number; concl_id: number | null; concl_released: string | null; sub_id: number | null; returned: number; awaiting: number }>;
   const subjects: SubjectRow[] = rows.map((r) => ({
     key: r.user_id != null ? `u${r.user_id}` : `e${r.external_id}`, kind: (r.user_id != null ? "employee" : "external") as SubjectRow["kind"],
     label: r.user_id != null ? nameWithPrefix(r.title_prefix, r.display_name ?? "") : externalLabel(r.full_name, r.sort_no, r.payer),
-    code: r.employee_code, payer: r.payer, required: r.required, recorded: r.recorded, verified: r.verified, released: r.released,
+    code: r.employee_code, payer: r.payer, required: r.required, recorded: r.recorded, verified: r.verified, released: r.released, awaiting: r.awaiting,
     hasConclusion: r.concl_id != null, conclusionReleased: !!r.concl_released, submitted: r.sub_id != null && !r.returned, returned: !!r.returned
   })).sort((x, y) => (x.kind === y.kind ? x.label.localeCompare(y.label, "th") : x.kind === "employee" ? -1 : 1));
   const tests = db.prepare(`
@@ -1281,7 +1303,7 @@ export function submitToDoctor(actor: AcActor, roundId: number, subject: AcSubje
   const id = (subject.userId ?? subject.externalId) as number;
   const missing = db.prepare(`
     SELECT COUNT(*) n FROM annual_checkup_orders o LEFT JOIN annual_checkup_results r ON r.order_id = o.id
-     WHERE o.round_id = ? AND ${ocol} = ? AND o.status <> 'waived' AND r.id IS NULL
+     WHERE o.round_id = ? AND ${ocol} = ? AND o.status <> 'waived' AND o.awaiting_result = 0 AND r.id IS NULL
   `).get(roundId, id) as { n: number };
   const total = db.prepare(`SELECT COUNT(*) n FROM annual_checkup_orders o WHERE o.round_id = ? AND ${ocol} = ? AND o.status <> 'waived'`).get(roundId, id) as { n: number };
   if (total.n === 0) throw new AnnualCheckupInvalid("subject_not_found");
@@ -1488,6 +1510,7 @@ export type ReportData = {
   history: Record<number, ReportResultRow[]>;          // year_be → released results of that earlier round (employees only: an outside person has one round)
   notes: SectionNote[];
   conclusion: { summary: string | null; doctor_comment: string | null; released_at: string } | null;
+  awaiting?: string[];                                 // test codes marked "รอผล" that have no result yet (the booklet says so on their page)
 };
 
 const RELEASED_SQL = `
@@ -1496,6 +1519,14 @@ const RELEASED_SQL = `
    WHERE o.round_id = ? AND r.status = 'released' AND `;
 
 /** Internal: everything the report needs for ONE person, only once their conclusion is released. No authorisation here — callers do it. */
+/** Test codes of a person's tests marked "รอผล" that still have no result. */
+function awaitingCodes(roundId: number, ocol: string, id: number): string[] {
+  return (getDb().prepare(`
+    SELECT t.code FROM annual_checkup_orders o JOIN annual_checkup_tests t ON t.id = o.test_id LEFT JOIN annual_checkup_results r ON r.order_id = o.id
+     WHERE o.round_id = ? AND ${ocol} = ? AND o.status <> 'waived' AND o.awaiting_result = 1 AND r.id IS NULL ORDER BY t.sort_no
+  `).all(roundId, id) as Array<{ code: string }>).map((x) => x.code);
+}
+
 function collectReportData(roundId: number, subject: AcSubject): ReportData | null {
   const db = getDb();
   const ccol = subject.userId != null ? "user_id" : "external_id";
@@ -1528,7 +1559,7 @@ function collectReportData(roundId: number, subject: AcSubject): ReportData | nu
     for (const p of prev) if (!history[p.year_be]) history[p.year_be] = db.prepare(`${RELEASED_SQL} o.user_id = ? ORDER BY t.sort_no`).all(p.id, subject.userId) as ReportResultRow[];
   }
   const exam = round.start_date ?? concl.released_at.slice(0, 10);
-  return { round: { id: round.id, name: round.name, year_be: round.year_be, exam_date: exam }, person, results, history, notes, conclusion: concl };
+  return { round: { id: round.id, name: round.name, year_be: round.year_be, exam_date: exam }, person, results, history, notes, conclusion: concl, awaiting: awaitingCodes(roundId, ocol, id) };
 }
 
 // Draft preview (owner 2026-12-05 "อยากดูตัวอย่างเล่มในนกฮูก"): the same booklet built from every result entered so far — draft,
@@ -1574,7 +1605,8 @@ function collectDraftReportData(roundId: number, subject: AcSubject): ReportData
   const exam = round.start_date ?? today;
   return {
     round: { id: round.id, name: round.name, year_be: round.year_be, exam_date: exam }, person, results, history, notes,
-    conclusion: { summary: concl?.summary ?? null, doctor_comment: concl?.doctor_comment ?? null, released_at: concl?.released_at ?? today }
+    conclusion: { summary: concl?.summary ?? null, doctor_comment: concl?.doctor_comment ?? null, released_at: concl?.released_at ?? today },
+    awaiting: awaitingCodes(roundId, ocol, id)
   };
 }
 

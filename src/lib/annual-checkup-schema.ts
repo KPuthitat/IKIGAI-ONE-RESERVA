@@ -350,6 +350,9 @@ export function ensureAnnualCheckupSchema(db: Database.Database): void {
   if (!hasCol("annual_checkup_queue", "kit_no")) db.exec("ALTER TABLE annual_checkup_queue ADD COLUMN kit_no TEXT");
   if (!hasCol("annual_checkup_queue", "kit_set_by")) db.exec("ALTER TABLE annual_checkup_queue ADD COLUMN kit_set_by INTEGER REFERENCES users(id)");
   if (!hasCol("annual_checkup_queue", "kit_set_at")) db.exec("ALTER TABLE annual_checkup_queue ADD COLUMN kit_set_at TEXT");
+  // "รอผล" (owner 2026-12-20): a test that was done but whose result has not come back yet. While it has no result it is not required, so the rest
+  // of the person's results can go to the doctor and be released first; once a result is typed it is required again like any other test.
+  if (!hasCol("annual_checkup_orders", "awaiting_result")) db.exec("ALTER TABLE annual_checkup_orders ADD COLUMN awaiting_result INTEGER NOT NULL DEFAULT 0");
   db.exec("CREATE UNIQUE INDEX IF NOT EXISTS uq_annual_checkup_queue_kit ON annual_checkup_queue(round_id, kit_no) WHERE kit_no IS NOT NULL");
 
   // ── Triggers: what the database itself refuses. Recreated each boot so the definitions always match this file. ──

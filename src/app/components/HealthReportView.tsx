@@ -181,6 +181,14 @@ export default function HealthReportView({ report, fileHref, consultUrl, pdfHref
 
       {report.sections.map((s) => <Section key={s.key} s={s} years={report.years} fileHref={fileHref} />)}
 
+      {(report.pending ?? []).length > 0 && (
+        <section className="card space-y-1 !p-4 sm:!p-6">
+          <Bar th="รายการที่รอผลตรวจ" en="Results to follow" />
+          <p className="text-[15px] text-slate-700">รอผลตรวจ จะแจ้งผลให้ทราบอีกครั้งเมื่อผลออก</p>
+          <ul className="list-disc pl-5 text-[15px] text-slate-800">{(report.pending ?? []).map((p) => <li key={p.key}>{p.th}</li>)}</ul>
+        </section>
+      )}
+
       <footer className="space-y-2 border-t border-slate-200 pb-6 pt-6 text-center text-[13px] text-slate-500">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/health-report/logos.png" alt="AT HOME CLINIC และ OMNIA HEALTH" width={160} height={40} className="mx-auto h-9 w-auto mix-blend-multiply" />

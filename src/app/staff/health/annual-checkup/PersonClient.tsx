@@ -8,7 +8,7 @@ import { Banner, INTERP, INTERP_TH, STATUS_CLS, STATUS_TH, post, upload } from "
 
 export type PersonRow = {
   order_id: number; order_status: "ordered" | "waived" | "external_lab"; code: string; name_th: string; test_unit: string | null; value_kind: string;
-  waive_reason: string | null; external_lab_name: string | null;
+  waive_reason: string | null; external_lab_name: string | null; awaiting: boolean;
   result_id: number | null; revision: number | null; result_status: "draft" | "verified" | "released" | null;
   value_num: number | null; value_text: string | null; unit: string | null; ref_text: string | null; interpretation: "normal" | "abnormal" | "follow_up" | null;
   has_file: number; verified_at: string | null; released_at: string | null;
@@ -76,6 +76,7 @@ function TestRow({ r, doctor, isApprover, entryHref, onDone }: { r: PersonRow; d
   const [cancelling, setCancelling] = useState(false);
   const waive = async () => { if (await run(() => post("waive", { orderId: r.order_id, waived: true, reason }), `ยกเลิกการตรวจ “${r.name_th}” แล้ว`)) setCancelling(false); };
   const unwaive = () => run(() => post("waive", { orderId: r.order_id, waived: false }), `นำ “${r.name_th}” กลับมาเป็นรายการตรวจแล้ว`);
+  const setAwaiting = (on: boolean) => run(() => post("awaiting", { orderId: r.order_id, awaiting: on }), on ? `“${r.name_th}” เป็นรอผลแล้ว ส่งแพทย์และเปิดผลรายการอื่นก่อนได้` : `เอา “${r.name_th}” ออกจากรอผลแล้ว`);
   const saveClinical = () => run(() => post("clinical", { orderId: r.order_id, waiveReason: r.order_status === "waived" ? reason : null, externalLabName: r.order_status === "external_lab" ? lab : null }), "บันทึกแล้ว");
 
   const badge = r.order_status === "waived" ? <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[11px] text-slate-700">งดตรวจ</span>
@@ -87,9 +88,12 @@ function TestRow({ r, doctor, isApprover, entryHref, onDone }: { r: PersonRow; d
     const shown = r.value_num != null ? String(r.value_num) : r.value_text ?? (r.has_file ? "ไฟล์แนบ" : r.result_id ? "หลายรายการ" : "—");
     const line = (
       <div className="card !py-3 flex items-center gap-3">
-        <div className="min-w-0 flex-1"><div className="font-medium text-slate-800 break-words">{glueParen(r.name_th)}</div><div className="text-xs text-slate-500">{r.result_status ? "ร่าง ยังไม่ตรวจสอบ" : "ยังไม่ลงผล"}</div></div>
+        <div className="min-w-0 flex-1"><div className="font-medium text-slate-800 break-words">{glueParen(r.name_th)}</div><div className="text-xs text-slate-500">{r.result_status ? "ร่าง ยังไม่ตรวจสอบ" : r.awaiting ? <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[11px] text-sky-800">รอผล</span> : "ยังไม่ลงผล"}</div></div>
         <div className="text-right shrink-0"><div className="font-bold text-slate-900 whitespace-pre-line">{shown}</div><div className="text-[11px] text-slate-500">{r.unit ?? r.test_unit ?? ""}</div></div>
         <Link href={entryHref} className="btn-secondary text-xs min-h-[44px] px-3 shrink-0 inline-flex items-center">{r.result_status ? "แก้ไข" : "กรอกผล"}</Link>
+        {!r.result_status && !cancelling && (
+          <button type="button" className="text-xs underline text-sky-700 min-h-[44px] px-1 shrink-0" disabled={busy} onClick={() => setAwaiting(!r.awaiting)}>{r.awaiting ? "ไม่รอผล" : "รอผล"}</button>
+        )}
         {!r.result_status && !cancelling && (
           <button type="button" className="text-xs underline text-slate-500 min-h-[44px] px-1 shrink-0" onClick={() => setCancelling(true)}>ยกเลิกตรวจ</button>
         )}

@@ -19,6 +19,7 @@ export type Report = {
   header: { examDate: string | null; name: string; age: number | null; sex: "M" | "F" | null; company: string | null; employeeCode: string | null; position: string | null; department: string | null };
   summary: { abnormal: Array<{ section: string; name: string; value: string; word: string }>; recommendations: string[]; overall: { summary: string; recommendation: string; verdict: string | null } };
   sections: RSection[];
+  pending: Array<{ key: string; th: string }>;   // sections with a test marked "รอผล" (result not back yet)
 };
 
 type Texts = Record<string, { title: string | null; body: string }>;
@@ -130,8 +131,10 @@ export function buildReport(d: ReportData, allItems: DbItem[], texts: Texts, tod
   else if (d.conclusion?.doctor_comment) recs.push(d.conclusion.doctor_comment);
   for (const n of d.notes) if (n.section !== "overall" && n.recommendation_text) recs.push(n.recommendation_text);
   const verdict = d.conclusion?.summary ? ({ normal: "ปกติ", abnormal: "ผิดปกติ", follow_up: "ต้องติดตาม" } as Record<string, string>)[d.conclusion.summary] ?? null : null;
+  const waiting = new Set(d.awaiting ?? []);
+  const pending = SECTIONS.filter((s) => allItems.some((i) => i.section === s.key && waiting.has(i.test))).map((s) => ({ key: s.key, th: s.th }));
   return {
-    roundName: d.round.name, years, currentYear: cur,
+    roundName: d.round.name, years, currentYear: cur, pending,
     header: { examDate: d.round.exam_date, name: d.person.label, age, sex, company: d.person.company, employeeCode: d.person.employee_code, position: d.person.position, department: d.person.department },
     summary: { abnormal, recommendations: recs, overall: { summary: overall?.summary_text ?? "", recommendation: overall?.recommendation_text ?? d.conclusion?.doctor_comment ?? "", verdict } },
     sections

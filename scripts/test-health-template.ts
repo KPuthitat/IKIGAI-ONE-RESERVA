@@ -99,6 +99,9 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   const nu = T.templatePages(noUa);
   ok("a section the person has no result for keeps its pages, with no value written in them", nu.map((p) => p.page).join() === "p01,p02,p03,p04,p05,p06,p07,p08,p09,p10,p11,p12,p13,p14,p15,p16,p17,p18,p19,p20" && ["p06", "p07", "p12"].every((pg) => nu.find((p) => p.page === pg)!.puts.every((x) => /^(year\d|pageNo|footRight)$/.test(x.id))));
   ok("whatever the sections, every booklet is the master's 20 pages: one blank inside each cover", T.templatePages(full).map((p) => p.page).join() === "p01,p02,p03,p04,p05,p06,p07,p08,p09,p10,p11,p12,p13,p14,p15,p16,p17,p18,p19,p20" && T.templatePages(rep).map((p) => p.page).join() === "p01,p02,p03,p04,p05,p06,p07,p08,p09,p10,p11,p12,p13,p14,p15,p16,p17,p18,p19,p20");
+  const waiting = T.templatePages({ ...noUa, pending: [{ key: "vision", th: "ตา" }, { key: "pft", th: "ปอด" }] });
+  ok("a section marked รอผล says so in its summary box; a section with no result and no mark stays empty", ["p11", "p12"].every((pg) => String(waiting.find((p) => p.page === pg)!.puts.find((x) => x.id === "summary")?.text ?? "").includes("รอผลตรวจ"))
+    && waiting.find((p) => p.page === "p07")!.puts.every((x) => /^(year\d|pageNo|footRight)$/.test(x.id)));
   if (process.env.FULL_OUT) fs.writeFileSync(process.env.FULL_OUT, fbuf);
 
   console.log("\nthe values:");

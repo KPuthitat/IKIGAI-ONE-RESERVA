@@ -74,6 +74,10 @@ export function templatePages(report: Report, images: TemplateImages = {}): Temp
     const r = s?.rows.find((x) => x.code === c); if (!r) return [];
     const cell = last(r); return [{ id: `${c}_0`, text: cell?.text ?? "-", color: abnormal(cell) ? RED : undefined, bold: abnormal(cell) }];
   });
+  // a section whose test is marked "รอผล" and has no result yet says so in its summary box (owner 2026-12-20: release the rest first)
+  const WAIT_TEXT = "รอผลตรวจ จะแจ้งผลให้ทราบอีกครั้งเมื่อผลออก";
+  const isWaiting = (k: string) => (report.pending ?? []).some((p) => p.key === k);
+  const wait = (k: string, id = "summary"): Put[] => (isWaiting(k) ? [{ id, text: bullets(WAIT_TEXT) }] : []);
   const textOf = (s: RSection | undefined, code: string): string | null => { const t = last(s?.rows.find((x) => x.code === code))?.text; return t && t !== "-" ? t : null; };
 
   if (g) {
@@ -101,16 +105,16 @@ export function templatePages(report: Report, images: TemplateImages = {}): Temp
     puts.push({ id: "RBC_MORPH", text: m?.text ?? "-", color: abnormal(m) ? RED : undefined });
     puts.push({ id: "summary", text: bullets(cbc.note?.summary || cbc.lines.join("\n")) });
     add(4, puts);
-  } else add(4, years());
+  } else add(4, [...years(), ...wait("cbc")]);
   add(5, []);                                     // "what is each CBC item" — the master's own text
   if (ua) {
     add(6, [...years(), ...cells(ua, ["UA_COLOR", "UA_APPEAR", "UA_SG", "UA_PH", "UA_URO", "UA_BIL", "UA_NIT", "UA_LE", "UA_ERY", "UA_PRO", "UA_GLU", "UA_KET", "UA_RBC", "UA_WBC", "UA_EPI", "UA_CAST", "UA_CRYSTAL", "UA_MUCOUS", "UA_BACT"])]);
     add(7, [{ id: "summary", text: bullets(...(ua.note?.summary ? [ua.note.summary] : ua.lines)) }]);
-  } else { add(6, years()); add(7, []); }
+  } else { add(6, years()); add(7, wait("ua")); }
   if (chem) {
     add(8, [...years(), ...cells(chem, ["FBS", "HBA1C", "CHOL", "TG", "HDL", "LDL", "BUN", "CREAT", "EGFR", "URIC", "AST", "ALT", "ALP", "TP", "ALB", "GLOB", "TBIL", "DBIL", "IBIL"])]);
     add(9, [{ id: "summary", text: bullets(...(chem.note?.summary ? [chem.note.summary] : chem.lines)) }]);
-  } else { add(8, years()); add(9, []); }
+  } else { add(8, years()); add(9, wait("chem")); }
   if (audio) {
     // the report keeps right / left of one frequency in one cell ("20 / 25"); the master has a column for each ear
     const puts: Put[] = [...years()];
@@ -124,22 +128,22 @@ export function templatePages(report: Report, images: TemplateImages = {}): Temp
     }
     puts.push({ id: "summary", text: bullets(...(audio.note?.summary ? [audio.note.summary] : audio.lines)) }, { id: "recommend", text: bullets(audio.note?.recommendation) });
     add(10, puts);
-  } else add(10, years());
+  } else add(10, [...years(), ...wait("audio")]);
   if (vision) {
     add(11, [...years(), ...cells(vision, ["BINOC", "FAR_BOTH", "FAR_R", "FAR_L", "STEREO", "COLOR", "FAR_VPH", "FAR_LPH", "NEAR_BOTH", "NEAR_R", "NEAR_L", "NEAR_LPH", "VFIELD"].map((k) => `EYE_${k}`)),
       { id: "summary", text: bullets(...(vision.note?.summary ? [vision.note.summary] : vision.lines)) }, { id: "recommend", text: bullets(vision.note?.recommendation) }]);
-  } else add(11, years());
+  } else add(11, [...years(), ...wait("vision")]);
   if (pft) {
     add(12, [...years(), ...cells(pft, ["FVC", "FEV1", "FEV1FVC", "FEF"].flatMap((k) => ["MEAS", "PRED", "PCT"].map((m) => `${k}_${m}`))),
       { id: "summary", text: bullets(...(pft.note?.summary ? [pft.note.summary] : pft.lines)) }, { id: "recommend", text: bullets(pft.note?.recommendation) }]);
-  } else add(12, years());
+  } else add(12, [...years(), ...wait("pft")]);
   add(13, []);                                    // "understanding the vision / lung-function results" — the master's own text
   {
     add(14, [
       { id: "cxrImage", text: null, image: cxr ? images.cxr ?? undefined : undefined },
-      { id: "cxrSummary", text: bullets(cxr?.note?.summary || textOf(cxr, "CXR_RESULT"), adviceIfAny(cxr?.note?.recommendation)) },
+      { id: "cxrSummary", text: !cxr && isWaiting("cxr") ? bullets(WAIT_TEXT) : bullets(cxr?.note?.summary || textOf(cxr, "CXR_RESULT"), adviceIfAny(cxr?.note?.recommendation)) },
       { id: "ecgImage", text: null, image: ecg ? images.ecg ?? undefined : undefined },
-      { id: "ecgSummary", text: bullets(ecg?.note?.summary || textOf(ecg, "ECG_RESULT"), adviceIfAny(ecg?.note?.recommendation)) }
+      { id: "ecgSummary", text: !ecg && isWaiting("ecg") ? bullets(WAIT_TEXT) : bullets(ecg?.note?.summary || textOf(ecg, "ECG_RESULT"), adviceIfAny(ecg?.note?.recommendation)) }
     ]);
   }
   // HIV is never printed: its row keeps the master's own note "( รายงานผลการตรวจ ออกไว้ให้ในเอกสารอีกฉบับหนึ่ง … )" (owner 2026-12-15: the field map no longer
