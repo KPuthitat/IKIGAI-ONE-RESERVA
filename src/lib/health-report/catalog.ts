@@ -25,7 +25,7 @@ export const SECTIONS: Array<{ key: string; th: string; en: string; sort: number
   { key: "ua", th: "ผลการตรวจความสมบูรณ์ของปัสสาวะ", en: "Urine analysis : UA", sort: 30 },
   { key: "chem", th: "ผลการตรวจทางชีวเคมีในเลือด", en: "Blood chemistry examination", sort: 40 },
   { key: "audio", th: "ตรวจสมรรถภาพการได้ยิน", en: "Audiometry screening", sort: 50 },
-  { key: "vision", th: "ตรวจสายตาอาชีวอนามัย", en: "Occupational health vision test", sort: 60 },
+  { key: "vision", th: "ตรวจสมรรถภาพการมองเห็นในงานอาชีวอนามัย", en: "Occupational health vision test", sort: 60 },
   { key: "pft", th: "ตรวจสมรรถภาพปอด", en: "Pulmonary function test", sort: 70 },
   { key: "cxr", th: "ผลการตรวจทางรังสีวิทยา (เอกซเรย์ทรวงอก)", en: "Radiologic examination (Chest x-ray)", sort: 80 },
   { key: "ecg", th: "ผลการตรวจคลื่นไฟฟ้าหัวใจ", en: "Electrocardiogram (ECG)", sort: 90 },

@@ -61,7 +61,7 @@ const TESTS: Array<[code: string, th: string, en: string, kind: "number" | "text
   ["HAV", "ไวรัสตับอักเสบเอ (Anti HAV)", "Hepatitis A antibody (Anti-HAV)", "text"],
   ["SPIRO", "สมรรถภาพปอด", "Spirometry (lung function)", "text"],
   ["AUDIO", "สมรรถภาพการได้ยิน", "Audiometry (hearing)", "text"],
-  ["EYE", "ตาอาชีวอนามัย", "Occupational eye examination", "text"],
+  ["EYE", "สมรรถภาพการมองเห็นในงานอาชีวอนามัย", "Occupational eye examination", "text"],
   ["HBSAG", "ไวรัสตับอักเสบบี (HBsAg)", "Hepatitis B surface antigen (HBsAg)", "text"],
   ["STOOL", "อุจจาระเพาะเชื้อ", "Stool culture", "text"]
 ];
@@ -490,6 +490,8 @@ export function ensureAnnualCheckupSchema(db: Database.Database): void {
   // Seed the catalogue (idempotent by code; never overwrites units / ranges someone has since filled in).
   const ins = db.prepare("INSERT OR IGNORE INTO annual_checkup_tests (code, name_th, name_en, value_kind, sort_no) VALUES (?,?,?,?,?)");
   TESTS.forEach(([code, th, en, kind], i) => ins.run(code, th, en, kind, i + 1));
+  // Owner 2026-12-20: the eye test is called "สมรรถภาพการมองเห็นในงานอาชีวอนามัย" (was "ตาอาชีวอนามัย"). Only the old seeded name is renamed.
+  db.prepare("UPDATE annual_checkup_tests SET name_th = ? WHERE code = 'EYE' AND name_th = 'ตาอาชีวอนามัย'").run("สมรรถภาพการมองเห็นในงานอาชีวอนามัย");
 
   // Seed the stations and a first guess of which test sits at which station (owner edits it afterwards; a mapping someone set is never overwritten).
   const insSt = db.prepare("INSERT OR IGNORE INTO annual_checkup_stations (code, name_th, sort_no) VALUES (?,?,?)");

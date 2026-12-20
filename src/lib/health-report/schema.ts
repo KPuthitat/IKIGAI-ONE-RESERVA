@@ -251,6 +251,10 @@ export function ensureHealthReportSchema(db: Database.Database): void {
     for (const [k, v] of Object.entries(EDU)) ex.run(k, v.title, v.body);
   })();
 
+  // Owner 2026-12-20: "สายตาอาชีวอนามัย" is now "สมรรถภาพการมองเห็นในงานอาชีวอนามัย". Renames the seeded wording and the booklet text in place (exact old wording only).
+  db.prepare("UPDATE annual_checkup_note_templates SET text = ? WHERE text = 'สายตาอาชีวอนามัยอยู่ในเกณฑ์ปกติ'").run("สมรรถภาพการมองเห็นในงานอาชีวอนามัยอยู่ในเกณฑ์ปกติ");
+  db.prepare("UPDATE annual_checkup_explanations SET title_th = REPLACE(title_th, 'การตรวจสายตาอาชีวอนามัย', ?), body_th = REPLACE(body_th, 'เครื่องตรวจสายตาอาชีวอนามัย', ?) WHERE key = 'EDU_vision'").run("การตรวจสมรรถภาพการมองเห็นในงานอาชีวอนามัย", "เครื่องตรวจสมรรถภาพการมองเห็นในงานอาชีวอนามัย");
+
   // Seed the ready-made wording once (an empty table only), so a later edit or deletion is never undone.
   if ((db.prepare("SELECT COUNT(*) n FROM annual_checkup_note_templates").get() as { n: number }).n === 0) {
     const t = db.prepare("INSERT INTO annual_checkup_note_templates (section, kind, text, sort_no) VALUES (?,?,?,?)");
@@ -277,7 +281,7 @@ const NOTE_TEMPLATES: Array<[section: string, kind: "summary" | "recommendation"
   ["ua", "summary", "ผลตรวจปัสสาวะอยู่ในเกณฑ์ปกติ"], ["ua", "recommendation", "ดื่มน้ำให้เพียงพอ และตรวจซ้ำหากมีอาการผิดปกติ"],
   ["chem", "summary", "ผลตรวจทางชีวเคมีในเลือดอยู่ในเกณฑ์ปกติ"], ["chem", "recommendation", "ควบคุมอาหาร ออกกำลังกายสม่ำเสมอ และตรวจติดตามประจำปี"],
   ["audio", "summary", "การได้ยินอยู่ในเกณฑ์ปกติ"], ["audio", "recommendation", "หลีกเลี่ยงเสียงดังและใช้อุปกรณ์ป้องกันเสียงเมื่อทำงานในที่เสียงดัง"],
-  ["vision", "summary", "สายตาอาชีวอนามัยอยู่ในเกณฑ์ปกติ"], ["vision", "recommendation", "ควรพบจักษุแพทย์เพื่อประเมินเพิ่มเติม"],
+  ["vision", "summary", "สมรรถภาพการมองเห็นในงานอาชีวอนามัยอยู่ในเกณฑ์ปกติ"], ["vision", "recommendation", "ควรพบจักษุแพทย์เพื่อประเมินเพิ่มเติม"],
   ["pft", "summary", "สมรรถภาพปอดอยู่ในเกณฑ์ปกติ"], ["pft", "recommendation", "งดสูบบุหรี่ และตรวจติดตามสมรรถภาพปอดประจำปี"],
   ["cxr", "summary", "เอกซเรย์ทรวงอกปกติ ไม่พบพยาธิสภาพในปอด"], ["ecg", "summary", "ผลคลื่นไฟฟ้าหัวใจปกติ"],
   ["other", "summary", "ผลตรวจทางห้องปฏิบัติการอื่นๆ อยู่ในเกณฑ์ปกติ"], ["stool", "summary", "ผลตรวจอุจจาระปกติ"],
