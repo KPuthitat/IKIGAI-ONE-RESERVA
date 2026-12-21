@@ -26,6 +26,13 @@ const MONTHS = ["มกราคม", "กุมภาพันธ์", "มี�
 const thDate = (d: string) => { const dt = new Date(`${d}T00:00:00Z`); return `วัน${WEEK[dt.getUTCDay()]}ที่ ${dt.getUTCDate()} ${MONTHS[dt.getUTCMonth()]} ${dt.getUTCFullYear() + 543}`; };
 const MON = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
 const thShort = (d: string) => { const dt = new Date(`${d}T00:00:00Z`); return `${WEEK[dt.getUTCDay()]} ${dt.getUTCDate()} ${MON[dt.getUTCMonth()]} ${dt.getUTCFullYear() + 543}`; };
+// Monday of the week a date falls in (the week the owner reads OT by)
+const weekStart = (d: string) => { const dt = new Date(`${d}T00:00:00Z`); dt.setUTCDate(dt.getUTCDate() - ((dt.getUTCDay() + 6) % 7)); return dt.toISOString().slice(0, 10); };
+const weekLabel = (mon: string) => {
+  const a = new Date(`${mon}T00:00:00Z`), b = new Date(a.getTime() + 6 * 86400_000);
+  const sameMonth = a.getUTCMonth() === b.getUTCMonth();
+  return `${a.getUTCDate()}${sameMonth ? "" : ` ${MON[a.getUTCMonth()]}`} – ${b.getUTCDate()} ${MON[b.getUTCMonth()]} ${b.getUTCFullYear() + 543}`;
+};
 const minutesLabel = (m: number) => (m % 60 === 0 ? `${m / 60} ชั่วโมง` : m > 60 ? `${Math.floor(m / 60)} ชั่วโมง ${m % 60} นาที` : `${m} นาที`);
 
 type Card = { key: string; date: string; area: string; filedBy: string | null; branch: string | null; rows: OtRow[]; batchReason: string | null };
@@ -68,6 +75,12 @@ export default function OtRequestList({ rows, summary, isExec, onChanged }: { ro
   const pendingRows = rows.filter((r) => tabOf(r) === "pending");
   const pendingCost = pendingRows.reduce((s, r) => s + (r.est_cost ?? 0), 0);
   const pendingCards = new Set(pendingRows.map((r) => (r.batch_id ? `b${r.batch_id}-${r.work_date}` : `s${r.id}`))).size;
+  // OT already approved per week (Monday–Sunday of the work date), and the weeks the waiting requests fall in
+  const approvedByWeek = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const r of rows) if (tabOf(r) === "approved") m.set(weekStart(r.work_date), (m.get(weekStart(r.work_date)) ?? 0) + (r.est_cost ?? 0));
+    return m;
+  }, [rows]);
   const env = summary.envelope;
   const pct = (n: number) => (env && env > 0 ? Math.min(100, Math.max(0, (n / env) * 100)) : 0);
   const after = summary.headroom;   // headroom already excludes the waiting requests
@@ -85,6 +98,16 @@ export default function OtRequestList({ rows, summary, isExec, onChanged }: { ro
     } finally { setBusy(false); }
   }
   const idsOf = (c: Card) => c.rows.filter(actionable).map((r) => r.id);
+  const weeks = useMemo(() => {
+    const m = new Map<string, { mon: string; approved: number; selected: number }>();
+    for (const c of cards) {
+      const mon = weekStart(c.date);
+      const w = m.get(mon) ?? { mon, approved: approvedByWeek.get(mon) ?? 0, selected: 0 };
+      if (picked.has(c.key)) w.selected += c.rows.filter(actionable).reduce((x, r) => x + (r.est_cost ?? 0), 0);
+      m.set(mon, w);
+    }
+    return [...m.values()].sort((a, b) => (a.mon < b.mon ? -1 : 1));
+  }, [cards, picked, approvedByWeek]);
   const approvable = cards.filter((c) => tab === "pending" && canApprove(c));
   const toggle = (k: string) => setPicked((p) => { const n = new Set(p); if (n.has(k)) n.delete(k); else n.add(k); return n; });
 
@@ -138,6 +161,14 @@ export default function OtRequestList({ rows, summary, isExec, onChanged }: { ro
           <span className="text-slate-500">เลือกแล้ว {picked.size} คำขอ</span>
           <button type="button" disabled={busy || picked.size === 0} className="ml-auto min-h-[40px] rounded-full bg-emerald-600 px-4 font-bold text-white disabled:opacity-50"
             onClick={() => decide(cards.filter((c) => picked.has(c.key)).flatMap(idsOf), "approve")}>อนุมัติที่เลือก</button>
+          <div className="basis-full space-y-0.5 border-t border-violet-200 pt-1.5 text-xs text-slate-600">
+            {weeks.map((w) => (
+              <div key={w.mon}>
+                สัปดาห์ {weekLabel(w.mon)}: อนุมัติแล้ว <b className="text-slate-800">{baht(w.approved)}</b> บาท
+                {w.selected > 0 && <> · ที่เลือกครั้งนี้ ประมาณ <b className="text-slate-800">{baht(w.selected)}</b> บาท · <b className="text-emerald-700">รวมหลังอนุมัติ {baht(w.approved + w.selected)} บาท</b></>}
+              </div>
+            ))}
+          </div>
         </div>
       )}
       {msg && <div className={`rounded-xl px-3 py-2 text-sm ${msg.ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-700"}`}>{msg.text}</div>}
@@ -171,6 +202,7 @@ export default function OtRequestList({ rows, summary, isExec, onChanged }: { ro
                   <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
                     <span className="font-medium text-slate-800">{nameWithPrefix(r.title_prefix, r.display_name)}</span>
                     {hasEarly(r) && <span className="text-xs text-slate-600">เข้าก่อน {r.requested_from} น.</span>}
+                    {r.sched_out && <span className="text-xs text-slate-600">เลิกงานตามตาราง {r.sched_out} น.</span>}
                     {hasLate(r) && <span className="text-xs text-slate-600">ขอถึง {r.requested_until} น.{r.req_minutes ? ` (${minutesLabel(r.req_minutes)})` : ""}</span>}
                     <span className={`text-xs ${r.actual_out ? "font-semibold text-slate-800" : "text-slate-400"}`}>{r.actual_out ? `ออกงานจริง ${r.actual_out} น.` : "ยังไม่มีเวลาออกงานจริง"}</span>
                     {r.source === "self" && <Chip tone="amber">ไม่มีรายชื่อขอทำงานล่วงเวลา</Chip>}

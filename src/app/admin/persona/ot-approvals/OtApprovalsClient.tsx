@@ -40,6 +40,7 @@ export type OtRow = {
   staff_answer?: "yes" | "no" | null;   // the person's answer at clock-out: did you work overtime?
   batch_id?: number | null;
   req_minutes?: number | null;
+  sched_out?: string | null;    // HH:MM the roster says this person's shift ends
   actual_out?: string | null;   // HH:MM the person really clocked out (BKK)
   filed_by_name?: string | null;
   reason?: string | null;       // the supervisor's reason when the batch went over budget

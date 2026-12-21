@@ -3,6 +3,7 @@ import { getDb } from "@/lib/db";
 import { otBranchClause } from "@/lib/ot-scope";
 import { canApproveOverQuota } from "@/lib/ot-quota";
 import { estimateOt, otBudget } from "@/lib/ot-budget";
+import { scheduledShiftEndForUserDate } from "@/lib/roster";
 import OtApprovalsClient, { type OtRow, type OtStaff } from "./OtApprovalsClient";
 
 export const dynamic = "force-dynamic";
@@ -61,6 +62,8 @@ export default function OtApprovalsPage() {
     if (!(r.est_cost && r.est_cost > 0) && r.branch_id != null && (r.requested_until || r.requested_from)) {
       try { r.est_cost = estimateOt(r.user_id, r.branch_id, r.work_date, r.requested_from, r.requested_until || null).cost; } catch { /* the estimate is a convenience */ }
     }
+    // the rostered end of that day, so the real clock-out can be compared with it
+    if (r.branch_id != null) { try { r.sched_out = scheduledShiftEndForUserDate(r.user_id, r.branch_id, r.work_date); } catch { /* shown only as a hint */ } }
     r.actual_out = t ? new Date(new Date(t).getTime() + 7 * 3600_000).toISOString().slice(11, 16) : null;
   }
   const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
