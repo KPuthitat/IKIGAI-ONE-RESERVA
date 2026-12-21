@@ -6,7 +6,7 @@ export type DrawPerson = { id: number; name: string; nickname: string | null; br
 type Pair = { giver: number; receiver: number };
 type Saved = { v: 1; absent: number[]; firstId: number | null; pairs: Pair[] };
 
-const KEY = "nokhook-gift-draw-2569";
+const KEY = "nokhook-gift-draw-2569-v2";
 const COLORS = ["#d62828", "#f4a300", "#1d7a46", "#0f4c81", "#b5179e", "#e76f51", "#2a9d8f", "#6a4c93"];
 const SPIN_MS = 4800;
 
@@ -55,18 +55,20 @@ export default function GiftDrawClient({ people, surveyTitle }: { people: DrawPe
 
   const absentSet = useMemo(() => new Set(absent), [absent]);
   const present = useMemo(() => people.filter((p) => !absentSet.has(p.id)), [people, absentSet]);
-  const received = useMemo(() => new Set(pairs.map((p) => p.receiver)), [pairs]);
-  const giverId = pairs.length ? pairs[pairs.length - 1].receiver : firstId;
-  const closed = firstId != null && pairs.length > 0 && giverId === firstId;
+  // The wheel finds who GIVES to the person drawing: the first person draws their giver, that giver then draws
+  // their own giver, and so on. "giverId" below is the person who is drawing now (the one who receives).
+  const gave = useMemo(() => new Set(pairs.map((p) => p.giver)), [pairs]);
+  const giverId = pairs.length ? pairs[pairs.length - 1].giver : firstId;
+  const closed = firstId != null && pairs.some((p) => p.giver === firstId);
 
-  // who can come up next: before the first draw, everyone present; then everyone present who has not received yet,
-  // except the giver and the first person (the first person receives last, from the last giver, which closes the circle)
+  // who can come up next: before the first draw, everyone present; then everyone present who does not yet give to
+  // anyone, except the drawer and the first person (the first person is the last giver, which closes the circle)
   const candidates = useMemo(() => {
     if (firstId == null) return present;
     if (closed) return [];
-    return present.filter((p) => p.id !== giverId && p.id !== firstId && !received.has(p.id));
-  }, [present, firstId, closed, giverId, received]);
-  const mustClose = firstId != null && !closed && candidates.length === 0 && giverId !== firstId;
+    return present.filter((p) => p.id !== giverId && p.id !== firstId && !gave.has(p.id));
+  }, [present, firstId, closed, giverId, gave]);
+  const mustClose = firstId != null && !closed && candidates.length === 0;
 
   // ---------- wheel ----------
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -156,7 +158,7 @@ export default function GiftDrawClient({ people, surveyTitle }: { people: DrawPe
   const confirm = () => {
     if (pending == null) return;
     if (firstId == null) setFirstId(pending);
-    else if (giverId != null) setPairs((ps) => [...ps, { giver: giverId, receiver: pending }]);
+    else if (giverId != null) setPairs((ps) => [...ps, { giver: pending, receiver: giverId }]);
     setPending(null);
   };
   const notComing = () => {
@@ -166,7 +168,7 @@ export default function GiftDrawClient({ people, surveyTitle }: { people: DrawPe
     setPending(null);
     if (left.length) setTimeout(() => spin(left), 350);
   };
-  const closeCircle = () => { if (giverId != null && firstId != null) setPairs((ps) => [...ps, { giver: giverId, receiver: firstId }]); };
+  const closeCircle = () => { if (giverId != null && firstId != null) setPairs((ps) => [...ps, { giver: firstId, receiver: giverId }]); };
   const undo = () => {
     setPending(null);
     if (pairs.length) setPairs((ps) => ps.slice(0, -1));
@@ -188,13 +190,13 @@ export default function GiftDrawClient({ people, surveyTitle }: { people: DrawPe
 
   const giver = giverId != null ? byId.get(giverId) : undefined;
   const pend = pending != null ? byId.get(pending) : undefined;
-  const remaining = firstId == null ? present.length : present.filter((p) => !received.has(p.id) && p.id !== firstId).length;
+  const remaining = firstId == null ? present.length : present.filter((p) => !gave.has(p.id) && p.id !== firstId).length + (closed ? 0 : 1);
 
   let headline: string;
   if (closed) headline = "จับฉลากครบทุกคนแล้ว";
-  else if (firstId == null) headline = "สุ่มคนแรกที่จะเริ่มให้ของขวัญ";
-  else if (mustClose) headline = `${giver ? short(giver) : ""} ให้ของขวัญคนแรก ปิดวงได้เลย`;
-  else headline = `${giver ? short(giver) : ""} กดสุ่มคนที่จะได้รับของขวัญ`;
+  else if (firstId == null) headline = "สุ่มคนแรกที่จะเริ่มจับฉลาก";
+  else if (mustClose) headline = `${firstId != null && byId.get(firstId) ? short(byId.get(firstId)!) : ""} ให้ของขวัญ ${giver ? short(giver) : ""} ปิดวงได้เลย`;
+  else headline = `${giver ? short(giver) : ""} กดสุ่มคนที่จะให้ของขวัญ`;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6">
@@ -257,12 +259,12 @@ export default function GiftDrawClient({ people, surveyTitle }: { people: DrawPe
 
         <div className="flex flex-col gap-4">
           <div className="rounded-2xl bg-[#d62828] p-5 text-white">
-            <p className="text-sm opacity-90">{closed ? "เรียบร้อย" : `เหลือรอรับของขวัญ ${remaining} คน`}</p>
+            <p className="text-sm opacity-90">{closed ? "เรียบร้อย" : `เหลือรอให้ของขวัญ ${remaining} คน`}</p>
             <h2 className="mt-1 text-2xl font-bold leading-tight">{headline}</h2>
 
             {pend && !spinning && (
               <div className="mt-4 rounded-xl bg-white p-4 text-slate-900">
-                <p className="text-sm text-slate-500">{firstId == null ? "คนแรกคือ" : `${giver ? short(giver) : ""} ให้ของขวัญกับ`}</p>
+                <p className="text-sm text-slate-500">{firstId == null ? "คนแรกคือ" : `${giver ? short(giver) : ""} ได้รับของขวัญจาก`}</p>
                 <p className="mt-1 text-3xl font-bold text-[#d62828]">{short(pend)}</p>
                 <p className="text-sm text-slate-600">{pend.name}{pend.branches ? ` สาขา ${pend.branches}` : ""}</p>
                 <div className="mt-4 flex flex-wrap gap-2">
@@ -275,7 +277,7 @@ export default function GiftDrawClient({ people, surveyTitle }: { people: DrawPe
             {!pend && !closed && (
               mustClose ? (
                 <button onClick={closeCircle} className="mt-4 min-h-14 w-full rounded-xl bg-[#f4a300] text-xl font-bold text-slate-900">
-                  {giver ? short(giver) : ""} ให้ของขวัญ {firstId != null && byId.get(firstId) ? short(byId.get(firstId)!) : ""}
+                  {giver ? short(giver) : ""} ได้รับของขวัญจาก {firstId != null && byId.get(firstId) ? short(byId.get(firstId)!) : ""}
                 </button>
               ) : (
                 <button onClick={() => spin(candidates)} disabled={spinning || !candidates.length}
@@ -298,9 +300,9 @@ export default function GiftDrawClient({ people, surveyTitle }: { people: DrawPe
                   return (
                     <li key={i} className="flex flex-wrap gap-x-2 rounded-lg px-2 py-1.5 odd:bg-amber-50">
                       <span className="w-6 text-slate-400">{i + 1}</span>
-                      <span className="font-bold">{g ? short(g) : ""}</span>
-                      <span className="text-slate-500">ให้ของขวัญ</span>
-                      <span className="font-bold text-[#d62828]">{r ? short(r) : ""}</span>
+                      <span className="font-bold">{r ? short(r) : ""}</span>
+                      <span className="text-slate-500">ได้รับของขวัญจาก</span>
+                      <span className="font-bold text-[#d62828]">{g ? short(g) : ""}</span>
                     </li>
                   );
                 })}

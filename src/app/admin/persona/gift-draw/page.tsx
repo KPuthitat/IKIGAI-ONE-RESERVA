@@ -14,7 +14,7 @@ export default function GiftDrawPage() {
   const db = getDb();
   const rows = db.prepare(`SELECT u.id, u.display_name AS name, u.nickname_th AS nickname,
       (SELECT GROUP_CONCAT(b.name, ', ') FROM user_branches ub JOIN branches b ON b.id = ub.branch_id WHERE ub.user_id = u.id) AS branches
-      FROM users u WHERE u.role IN ('staff','admin') AND u.status NOT IN ('disabled','resigned','terminated') AND COALESCE(u.is_test_account,0) = 0
+      FROM users u WHERE u.role IN ('staff','admin','super_admin') AND u.status NOT IN ('disabled','resigned','terminated') AND (COALESCE(u.is_test_account,0) = 0 OR u.role = 'super_admin')
       ORDER BY u.display_name COLLATE NOCASE`).all() as Array<{ id: number; name: string; nickname: string | null; branches: string | null }>;
 
   const survey = db.prepare("SELECT id, title FROM surveys WHERE title LIKE '%ปีใหม่%' ORDER BY id DESC LIMIT 1").get() as { id: number; title: string } | undefined;
