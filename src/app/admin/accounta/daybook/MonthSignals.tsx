@@ -82,6 +82,20 @@ function Tile({ s, lead }: { s: Sig; lead: boolean }): ReactNode {
 
 const pctText = (r: number) => `${(r * 100).toLocaleString("th-TH", { maximumFractionDigits: 1 })}%`;
 
+/** A stacked fraction: top over a rule over bottom, so the formula reads like one on paper. */
+function Frac({ top, bottom }: { top: ReactNode; bottom: ReactNode }) {
+  return (
+    <span className="mx-1 inline-flex flex-col items-center align-middle leading-snug">
+      <span className="px-1.5 pb-0.5 text-center">{top}</span>
+      <span className="h-px w-full bg-slate-400" />
+      <span className="px-1.5 pt-0.5 text-center">{bottom}</span>
+    </span>
+  );
+}
+const Eq = ({ children }: { children: ReactNode }) => (
+  <div className="mt-1 flex flex-wrap items-center rounded-lg bg-slate-50 px-3 py-2 text-[13px] text-slate-800">{children}</div>
+);
+
 /** How the break-even figure is worked out, with this branch's own numbers (owner 2026-12-16). */
 function BreakEvenHow({ be }: { be: BreakEvenAnalysis }): ReactNode {
   if (be.requiredBreakEven == null || be.ytdVarRatio == null) return null;
@@ -93,14 +107,20 @@ function BreakEvenHow({ be }: { be: BreakEvenAnalysis }): ReactNode {
         <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m6 9 6 6 6-6" /></svg>
       </summary>
       <div className="space-y-2 border-t border-slate-100 px-3 py-2.5 leading-relaxed">
-        <p>จุดคุ้มทุน = ต้นทุนคงที่เฉลี่ยต่อเดือน ÷ (1 − สัดส่วนต้นทุนผันแปร) คือยอดขายที่ต้องทำให้ถึงเพื่อให้ครอบคลุมต้นทุนทั้งหมด หลังจากนั้นจึงเริ่มเป็นกำไร</p>
+        <p>จุดคุ้มทุน คือยอดขายที่ต้องทำให้ถึงเพื่อให้ครอบคลุมต้นทุนทั้งหมด หลังจากนั้นจึงเริ่มเป็นกำไร</p>
+        <Eq>
+          <span className="font-semibold">จุดคุ้มทุน</span><span className="mx-1.5">=</span>
+          <Frac top="ต้นทุนคงที่เฉลี่ยต่อเดือน" bottom="1 − สัดส่วนต้นทุนผันแปร" />
+        </Eq>
         <ol className="space-y-1.5">
           <li><b className="text-slate-800">1. ต้นทุนคงที่เฉลี่ยต่อเดือน ฿{fmtMoney(be.avgMonthlyFixed)}</b><br />
-            ต้นทุนคงที่รวม ฿{fmtMoney(be.ytdFixed)} ÷ {be.monthsWithData} เดือน (ตั้งแต่ต้นปีถึงเดือนที่ปิดแล้ว ไม่นับเดือนนี้เพราะค่าเช่าและเงินเดือนยังลงไม่ครบ)</li>
+            <Eq><Frac top={<>฿{fmtMoney(be.ytdFixed)}</>} bottom={<>{be.monthsWithData} เดือน</>} /><span className="mx-1.5">=</span><b>฿{fmtMoney(be.avgMonthlyFixed)}</b></Eq>
+            <span className="text-slate-500">ต้นทุนคงที่รวมตั้งแต่ต้นปีถึงเดือนที่ปิดแล้ว หารด้วยจำนวนเดือน ไม่นับเดือนนี้เพราะค่าเช่าและเงินเดือนยังลงไม่ครบ</span></li>
           <li><b className="text-slate-800">2. สัดส่วนต้นทุนผันแปร {pctText(be.ytdVarRatio)}</b><br />
-            ต้นทุนผันแปร ฿{fmtMoney(be.ytdVariable)} ÷ ยอดขาย ฿{fmtMoney(be.ytdSales)} ช่วงเดียวกัน</li>
+            <Eq><Frac top={<>฿{fmtMoney(be.ytdVariable)}</>} bottom={<>฿{fmtMoney(be.ytdSales)}</>} /><span className="mx-1.5">=</span><b>{pctText(be.ytdVarRatio)}</b></Eq>
+            <span className="text-slate-500">ต้นทุนผันแปร หารด้วยยอดขายช่วงเดียวกัน</span></li>
           <li><b className="text-slate-800">3. จุดคุ้มทุน ฿{fmtMoney(be.requiredBreakEven)}</b><br />
-            ฿{fmtMoney(be.avgMonthlyFixed)} ÷ (1 − {pctText(be.ytdVarRatio)}) = ฿{fmtMoney(be.requiredBreakEven)}</li>
+            <Eq><Frac top={<>฿{fmtMoney(be.avgMonthlyFixed)}</>} bottom={<>1 − {pctText(be.ytdVarRatio)}</>} /><span className="mx-1.5">=</span><b>฿{fmtMoney(be.requiredBreakEven)}</b></Eq></li>
         </ol>
         {top.length > 0 && (
           <div>
