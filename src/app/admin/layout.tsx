@@ -269,6 +269,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         { href: "/admin/accounta/receivables", label: "ลูกหนี้ค้างชำระ" },
         { href: "/admin/accounta/funding", label: "โอนเงินระหว่างบัญชี", badge: fundingAwaiting > 0 ? fundingAwaiting : undefined },
         { href: "/admin/accounta/cash-accounts", label: "ช่องทางการเงิน / บัญชี" },
+        { href: "/admin/accounta/petty-cash", label: "เงินสดย่อย" },
         { href: "/admin/accounta/reconcile", label: "กระทบยอดบัญชีธนาคาร" },
         { href: "/admin/accounta/credit-cards", label: "บัตรเครดิตกรรมการ" },
         ...(isSuperAdmin ? [{ href: "/admin/accounta/access", label: "สิทธิ์เข้าถึงตามสาขา" }] : [])

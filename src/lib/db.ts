@@ -9372,6 +9372,39 @@ function runMigrations(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_accounta_cash_accounts_branch
       ON accounta_cash_accounts(branch_id, active, sort_order);
 
+    -- เงินสดย่อย (owner 2026-12-24, imprest): one fund per branch with ONE holder, a fixed
+    -- วงเงิน and a per-item cap. Money in/out is logged in petty_cash_entries; every spend also
+    -- creates a paid accounta_expenses row (payment_method = the fund's cash-account name) so the
+    -- ledger stays the single source. The fund's cash account balance is kept in step.
+    CREATE TABLE IF NOT EXISTS petty_cash_funds (
+      id              INTEGER PRIMARY KEY AUTOINCREMENT,
+      branch_id       INTEGER NOT NULL UNIQUE REFERENCES branches(id),
+      holder_user_id  INTEGER REFERENCES users(id),
+      limit_amount    REAL NOT NULL DEFAULT 0,
+      item_cap        REAL NOT NULL DEFAULT 0,       -- 0 = no per-item cap
+      cash_account_id INTEGER REFERENCES accounta_cash_accounts(id),
+      active          INTEGER NOT NULL DEFAULT 1,
+      created_at      TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at      TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS petty_cash_entries (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      fund_id     INTEGER NOT NULL REFERENCES petty_cash_funds(id),
+      kind        TEXT NOT NULL CHECK (kind IN ('topup','spend')),
+      entry_date  TEXT NOT NULL,
+      amount      REAL NOT NULL,
+      description TEXT,
+      vendor_name TEXT,
+      category    TEXT,
+      expense_id  INTEGER,
+      paid_by     INTEGER REFERENCES users(id),      -- the "จ่ายแล้ว" stamp: who recorded it
+      created_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      voided_at   TEXT,
+      voided_by   INTEGER REFERENCES users(id),
+      void_reason TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_petty_cash_entries_fund ON petty_cash_entries(fund_id, entry_date DESC, id DESC);
+
     -- รายรับ by payment channel (owner 2026-06-17, from the Excel income
     -- side). Channels are an owner-extensible picklist; income rows record
     -- one amount per channel per day per branch.

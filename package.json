@@ -17,6 +17,7 @@
     "test:category-branch": "node --import tsx scripts/test-category-branch.ts",
     "test:roster-lock": "node --import tsx scripts/test-roster-lock.ts",
     "test:leave-duty-cover": "node --import tsx scripts/test-leave-duty-cover.ts",
+    "test:petty-cash": "node --import tsx scripts/test-petty-cash.ts",
     "test:xray-match": "node --import tsx scripts/test-xray-match.ts",
     "test:rbac": "node --import tsx scripts/test-rbac.ts",
     "test:annual-checkup-import": "node --import tsx scripts/test-annual-checkup-import.ts",
