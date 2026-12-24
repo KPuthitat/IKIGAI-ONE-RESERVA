@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { getDb, logPersonaAction } from "@/lib/db";
 import { verifyAdminPin, hasAdminPin } from "@/lib/admin-pin";
-import { decideShiftRequest } from "@/lib/shift-requests";
+import { decideShiftRequest, currentWorkAssignment } from "@/lib/shift-requests";
 import {
   upsertAssignment, deleteAssignment, recordPublish,
   occupiedPositionIdsOnDate, userPositionOnDate
@@ -21,8 +21,8 @@ import {
 // roster publish timestamp so totals/staff-per-day refresh on view.
 
 const Body = z.object({
-  position_id: z.number().int().positive(),
-  shift_code_id: z.number().int().positive(),
+  position_id: z.number().int().positive().optional(),   // not needed for ขอเปลี่ยนกะในวัน
+  shift_code_id: z.number().int().positive().optional(),
   pin: z.string().max(12),
   note: z.string().max(500).optional()
 });
@@ -48,7 +48,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     FROM shift_change_requests WHERE id = ?
   `).get(id) as {
     id: number; user_id: number; branch_id: number | null;
-    kind: "extra_shift" | "swap"; work_date: string; off_date: string | null; status: string;
+    kind: "extra_shift" | "swap" | "change_shift"; work_date: string; off_date: string | null; status: string;
   } | undefined;
   if (!reqRow) return NextResponse.json({ error: "not_found" }, { status: 404 });
   if (reqRow.status !== "pending") return NextResponse.json({ error: "not_pending" }, { status: 409 });
@@ -59,14 +59,24 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     return NextResponse.json({ error: "branch_forbidden" }, { status: 403 });
   }
 
+  // ขอเปลี่ยนกะในวัน (owner 2026-12-25): the approval itself puts the new shift on the person's rostered day (decideShiftRequest).
+  if (reqRow.kind === "change_shift") {
+    if (!currentWorkAssignment(branchId, reqRow.user_id, reqRow.work_date)) return NextResponse.json({ error: "not_rostered" }, { status: 409 });
+    if (!decideShiftRequest(user.id, id, "approved", parsed.data.note?.trim() || null)) return NextResponse.json({ error: "invalid_slot" }, { status: 400 });
+    logPersonaAction(user.id, "shift_request.approve_change_shift", id);
+    return NextResponse.json({ ok: true });
+  }
+  const positionId = parsed.data.position_id, shiftCodeId = parsed.data.shift_code_id;
+  if (!positionId || !shiftCodeId) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
+
   // Validate position + shift code belong to this branch, and that the
   // chosen slot is still free on the work date (re-check server-side).
   const pos = db.prepare("SELECT id FROM roster_positions WHERE id = ? AND branch_id = ? AND active = 1")
-    .get(parsed.data.position_id, branchId);
+    .get(positionId, branchId);
   const sc = db.prepare("SELECT id FROM shift_codes WHERE id = ? AND branch_id = ? AND active = 1")
-    .get(parsed.data.shift_code_id, branchId);
+    .get(shiftCodeId, branchId);
   if (!pos || !sc) return NextResponse.json({ error: "invalid_slot" }, { status: 400 });
-  if (occupiedPositionIdsOnDate(branchId, reqRow.work_date).includes(parsed.data.position_id)) {
+  if (occupiedPositionIdsOnDate(branchId, reqRow.work_date).includes(positionId)) {
     return NextResponse.json({ error: "slot_taken" }, { status: 409 });
   }
   // Requester must belong to the branch.
@@ -85,9 +95,9 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     }
     upsertAssignment({
       branchId, date: reqRow.work_date,
-      positionId: parsed.data.position_id,
+      positionId: positionId,
       userId: reqRow.user_id,
-      shiftCodeId: parsed.data.shift_code_id,
+      shiftCodeId: shiftCodeId,
       actingUserId: user.id
     });
   });

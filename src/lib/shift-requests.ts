@@ -16,7 +16,7 @@ import { nameWithPrefix } from "./name";
 import { upsertAssignment, recordPublish, occupiedPositionIdsOnDate, userPositionOnDate } from "./roster";
 import { recomputeLine } from "./payroll-compute";
 
-export type ShiftRequestKind = "extra_shift" | "swap";
+export type ShiftRequestKind = "extra_shift" | "swap" | "change_shift";
 export type ShiftRequestStatus = "pending" | "approved" | "rejected" | "cancelled";
 
 export type ShiftRequestRow = {
@@ -36,6 +36,8 @@ export type ShiftRequestRow = {
   // Staff-chosen slot for an extra shift (owner 2026-07-31) — nullable.
   position_id: number | null;
   shift_code_id: number | null;
+  // change_shift only — the shift the person was rostered on when asking
+  from_shift_code_id: number | null;
 };
 
 /** Extra display fields joined for the request lists (position + shift labels). */
@@ -43,11 +45,13 @@ export type ShiftRequestLabels = {
   position_title: string | null;
   shift_code: string | null;
   shift_name: string | null;
+  from_shift_code: string | null;
 };
 
 const KIND_TH: Record<ShiftRequestKind, string> = {
   extra_shift: "ขอเพิ่มกะ",
-  swap: "ขอสลับวันหยุด"
+  swap: "ขอสลับวันหยุด",
+  change_shift: "ขอเปลี่ยนกะในวัน"
 };
 
 function bkkMonth(): string {
@@ -77,19 +81,23 @@ export function createShiftRequest(
     kind: ShiftRequestKind; work_date: string; off_date: string | null; note: string | null;
     // Staff-chosen slot — only meaningful for extra_shift (owner 2026-07-31).
     position_id?: number | null; shift_code_id?: number | null;
+    // change_shift: the shift on the roster that day (the position stays, the shift changes)
+    from_shift_code_id?: number | null;
   }
 ): { id: number; ref_no: string } {
   const db = getDb();
-  const posId = data.kind === "extra_shift" ? (data.position_id ?? null) : null;
-  const shiftId = data.kind === "extra_shift" ? (data.shift_code_id ?? null) : null;
+  const withSlot = data.kind === "extra_shift" || data.kind === "change_shift";
+  const posId = withSlot ? (data.position_id ?? null) : null;
+  const shiftId = withSlot ? (data.shift_code_id ?? null) : null;
+  const fromShiftId = data.kind === "change_shift" ? (data.from_shift_code_id ?? null) : null;
   const info = db.prepare(`
     INSERT INTO shift_change_requests
-      (user_id, branch_id, kind, work_date, off_date, note, position_id, shift_code_id, status, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', CURRENT_TIMESTAMP)
+      (user_id, branch_id, kind, work_date, off_date, note, position_id, shift_code_id, from_shift_code_id, status, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', CURRENT_TIMESTAMP)
   `).run(
     actor.id, actor.activeBranchId ?? null, data.kind,
     data.work_date, data.kind === "swap" ? data.off_date : null, data.note,
-    posId, shiftId
+    posId, shiftId, fromShiftId
   );
   const id = Number(info.lastInsertRowid);
   const ref_no = `SC${bkkMonth()}-${id}`;
@@ -110,13 +118,16 @@ export function createShiftRequest(
     refNo: ref_no,
     kind: data.kind,
     workDate: data.work_date,
-    offDate: data.off_date ?? null
+    offDate: data.off_date ?? null,
+    shiftChange: data.kind === "change_shift" ? shiftChangeText(fromShiftId, shiftId) : null
   }).catch((e) => console.warn("[shift-req] HR notify failed", e));
   // DM the requester — acknowledgement that their request was received.
   const kindLabel = KIND_TH[data.kind];
   const when = data.kind === "swap"
     ? `หยุด ${data.off_date} ทำงานแทน ${data.work_date}`
-    : `ทำงานเพิ่ม ${data.work_date}`;
+    : data.kind === "change_shift"
+      ? `วันที่ ${data.work_date} · ${shiftChangeText(fromShiftId, shiftId)}`
+      : `ทำงานเพิ่ม ${data.work_date}`;
   pushToUser(
     actor.id,
     `คำขอเปลี่ยนเวลางาน${kindLabel ? " (" + kindLabel + ")" : ""} ${ref_no ? "[" + ref_no + "]" : ""}\n${when}\nส่งคำขอแล้ว — รอหัวหน้างานอนุมัติในกลุ่ม HR`
@@ -124,13 +135,32 @@ export function createShiftRequest(
   return { id, ref_no };
 }
 
+/** "เปลี่ยนจากกะ 11:00 เป็นกะ 16:00" for a change_shift request. */
+export function shiftChangeText(fromId: number | null, toId: number | null): string {
+  const lab = (id: number | null) => {
+    if (id == null) return "—";
+    const r = getDb().prepare("SELECT code, name FROM shift_codes WHERE id = ?").get(id) as { code: string; name: string | null } | undefined;
+    return r ? `${r.code}${r.name ? ` (${r.name})` : ""}` : "—";
+  };
+  return `เปลี่ยนจากกะ ${lab(fromId)} เป็นกะ ${lab(toId)}`;
+}
+
+/** The work shift a person is rostered on for a day (any position) — what a change_shift request starts from. */
+export function currentWorkAssignment(branchId: number, userId: number, date: string): { position_id: number; shift_code_id: number } | undefined {
+  return getDb().prepare(`
+    SELECT ra.position_id, ra.shift_code_id FROM roster_assignments ra JOIN shift_codes sc ON sc.id = ra.shift_code_id
+    WHERE ra.branch_id = ? AND ra.user_id = ? AND ra.assignment_date = ? AND sc.kind = 'work' ORDER BY ra.position_id LIMIT 1
+  `).get(branchId, userId, date) as { position_id: number; shift_code_id: number } | undefined;
+}
+
 /** A staff member's own requests (newest first). */
 export function listMyShiftRequests(userId: number): Array<ShiftRequestRow & ShiftRequestLabels> {
   return getDb().prepare(`
-    SELECT r.*, p.title AS position_title, sc.code AS shift_code, sc.name AS shift_name
+    SELECT r.*, p.title AS position_title, sc.code AS shift_code, sc.name AS shift_name, fsc.code AS from_shift_code
     FROM shift_change_requests r
     LEFT JOIN roster_positions p ON p.id = r.position_id
     LEFT JOIN shift_codes sc ON sc.id = r.shift_code_id
+    LEFT JOIN shift_codes fsc ON fsc.id = r.from_shift_code_id
     WHERE r.user_id = ? ORDER BY r.created_at DESC LIMIT 100
   `).all(userId) as Array<ShiftRequestRow & ShiftRequestLabels>;
 }
@@ -141,11 +171,12 @@ export function listPendingShiftRequests(branchId: number): Array<ShiftRequestRo
 }> {
   return getDb().prepare(`
     SELECT r.*, u.display_name AS employee_name, u.title_prefix, u.employment_type,
-           p.title AS position_title, sc.code AS shift_code, sc.name AS shift_name
+           p.title AS position_title, sc.code AS shift_code, sc.name AS shift_name, fsc.code AS from_shift_code
     FROM shift_change_requests r
     JOIN users u ON u.id = r.user_id
     LEFT JOIN roster_positions p ON p.id = r.position_id
     LEFT JOIN shift_codes sc ON sc.id = r.shift_code_id
+    LEFT JOIN shift_codes fsc ON fsc.id = r.from_shift_code_id
     WHERE r.branch_id = ? AND r.status = 'pending'
     ORDER BY r.created_at ASC
   `).all(branchId) as Array<ShiftRequestRow & ShiftRequestLabels & {
@@ -163,12 +194,13 @@ export function listDecidedShiftRequests(branchId: number, limit = 300): Array<S
   return getDb().prepare(`
     SELECT r.*, u.display_name AS employee_name, u.title_prefix, u.employment_type,
            du.display_name AS decided_by_name,
-           p.title AS position_title, sc.code AS shift_code, sc.name AS shift_name
+           p.title AS position_title, sc.code AS shift_code, sc.name AS shift_name, fsc.code AS from_shift_code
     FROM shift_change_requests r
     JOIN users u ON u.id = r.user_id
     LEFT JOIN users du ON du.id = r.decided_by
     LEFT JOIN roster_positions p ON p.id = r.position_id
     LEFT JOIN shift_codes sc ON sc.id = r.shift_code_id
+    LEFT JOIN shift_codes fsc ON fsc.id = r.from_shift_code_id
     WHERE r.branch_id = ? AND r.status != 'pending'
     ORDER BY COALESCE(r.decided_at, r.created_at) DESC
     LIMIT ?
@@ -185,9 +217,11 @@ export function decideShiftRequest(
 ): boolean {
   const db = getDb();
   const row = db.prepare(
-    "SELECT user_id, status, kind, work_date, off_date, ref_no FROM shift_change_requests WHERE id = ?"
-  ).get(id) as Pick<ShiftRequestRow, "user_id" | "status" | "kind" | "work_date" | "off_date" | "ref_no"> | undefined;
+    "SELECT user_id, branch_id, status, kind, work_date, off_date, ref_no, shift_code_id FROM shift_change_requests WHERE id = ?"
+  ).get(id) as Pick<ShiftRequestRow, "user_id" | "branch_id" | "status" | "kind" | "work_date" | "off_date" | "ref_no" | "shift_code_id"> | undefined;
   if (!row || row.status !== "pending") return false;
+  // Changing the shift of a day already on the roster is applied by the approval itself (owner 2026-12-25) — from the page and from the LINE group alike.
+  if (decision === "approved" && row.kind === "change_shift" && !applyShiftChange(adminId, row)) return false;
   db.prepare(`
     UPDATE shift_change_requests
     SET status = ?, decided_by = ?, decided_at = CURRENT_TIMESTAMP, decision_note = ?
@@ -200,6 +234,22 @@ export function decideShiftRequest(
     row.user_id,
     `คำร้อง${label} (${row.ref_no}) — ${verdict}${note ? `\nหมายเหตุ: ${note}` : ""}`
   );
+  return true;
+}
+
+/** Put the requested shift on the person's rostered day (same position), mark the month as edited, and recompute draft payroll lines for that date. */
+function applyShiftChange(adminId: number, r: { user_id: number; branch_id: number | null; work_date: string; shift_code_id: number | null }): boolean {
+  if (r.branch_id == null || r.shift_code_id == null) return false;
+  const cur = currentWorkAssignment(r.branch_id, r.user_id, r.work_date);
+  if (!cur) return false;   // the day is no longer on the roster
+  const db = getDb();
+  if (!db.prepare("SELECT 1 FROM shift_codes WHERE id = ? AND branch_id = ? AND active = 1 AND kind = 'work'").get(r.shift_code_id, r.branch_id)) return false;
+  upsertAssignment({ branchId: r.branch_id, date: r.work_date, positionId: cur.position_id, userId: r.user_id, shiftCodeId: r.shift_code_id, actingUserId: adminId });
+  recordPublish(r.branch_id, r.work_date.slice(0, 7), "edit", adminId, null);
+  markPendingEdit(r.branch_id, r.work_date.slice(0, 7));
+  for (const p of db.prepare("SELECT id FROM payroll_periods WHERE status = 'draft' AND period_start <= ? AND period_end >= ?").all(r.work_date, r.work_date) as Array<{ id: number }>) {
+    try { recomputeLine(db, p.id, r.user_id); } catch { /* no line for this person in that period — skip */ }
+  }
   return true;
 }
 

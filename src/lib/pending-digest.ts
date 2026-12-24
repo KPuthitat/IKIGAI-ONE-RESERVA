@@ -43,7 +43,8 @@ const LEAVE_LABEL_TH: Record<string, string> = {
 };
 const SHIFT_KIND_TH: Record<string, string> = {
   extra_shift: "ขอเพิ่มกะ",
-  swap:        "ขอสลับวันหยุด"
+  swap:        "ขอสลับวันหยุด",
+  change_shift: "ขอเปลี่ยนกะในวัน"
 };
 
 export type PendingDigestItem = {
@@ -138,7 +139,9 @@ export function buildPendingDigest(branchId: number): PendingDigest {
       name: nameWithPrefix(r.title_prefix, r.display_name),
       detail: r.kind === "swap"
         ? `${SHIFT_KIND_TH.swap} · หยุด ${r.off_date} ทำงานแทน ${r.work_date}`
-        : `${SHIFT_KIND_TH.extra_shift} · ${r.work_date}`,
+        : r.kind === "change_shift"
+          ? `${SHIFT_KIND_TH.change_shift} · ${r.work_date}`
+          : `${SHIFT_KIND_TH.extra_shift} · ${r.work_date}`,
       ref: r.ref_no
     })),
     leave: leaveRows.map((r) => {

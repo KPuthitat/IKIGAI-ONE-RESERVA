@@ -9,7 +9,7 @@ import { useConfirm } from "@/app/components/useConfirm";
 type PositionOpt = { id: number; title: string };
 type ShiftOpt = { id: number; code: string; name: string | null };
 
-const KIND_TH: Record<string, string> = { extra_shift: "ขอเพิ่มกะ", swap: "ขอสลับวันหยุด" };
+const KIND_TH: Record<string, string> = { extra_shift: "ขอเพิ่มกะ", swap: "ขอสลับวันหยุด", change_shift: "ขอเปลี่ยนกะในวัน" };
 const STATUS_TH: Record<string, { t: string; c: string }> = {
   pending: { t: "รออนุมัติ", c: "bg-amber-100 text-amber-700" },
   approved: { t: "อนุมัติแล้ว", c: "bg-emerald-100 text-emerald-700" },
@@ -29,7 +29,7 @@ export default function ShiftRequestClient({
 }) {
   const router = useRouter();
   const { confirm, ConfirmDialog } = useConfirm();
-  const [kind, setKind] = useState<"extra_shift" | "swap">("extra_shift");
+  const [kind, setKind] = useState<"extra_shift" | "swap" | "change_shift">("extra_shift");
   const [workDate, setWorkDate] = useState("");
   const [offDate, setOffDate] = useState("");
   const [positionId, setPositionId] = useState<number | "">("");
@@ -39,7 +39,8 @@ export default function ShiftRequestClient({
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
 
   async function submit() {
-    if (!workDate) { setMsg({ kind: "err", text: "เลือกวันที่ต้องการทำงานเพิ่ม" }); return; }
+    if (!workDate) { setMsg({ kind: "err", text: kind === "change_shift" ? "เลือกวันที่ต้องการเปลี่ยนกะ" : "เลือกวันที่ต้องการทำงานเพิ่ม" }); return; }
+    if (kind === "change_shift" && shiftCodeId === "") { setMsg({ kind: "err", text: "เลือกกะใหม่ที่ต้องการ" }); return; }
     if (kind === "swap" && !offDate) { setMsg({ kind: "err", text: "เลือกวันที่ต้องการหยุด" }); return; }
     if (kind === "extra_shift" && (positionId === "" || shiftCodeId === "")) {
       setMsg({ kind: "err", text: "เลือกตำแหน่งและเวลาที่ต้องการทำงาน" }); return;
@@ -52,7 +53,7 @@ export default function ShiftRequestClient({
           kind, work_date: workDate,
           off_date: kind === "swap" ? offDate : null,
           position_id: kind === "extra_shift" ? positionId : undefined,
-          shift_code_id: kind === "extra_shift" ? shiftCodeId : undefined,
+          shift_code_id: kind !== "swap" ? shiftCodeId : undefined,
           note: note.trim() || undefined
         })
       });
@@ -77,7 +78,7 @@ export default function ShiftRequestClient({
       <div>
         <h1 className="text-xl font-bold text-slate-800">คำขอเปลี่ยนเวลางาน</h1>
         <p className="text-sm text-slate-500">
-          ขอเพิ่มกะทำงาน หรือขอสลับวันหยุด (หยุดวันหนึ่งแล้วทำงานชดเชยอีกวัน โดยไม่เสียวันลา) —
+          ขอเพิ่มกะทำงาน ขอสลับวันหยุด (หยุดวันหนึ่งแล้วทำงานชดเชยอีกวัน โดยไม่เสียวันลา) —
           หัวหน้างานอนุมัติ แล้วแอดมินจะจัดลงตารางให้
         </p>
       </div>
@@ -85,17 +86,21 @@ export default function ShiftRequestClient({
       <div className="card space-y-3">
         <div>
           <label className="label">ประเภทคำขอ</label>
-          <select className="input" value={kind} onChange={(e) => setKind(e.target.value as "extra_shift" | "swap")}>
+          <select className="input" value={kind} onChange={(e) => setKind(e.target.value as "extra_shift" | "swap" | "change_shift")}>
             <option value="extra_shift">ขอเพิ่มกะ (ทำงานเพิ่มอีกวัน)</option>
             <option value="swap">ขอสลับวันหยุด (หยุดวันหนึ่ง ทำงานชดเชยอีกวัน)</option>
+            <option value="change_shift">ขอเปลี่ยนกะในวัน (วันเดิม เปลี่ยนเวลาเข้างาน)</option>
           </select>
+          {kind === "change_shift" && (
+            <p className="text-[11px] text-slate-500 mt-1">ใช้เมื่อวันนั้นมีกะทำงานในตารางอยู่แล้ว แต่ต้องการเปลี่ยนเป็นกะเวลาอื่น เช่น จากกะ 11:00 เป็นกะ 16:00 เมื่อได้รับอนุมัติ ตารางงานจะเปลี่ยนให้ทันที</p>
+          )}
           {kind === "extra_shift" && (
             <p className="text-[11px] text-slate-500 mt-1">ต้องได้รับอนุมัติก่อนมาทำงาน (กดเข้างานไม่ได้จนกว่าจะอนุมัติ) — พนักงานเงินเดือนที่ทำงานวันหยุด จะได้ค่าทำงานวันหยุดตามกฎหมายแรงงาน</p>
           )}
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="label">วันที่ขอทำงานเพิ่ม</label>
+            <label className="label">{kind === "change_shift" ? "วันที่ต้องการเปลี่ยนกะ" : "วันที่ขอทำงานเพิ่ม"}</label>
             <input type="date" className="input" value={workDate} min={todayBkk()}
               onChange={(e) => setWorkDate(e.target.value)} />
           </div>
@@ -107,6 +112,16 @@ export default function ShiftRequestClient({
             </div>
           )}
         </div>
+        {kind === "change_shift" && (
+          <div>
+            <label className="label">กะใหม่ที่ต้องการ</label>
+            <select className="input" value={shiftCodeId}
+              onChange={(e) => setShiftCodeId(e.target.value === "" ? "" : Number(e.target.value))}>
+              <option value="">— เลือกกะใหม่ —</option>
+              {shiftCodes.map((s) => <option key={s.id} value={s.id}>{s.code}{s.name ? ` · ${s.name}` : ""}</option>)}
+            </select>
+          </div>
+        )}
         {kind === "extra_shift" && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
@@ -158,7 +173,9 @@ export default function ShiftRequestClient({
                 <div className="text-xs text-slate-500">
                   {r.kind === "swap"
                     ? `หยุด ${r.off_date} · ทำงานแทน ${r.work_date}`
-                    : `ทำงานเพิ่ม ${r.work_date}`}
+                    : r.kind === "change_shift"
+                      ? `วันที่ ${r.work_date} · เปลี่ยนจากกะ ${r.from_shift_code ?? "—"} เป็นกะ ${r.shift_code ?? "—"}`
+                      : `ทำงานเพิ่ม ${r.work_date}`}
                   {r.kind === "extra_shift" && (r.position_title || r.shift_code) && (
                     <> · {r.position_title ?? "—"}{r.shift_code ? ` · ${r.shift_code}` : ""}</>
                   )}
