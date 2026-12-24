@@ -475,7 +475,7 @@ function QuestionEditor({
             <div className="flex items-center gap-3 text-xs">
               <label className="flex items-center gap-1">
                 ระดับ:
-                <select className="input !w-20 !py-1 !px-2 text-xs"
+                <select className="input !w-20 !py-1 !pl-2 !pr-9 text-xs"
                   value={String(q.config?.scale ?? 5)}
                   onChange={(e) => updateConfig({ scale: Number(e.target.value) })}>
                   {[3, 4, 5, 6, 7, 8, 9, 10].map((n) =>
@@ -484,7 +484,7 @@ function QuestionEditor({
               </label>
               <label className="flex items-center gap-1">
                 สัญลักษณ์:
-                <select className="input !w-24 !py-1 !px-2 text-xs"
+                <select className="input !w-24 !py-1 !pl-2 !pr-9 text-xs"
                   value={q.config?.icon ?? "star"}
                   onChange={(e) => updateConfig({ icon: e.target.value as "star" | "number" })}>
                   <option value="star">ดาว</option>

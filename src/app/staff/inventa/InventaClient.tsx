@@ -327,7 +327,7 @@ export default function InventaClient({
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <label className="flex items-center gap-1 w-full sm:w-auto">
             <span className="text-slate-500 w-20 shrink-0 sm:w-auto">{t("inv.flt.cat")}</span>
-            <select className="input !py-1 !px-2 flex-1 min-w-0 sm:flex-none sm:!w-auto sm:max-w-[220px] text-xs"
+            <select className="input !py-1 !pl-2 !pr-9 flex-1 min-w-0 sm:flex-none sm:!w-auto sm:max-w-[220px] text-xs"
               value={catFilter}
               onChange={(e) => setCatFilter(e.target.value)}>
               <option value="">{t("inv.filter.all")}</option>
@@ -340,7 +340,7 @@ export default function InventaClient({
           </label>
           <label className="flex items-center gap-1 w-full sm:w-auto">
             <span className="text-slate-500 w-20 shrink-0 sm:w-auto">{t("inv.flt.sup")}</span>
-            <select className="input !py-1 !px-2 flex-1 min-w-0 sm:flex-none sm:!w-auto sm:max-w-[220px] text-xs"
+            <select className="input !py-1 !pl-2 !pr-9 flex-1 min-w-0 sm:flex-none sm:!w-auto sm:max-w-[220px] text-xs"
               value={supFilter}
               onChange={(e) => setSupFilter(e.target.value)}>
               <option value="">{t("inv.filter.all")}</option>
@@ -353,7 +353,7 @@ export default function InventaClient({
           </label>
           <label className="flex items-center gap-1 w-full sm:w-auto">
             <span className="text-slate-500 w-20 shrink-0 sm:w-auto">{t("inv.flt.loc")}</span>
-            <select className="input !py-1 !px-2 flex-1 min-w-0 sm:flex-none sm:!w-auto sm:max-w-[220px] text-xs"
+            <select className="input !py-1 !pl-2 !pr-9 flex-1 min-w-0 sm:flex-none sm:!w-auto sm:max-w-[220px] text-xs"
               value={locFilter}
               onChange={(e) => setLocFilter(e.target.value)}>
               <option value="">{t("inv.filter.all")}</option>
@@ -366,7 +366,7 @@ export default function InventaClient({
           </label>
           <label className="flex items-center gap-1 w-full sm:w-auto sm:ml-auto">
             <span className="text-slate-500 w-20 shrink-0 sm:w-auto">{t("inv.sort.label")}</span>
-            <select className="input !py-1 !px-2 flex-1 min-w-0 sm:flex-none sm:!w-auto sm:max-w-[220px] text-xs"
+            <select className="input !py-1 !pl-2 !pr-9 flex-1 min-w-0 sm:flex-none sm:!w-auto sm:max-w-[220px] text-xs"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as typeof sortBy)}>
               <option value="name">{t("inv.sort.name")}</option>

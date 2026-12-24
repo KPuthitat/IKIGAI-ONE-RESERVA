@@ -60,7 +60,7 @@ export default function ApplicationsListClient({
         <div className="flex flex-wrap gap-2 items-center text-xs">
           <label className="flex items-center gap-1">
             <span className="text-slate-500">ตำแหน่ง:</span>
-            <select className="input !py-1 !px-2 !w-auto text-xs"
+            <select className="input !py-1 !pl-2 !pr-9 !w-auto text-xs"
               value={positionFilter}
               onChange={(e) => setPositionFilter(e.target.value)}>
               <option value="">— ทั้งหมด —</option>
@@ -73,7 +73,7 @@ export default function ApplicationsListClient({
           </label>
           <label className="flex items-center gap-1">
             <span className="text-slate-500">สถานะ:</span>
-            <select className="input !py-1 !px-2 !w-auto text-xs"
+            <select className="input !py-1 !pl-2 !pr-9 !w-auto text-xs"
               value={stageFilter}
               onChange={(e) => setStageFilter(e.target.value as ApplicationStage | "")}>
               <option value="">— ทั้งหมด —</option>
