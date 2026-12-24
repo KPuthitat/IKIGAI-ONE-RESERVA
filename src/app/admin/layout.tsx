@@ -9,6 +9,7 @@ import { t } from "@/lib/i18n";
 import { autoExpireStaleBookings } from "@/lib/stale-bookings";
 import { pendingExcusalCount } from "@/lib/late-excusals";
 import { pendingBreakSkipCount } from "@/lib/break-skip";
+import { adminBadges } from "@/lib/menu-badges";
 import LogoutButton from "./LogoutButton";
 import HeaderBrand from "../HeaderBrand";
 import LangToggle from "../LangToggle";
@@ -126,6 +127,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   // matching the current path is shown. The "Modules" section is always
   // visible so admin can switch back to the picker.
   const isSuperAdmin = user.role === "super_admin";
+  const ab = isAdminCapable(user) ? adminBadges(user.role === "super_admin" ? null : user.adminBranchIds) : adminBadges([]);
   let fundingAwaiting = 0;
   if (canModule(user, "accounta.manage")) { try { fundingAwaiting = countFundingAwaiting(); } catch { /* the badge is a convenience */ } }
 
@@ -151,7 +153,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         // Unified customer-chat inbox (owner 2026-09-26) — reachable by every
         // admin who oversees ≥1 branch; the page itself scopes to their
         // branches. Not a full module card; น้องฮูก is the primary entry point.
-        { href: "/admin/inbox", label: "กล่องข้อความลูกค้า" },
+        { href: "/admin/inbox", label: "กล่องข้อความลูกค้า", badge: ab.inbox > 0 ? ab.inbox : undefined },
         // System-wide entries — only super_admin can manage these,
         // so hide them from regular admins to keep the sidebar clean.
         // The pages still enforce requireSuperAdmin() server-side as
@@ -199,9 +201,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         { href: "/admin/persona/referrals", label: "ค่าแนะนำพนักงาน" },
         ...(canModule(user, "quality.manage") ? [{ href: "/admin/persona/quality", label: "เอกสารคุณภาพ (WI/WP)" }] : []),
         { href: "/admin/persona/mealpass", label: "MEALPASS Portal" },
-        { href: "/admin/persona/ot-approvals", label: "อนุมัติการทำงานล่วงเวลา" },
+        { href: "/admin/persona/ot-approvals", label: "อนุมัติการทำงานล่วงเวลา", badge: ab.ot > 0 ? ab.ot : undefined },
         { href: "/staff/persona/ot-batch", label: "ขอทำงานล่วงเวลาให้ทีม" },
-        { href: "/admin/persona/shift-requests", label: "คำขอเปลี่ยนเวลางาน" },
+        { href: "/admin/persona/shift-requests", label: "คำขอเปลี่ยนเวลางาน", badge: ab.shift > 0 ? ab.shift : undefined },
         { href: "/admin/persona/manager-reports", label: "รายงานผู้จัดการ" },
         { href: "/admin/persona/service-eval", label: "ประเมินการบริการหน้าร้าน" },
         { href: "/admin/persona/exec-meetings", label: "ประชุมผู้บริหาร" },
@@ -209,8 +211,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         { href: "/admin/persona/policy-notices", label: "ประกาศนโยบาย" },
         { href: "/admin/persona/surveys", label: "แบบสำรวจ" },
         { href: "/admin/persona/gift-draw", label: "จับฉลากของขวัญปีใหม่" },
-        { href: "/admin/persona/leave", label: t(lang, "admin.persona.nav.leave") },
-        { href: "/admin/persona/resignation", label: t(lang, "admin.persona.nav.resignation") },
+        { href: "/admin/persona/leave", label: t(lang, "admin.persona.nav.leave"), badge: ab.leave > 0 ? ab.leave : undefined },
+        { href: "/admin/persona/resignation", label: t(lang, "admin.persona.nav.resignation"), badge: ab.resignation > 0 ? ab.resignation : undefined },
         { href: "/admin/persona/holidays", label: t(lang, "admin.persona.nav.holidays") },
         { href: "/admin/persona/discipline", label: t(lang, "admin.persona.nav.discipline") }
       ]
@@ -262,7 +264,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         { href: "/admin/accounta/budget-boxes", label: "กล่องงบประมาณ" },
         { href: "/admin/accounta/categories", label: "หมวดหมู่รายสาขา" },
         ...(canModule(user, "reporta.manage") ? [{ href: "/admin/reporta/reconcile", label: "ตรวจยอดขายสองระบบ" }, { href: "/admin/reporta/joint", label: "ยอดขายเทียบต้นทุน" }] : []),
-        { href: "/admin/accounta/inbox", label: "เอกสารรอลงบัญชี" },
+        { href: "/admin/accounta/inbox", label: "เอกสารรอลงบัญชี", badge: ab.docs > 0 ? ab.docs : undefined },
         { href: "/admin/accounta/expenses", label: "รายจ่าย" },
         { href: "/admin/accounta/recurring", label: "รายจ่ายประจำ (อัตโนมัติ)" },
         { href: "/admin/accounta/income", label: "รายรับ" },
@@ -415,7 +417,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         { href: "/admin/recruita", label: t(lang, "admin.recruita.nav.landing") },
         { href: "/admin/recruita/positions", label: t(lang, "admin.recruita.nav.positions") },
         { href: "/admin/recruita/pipeline", label: t(lang, "admin.recruita.nav.pipeline") },
-        { href: "/admin/recruita/applications", label: t(lang, "admin.recruita.nav.applications") },
+        { href: "/admin/recruita/applications", label: t(lang, "admin.recruita.nav.applications"), badge: ab.recruita > 0 ? ab.recruita : undefined },
         { href: "/admin/recruita/interview-slots", label: t(lang, "admin.recruita.nav.interviewSlots") },
         { href: "/admin/recruita/dashboard", label: t(lang, "admin.recruita.nav.dashboard") },
         { href: "/admin/recruita/form-template", label: t(lang, "admin.recruita.nav.formTemplate") }
