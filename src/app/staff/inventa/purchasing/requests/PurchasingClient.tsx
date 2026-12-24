@@ -77,7 +77,7 @@ export default function PurchasingClient({ openPrId, view = "pr" }: { openPrId: 
     return s;
   }, [usage]);
   const prs = useMemo(() => (data?.prs ?? []).filter((p) => (branchFilter === "all" || p.branchId === branchFilter) && TABS.find((t) => t.key === tab)!.match(p)), [data, tab, branchFilter]);
-  const pendingCount = (data?.prs ?? []).filter((p) => TABS[0].match(p)).length;
+  const pendingCount = (data?.prs ?? []).filter((p) => (branchFilter === "all" || p.branchId === branchFilter) && TABS[0].match(p)).length;   // the badge follows the branch picked, so it never counts another branch's request
   const branchName = (id: number) => data?.branches.find((b) => b.id === id)?.name ?? `#${id}`;
 
   if (err) return <div className="card text-sm text-rose-600">{err}</div>;
