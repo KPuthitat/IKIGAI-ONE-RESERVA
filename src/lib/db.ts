@@ -4273,7 +4273,7 @@ function runMigrations(db: Database.Database): void {
     CREATE TABLE IF NOT EXISTS pr_approver_positions (
       branch_id INTEGER NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
       user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      position  TEXT NOT NULL CHECK (position IN ('bh','dh','sup')),   -- หัวหน้าสาขา / หัวหน้าแผนก / หัวหน้างาน (owner 2026-12-09)
+      position  TEXT NOT NULL CHECK (position IN ('bh','dh','sup','am')),   -- หัวหน้าสาขา / หัวหน้าแผนก / หัวหน้างาน (owner 2026-12-09) / ผู้จัดการเขต (2026-12-24)
       PRIMARY KEY (branch_id, user_id, position)
     );
     CREATE TABLE IF NOT EXISTS account_approvers (
@@ -4344,6 +4344,23 @@ function runMigrations(db: Database.Database): void {
   // `rule` column keeps the nearest legacy value so nothing has to be rebuilt.
   if (!columnExists(db, "pr_approval_tiers", "rule_spec")) db.exec("ALTER TABLE pr_approval_tiers ADD COLUMN rule_spec TEXT");
   // Per-branch approval tiers (owner 2026-12-24): a branch may keep its own amount ceilings + who may approve within each; NULL = the account / company-wide tiers as before.
+  // ผู้จัดการเขต (Area Manager, owner 2026-12-24): widen the position CHECK of pr_approver_positions (a table rebuild; explicit list, no regex).
+  {
+    const t = (db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'pr_approver_positions'").get() as { sql: string } | undefined)?.sql ?? "";
+    if (t && !t.includes("'am'")) {
+      db.transaction(() => {
+        db.exec(`ALTER TABLE pr_approver_positions RENAME TO pr_approver_positions_old;
+          CREATE TABLE pr_approver_positions (
+            branch_id INTEGER NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
+            user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            position  TEXT NOT NULL CHECK (position IN ('bh','dh','sup','am')),
+            PRIMARY KEY (branch_id, user_id, position)
+          );
+          INSERT INTO pr_approver_positions (branch_id, user_id, position) SELECT branch_id, user_id, position FROM pr_approver_positions_old;
+          DROP TABLE pr_approver_positions_old;`);
+      })();
+    }
+  }
   if (!columnExists(db, "pr_approval_tiers", "branch_id")) db.exec("ALTER TABLE pr_approval_tiers ADD COLUMN branch_id INTEGER REFERENCES branches(id) ON DELETE CASCADE");
   // Approval capacity + per-position limits + over-quota rule (owner 2026-12-10): each signature is made IN one position (as_position); หัวหน้างาน /
   // หัวหน้าแผนก / หัวหน้าสาขา may only sign up to their limit per PR (executives: unlimited); a PR over its quota follows the over-quota rule.

@@ -547,7 +547,7 @@ export function decidePr(id: number, approve: boolean, note: string, viewer: Vie
       throw new PurchasingError(holds.size > 0 ? "over_limit" : "not_authorised");
     }
     const prior = db.prepare("SELECT user_id, as_position FROM pr_approvals WHERE pr_id = ? AND decision = 'approve' AND user_id != ?").all(id, viewer.userId) as Array<{ user_id: number; as_position: Position | null }>;
-    const order: Position[] = ["top", "exec", "bh", "dh", "sup"], roles = rolesFor(cur.branchId, dept);
+    const order: Position[] = ["top", "exec", "am", "bh", "dh", "sup"], roles = rolesFor(cur.branchId, dept);
     const signed = prior.map((r) => r.as_position ?? (order.find((p) => roles(r.user_id).has(p)) ?? "sup"));
     if (asPosition) { if (!caps.includes(asPosition)) throw new PurchasingError("bad_capacity"); capacity = asPosition; }
     else capacity = autoCapacity(caps, rule, signed);

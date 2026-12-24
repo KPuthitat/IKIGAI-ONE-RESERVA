@@ -25,9 +25,9 @@ function ownTiers(accountId: number | null, branchId: number | null = null): Tie
   return rows.map((r) => ({ id: r.id, accountId: r.account_id, upTo: r.up_to, rule: specOf(r.rule, r.rule_spec), sortNo: r.sort_no }));
 }
 /** The positions handed out explicitly at a branch (the PERSONA supervisors are counted on top of these, not stored here). */
-function explicitPositions(branchId: number): Record<"bh" | "dh" | "sup", number[]> {
-  const out: Record<"bh" | "dh" | "sup", number[]> = { bh: [], dh: [], sup: [] };
-  for (const r of getDb().prepare("SELECT position, user_id FROM pr_approver_positions WHERE branch_id = ?").all(branchId) as Array<{ position: "bh" | "dh" | "sup"; user_id: number }>) out[r.position].push(r.user_id);
+function explicitPositions(branchId: number): Record<"am" | "bh" | "dh" | "sup", number[]> {
+  const out: Record<"am" | "bh" | "dh" | "sup", number[]> = { am: [], bh: [], dh: [], sup: [] };
+  for (const r of getDb().prepare("SELECT position, user_id FROM pr_approver_positions WHERE branch_id = ?").all(branchId) as Array<{ position: "am" | "bh" | "dh" | "sup"; user_id: number }>) out[r.position].push(r.user_id);
   return out;
 }
 
@@ -100,7 +100,7 @@ export function setTopExec(targetId: number, value: boolean, userId: number): vo
 }
 
 /** The most each branch-level position may approve on one PR (null/0 = no limit). */
-export function setPositionLimits(limits: Partial<Record<"sup" | "dh" | "bh", number | null>>, userId: number): void {
+export function setPositionLimits(limits: Partial<Record<"sup" | "dh" | "bh" | "am", number | null>>, userId: number): void {
   for (const p of LIMITED_POSITIONS) {
     if (limits[p] === undefined) continue;
     const v = limits[p];

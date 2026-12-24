@@ -9,10 +9,10 @@ type TierRow = { upTo: string; rule: Rule };
 type Tier = { id: number | null; accountId: number | null; upTo: number | null; rule: Rule };
 type Person = { id: number; name: string; role: string; cLevel: boolean; top: boolean };
 type Account = { id: number; name: string; last4: string | null; purpose: string | null; ownTiers: Tier[]; approverIds: number[]; effective: Tier[] };
-type Holders = Record<"bh" | "dh" | "sup", number[]>;
+type Holders = Record<"am" | "bh" | "dh" | "sup", number[]>;
 type DeptRow = { name: string; dh: number[]; sup: number[]; suggested: number | null };
 type BranchRow = { id: number; name: string; tiers: Tier[]; positions: Holders; explicit: Holders; departments: DeptRow[]; execs: number[] };
-type Snap = { limits: Record<"sup" | "dh" | "bh", number | null>; overQuotaRule: Rule; fundRule: Rule; quotesRequired: boolean; accounts: Account[]; globalTiers: Tier[]; defaultTiers: Tier[]; people: Person[]; executiveIds: number[]; branches: BranchRow[]; staff: Array<{ id: number; name: string }> };
+type Snap = { limits: Record<"sup" | "dh" | "bh" | "am", number | null>; overQuotaRule: Rule; fundRule: Rule; quotesRequired: boolean; accounts: Account[]; globalTiers: Tier[]; defaultTiers: Tier[]; people: Person[]; executiveIds: number[]; branches: BranchRow[]; staff: Array<{ id: number; name: string }> };
 const PURPOSE_TH: Record<string, string> = { savings: "บัญชีออม", working: "เงินหมุนเวียน", payroll_tax: "Payroll + ภาษี", procurement: "จัดซื้อ", other: "อื่นๆ" };
 const baht = (n: number) => n.toLocaleString("th-TH");
 
@@ -104,6 +104,12 @@ function CopyFrom({ branches, onCopy }: { branches: BranchRow[]; onCopy: (from: 
   );
 }
 
+/** The usual delegation-of-authority ladder (owner 2026-12-24): each step is "this position, or anyone above it"; above 10,000 a C-level together with the CEO. */
+const DOA_LADDER: TierRow[] = [
+  { upTo: "1000", rule: "sup|bh|am|exec" }, { upTo: "2000", rule: "bh|am|exec" }, { upTo: "5000", rule: "am|exec" },
+  { upTo: "10000", rule: "exec" }, { upTo: "20000", rule: "top+exec" }, { upTo: "", rule: "top+exec" }
+];
+
 function TierSection({ title, hint, tiers, fallback, onSave, extra }: { title: string; hint: string; tiers: Tier[]; fallback: Tier[]; onSave: (t: Array<{ upTo: number | null; rule: Rule }>) => Promise<boolean>; extra?: React.ReactNode }) {
   const init = (): TierRow[] => tiers.map((t) => ({ upTo: t.upTo == null ? "" : String(t.upTo), rule: t.rule }));
   const [rows, setRows] = useState<TierRow[]>(init);
@@ -126,6 +132,7 @@ function TierSection({ title, hint, tiers, fallback, onSave, extra }: { title: s
         </div>
       ))}
       <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn-secondary min-h-[44px] px-4 text-sm" onClick={() => setRows(DOA_LADDER.map((r) => ({ ...r })))}>ใส่ขั้นตามตารางอำนาจอนุมัติมาตรฐาน</button>
         <button type="button" className="btn-secondary min-h-[44px] px-4 text-sm" disabled={rows.length >= 8} onClick={() => setRows(rows.length === 0 ? [{ upTo: "", rule: "exec+exec|top" }] : [...rows.slice(0, -1), { upTo: "", rule: rows[last].rule }, { upTo: "", rule: rows[last].rule }].map((x, i, a) => ({ ...x, upTo: i === a.length - 1 ? "" : x.upTo })))}>+ เพิ่มขั้น</button>
         <button type="button" className="btn-primary min-h-[44px] px-5 text-sm" disabled={!valid} onClick={() => onSave(parsed)}>{rows.length === 0 ? "ใช้ค่าเริ่มต้น (ล้างขั้นที่ตั้งเอง)" : "บันทึก"}</button>
       </div>
@@ -200,13 +207,13 @@ function PositionsSection({ branches, staff, onSave, onSaveDept, onSaveExecs, ex
     <section className="card space-y-3" aria-label="ตำแหน่งผู้อนุมัติรายสาขา">
       <div>
         <h2 className="font-bold text-slate-800">ตำแหน่งผู้อนุมัติรายสาขา</h2>
-        <p className="text-xs text-slate-500">กำหนดว่าใครเป็นหัวหน้าสาขา หัวหน้าแผนก หัวหน้างาน ของแต่ละสาขา เพื่อใช้ในเกณฑ์อนุมัติด้านล่าง (ผู้บริหารสูงสุด / ผู้บริหาร ตั้งจากป้ายผู้บริหารตามปกติ) หัวหน้างานที่ตั้งในผังสายบังคับบัญชา (PERSONA) นับเป็นหัวหน้างานให้อัตโนมัติ</p>
+        <p className="text-xs text-slate-500">กำหนดว่าใครอยู่ชั้นไหนของแต่ละสาขา คือ ผู้จัดการเขต (Area Manager) หัวหน้าสาขา (Branch Manager) หัวหน้าแผนก (Department Head) หัวหน้างาน (Supervisor) เพื่อใช้ในเกณฑ์อนุมัติด้านล่าง (ผู้บริหารสูงสุด (CEO) / ผู้บริหาร (C-level) ตั้งจากป้ายผู้บริหารตามปกติ) ผู้จัดการเขตที่ดูแลหลายสาขา เพิ่มชื่อในแต่ละสาขาที่ดูแล หัวหน้างานที่ตั้งในผังสายบังคับบัญชา (PERSONA) นับเป็นหัวหน้างานให้อัตโนมัติ</p>
       </div>
       {branches.map((b) => (
         <div key={b.id} className="rounded-xl border border-slate-200 p-3 space-y-2">
           <div className="font-semibold text-slate-800">{b.name}</div>
           <BranchExecs branch={b} people={execPeople} onSave={onSaveExecs} />
-          <div className="grid gap-3 md:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {BRANCH_POSITIONS.map((pos) => <HolderPicker key={pos} branch={b} pos={pos} staff={staff} onSave={onSave} />)}
           </div>
           {b.departments.length > 0 && (
@@ -222,7 +229,7 @@ function PositionsSection({ branches, staff, onSave, onSaveDept, onSaveExecs, ex
     </section>
   );
 }
-function HolderPicker({ branch, pos, staff, onSave }: { branch: BranchRow; pos: "bh" | "dh" | "sup"; staff: Array<{ id: number; name: string }>; onSave: (branchId: number, position: string, ids: number[], label: string) => Promise<boolean> }) {
+function HolderPicker({ branch, pos, staff, onSave }: { branch: BranchRow; pos: "am" | "bh" | "dh" | "sup"; staff: Array<{ id: number; name: string }>; onSave: (branchId: number, position: string, ids: number[], label: string) => Promise<boolean> }) {
   const [ids, setIds] = useState<number[]>(branch.explicit[pos]);
   const [pick, setPick] = useState("");
   useEffect(() => setIds(branch.explicit[pos]), [branch.explicit[pos].join()]);   // eslint-disable-line react-hooks/exhaustive-deps

@@ -51,7 +51,7 @@ export function ruleFor(accountId: number | null, total: number, branchId: numbe
 
 
 // ── per-position limits and the over-quota rule (owner 2026-12-10) ───────────────────────────────────────────────────────────────────────────
-export const LIMITED_POSITIONS = ["sup", "dh", "bh"] as const;
+export const LIMITED_POSITIONS = ["sup", "dh", "bh", "am"] as const;
 export type LimitedPosition = (typeof LIMITED_POSITIONS)[number];
 export const DEFAULT_OVER_QUOTA_RULE: Rule = "exec+exec|top";
 const getSetting = (key: string): string | null => (getDb().prepare("SELECT value FROM pr_authority_settings WHERE key = ?").get(key) as { value: string } | undefined)?.value ?? null;
@@ -61,7 +61,7 @@ export const putSetting = (key: string, value: string | null): void => {
 };
 /** The most a position may approve on ONE PR (null = no limit). Executives and the top executive are never limited. */
 export function positionLimits(): Record<LimitedPosition, number | null> {
-  const out = { sup: null, dh: null, bh: null } as Record<LimitedPosition, number | null>;
+  const out = { sup: null, dh: null, bh: null, am: null } as Record<LimitedPosition, number | null>;
   for (const p of LIMITED_POSITIONS) { const v = getSetting(`limit_${p}`); const n = v == null ? NaN : Number(v); out[p] = Number.isFinite(n) && n > 0 ? n : null; }
   return out;
 }
@@ -87,7 +87,7 @@ export function ruleForPr(pr: { id?: number; payAccountId: number | null; total:
   return { rule: ruleFor(pr.payAccountId, pr.total, pr.branchId ?? null), source: "tier" };
 }
 
-export type BranchPositions = Record<"bh" | "dh" | "sup", number[]>;
+export type BranchPositions = Record<"am" | "bh" | "dh" | "sup", number[]>;
 /** The department names on a branch's org chart (the list a PR and the authority page choose from). */
 export function departmentsOf(branchId: number | null): string[] {
   if (branchId == null) return [];
@@ -98,10 +98,10 @@ export function departmentsOf(branchId: number | null): string[] {
  * หัวหน้างาน are that department's heads plus the branch-wide holders; with none, every department's heads count.
  */
 export function branchPositions(branchId: number | null, department: string | null = null): BranchPositions {
-  const out: BranchPositions = { bh: [], dh: [], sup: [] };
+  const out: BranchPositions = { am: [], bh: [], dh: [], sup: [] };
   if (branchId == null) return out;
   const db = getDb();
-  const rows = db.prepare(`SELECT p.position, p.user_id FROM pr_approver_positions p JOIN users u ON u.id = p.user_id WHERE p.branch_id = ? AND u.${ACTIVE}`).all(branchId) as Array<{ position: "bh" | "dh" | "sup"; user_id: number }>;
+  const rows = db.prepare(`SELECT p.position, p.user_id FROM pr_approver_positions p JOIN users u ON u.id = p.user_id WHERE p.branch_id = ? AND u.${ACTIVE}`).all(branchId) as Array<{ position: "am" | "bh" | "dh" | "sup"; user_id: number }>;
   for (const r of rows) out[r.position].push(r.user_id);
   const dep = (department ?? "").trim();
   const drows = db.prepare(`SELECT p.position, p.user_id FROM pr_dept_positions p JOIN users u ON u.id = p.user_id WHERE p.branch_id = ? AND u.${ACTIVE} ${dep ? "AND p.department = ?" : ""}`).all(...(dep ? [branchId, dep] : [branchId])) as Array<{ position: "dh" | "sup"; user_id: number }>;
@@ -140,6 +140,7 @@ export function rolesFor(branchId: number | null, department: string | null = nu
     const r = new Set<Position>();
     if (tops.has(id)) r.add("top");
     if (execs.has(id)) r.add("exec");
+    if (bp.am.includes(id)) r.add("am");
     if (bp.bh.includes(id)) r.add("bh");
     if (bp.dh.includes(id)) r.add("dh");
     if (bp.sup.includes(id)) r.add("sup");
@@ -154,6 +155,7 @@ export function eligibleApprovers(accountId: number | null, rule: Rule, branchId
   const used = positionsIn(spec), bp = branchPositions(branchId, department), out = new Set<number>();
   if (used.has("top")) topExecIds().forEach((i) => out.add(i));
   if (used.has("exec")) executivesFor(branchId).forEach((i) => out.add(i));
+  if (used.has("am")) bp.am.forEach((i) => out.add(i));
   if (used.has("bh")) bp.bh.forEach((i) => out.add(i));
   if (used.has("dh")) bp.dh.forEach((i) => out.add(i));
   if (used.has("sup")) bp.sup.forEach((i) => out.add(i));
@@ -173,7 +175,7 @@ export const positionBranchIds = (userId: number): number[] => {
 };
 
 
-const RANK: Position[] = ["sup", "dh", "bh", "exec", "top"];   // low → high
+const RANK: Position[] = ["sup", "dh", "bh", "am", "exec", "top"];   // low → high
 /** The positions this person may sign IN on a PR: they hold it, the rule has a slot it can fill, and the PR's total is within its limit. */
 export function capacitiesFor(userId: number, rule: Rule, branchId: number | null, total: number, department: string | null = null): Position[] {
   const used = positionsIn(rule), held = rolesFor(branchId, department)(userId), lim = positionLimits();
