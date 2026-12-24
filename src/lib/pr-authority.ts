@@ -233,8 +233,11 @@ export function approvalState(prId: number): ApprovalState {
   const picks = new Map(ok.map((r) => [r.user_id, pickOf(r)]));
   const rolesOfPick = (id: number) => { const p = picks.get(id); return new Set<Position>(p === "top" ? ["top", "exec"] : p ? [p] : []); };
   const okIds = ok.map((r) => r.user_id);
-  // the requester may sign too, but never alone: somebody else must have approved as well (the system owner is exempt)
-  const requesterIsOwner = pr?.requested_by != null && (db.prepare("SELECT role FROM users WHERE id = ?").get(pr.requested_by) as { role: string } | undefined)?.role === "super_admin";
+  // the requester may sign too, but never alone: somebody else must have approved as well — except a C-level, the CEO or the system owner, who may approve their own PR alone (owner 2026-12-24)
+  const pol = doaPolicy();
+  const requesterIsOwner = pr?.requested_by != null && (pol
+    ? [...roles(pr.requested_by)].some((p) => pol.selfApprove[p] === true)                       // the policy says which positions may approve their own PR
+    : new Set([...executiveIds(), ...topExecIds()]).has(pr.requested_by));
   const selfOnly = pr?.requested_by != null && !requesterIsOwner && okIds.length > 0 && okIds.every((i) => i === pr.requested_by);
   const approved = isMet(rule, okIds, rolesOfPick) && !selfOnly;
   const eligible = eligibleApprovers(pr?.pay_account_id ?? null, rule, pr?.branch_id ?? null, total, dept).filter((id) => !rows.some((r) => r.user_id === id)).map((id) => ({ id, name: nameOf(id) }));
