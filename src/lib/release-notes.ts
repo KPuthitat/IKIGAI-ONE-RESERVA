@@ -1001,6 +1001,13 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       "ชื่อตำแหน่งในหน้าอำนาจอนุมัติใช้ตามนี้ Supervisor, Head of Department (HOD), Branch Manager (BM), Area Manager (AM), C-level, Chief Executive Officer (CEO)",
       "ตารางสรุปผลตามยอดเงินอ่านง่ายขึ้น แยกเป็นสี่คอลัมน์"
     ]
+  },
+  {
+    id: "2026-12-24-19", date: "2026-12-24", title: "เกณฑ์อำนาจอนุมัติ ล็อกด้วย PIN", audience: "admin",
+    items: [
+      "เมื่อบันทึกเกณฑ์อำนาจอนุมัติแล้ว หน้าจะซ่อนส่วนตั้งค่าไว้ เหลือเฉพาะตารางสรุป",
+      "ถ้าจะแก้ ต้องกด แก้ไขเกณฑ์ แล้วใส่ PIN 4 หลักของท่านก่อน และตอนบันทึกระบบตรวจ PIN อีกครั้ง"
+    ]
   }
 ];
 

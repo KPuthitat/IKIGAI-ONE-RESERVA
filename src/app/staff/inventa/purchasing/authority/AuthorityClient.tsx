@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { apiUrl } from "@/lib/url";
+import PinPromptModal from "@/app/components/PinPromptModal";
 import { BRANCH_POSITIONS, POSITION_TH, parseRule, type Position } from "@/lib/approval-rule";
 import { DOA_POSITIONS, breakpoints, compileRule, policyProblem, sanitizePolicy, type Band, type DoaPolicy } from "@/lib/doa-policy";
 
@@ -35,7 +36,7 @@ export default function AuthorityClient() {
     <div className="space-y-4">
       {msg && <div role="status" className={`rounded-lg px-4 py-2 text-sm border ${msg.ok ? "bg-emerald-50 text-emerald-800 border-emerald-200" : "bg-rose-50 text-rose-800 border-rose-200"}`}>{msg.text}</div>}
 
-      <PolicySection saved={snap.policy} initial={snap.policy ?? snap.defaultPolicy} onSave={(p) => act({ action: "set_doa_policy", policy: p }, "บันทึกเกณฑ์อำนาจอนุมัติแล้ว มีผลกับใบขอซื้อทุกใบทันที")} />
+      <PolicySection saved={snap.policy} initial={snap.policy ?? snap.defaultPolicy} onSave={(p, pin) => act({ action: "set_doa_policy", policy: p, pin }, "บันทึกเกณฑ์อำนาจอนุมัติแล้ว มีผลกับใบขอซื้อทุกใบทันที")} onVerify={async (pin) => { const r = await call("POST", { action: "verify_pin", pin }); return r.ok ? { ok: true } : { ok: false, message: (r.j.message as string) ?? "PIN ไม่ถูกต้อง" }; }} />
 
       <section className="card space-y-2" aria-label="ผู้บริหารสูงสุด">
         <h2 className="font-bold text-slate-800">ผู้ดำรงตำแหน่งผู้บริหารสูงสุด (CEO)</h2>
@@ -59,8 +60,10 @@ export default function AuthorityClient() {
 const STEP = "flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand text-sm font-bold text-white";
 
 /** The three steps of the delegation of authority (owner 2026-12-24): positions → what each may approve (alone or with whom) → who joins when the PR is over its quota. */
-function PolicySection({ saved, initial, onSave }: { saved: DoaPolicy | null; initial: DoaPolicy; onSave: (p: DoaPolicy) => Promise<boolean> }) {
+function PolicySection({ saved, initial, onSave, onVerify }: { saved: DoaPolicy | null; initial: DoaPolicy; onSave: (p: DoaPolicy, pin: string) => Promise<boolean>; onVerify: (pin: string) => Promise<{ ok: true } | { ok: false; message: string }> }) {
   const [pol, setPol] = useState<DoaPolicy>(initial);
+  const [unlocked, setUnlocked] = useState(false), [ask, setAsk] = useState(false), [pin, setPin] = useState("");
+  const locked = !!saved && !unlocked;
   useEffect(() => setPol(initial), [JSON.stringify(initial)]);   // eslint-disable-line react-hooks/exhaustive-deps
   const dirty = !saved || JSON.stringify(pol) !== JSON.stringify(initial);
   const problem = policyProblem(sanitizePolicy(pol));
@@ -80,6 +83,7 @@ function PolicySection({ saved, initial, onSave }: { saved: DoaPolicy | null; in
         {!saved && <p className="mt-1 rounded-lg bg-amber-50 px-3 py-1.5 text-xs text-amber-800">ยังไม่ได้บันทึก ระบบยังใช้เกณฑ์เดิมอยู่ ค่าที่เห็นเป็นค่าตั้งต้นตามที่คุณกำหนดไว้ ปรับแล้วกดบันทึก</p>}
       </div>
 
+      {!locked && (<>
       <div className="space-y-2">
         <h3 className="flex items-center gap-2 font-semibold text-slate-800"><span className={STEP}>1</span>เลือกตำแหน่งที่ใช้อนุมัติ</h3>
         <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -131,6 +135,8 @@ function PolicySection({ saved, initial, onSave }: { saved: DoaPolicy | null; in
         <p className="text-xs text-slate-500">ผู้ร่วมอนุมัติในขั้นนี้เพิ่มจากขั้นที่ 2 ใบที่เกินโควตาต้องใส่เหตุผลเสมอ โควตาหลักและโควตาสำรองดูได้จากการ์ดงบในใบขอซื้อ</p>
       </div>
 
+      </>)}
+
       <div className="space-y-2">
         <h3 className="font-semibold text-slate-800">สรุปผลตามยอดเงิน</h3>
         {problem ? <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{problem}</p> : (
@@ -152,10 +158,19 @@ function PolicySection({ saved, initial, onSave }: { saved: DoaPolicy | null; in
         )}
       </div>
 
+      {locked ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" className="btn-secondary min-h-[44px] px-6" onClick={() => setAsk(true)}>แก้ไขเกณฑ์ (ต้องใส่ PIN)</button>
+          <span className="text-xs text-slate-500">บันทึกแล้ว ซ่อนไว้เพื่อป้องกันการแก้โดยไม่ตั้งใจ</span>
+        </div>
+      ) : (
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" className="btn-primary min-h-[44px] px-6" disabled={!!problem || !dirty} onClick={() => onSave(clean)}>บันทึกเกณฑ์อำนาจอนุมัติ</button>
+        <button type="button" className="btn-primary min-h-[44px] px-6" disabled={!!problem || !dirty} onClick={async () => { const ok = await onSave(clean, pin); if (ok) { setUnlocked(false); setPin(""); } }}>บันทึกเกณฑ์อำนาจอนุมัติ</button>
         {dirty && saved && <button type="button" className="btn-secondary min-h-[44px] px-4 text-sm" onClick={() => setPol(initial)}>ยกเลิกที่แก้</button>}
+        {saved && <button type="button" className="btn-secondary min-h-[44px] px-4 text-sm" onClick={() => { setPol(initial); setUnlocked(false); setPin(""); }}>ปิดการแก้ไข</button>}
       </div>
+      )}
+      {ask && <PinPromptModal title="ใส่ PIN เพื่อแก้ไขเกณฑ์อำนาจอนุมัติ" description="เกณฑ์นี้กระทบการอนุมัติใบขอซื้อทุกใบ จึงต้องยืนยันตัวตนด้วย PIN 4 หลักก่อนแก้" submitLabel="ยืนยัน" onClose={() => setAsk(false)} onSubmit={async (v) => { const r = await onVerify(v); if (r.ok) { setPin(v); setUnlocked(true); setAsk(false); } return r; }} />}
     </section>
   );
 }

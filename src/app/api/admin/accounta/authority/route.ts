@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionUser } from "@/lib/auth";
-import { authoritySnapshot, AuthorityError, setDoaPolicy, setAccountApprovers, setBranchExecs, setDeptPositionHolders, setFundRule, setOverQuotaRule, setPositionHolders, setPositionLimits, setTiers, setTopExec, setBranchTiers, copyBranchTiers } from "@/lib/pr-authority-admin";
+import { authoritySnapshot, AuthorityError, checkPin, setDoaPolicy, setAccountApprovers, setBranchExecs, setDeptPositionHolders, setFundRule, setOverQuotaRule, setPositionHolders, setPositionLimits, setTiers, setTopExec, setBranchTiers, copyBranchTiers } from "@/lib/pr-authority-admin";
 import { setQuotesRequired } from "@/lib/quotes";
 
 // Approval authority (owner only): GET → everything; POST {action: set_tiers | set_approvers | set_top}.
@@ -19,7 +19,8 @@ const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("set_branch_tiers"), branchId: z.number().int().positive(), tiers: z.array(z.object({ upTo: z.number().positive().nullable(), rule: z.string() })).max(8) }),
   z.object({ action: z.literal("copy_branch_tiers"), fromBranchId: z.number().int().positive(), toBranchId: z.number().int().positive() }),
   z.object({ action: z.literal("set_quotes_required"), value: z.boolean() }),
-  z.object({ action: z.literal("set_doa_policy"), policy: z.unknown() })
+  z.object({ action: z.literal("set_doa_policy"), policy: z.unknown(), pin: z.string().optional() }),
+  z.object({ action: z.literal("verify_pin"), pin: z.string() })
 ]);
 
 export async function GET() {
@@ -47,7 +48,8 @@ export async function POST(req: Request) {
     else if (d.action === "set_dept_positions") setDeptPositionHolders(d.branchId, d.department, d.position, d.userIds, u.id);
     else if (d.action === "set_over_quota_rule") setOverQuotaRule(d.rule, u.id);
     else if (d.action === "set_quotes_required") setQuotesRequired(d.value, u.id);
-    else if (d.action === "set_doa_policy") setDoaPolicy(d.policy, u.id);
+    else if (d.action === "verify_pin") checkPin(u.id, d.pin);
+    else if (d.action === "set_doa_policy") setDoaPolicy(d.policy, u.id, d.pin);
     else setTopExec(d.userId, d.value, u.id);
     return NextResponse.json({ ok: true });
   } catch (e) { if (e instanceof AuthorityError) return NextResponse.json({ error: e.code, message: e.message }, { status: 422 }); throw e; }
