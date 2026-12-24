@@ -197,7 +197,7 @@ const nameOf = (id: number) => { const u = getDb().prepare("SELECT display_name,
 /** Where a submitted PR stands against its rule. */
 export function approvalState(prId: number): ApprovalState {
   const db = getDb();
-  const pr = db.prepare("SELECT pay_account_id, total, branch_id, over_budget, department FROM purchase_requests WHERE id = ?").get(prId) as { pay_account_id: number | null; total: number; branch_id: number; over_budget: number; department: string } | undefined;
+  const pr = db.prepare("SELECT pay_account_id, total, branch_id, over_budget, department, requested_by FROM purchase_requests WHERE id = ?").get(prId) as { requested_by: number | null; pay_account_id: number | null; total: number; branch_id: number; over_budget: number; department: string } | undefined;
   const total = pr?.total ?? 0;
   const dept = pr?.department || null;
   const { rule, source } = ruleForPr({ id: prId, payAccountId: pr?.pay_account_id ?? null, total, overBudget: pr?.over_budget === 1, branchId: pr?.branch_id ?? null });
@@ -211,8 +211,11 @@ export function approvalState(prId: number): ApprovalState {
   const picks = new Map(ok.map((r) => [r.user_id, pickOf(r)]));
   const rolesOfPick = (id: number) => { const p = picks.get(id); return new Set<Position>(p === "top" ? ["top", "exec"] : p ? [p] : []); };
   const okIds = ok.map((r) => r.user_id);
-  const approved = isMet(rule, okIds, rolesOfPick);
+  // the requester may sign too, but never alone: somebody else must have approved as well (the system owner is exempt)
+  const requesterIsOwner = pr?.requested_by != null && (db.prepare("SELECT role FROM users WHERE id = ?").get(pr.requested_by) as { role: string } | undefined)?.role === "super_admin";
+  const selfOnly = pr?.requested_by != null && !requesterIsOwner && okIds.length > 0 && okIds.every((i) => i === pr.requested_by);
+  const approved = isMet(rule, okIds, rolesOfPick) && !selfOnly;
   const eligible = eligibleApprovers(pr?.pay_account_id ?? null, rule, pr?.branch_id ?? null, total, dept).filter((id) => !rows.some((r) => r.user_id === id)).map((id) => ({ id, name: nameOf(id) }));
-  return { rule, ruleText: ruleText(rule), approved, approvals, approveCount: ok.length, remainingText: remainingTextOf(rule, okIds, rolesOfPick), eligible, ruleSource: source, department: pr?.department ?? "", limits: positionLimits() };
+  return { rule, ruleText: ruleText(rule), approved, approvals, approveCount: ok.length, remainingText: selfOnly ? "ต้องมีผู้อนุมัติคนอื่นที่ไม่ใช่ผู้ขออย่างน้อย 1 คน" : remainingTextOf(rule, okIds, rolesOfPick), eligible, ruleSource: source, department: pr?.department ?? "", limits: positionLimits() };
 }
 export { parseRule };

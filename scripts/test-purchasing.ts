@@ -69,7 +69,7 @@ const ok = (n: string, c: boolean) => { if (c) console.log(`  ✓ ${n}`); else {
   const own = P.createPr({ ...input, branchId: hypo, items: [{ description: "x", qty: 1, unit_price: 10 }] }, vCeo);
   P.updatePr(own, { ...input, branchId: hypo, overBudgetReason: "ไม่มีงบ", items: [{ description: "x", qty: 1, unit_price: 10 }] }, vCeo);
   P.submitPr(own, vCeo);
-  ok("an approver cannot approve their own PR, super_admin can", code(() => P.decidePr(own, true, "", vCeo)) === "own_request" && P.decidePr(own, true, "", vOwner).status === "approved");
+  ok("an approver may sign their own PR but it is not approved by them alone; super_admin can approve it", P.decidePr(own, true, "", vCeo).status === "submitted" && P.decidePr(own, true, "", vOwner).status === "approved");
   P.reopenPr(pr2, vMgr);
   ok("a rejected PR can be reopened as a draft", P.getPr(pr2)!.status === "draft");
   P.cancelPr(pr2, vMgr);

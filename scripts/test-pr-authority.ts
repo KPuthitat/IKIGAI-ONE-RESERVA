@@ -106,7 +106,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   const q6 = pr(sc2, 5000);
   ok("bh|dh: either position approves", (P.decidePr(q6, true, "", P.viewerOf({ id: dh, role: "staff", adminBranchIds: [] })), status(q6) === "approved"));
   const q7 = (() => { AD.setTiers(sc2, [{ upTo: null, rule: "sup" }], owner); return pr(sc2, 5000); })();
-  ok("the PR author who is also a supervisor cannot approve their own PR", (() => { db.prepare("UPDATE purchase_requests SET requested_by = ? WHERE id = ?").run(sup, q7); return code(() => P.decidePr(q7, true, "", P.viewerOf({ id: sup, role: "staff", adminBranchIds: [] }))); })() === "own_request");
+  ok("the author who is also a supervisor may sign, but the PR stays submitted until somebody else signs", (() => { db.prepare("UPDATE purchase_requests SET requested_by = ? WHERE id = ?").run(sup, q7); P.decidePr(q7, true, "", P.viewerOf({ id: sup, role: "staff", adminBranchIds: [] })); return status(q7) === "submitted" && A.approvalState(q7).remainingText.includes("คนอื่น"); })());
   ok("who holds a position anywhere is known (the PR page opens for them)", A.holdsApprovingPosition(sup) && A.holdsApprovingPosition(bh) && !A.holdsApprovingPosition(plain) && A.positionBranchIds(dh).join() === String(br));
   ok("legacy rule names still work when saving tiers", (AD.setTiers(sc2, [{ upTo: null, rule: "top_only" }], owner), A.ruleFor(sc2, 1) === "top"));
 
@@ -135,7 +135,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   const ownPr = (() => { const id = P.createPr({ memoSkipReason: "ทดสอบ ไม่ทำ Memo", branchId: br, category: cat, title: "ของเจ้าของ", payAccountId: ownAcct, overBudgetReason: "x", items: [{ description: "x", qty: 1, unit_price: 1000 }] }, P.viewerOf({ id: owner, role: "super_admin", adminBranchIds: [br] })); P.submitPr(id, P.viewerOf({ id: owner, role: "super_admin", adminBranchIds: [br] })); return id; })();
   ok("the system owner is an eligible approver of their own PR and may approve it", A.approvalState(ownPr).eligible.some((e) => e.id === owner) && (P.decidePr(ownPr, true, "", P.viewerOf({ id: owner, role: "super_admin", adminBranchIds: [br] })), P.getPr(ownPr)!.status === "approved"));
   const ownPr2 = (() => { const id = P.createPr({ memoSkipReason: "ทดสอบ ไม่ทำ Memo", branchId: br, category: cat, title: "ของผู้บริหาร", payAccountId: ownAcct, overBudgetReason: "x", items: [{ description: "x", qty: 1, unit_price: 1000 }] }, P.viewerOf({ id: e1, role: "admin", adminBranchIds: [br] })); P.submitPr(id, P.viewerOf({ id: e1, role: "admin", adminBranchIds: [br] })); return id; })();
-  ok("an ordinary executive still cannot approve their own PR", code(() => P.decidePr(ownPr2, true, "", P.viewerOf({ id: e1, role: "admin", adminBranchIds: [br] }))) === "own_request");
+  ok("an executive who requested the PR may sign it, but it needs another executive too", (() => { P.decidePr(ownPr2, true, "", P.viewerOf({ id: e1, role: "admin", adminBranchIds: [br] })); const wait = status(ownPr2) === "submitted"; P.decidePr(ownPr2, true, "", P.viewerOf({ id: e2, role: "admin", adminBranchIds: [br] })); return wait && status(ownPr2) === "approved"; })());
 
   // ── per-branch tiers (owner 2026-12-24): a branch's own ceilings beat the account / company ones; copy to another branch
   const brT = Number(db.prepare("INSERT INTO branches (slug, name) VALUES ('t1','TIERA')").run().lastInsertRowid);

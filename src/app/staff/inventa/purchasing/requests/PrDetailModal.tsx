@@ -58,8 +58,7 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
   const canAct = me.isApprover || me.adminBranchIds.includes(pr.branchId);
   // Nobody approves their own PR — except the system owner (the server rule in decidePr)
   const isEligible = !!d.authority?.eligible.some((e) => e.id === me.userId);
-  const ownPr = pr.requestedBy === me.userId && !me.isSuperAdmin;
-  const canDecide = isEligible && !ownPr;
+  const canDecide = isEligible;
   const alreadyDecided = !!d.authority?.approvals.some((a) => a.userId === me.userId);
   const st = pr.status;
 
@@ -261,7 +260,7 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
                   </div>
                 )}
                 {canAct && <button type="button" className="btn-sm is-ghost" disabled={busy} onClick={() => window.confirm("ยกเลิกใบขอซื้อนี้?") && act({ action: "cancel" })}>ยกเลิกใบขอซื้อ</button>}
-                {!canDecide && <div className="inline-block rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-600">{alreadyDecided ? "ท่านลงความเห็นแล้ว" : ownPr && isEligible ? "ท่านเป็นผู้ขอใบนี้ — อนุมัติใบของตัวเองไม่ได้ ต้องให้ผู้อนุมัติคนอื่น" : me.isApprover ? "ท่านไม่ใช่ผู้อนุมัติใบนี้" : "รอผู้บริหารพิจารณา"}</div>}
+                {!canDecide && <div className="inline-block rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-600">{alreadyDecided ? "ท่านลงความเห็นแล้ว" : me.isApprover ? "ท่านไม่ใช่ผู้อนุมัติใบนี้" : "รอผู้บริหารพิจารณา"}</div>}
               </div>
             )}
             {view === "pr" && st === "rejected" && canAct && (
