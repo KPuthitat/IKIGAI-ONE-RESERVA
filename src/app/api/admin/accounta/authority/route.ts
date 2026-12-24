@@ -9,13 +9,13 @@ export const dynamic = "force-dynamic";
 const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("set_tiers"), accountId: z.number().int().positive().nullable(), tiers: z.array(z.object({ upTo: z.number().positive().nullable(), rule: z.string() })).max(8) }),
   z.object({ action: z.literal("set_approvers"), accountId: z.number().int().positive(), userIds: z.array(z.number().int().positive()).max(20) }),
-  z.object({ action: z.literal("set_positions"), branchId: z.number().int().positive(), position: z.string(), userIds: z.array(z.number().int().positive()).max(30) }),
-  z.object({ action: z.literal("set_top"), userId: z.number().int().positive(), value: z.boolean() }),
+  z.object({ action: z.literal("set_positions"), pin: z.string().optional(), branchId: z.number().int().positive(), position: z.string(), userIds: z.array(z.number().int().positive()).max(30) }),
+  z.object({ action: z.literal("set_top"), pin: z.string().optional(), userId: z.number().int().positive(), value: z.boolean() }),
   z.object({ action: z.literal("set_limits"), sup: z.number().min(0).nullable().optional(), dh: z.number().min(0).nullable().optional(), bh: z.number().min(0).nullable().optional() }),
   z.object({ action: z.literal("set_over_quota_rule"), rule: z.string().min(1).max(100) }),
-  z.object({ action: z.literal("set_branch_execs"), branchId: z.number().int().positive(), userIds: z.array(z.number().int().positive()).max(30) }),
+  z.object({ action: z.literal("set_branch_execs"), pin: z.string().optional(), branchId: z.number().int().positive(), userIds: z.array(z.number().int().positive()).max(30) }),
   z.object({ action: z.literal("set_fund_rule"), rule: z.string().min(1).max(100) }),
-  z.object({ action: z.literal("set_dept_positions"), branchId: z.number().int().positive(), department: z.string().min(1).max(100), position: z.string(), userIds: z.array(z.number().int().positive()).max(30) }),
+  z.object({ action: z.literal("set_dept_positions"), pin: z.string().optional(), branchId: z.number().int().positive(), department: z.string().min(1).max(100), position: z.string(), userIds: z.array(z.number().int().positive()).max(30) }),
   z.object({ action: z.literal("set_branch_tiers"), branchId: z.number().int().positive(), tiers: z.array(z.object({ upTo: z.number().positive().nullable(), rule: z.string() })).max(8) }),
   z.object({ action: z.literal("copy_branch_tiers"), fromBranchId: z.number().int().positive(), toBranchId: z.number().int().positive() }),
   z.object({ action: z.literal("set_quotes_required"), value: z.boolean() }),
@@ -37,6 +37,8 @@ export async function POST(req: Request) {
   if (!p.success) return NextResponse.json({ error: "invalid_body", message: "ข้อมูลไม่ถูกต้อง" }, { status: 400 });
   try {
     const d = p.data;
+    // who holds which position, and who the CEO is, are as sensitive as the policy itself: they need the owner's PIN (owner 2026-12-24)
+    if (d.action === "set_positions" || d.action === "set_top" || d.action === "set_branch_execs" || d.action === "set_dept_positions") checkPin(u.id, d.pin ?? "");
     if (d.action === "set_tiers") setTiers(d.accountId, d.tiers, u.id);
     else if (d.action === "set_branch_tiers") setBranchTiers(d.branchId, d.tiers, u.id);
     else if (d.action === "copy_branch_tiers") copyBranchTiers(d.fromBranchId, d.toBranchId, u.id);

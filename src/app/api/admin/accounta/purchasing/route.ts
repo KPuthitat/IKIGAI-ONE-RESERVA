@@ -13,7 +13,7 @@ import { noticeFlex, pushIndividually } from "@/lib/special-duty-notify";
 import {
   approverRecipients, budgetImpact, payPo, unpayPo, listPayCandidates, cancelPr, createPr, decidePr, memoSkipDefault, receiveWithInvoice, importToAccounta, type ImportPayment, setMemoSkipReason, getPo, getPr, isApprover, issuePo, linkBills, listItems, listLinkableBills, listLinkedBills, listPrs, markBillReceived,
   receivePo, monthlyUsageOf, assignPr, addPayAccount, setPayAccountNickname, budgetBoxes, reopenPr, pairBill, suggestBillMatches, itemCostInfo, setBudget, submitPr, unlinkBill, updatePr, usageTable, userLine, type PrInput, type PrRow
-} from "@/lib/purchasing";
+, settleApprovedPrs } from "@/lib/purchasing";
 import { awaitingOrDecidedBy, Body, purchasingError, purchasingGate, visibleBranches } from "@/lib/purchasing-api";
 import { sendPoToSupplier, supplierGroupOf, supplierPoUrl } from "@/lib/purchase-po-doc";
 import { sendPrsToGroup } from "@/lib/pr-group-card";
@@ -39,6 +39,7 @@ function phrasesFor(ids: number[]): Record<number, { titles: string[]; reasons: 
 
 export async function GET(req: Request) {
   const g = purchasingGate(); if ("error" in g) return g.error;
+  try { settleApprovedPrs(); } catch { /* the page still opens */ }
   const q = new URL(req.url).searchParams;
   const branches = visibleBranches(g.user, g.viewer);
   const ids = branches.map((b) => b.id);

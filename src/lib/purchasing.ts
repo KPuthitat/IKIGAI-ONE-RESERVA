@@ -566,6 +566,27 @@ export function decidePr(id: number, approve: boolean, note: string, viewer: Vie
   return load(id);
 }
 
+/**
+ * A submitted PR whose approvals already satisfy its rule becomes approved. The rule can change after the signatures were made (a new DOA policy, positions
+ * handed out, "requester may approve alone"), so the stored status is brought in line whenever the PR list or page is opened — a PR must never sit
+ * "รออนุมัติ" while its approval card says "ครบตามเกณฑ์".
+ */
+export function settleApprovedPrs(): number {
+  const db = getDb();
+  let n = 0;
+  for (const r of db.prepare("SELECT id FROM purchase_requests WHERE status = 'submitted'").all() as Array<{ id: number }>) {
+    try {
+      if (!approvalState(r.id).approved) continue;
+      const last = db.prepare("SELECT user_id FROM pr_approvals WHERE pr_id = ? AND decision = 'approve' ORDER BY decided_at DESC, rowid DESC LIMIT 1").get(r.id) as { user_id: number } | undefined;
+      if (!last) continue;
+      db.prepare("UPDATE purchase_requests SET status = 'approved', decided_by = ?, decided_at = datetime('now'), updated_at = datetime('now') WHERE id = ? AND status = 'submitted'").run(last.user_id, r.id);
+      n++;
+      autoIssuePo(load(r.id), last.user_id);
+    } catch { /* leave it as it is */ }
+  }
+  return n;
+}
+
 /** An approved material (GD) PR that names its vendor is ordered at once — the requester then only has to receive the goods (owner 2026-12-11). Other categories keep the manual PO. */
 function autoIssuePo(pr: PrRow, byUserId: number): void {
   if (pr.category !== materialCategoryName() || !pr.vendorName.trim() || pr.status !== "approved") return;

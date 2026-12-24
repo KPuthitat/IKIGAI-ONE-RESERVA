@@ -195,6 +195,8 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   AD.setDoaPolicy({ ...pol, selfApprove: { top: true } }, owner, "1234");
   const sB = selfPr(); P.decidePr(sB.id, true, "", sB.vE);
   ok("with C-level unticked, the same requester's own signature is not enough", status(sB.id) === "submitted" && A.approvalState(sB.id).remainingText.includes("คนอื่น"));
+  AD.setDoaPolicy({ ...pol, selfApprove: { exec: true, top: true } }, owner, "1234");
+  ok("a PR left waiting becomes approved once the rule allows it (the list/page settles it)", status(sB.id) === "submitted" && P.settleApprovedPrs() >= 1 && status(sB.id) === "approved");
   cleanup();
   if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
   console.log("\nall PR authority checks passed");
