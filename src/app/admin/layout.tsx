@@ -9,7 +9,7 @@ import { t } from "@/lib/i18n";
 import { autoExpireStaleBookings } from "@/lib/stale-bookings";
 import { pendingExcusalCount } from "@/lib/late-excusals";
 import { pendingBreakSkipCount } from "@/lib/break-skip";
-import { adminBadges } from "@/lib/menu-badges";
+import { adminBadges, moduleBadges } from "@/lib/menu-badges";
 import LogoutButton from "./LogoutButton";
 import HeaderBrand from "../HeaderBrand";
 import LangToggle from "../LangToggle";
@@ -456,13 +456,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   // but carries a clean `base` path for active detection + an icon key,
   // separate from `href` (which may be a branch-picker gate URL). The
   // remaining pathPrefix-scoped sections become the contextual sub-nav.
+  const mb = isAdminCapable(user) ? moduleBadges(user, true) : {};
   const moduleTabs: ModuleTab[] = [
     { key: "home", label: t(lang, "sidebar.modulePicker"), href: "/admin", base: "/admin", exact: true },
     // Module tabs derive from the shared ADMIN_MODULES registry so this bar and
     // the landing cards stay identical (owner 2026-09-18).
     ...ADMIN_MODULES
       .filter((m) => m.perm == null || canModule(user, m.perm))
-      .map((m) => ({ key: m.key, label: m.label, href: gate(m.href), base: m.base })),
+      .map((m) => ({ key: m.key, label: m.label, href: gate(m.href), base: m.base, badge: mb[m.key] || undefined })),
     ...(isSuperAdmin ? [
       { key: "roles", label: "บทบาทและสิทธิ์", href: "/admin/roles", base: "/admin/roles" },
       { key: "settings", label: t(lang, "admin.systemSettings.title"), href: "/admin/system-settings", base: "/admin/system-settings" },
