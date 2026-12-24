@@ -160,6 +160,13 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("an area manager is eligible on a 4,000 PR but not on a 9,000 one; the CEO rule needs a CEO", A.eligibleApprovers(null, "am|exec", brT, 4000).includes(am) && !A.eligibleApprovers(null, "exec", brT, 9000).includes(am));
   ok("explicit CEO + another C-level meets the top rule, two plain C-levels do not", R.isMet("top+exec", [top, e1], (id) => A.rolesFor(brT)(id)) && !R.isMet("top+exec", [e1, e2], (id) => A.rolesFor(brT)(id)));
 
+  // ── over its quota: the amount tier still applies, and one more C-level is always needed (owner 2026-12-24)
+  ok("withExtraExec adds one C-level slot to every alternative", R.withExtraExec("sup") === "exec+sup" && R.withExtraExec("top") === "top+exec" && R.withExtraExec("exec") === "exec+exec" && R.withExtraExec("sup|bh") === "exec+sup|exec+bh");
+  const oq = A.ruleForPr({ payAccountId: null, total: 500, overBudget: true, branchId: brT });
+  const normal = A.ruleForPr({ payAccountId: null, total: 500, overBudget: false, branchId: brT });
+  ok("an over-quota PR gets its amount tier's rule plus a C-level", oq.source === "over_quota" && normal.source === "tier" && (R.parseRule(oq.rule) ?? []).every((alt) => alt.includes("exec")) && oq.rule === R.withExtraExec(normal.rule));
+  ok("a supervisor alone no longer completes it; supervisor + C-level does", (() => { const roles = (id: number) => (id === sup ? new Set<import("../src/lib/approval-rule").Position>(["sup"]) : new Set<import("../src/lib/approval-rule").Position>(["exec"])); return !R.isMet(oq.rule, [sup], roles) && R.isMet(oq.rule, [sup, e1], roles); })());
+
   cleanup();
   if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
   console.log("\nall PR authority checks passed");
