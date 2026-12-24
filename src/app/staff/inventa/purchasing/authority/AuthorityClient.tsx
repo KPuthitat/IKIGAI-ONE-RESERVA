@@ -26,18 +26,25 @@ async function call(method: string, body?: unknown): Promise<{ ok: boolean; j: R
 export default function AuthorityClient() {
   const [snap, setSnap] = useState<Snap | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pin, setPin] = useState("");   // the owner's PIN, kept only in this page while it is unlocked
+  const [ask, setAsk] = useState<{ run: () => void } | null>(null);
   const load = useCallback(async () => { const r = await call("GET"); if (r.ok) setSnap(r.j as unknown as Snap); else setMsg({ ok: false, text: (r.j.message as string) ?? "โหลดไม่สำเร็จ" }); }, []);
   useEffect(() => { load(); }, [load]);
-  async function act(body: Record<string, unknown>, okText: string) { setMsg(null); const r = await call("POST", body); setMsg({ ok: r.ok, text: r.ok ? okText : (r.j.message as string) ?? "ไม่สำเร็จ" }); if (r.ok) await load(); return r.ok; }
+  async function act(body: Record<string, unknown>, okText: string) { setMsg(null); const r = await call("POST", { ...body, pin: (body.pin as string | undefined) ?? pin }); setMsg({ ok: r.ok, text: r.ok ? okText : (r.j.message as string) ?? "ไม่สำเร็จ" }); if (r.ok) await load(); return r.ok; }
   if (!snap) return <div className="card text-sm text-slate-500">กำลังโหลด…</div>;
   const execs = snap.people.filter((p) => p.cLevel || p.role === "super_admin" || p.top);
+  const nm = (id: number) => snap.staff.find((x) => x.id === id)?.name ?? `#${id}`;
 
   return (
     <div className="space-y-4">
       {msg && <div role="status" className={`rounded-lg px-4 py-2 text-sm border ${msg.ok ? "bg-emerald-50 text-emerald-800 border-emerald-200" : "bg-rose-50 text-rose-800 border-rose-200"}`}>{msg.text}</div>}
 
-      <PolicySection saved={snap.policy} initial={snap.policy ?? snap.defaultPolicy} onSave={(p, pin) => act({ action: "set_doa_policy", policy: p, pin }, "บันทึกเกณฑ์อำนาจอนุมัติแล้ว มีผลกับใบขอซื้อทุกใบทันที")} onVerify={async (pin) => { const r = await call("POST", { action: "verify_pin", pin }); return r.ok ? { ok: true } : { ok: false, message: (r.j.message as string) ?? "PIN ไม่ถูกต้อง" }; }} />
+      {ask && <PinPromptModal title="ใส่ PIN เพื่อแก้ไข" description="ส่วนนี้กระทบการอนุมัติใบขอซื้อทุกใบ จึงต้องยืนยันตัวตนด้วย PIN 4 หลักก่อนแก้ ปลดล็อกแล้วแก้ได้ทุกส่วนในหน้านี้จนกว่าจะล็อกอีกครั้งหรือออกจากหน้า" submitLabel="ยืนยัน" onClose={() => setAsk(null)} onSubmit={async (v) => { const r = await call("POST", { action: "verify_pin", pin: v }); if (!r.ok) return { ok: false as const, message: (r.j.message as string) ?? "PIN ไม่ถูกต้อง" }; setPin(v); const run = ask.run; setAsk(null); run(); return { ok: true as const }; }} />}
+      {pin && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800"><span>ปลดล็อกแล้ว แก้ไขได้ทุกส่วนในหน้านี้</span><button type="button" className="btn-secondary min-h-[36px] px-3 text-xs" onClick={() => setPin("")}>ล็อกอีกครั้ง</button></div>}
 
+      <PolicySection saved={snap.policy} initial={snap.policy ?? snap.defaultPolicy} pinned={!!pin} requestUnlock={(run) => setAsk({ run })} onSave={(p) => act({ action: "set_doa_policy", policy: p }, "บันทึกเกณฑ์อำนาจอนุมัติแล้ว มีผลกับใบขอซื้อทุกใบทันที")} />
+
+      {pin ? (
       <section className="card space-y-2" aria-label="ผู้บริหารสูงสุด">
         <h2 className="font-bold text-slate-800">ผู้ดำรงตำแหน่งผู้บริหารสูงสุด (CEO)</h2>
         <p className="text-xs text-slate-500">ผู้ที่ติ๊กไว้ คือผู้ที่ระบบนับเป็นผู้บริหารสูงสุด (ถ้ายังไม่ติ๊กใคร เจ้าของระบบทำหน้าที่แทน)</p>
@@ -51,19 +58,37 @@ export default function AuthorityClient() {
         </ul>
         {execs.length === 0 && <p className="text-sm text-slate-500">ยังไม่มีผู้บริหาร — ตั้งป้ายผู้บริหารที่หน้าพนักงานก่อน</p>}
       </section>
+      ) : (
+        <LockedCard title="ผู้ดำรงตำแหน่งผู้บริหารสูงสุด (CEO)" lines={[snap.people.filter((x) => x.top).map((x) => x.name).join(", ") || "ยังไม่ได้ตั้ง (เจ้าของระบบทำหน้าที่แทน)"]} onUnlock={() => setAsk({ run: () => undefined })} />
+      )}
 
+      {pin ? (
       <PositionsSection branches={snap.branches} staff={snap.staff} onSave={(branchId, position, ids, label) => act({ action: "set_positions", branchId, position, userIds: ids }, `บันทึก${label}แล้ว`)} onSaveExecs={(branchId, ids, label) => act({ action: "set_branch_execs", branchId, userIds: ids }, `บันทึก${label}แล้ว`)} execPeople={execs} onSaveDept={(branchId, department, position, ids, label) => act({ action: "set_dept_positions", branchId, department, position, userIds: ids }, `บันทึก${label}แล้ว`)} />
+      ) : (
+        <LockedCard title="ตำแหน่งผู้อนุมัติรายสาขา" lines={snap.branches.map((br) => `${br.name} — Area Manager (AM): ${br.positions.am.map(nm).join(", ") || "-"} · Branch Manager (BM): ${br.positions.bh.map(nm).join(", ") || "-"} · Head of Department (HOD): ${br.positions.dh.map(nm).join(", ") || "-"} · Supervisor: ${br.positions.sup.map(nm).join(", ") || "-"}`)} onUnlock={() => setAsk({ run: () => undefined })} />
+      )}
     </div>
+  );
+}
+
+/** A saved section shown as plain text; editing it asks for the PIN first. */
+function LockedCard({ title, lines, onUnlock }: { title: string; lines: string[]; onUnlock: () => void }) {
+  return (
+    <section className="card space-y-2" aria-label={title}>
+      <h2 className="font-bold text-slate-800">{title}</h2>
+      <ul className="space-y-1 text-sm text-slate-700">{lines.map((l) => <li key={l} className="break-words">{l}</li>)}</ul>
+      <button type="button" className="btn-secondary min-h-[44px] px-6" onClick={onUnlock}>แก้ไข (ต้องใส่ PIN)</button>
+    </section>
   );
 }
 
 const STEP = "flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand text-sm font-bold text-white";
 
 /** The three steps of the delegation of authority (owner 2026-12-24): positions → what each may approve (alone or with whom) → who joins when the PR is over its quota. */
-function PolicySection({ saved, initial, onSave, onVerify }: { saved: DoaPolicy | null; initial: DoaPolicy; onSave: (p: DoaPolicy, pin: string) => Promise<boolean>; onVerify: (pin: string) => Promise<{ ok: true } | { ok: false; message: string }> }) {
+function PolicySection({ saved, initial, onSave, pinned, requestUnlock }: { saved: DoaPolicy | null; initial: DoaPolicy; onSave: (p: DoaPolicy) => Promise<boolean>; pinned: boolean; requestUnlock: (run: () => void) => void }) {
   const [pol, setPol] = useState<DoaPolicy>(initial);
-  const [unlocked, setUnlocked] = useState(false), [ask, setAsk] = useState(false), [pin, setPin] = useState("");
-  const locked = !!saved && !unlocked;
+  const [open, setOpen] = useState(false);
+  const locked = !!saved && !open;
   useEffect(() => setPol(initial), [JSON.stringify(initial)]);   // eslint-disable-line react-hooks/exhaustive-deps
   const dirty = !saved || JSON.stringify(pol) !== JSON.stringify(initial);
   const problem = policyProblem(sanitizePolicy(pol));
@@ -161,17 +186,16 @@ function PolicySection({ saved, initial, onSave, onVerify }: { saved: DoaPolicy 
 
       {locked ? (
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" className="btn-secondary min-h-[44px] px-6" onClick={() => setAsk(true)}>แก้ไขเกณฑ์ (ต้องใส่ PIN)</button>
+          <button type="button" className="btn-secondary min-h-[44px] px-6" onClick={() => (pinned ? setOpen(true) : requestUnlock(() => setOpen(true)))}>แก้ไขเกณฑ์ (ต้องใส่ PIN)</button>
           <span className="text-xs text-slate-500">บันทึกแล้ว ซ่อนไว้เพื่อป้องกันการแก้โดยไม่ตั้งใจ</span>
         </div>
       ) : (
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" className="btn-primary min-h-[44px] px-6" disabled={!!problem || !dirty} onClick={async () => { const ok = await onSave(clean, pin); if (ok) { setUnlocked(false); setPin(""); } }}>บันทึกเกณฑ์อำนาจอนุมัติ</button>
+        <button type="button" className="btn-primary min-h-[44px] px-6" disabled={!!problem || !dirty} onClick={async () => { if (await onSave(clean)) setOpen(false); }}>บันทึกเกณฑ์อำนาจอนุมัติ</button>
         {dirty && saved && <button type="button" className="btn-secondary min-h-[44px] px-4 text-sm" onClick={() => setPol(initial)}>ยกเลิกที่แก้</button>}
-        {saved && <button type="button" className="btn-secondary min-h-[44px] px-4 text-sm" onClick={() => { setPol(initial); setUnlocked(false); setPin(""); }}>ปิดการแก้ไข</button>}
+        {saved && <button type="button" className="btn-secondary min-h-[44px] px-4 text-sm" onClick={() => { setPol(initial); setOpen(false); }}>ปิดการแก้ไข</button>}
       </div>
       )}
-      {ask && <PinPromptModal title="ใส่ PIN เพื่อแก้ไขเกณฑ์อำนาจอนุมัติ" description="เกณฑ์นี้กระทบการอนุมัติใบขอซื้อทุกใบ จึงต้องยืนยันตัวตนด้วย PIN 4 หลักก่อนแก้" submitLabel="ยืนยัน" onClose={() => setAsk(false)} onSubmit={async (v) => { const r = await onVerify(v); if (r.ok) { setPin(v); setUnlocked(true); setAsk(false); } return r; }} />}
     </section>
   );
 }
