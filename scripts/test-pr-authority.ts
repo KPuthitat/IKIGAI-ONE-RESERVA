@@ -182,6 +182,10 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   AD.setDoaPolicy(pol, owner);
   ok("saved: ruleFor follows the policy, the per-position limits stop applying, and ruleForPr maps the quota levels", A.doaPolicy() != null && A.ruleFor(null, 3000, brT) === "bh|am|exec|top" && A.positionCovers("sup", 999999) && A.ruleForPr({ payAccountId: null, total: 30000, overBudget: false, branchId: brT }).rule === "top+exec" && A.ruleForPr({ payAccountId: null, total: 800, overBudget: true, overCeiling: false, branchId: brT }).source === "reserve" && A.ruleForPr({ payAccountId: null, total: 800, overBudget: true, overCeiling: true, branchId: brT }).source === "over_quota");
   ok("a bad policy is refused and the saved one stays", (() => { try { AD.setDoaPolicy({ on: {}, bands: {} }, owner); return false; } catch { return A.doaPolicy() != null; } })());
+  const bcrypt = (await import("bcryptjs")).default;
+  db.prepare("UPDATE users SET pin_hash = ? WHERE id = ?").run(bcrypt.hashSync("1234", 4), owner);
+  const pol2 = { ...pol, bands: { ...pol.bands, sup: [{ upTo: 500, with: [] }] } };
+  ok("changing a saved policy needs the PIN: none or wrong is refused (policy unchanged), the right PIN saves", (() => { let n = 0; try { AD.setDoaPolicy(pol2, owner); } catch { n++; } try { AD.setDoaPolicy(pol2, owner, "9999"); } catch { n++; } const same = A.ruleFor(null, 800, brT) === "sup|dh|bh|am|exec|top"; AD.setDoaPolicy(pol2, owner, "1234"); return n === 2 && same && A.ruleFor(null, 800, brT) === "dh|bh|am|exec|top"; })());
 
   cleanup();
   if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }

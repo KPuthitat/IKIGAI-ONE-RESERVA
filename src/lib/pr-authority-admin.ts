@@ -2,6 +2,7 @@
 import { quotesRequired } from "./quotes";
 import { getDb, logPersonaAction } from "./db";
 import { doaPolicy } from "./pr-authority";
+import { verifyAdminPin } from "./admin-pin";
 import { DEFAULT_POLICY, policyProblem, sanitizePolicy } from "./doa-policy";
 import { accountApproverIds, branchPositions, departmentsOf, executiveIds, fundRule, LIMITED_POSITIONS, overQuotaRule, positionLimits, putSetting, tiersFor, type Tier } from "./pr-authority";
 import { BRANCH_POSITIONS, legacyColumnOf, normalizeRule, specOf } from "./approval-rule";
@@ -112,7 +113,12 @@ export function setPositionLimits(limits: Partial<Record<"sup" | "dh" | "bh" | "
   logPersonaAction(userId, "authority.limits", 0);
 }
 /** Save the three-step DOA policy (owner 2026-12-24); from then on it replaces the amount tiers, the per-position limits and the fund rule. */
-export function setDoaPolicy(raw: unknown, userId: number): void {
+export function checkPin(userId: number, pin: string): void {
+  const st = verifyAdminPin(userId, pin);
+  if (!st.ok) throw new AuthorityError("invalid", st.reason === "no_pin" ? "ยังไม่ได้ตั้ง PIN ของคุณ" : "PIN ไม่ถูกต้อง");
+}
+export function setDoaPolicy(raw: unknown, userId: number, pin?: string): void {
+  if (doaPolicy()) checkPin(userId, pin ?? "");   // changing a saved policy needs the owner's PIN (owner 2026-12-24)
   const pol = sanitizePolicy(raw);
   const bad = policyProblem(pol);
   if (bad) throw new AuthorityError("invalid", bad);
