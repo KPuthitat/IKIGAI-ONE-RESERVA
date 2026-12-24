@@ -8,7 +8,7 @@
 // (table pr_approver_positions; branch supervisors from the PERSONA chain of command count as หัวหน้างาน too).
 import { getDb } from "./db";
 import { fundWarning } from "./funding";
-import { isMet, normalizeRule, parseRule, positionsIn, POSITION_TH, remainingText as remainingTextOf, ruleText, specOf, withExtraExec, type Position, type Rule } from "./approval-rule";
+import { isMet, normalizeRule, parseRule, positionsIn, POSITION_TH, remainingText as remainingTextOf, ruleText, specOf, withExtraExec, withExtraTop, type Position, type Rule } from "./approval-rule";
 
 export type { Rule, Position };
 export type Tier = { id: number | null; accountId: number | null; upTo: number | null; rule: Rule; sortNo: number };
@@ -76,13 +76,17 @@ export function positionCovers(pos: Position, total: number, limits = positionLi
 export const DEFAULT_FUND_RULE: Rule = "bh|dh|exec";   // executives may still approve, of course
 /** The rule for a PR paid out of money already requested for the week (within what was transferred to its account). */
 export function fundRule(): Rule { return normalizeRule(getSetting("fund_rule") ?? "") ?? DEFAULT_FUND_RULE; }
-export type RuleSource = "tier" | "over_quota" | "fund";
+export type RuleSource = "tier" | "reserve" | "over_quota" | "fund";
 /**
  * The rule a PR must meet — in this order: beyond its quota → the amount tier's rule plus one more C-level; paid from a funded account and within what was transferred →
  * the fund rule (e.g. หัวหน้าสาขา หรือ หัวหน้าแผนก); otherwise its amount tier.
  */
-export function ruleForPr(pr: { id?: number; payAccountId: number | null; total: number; overBudget: boolean; branchId?: number | null }): { rule: Rule; source: RuleSource } {
-  if (pr.overBudget) return { rule: withExtraExec(ruleFor(pr.payAccountId, pr.total, pr.branchId ?? null)), source: "over_quota" };   // the amount tier's rule, plus one more C-level (owner 2026-12-24)
+export function ruleForPr(pr: { id?: number; payAccountId: number | null; total: number; overBudget: boolean; overCeiling?: boolean; branchId?: number | null }): { rule: Rule; source: RuleSource } {
+  if (pr.overBudget) {
+    const tier = ruleFor(pr.payAccountId, pr.total, pr.branchId ?? null);
+    // over the main quota but inside the reserve: a C-level joins; over the reserve ceiling too: the CEO joins (owner 2026-12-24)
+    return pr.overCeiling === false ? { rule: withExtraExec(tier), source: "reserve" } : { rule: withExtraTop(tier), source: "over_quota" };
+  }   // the amount tier's rule, plus one more C-level (owner 2026-12-24)
   if (pr.id != null) { const f = fundWarning({ id: pr.id, payAccountId: pr.payAccountId, total: pr.total }); if (f && !f.over) return { rule: fundRule(), source: "fund" }; }
   return { rule: ruleFor(pr.payAccountId, pr.total, pr.branchId ?? null), source: "tier" };
 }
@@ -199,10 +203,10 @@ const nameOf = (id: number) => { const u = getDb().prepare("SELECT display_name,
 /** Where a submitted PR stands against its rule. */
 export function approvalState(prId: number): ApprovalState {
   const db = getDb();
-  const pr = db.prepare("SELECT pay_account_id, total, branch_id, over_budget, department, requested_by FROM purchase_requests WHERE id = ?").get(prId) as { requested_by: number | null; pay_account_id: number | null; total: number; branch_id: number; over_budget: number; department: string } | undefined;
+  const pr = db.prepare("SELECT pay_account_id, total, branch_id, over_budget, over_ceiling, department, requested_by FROM purchase_requests WHERE id = ?").get(prId) as { requested_by: number | null; over_ceiling: number | null; pay_account_id: number | null; total: number; branch_id: number; over_budget: number; department: string } | undefined;
   const total = pr?.total ?? 0;
   const dept = pr?.department || null;
-  const { rule, source } = ruleForPr({ id: prId, payAccountId: pr?.pay_account_id ?? null, total, overBudget: pr?.over_budget === 1, branchId: pr?.branch_id ?? null });
+  const { rule, source } = ruleForPr({ id: prId, payAccountId: pr?.pay_account_id ?? null, total, overBudget: pr?.over_budget === 1, overCeiling: pr?.over_ceiling !== 0, branchId: pr?.branch_id ?? null });
   const tops = new Set(topExecIds());
   const rows = db.prepare("SELECT user_id, decision, note, decided_at, as_position FROM pr_approvals WHERE pr_id = ? ORDER BY id").all(prId) as Array<{ user_id: number; decision: "approve" | "reject"; note: string; decided_at: string; as_position: Position | null }>;
   const roles = rolesFor(pr?.branch_id ?? null, dept);

@@ -56,8 +56,8 @@ export function BudgetImpactCard({ impact, pr }: { impact: Impact; pr: Pr }) {
     <div>
       <div className="mb-1.5 text-xs font-semibold text-slate-500">ผลต่องบ · {pr.category}</div>
       <div className={`grid gap-2 ${q ? "sm:grid-cols-2" : ""}`}>
-        <Meter title={u.scope === "month" ? `งบของหมวดนี้ · เดือน ${u.ym}` : `งบ${KIND_LABEL[pr.kind]} ของหมวดนี้ทั้งปี`} limit={u.budget} actual={u.actual} others={others} thisPr={u.budget > 0 ? thisPr : 0} remaining={impact.afterRemaining} over={impact.over} note="เกินงบหมวด ต้องมีเหตุผล" />
-        {q && <Meter title="โควตาวัตถุดิบเดือนนี้" limit={q.monthBudget} actual={Math.max(0, q.spent - pr.total)} others={0} thisPr={Math.min(pr.total, q.spent)} remaining={q.remaining} over={q.over} note="เกินโควตา ต้องใส่เหตุผลและแจ้งผู้อนุมัติ" />}
+        <Meter title={u.scope === "month" ? `โควตาหลัก${q?.mainPct ? ` ${q.mainPct}%` : ""} · เดือน ${u.ym}` : `งบ${KIND_LABEL[pr.kind]} ของหมวดนี้ทั้งปี`} limit={u.budget} actual={u.actual} others={others} thisPr={u.budget > 0 ? thisPr : 0} remaining={impact.afterRemaining} over={impact.afterRemaining < 0 || (impact.over && !q)} note={u.scope === "month" && q ? "เกินโควตาหลัก ต้องใส่เหตุผลและต้องมี C-level ร่วมอนุมัติ" : "เกินงบหมวด ต้องมีเหตุผล"} />
+        {q && <Meter title={`โควตาสำรอง${q.ceilingPct ? ` ${q.ceilingPct}%` : ""} · รวมเงินสำรอง`} limit={q.monthBudget} actual={Math.max(0, q.spent - pr.total)} others={0} thisPr={Math.min(pr.total, q.spent)} remaining={q.remaining} over={q.over} note="เกินโควตาสำรอง ต้องใส่เหตุผลและต้องมี CEO ร่วมอนุมัติ" />}
       </div>
       {(impact.parts?.length ?? 0) > 1 && (
         <div className="mt-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
@@ -113,7 +113,7 @@ export function ApprovalCard({ a, status, pr }: { a: Authority; status: Pr["stat
         <div className="text-sm font-semibold text-slate-700">การอนุมัติ</div>
         <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] text-slate-600">{pr.payAccountName ? `จ่ายจาก ${pr.payAccountName}` : "ไม่ได้ระบุบัญชี"}</span>
       </div>
-      <div className="rounded-lg bg-slate-50 px-3 py-1.5 text-xs text-slate-700"><span className="text-slate-400">เกณฑ์ </span><b>{a.ruleText}</b>{a.ruleSource === "over_quota" && <span className="ml-1.5 rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700">เกินโควตา</span>}{a.ruleSource === "fund" && <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">ในวงเงินที่เบิกไว้</span>}{a.department ? <span className="ml-1.5 rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">แผนก{a.department}</span> : null}</div>
+      <div className="rounded-lg bg-slate-50 px-3 py-1.5 text-xs text-slate-700"><span className="text-slate-400">เกณฑ์ </span><b>{a.ruleText}</b>{a.ruleSource === "reserve" && <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">เกินโควตาหลัก · C-level ร่วมอนุมัติ</span>}{a.ruleSource === "over_quota" && <span className="ml-1.5 rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700">เกินโควตาสำรอง · CEO ร่วมอนุมัติ</span>}{a.ruleSource === "fund" && <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">ในวงเงินที่เบิกไว้</span>}{a.department ? <span className="ml-1.5 rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">แผนก{a.department}</span> : null}</div>
 
       <div className="flex flex-wrap items-center gap-1.5">
         {a.approvals.map((x) => <Avatar key={`d${x.userId}`} name={x.name} role={x.asText ? x.asText.replace("ในฐานะ", "") : x.top ? "ผู้บริหารสูงสุด" : undefined} state={x.decision === "approve" ? "done" : "rejected"} />)}
