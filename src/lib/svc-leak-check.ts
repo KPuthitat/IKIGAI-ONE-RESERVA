@@ -10,7 +10,7 @@ export type LeakPerson = { userId: number; name: string; employeeCode: string | 
 export type UnrosteredDay = LeakPerson & {
   date: string; clockIn: string | null; clockOut: string | null; approvedRequest: boolean;
   /** the approved request itself, so the shift can be put on the roster from it */
-  request: { id: number; kind: "extra_shift" | "swap"; positionId: number | null; shiftCodeId: number | null } | null;
+  request: { id: number; kind: "extra_shift" | "swap" | "change_shift"; positionId: number | null; shiftCodeId: number | null } | null;
 };
 export type MissingPunchDay = LeakPerson & {
   date: string; kind: "no_out" | "no_in"; clockIn: string | null; clockOut: string | null;

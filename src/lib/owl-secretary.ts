@@ -156,7 +156,7 @@ function prepareDecision(text: string, lineUserId: string | undefined, secret: s
   if (!schk.ok) return DECISION_ERR[schk.error];
   const si = shiftInfo(srow.id);
   return card({ verb, reject, altText: `ยืนยัน${verb} ${sref}`, title: `ยืนยัน${verb}คำขอเปลี่ยนเวลางาน ${sref}`,
-    lines: [si.name, si.kind === "swap" ? `ขอสลับวันหยุด: ทำงานวันที่ ${si.workDate} แลกหยุดวันที่ ${si.offDate ?? "-"}` : `ขอเพิ่มกะ วันที่ ${si.workDate}`, "การอนุมัติเป็นการบันทึกผลและแจ้งพนักงาน ตารางงานยังต้องแก้เองที่หน้าเว็บ", FOOT],
+    lines: [si.name, si.kind === "swap" ? `ขอสลับวันหยุด: ทำงานวันที่ ${si.workDate} แลกหยุดวันที่ ${si.offDate ?? "-"}` : si.kind === "change_shift" ? `ขอเปลี่ยนกะในวัน วันที่ ${si.workDate}` : `ขอเพิ่มกะ วันที่ ${si.workDate}`, "การอนุมัติเป็นการบันทึกผลและแจ้งพนักงาน ตารางงานยังต้องแก้เองที่หน้าเว็บ", FOOT],
     yes: confirmData("s", "y", srow.id, dec, lineUserId, secret), no: confirmData("s", "n", srow.id, dec, lineUserId, secret) });
 }
 

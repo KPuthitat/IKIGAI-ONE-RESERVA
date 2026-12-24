@@ -228,7 +228,7 @@ export function pendingShiftList(a: { branch_name?: string }) {
   ).all(...(branchId != null ? [branchId] : [])) as Array<{ ref: string | null; name: string; branch: string | null; kind: string; workDate: string; offDate: string | null }>;
   return {
     scope: { branch: a.branch_name ?? "ทุกสาขา" }, count: rows.length,
-    requests: rows.map((r) => ({ code: r.ref, name: r.name, branch: r.branch, type: r.kind === "swap" ? "ขอสลับวันหยุด" : "ขอเพิ่มกะ", workDate: r.workDate, offDate: r.offDate }))
+    requests: rows.map((r) => ({ code: r.ref, name: r.name, branch: r.branch, type: r.kind === "swap" ? "ขอสลับวันหยุด" : r.kind === "change_shift" ? "ขอเปลี่ยนกะในวัน" : "ขอเพิ่มกะ", workDate: r.workDate, offDate: r.offDate }))
   };
 }
 

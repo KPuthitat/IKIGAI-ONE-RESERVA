@@ -325,14 +325,16 @@ export async function notifyHrLeaveRequest(requestId: number): Promise<void> {
 /** Push a compact Flex notification to the HR group when a shift-change
  *  request is submitted. Best-effort. */
 export async function notifyHrShiftRequest(params: {
-  name: string; refNo: string | null; kind: "extra_shift" | "swap";
-  workDate: string; offDate: string | null;
+  name: string; refNo: string | null; kind: "extra_shift" | "swap" | "change_shift";
+  workDate: string; offDate: string | null; shiftChange?: string | null;
 }): Promise<void> {
   try {
-    const kindLabel = params.kind === "swap" ? "ขอสลับวันหยุด" : "ขอเพิ่มกะ";
+    const kindLabel = params.kind === "swap" ? "ขอสลับวันหยุด" : params.kind === "change_shift" ? "ขอเปลี่ยนกะในวัน" : "ขอเพิ่มกะ";
     const detail = params.kind === "swap"
       ? `หยุด ${params.offDate} ทำงานแทน ${params.workDate}`
-      : `ทำงานเพิ่ม ${params.workDate}`;
+      : params.kind === "change_shift"
+        ? `วันที่ ${params.workDate} · ${params.shiftChange ?? ""}`
+        : `ทำงานเพิ่ม ${params.workDate}`;
     await notifyToHrGroup({
       type: "flex",
       altText: `คำขอเปลี่ยนเวลางาน · ${params.name} · ${kindLabel}`,

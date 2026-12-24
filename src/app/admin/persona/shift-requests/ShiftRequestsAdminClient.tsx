@@ -22,7 +22,7 @@ export type RosterCtx = {
 
 type StaffOpt = { id: number; display_name: string; title_prefix: string | null; employment_type: string | null; regularPositionId: number | null };
 
-const KIND_TH: Record<string, string> = { extra_shift: "ขอเพิ่มกะ", swap: "ขอสลับวันหยุด" };
+const KIND_TH: Record<string, string> = { extra_shift: "ขอเพิ่มกะ", swap: "ขอสลับวันหยุด", change_shift: "ขอเปลี่ยนกะในวัน" };
 
 const STATUS_META: Record<string, { label: string; cls: string }> = {
   approved:  { label: "อนุมัติ",    cls: "bg-emerald-100 text-emerald-800" },
@@ -105,7 +105,9 @@ export default function ShiftRequestsAdminClient({
               <div className="text-sm text-slate-600 mt-0.5">
                 {r.kind === "swap"
                   ? `ขอหยุดวันที่ ${r.off_date} · ทำงานชดเชยวันที่ ${r.work_date}`
-                  : `ขอทำงานเพิ่มวันที่ ${r.work_date}`}
+                  : r.kind === "change_shift"
+                    ? `ขอเปลี่ยนกะวันที่ ${r.work_date}: จากกะ ${r.from_shift_code ?? "—"} เป็นกะ ${r.shift_code ?? "—"}`
+                    : `ขอทำงานเพิ่มวันที่ ${r.work_date}`}
               </div>
               {r.kind === "extra_shift" && (r.position_title || r.shift_code) && (
                 <div className="text-xs text-emerald-700 mt-0.5">
@@ -168,7 +170,9 @@ export default function ShiftRequestsAdminClient({
                             <span className="text-[11px] text-slate-400">
                               {" "}· {KIND_TH[r.kind]} · {r.kind === "swap"
                                 ? `หยุด ${r.off_date} / ทำงาน ${r.work_date}`
-                                : `ทำงานเพิ่ม ${r.work_date}`}
+                                : r.kind === "change_shift"
+                                  ? `เปลี่ยนกะ ${r.work_date}: ${r.from_shift_code ?? "—"} → ${r.shift_code ?? "—"}`
+                                  : `ทำงานเพิ่ม ${r.work_date}`}
                             </span>
                             {r.decision_note && <div className="text-[11px] text-slate-500">หมายเหตุ: {r.decision_note}</div>}
                             {r.decided_by_name && <div className="text-[10px] text-slate-400">โดย {r.decided_by_name}</div>}
@@ -257,15 +261,16 @@ function AssignModal({
 
   const name = nameWithPrefix(row.title_prefix, row.employee_name);
   const posTitle = positions.find((p) => p.id === positionId)?.title ?? "—";
-  const canSubmit = positionId !== "" && shiftCodeId !== "" && /^\d{4}$/.test(pin) && !busy;
+  const isChange = row.kind === "change_shift";   // the day is already on the roster: only the shift changes, nothing to pick
+  const canSubmit = (isChange || (positionId !== "" && shiftCodeId !== "")) && /^\d{4}$/.test(pin) && !busy;
 
   async function confirm() {
-    if (positionId === "" || shiftCodeId === "") { setErr("เลือกตำแหน่งและกะ"); return; }
+    if (!isChange && (positionId === "" || shiftCodeId === "")) { setErr("เลือกตำแหน่งและกะ"); return; }
     setBusy(true); setErr(null);
     try {
       const res = await fetch(apiUrl(`/api/admin/persona/shift-request/${row.id}/approve-assign`), {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ position_id: positionId, shift_code_id: shiftCodeId, pin })
+        body: JSON.stringify(isChange ? { pin } : { position_id: positionId, shift_code_id: shiftCodeId, pin })
       });
       const j = await res.json().catch(() => ({}));
       if (!res.ok || !j.ok) {
@@ -273,6 +278,7 @@ function AssignModal({
           j.error === "bad_pin" ? "PIN ไม่ถูกต้อง"
           : j.error === "slot_taken" ? "ตำแหน่งนี้ถูกใช้ไปแล้ว เลือกตำแหน่งอื่น"
           : j.error === "not_pending" ? "คำขอนี้ถูกดำเนินการไปแล้ว"
+          : j.error === "not_rostered" ? "วันนั้นไม่มีกะของพนักงานในตารางงานแล้ว ตรวจตารางงานก่อน"
           : "ทำรายการไม่สำเร็จ ลองใหม่อีกครั้ง"
         );
         return;
@@ -291,11 +297,26 @@ function AssignModal({
           <div className="text-xs text-slate-500">
             {row.kind === "swap"
               ? `หยุดวันที่ ${row.off_date} · ทำงานวันที่ ${row.work_date}`
-              : `ทำงานเพิ่มวันที่ ${row.work_date}`}
+              : isChange
+                ? `วันที่ ${row.work_date} · เปลี่ยนจากกะ ${row.from_shift_code ?? "—"} เป็นกะ ${row.shift_code ?? "—"}`
+                : `ทำงานเพิ่มวันที่ ${row.work_date}`}
           </div>
         </div>
 
-        {emptyPositions.length === 0 ? (
+        {isChange ? (
+          <>
+            <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-3 text-sm text-emerald-800">
+              เมื่อยืนยัน ตารางงานวันที่ <b>{row.work_date}</b> ของ <b>{name}</b> จะเปลี่ยนเป็นกะ <b>{row.shift_code ?? "—"}</b> ทันที ตำแหน่งเดิมไม่เปลี่ยน
+            </div>
+            <div>
+              <label className="label">PIN 4 หลักเพื่อยืนยัน</label>
+              <input type="password" className="input tracking-[0.5em] text-center" inputMode="numeric" maxLength={4}
+                value={pin} autoComplete="off"
+                onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                placeholder="••••" />
+            </div>
+          </>
+        ) : emptyPositions.length === 0 ? (
           <p className="text-sm text-rose-600">
             วันที่ {row.work_date} ตำแหน่งเต็มทุกช่องแล้ว — ปลดบางตำแหน่งในหน้าตารางงานก่อน
           </p>
@@ -353,7 +374,7 @@ function AssignModal({
             className="flex-1 py-2.5 rounded-lg border border-slate-300 text-slate-700 text-sm font-medium">
             ยกเลิก
           </button>
-          {emptyPositions.length > 0 && (
+          {(isChange || emptyPositions.length > 0) && (
             <button type="button" onClick={confirm} disabled={!canSubmit}
               className="flex-1 py-2.5 rounded-lg bg-emerald-600 text-white text-sm font-bold disabled:opacity-40">
               {busy ? "กำลังบันทึก…" : "ยืนยัน"}

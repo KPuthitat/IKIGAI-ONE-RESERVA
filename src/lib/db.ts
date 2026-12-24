@@ -1049,6 +1049,47 @@ function runMigrations(db: Database.Database): void {
       db.exec("ALTER TABLE shift_change_requests ADD COLUMN shift_code_id INTEGER REFERENCES shift_codes(id)");
     }
   }
+  // A third kind (owner 2026-12-25): 'change_shift' — the same working day, but a different shift (e.g. 11:00 → 16:00). Widening the CHECK needs a
+  // table rebuild; from_shift_code_id keeps the shift the person was rostered on when asking. Runs once (guarded by the stored DDL).
+  {
+    const ddl = (db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'shift_change_requests'").get() as { sql: string } | undefined)?.sql ?? "";
+    if (ddl && !ddl.includes("change_shift")) {
+      db.exec("PRAGMA foreign_keys = OFF");
+      try {
+        db.transaction(() => {
+          db.exec(`
+            CREATE TABLE shift_change_requests_new (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+              branch_id INTEGER REFERENCES branches(id),
+              kind TEXT NOT NULL CHECK (kind IN ('extra_shift','swap','change_shift')),
+              work_date TEXT NOT NULL,
+              off_date TEXT,
+              note TEXT,
+              status TEXT NOT NULL DEFAULT 'pending'
+                CHECK (status IN ('pending','approved','rejected','cancelled')),
+              ref_no TEXT,
+              decided_by INTEGER REFERENCES users(id),
+              decided_at TEXT,
+              decision_note TEXT,
+              created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              position_id INTEGER REFERENCES roster_positions(id),
+              shift_code_id INTEGER REFERENCES shift_codes(id),
+              from_shift_code_id INTEGER REFERENCES shift_codes(id)
+            );
+            INSERT INTO shift_change_requests_new
+              (id, user_id, branch_id, kind, work_date, off_date, note, status, ref_no, decided_by, decided_at, decision_note, created_at, position_id, shift_code_id)
+              SELECT id, user_id, branch_id, kind, work_date, off_date, note, status, ref_no, decided_by, decided_at, decision_note, created_at, position_id, shift_code_id
+              FROM shift_change_requests;
+            DROP TABLE shift_change_requests;
+            ALTER TABLE shift_change_requests_new RENAME TO shift_change_requests;
+            CREATE INDEX IF NOT EXISTS idx_shiftreq_user_status ON shift_change_requests(user_id, status);
+            CREATE INDEX IF NOT EXISTS idx_shiftreq_branch_status ON shift_change_requests(branch_id, status, work_date);
+          `);
+        })();
+      } finally { db.exec("PRAGMA foreign_keys = ON"); }
+    }
+  }
 
   // Same-day peer shift swap (owner 2026-06-23) — A trades their shift with
   // B on the SAME day; B taps accept and the two roster_assignments rows swap
