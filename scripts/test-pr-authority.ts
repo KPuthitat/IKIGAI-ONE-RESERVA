@@ -137,6 +137,19 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   const ownPr2 = (() => { const id = P.createPr({ memoSkipReason: "ทดสอบ ไม่ทำ Memo", branchId: br, category: cat, title: "ของผู้บริหาร", payAccountId: ownAcct, overBudgetReason: "x", items: [{ description: "x", qty: 1, unit_price: 1000 }] }, P.viewerOf({ id: e1, role: "admin", adminBranchIds: [br] })); P.submitPr(id, P.viewerOf({ id: e1, role: "admin", adminBranchIds: [br] })); return id; })();
   ok("an ordinary executive still cannot approve their own PR", code(() => P.decidePr(ownPr2, true, "", P.viewerOf({ id: e1, role: "admin", adminBranchIds: [br] }))) === "own_request");
 
+  // ── per-branch tiers (owner 2026-12-24): a branch's own ceilings beat the account / company ones; copy to another branch
+  const brT = Number(db.prepare("INSERT INTO branches (slug, name) VALUES ('t1','TIERA')").run().lastInsertRowid);
+  const brU = Number(db.prepare("INSERT INTO branches (slug, name) VALUES ('t2','TIERB')").run().lastInsertRowid);
+  ok("a branch with no tiers of its own uses the account / company ones", A.ruleFor(ownAcct, 500, brT) === "exec");
+  AD.setBranchTiers(brT, [{ upTo: 1000, rule: "bh" }, { upTo: null, rule: "exec+bh" }], owner);
+  ok("under the ceiling the branch head alone; above it the next rule", A.ruleFor(ownAcct, 1000, brT) === "bh" && A.ruleFor(ownAcct, 1000.01, brT) === "exec+bh");
+  ok("another branch is not affected", A.ruleFor(ownAcct, 500, brU) === "exec" && A.ruleFor(ownAcct, 500, null) === "exec");
+  AD.copyBranchTiers(brT, brU, owner);
+  ok("copying gives the other branch the same tiers", A.ruleFor(ownAcct, 500, brU) === "bh" && A.ruleFor(ownAcct, 5000, brU) === "exec+bh");
+  ok("copy from a branch with none, or to itself, is refused", (() => { let n = 0; try { AD.copyBranchTiers(br, brU, owner); } catch { n++; } try { AD.copyBranchTiers(brT, brT, owner); } catch { n++; } return n === 2; })());
+  AD.setBranchTiers(brT, [], owner);
+  ok("clearing returns the branch to the company tiers", A.ruleFor(ownAcct, 500, brT) === "exec" && A.ruleFor(ownAcct, 500, brU) === "bh");
+
   cleanup();
   if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
   console.log("\nall PR authority checks passed");
