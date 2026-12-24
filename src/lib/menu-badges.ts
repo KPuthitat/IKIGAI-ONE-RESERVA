@@ -2,6 +2,11 @@
 // Every counter is defensive: a table that is not migrated yet, or any error, just counts 0 — a badge is a convenience, never a reason for a page to fail.
 import { getDb } from "./db";
 import { approvalState } from "./pr-authority";
+import { awaitingMySignature } from "./memos";
+import { pendingExcusalCount } from "./late-excusals";
+import { pendingBreakSkipCount } from "./break-skip";
+import { countAwaiting as countFundingAwaiting } from "./funding";
+import { canModule, type SessionUser } from "./auth";
 
 const safe = (f: () => number): number => { try { return Math.max(0, f()); } catch { return 0; } };
 const n = (sql: string, ...p: unknown[]): number => (getDb().prepare(sql).get(...p) as { n: number }).n;
@@ -40,4 +45,26 @@ export function purchaseBadges(userId: number, canManage: boolean): { pr: number
     po: safe(() => n("SELECT COUNT(*) AS n FROM purchase_requests p WHERE p.status = 'approved' AND NOT EXISTS (SELECT 1 FROM purchase_orders o WHERE o.pr_id = p.id)")),
     receipt: safe(() => n("SELECT COUNT(*) AS n FROM purchase_requests WHERE status = 'ordered'"))
   };
+}
+
+/** One number per module (the red circle on the module tabs): everything waiting inside it, added up. `admin` = the admin console view. */
+export function moduleBadges(user: SessionUser, admin: boolean): Record<string, number> {
+  const out: Record<string, number> = {};
+  const canPurchase = canModule(user, "accounta.manage");
+  const pb = purchaseBadges(user.id, canPurchase);
+  out.inventa = pb.pr + pb.po + pb.receipt + safe(() => awaitingMySignature(user.id).length);
+  if (!admin) return out;
+  const scope = user.role === "super_admin" ? null : user.adminBranchIds;
+  const ab = adminBadges(scope);
+  const db = () => getDb();
+  const branch = user.activeBranchId;
+  out.persona = ab.ot + ab.shift + ab.leave + ab.resignation
+    + safe(() => pendingExcusalCount(db(), scope)) + safe(() => pendingBreakSkipCount(db(), scope))
+    + safe(() => (branch ? n("SELECT COUNT(*) AS n FROM shift_unlock_requests r JOIN daily_reports dr ON dr.id = r.daily_report_id WHERE r.status = 'pending' AND dr.branch_id = ?", branch) : 0));
+  out.reserva = safe(() => (branch ? n("SELECT COUNT(*) AS n FROM bookings WHERE branch_id = ? AND status = 'pending_review'", branch) : 0));
+  out.recruita = ab.recruita;
+  out.accounta = ab.docs + (canPurchase ? safe(() => countFundingAwaiting()) : 0);
+  out.ir = safe(() => (branch && canModule(user, "ir.manage") ? n("SELECT COUNT(*) AS n FROM ir_reports WHERE branch_id = ? AND status IN ('new','reviewing','action')", branch) : 0));
+  out.home = ab.inbox;
+  return out;
 }

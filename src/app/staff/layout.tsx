@@ -5,7 +5,7 @@ import { ADMIN_MODULES } from "@/lib/admin-modules";
 import { getDb, getSystemSettings } from "@/lib/db";
 import { isApprover, viewerOf } from "@/lib/purchasing";
 import { holdsApprovingPosition } from "@/lib/pr-authority";
-import { purchaseBadges } from "@/lib/menu-badges";
+import { purchaseBadges, moduleBadges } from "@/lib/menu-badges";
 import { awaitingMySignature } from "@/lib/memos";
 import { getLang } from "@/lib/lang-server";
 import { t } from "@/lib/i18n";
@@ -265,16 +265,17 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
   // adminView (isAdminCapable && isAdminUnlocked), so it can never route a
   // staff-mode admin to /admin and trap them at the PIN gate.
   const showFullModuleBar = adminView;
+  const mb = moduleBadges(user, adminView);
   const moduleTabs: ModuleTab[] = [
     { key: "home", label: t(lang, "sidebar.modulePicker"), href: homeBase, base: homeBase, exact: true },
     ...(showFullModuleBar
       ? ADMIN_MODULES
           .filter((m) => m.perm == null || canModule(user, m.perm))
-          .map((m) => ({ key: m.key, label: m.label, href: gate(m.href), base: m.base }))
+          .map((m) => ({ key: m.key, label: m.label, href: gate(m.href), base: m.base, badge: mb[m.key] || undefined }))
       : [
           { key: "persona", label: "PERSONA", href: gate(`${modBase}/persona`), base: `${modBase}/persona` },
           { key: "reserva", label: "RESERVA", href: gate(`${modBase}/reserva`), base: `${modBase}/reserva` },
-          { key: "inventa", label: "INVENTA", href: gate("/staff/inventa"), base: "/staff/inventa" }
+          { key: "inventa", label: "INVENTA", href: gate("/staff/inventa"), base: "/staff/inventa", badge: mb.inventa || undefined }
         ])
   ];
   const subSections = sections.slice(1);
