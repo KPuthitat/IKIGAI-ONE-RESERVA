@@ -214,7 +214,7 @@ export type PrInput = {
 export type PrRow = {
   id: number; prNo: string; branchId: number; branchName: string; kind: Kind; category: string; title: string; reason: string; neededDate: string | null;
   status: PrStatus; vendorId: number | null; vendorName: string; vatRate: number; subtotal: number; vatAmount: number; total: number;
-  overBudget: boolean; overBudgetReason: string; requestedBy: number; requestedByName: string; submittedAt: string | null;
+  overBudget: boolean; overCeiling?: boolean; overBudgetReason: string; requestedBy: number; requestedByName: string; submittedAt: string | null;
   decidedBy: number | null; decidedByName: string | null; decidedAt: string | null; decisionNote: string; createdAt: string; poNo: string | null;
   payAccountId: number | null; payAccountName: string | null; memoId: number | null;
   delegatedFor: number | null; delegatedForName: string | null; memoSkipReason: string; lineSentAt: string | null; department: string; lumpSum: boolean; lumpNote: string; payTerms: PayTerms | null; creditDays: number | null;
@@ -222,7 +222,7 @@ export type PrRow = {
 type PrDb = {
   id: number; pr_no: string; branch_id: number; branch_name: string; kind: Kind; category: string; title: string; reason: string; needed_date: string | null;
   status: PrStatus; vendor_id: number | null; vendor_name: string; vat_rate: number; subtotal: number; vat_amount: number; total: number;
-  over_budget: number; over_budget_reason: string; requested_by: number; requested_by_name: string; submitted_at: string | null;
+  over_budget: number; over_ceiling?: number; over_budget_reason: string; requested_by: number; requested_by_name: string; submitted_at: string | null;
   decided_by: number | null; decided_by_name: string | null; decided_at: string | null; decision_note: string; created_at: string; po_no: string | null;
   pay_account_id: number | null; pay_account_name: string | null; memo_id: number | null;
   delegated_for: number | null; delegated_for_name: string | null; memo_skip_reason: string | null; line_sent_at: string | null; department: string | null; lump_sum: number | null; lump_note: string | null; pay_terms: string | null; credit_days: number | null;
@@ -234,7 +234,7 @@ const PR_SELECT = `SELECT p.*, b.name AS branch_name, ru.display_name AS request
 const toRow = (r: PrDb): PrRow => ({
   id: r.id, prNo: r.pr_no, branchId: r.branch_id, branchName: r.branch_name, kind: r.kind, category: r.category, title: r.title, reason: r.reason, neededDate: r.needed_date,
   status: r.status, vendorId: r.vendor_id, vendorName: r.vendor_name, vatRate: r.vat_rate, subtotal: r.subtotal, vatAmount: r.vat_amount, total: r.total,
-  overBudget: r.over_budget === 1, overBudgetReason: r.over_budget_reason, requestedBy: r.requested_by, requestedByName: r.requested_by_name, submittedAt: r.submitted_at,
+  overBudget: r.over_budget === 1, overCeiling: r.over_ceiling === 1, overBudgetReason: r.over_budget_reason, requestedBy: r.requested_by, requestedByName: r.requested_by_name, submittedAt: r.submitted_at,
   decidedBy: r.decided_by, decidedByName: r.decided_by_name, decidedAt: r.decided_at, decisionNote: r.decision_note, createdAt: r.created_at, poNo: r.po_no,
   payAccountId: r.pay_account_id, payAccountName: r.pay_account_name, memoId: r.memo_id,
   delegatedFor: r.delegated_for, delegatedForName: r.delegated_for_name, memoSkipReason: r.memo_skip_reason ?? "", lineSentAt: r.line_sent_at ?? null, department: r.department ?? "", lumpSum: r.lump_sum === 1, lumpNote: r.lump_note ?? "", payTerms: isPayTerms(r.pay_terms) ? r.pay_terms : null, creditDays: r.credit_days
@@ -373,7 +373,7 @@ export function assignPr(id: number, input: { category?: string | null; payAccou
   }
   db.prepare("UPDATE purchase_requests SET category = ?, kind = ?, pay_account_id = ?, updated_at = datetime('now') WHERE id = ?").run(category, kindOfCategory(category), account, id);
   const fresh = load(id);
-  db.prepare("UPDATE purchase_requests SET over_budget = ? WHERE id = ?").run(budgetImpact(fresh).over ? 1 : 0, id);
+  { const bi = budgetImpact(fresh); db.prepare("UPDATE purchase_requests SET over_budget = ?, over_ceiling = ? WHERE id = ?").run(bi.over ? 1 : 0, bi.overCeiling ? 1 : 0, id); }
   return load(id);
 }
 
@@ -460,7 +460,7 @@ export function listItems(prId: number): PrItem[] {
     .map((r) => ({ lineNo: r.line_no, description: r.description, qty: r.qty, unit: r.unit, unitPrice: r.unit_price, amount: r.amount, inventaItemId: r.inventa_item_id, category: r.category, receivedQty: r.received_qty, invoiceUnitPrice: r.invoice_unit_price }));
 }
 
-export type QuotaImpact = { monthBudget: number; spent: number; remaining: number; over: boolean };
+export type QuotaImpact = { monthBudget: number; spent: number; remaining: number; over: boolean; mainPct?: number; ceilingPct?: number };
 
 /** The monthly material-purchase quota (owner 2026-12-05) as it stands after this PR. A PR counts against the quota from the moment it is
  *  keyed, so `remaining` already includes it. Only a live PR of the material (GD) category keyed in the CURRENT month, of a branch that
@@ -475,14 +475,14 @@ export function quotaImpact(pr: PrRow): QuotaImpact | null {
     const md = ledgerDashboard(pr.branchId, "month", today);
     const q = materialQuotaFor(pr.branchId, today, md.salesRevenue, md.forecast);
     if (!q) return null;
-    return { monthBudget: q.monthBudget, spent: q.spentThisMonth, remaining: q.remainingBudget, over: q.remainingBudget < 0 };
+    return { monthBudget: q.monthBudget, spent: q.spentThisMonth, remaining: q.remainingBudget, over: q.remainingBudget < 0, mainPct: q.budgetPct, ceilingPct: Math.round((q.budgetPct + q.reservePct) * 100) / 100 };
   } catch { return null; }
 }
 
 /** What approving this PR would do to its category's budget (the PR's own value is already inside `committed` once submitted). Over the
  *  monthly material quota also counts as over budget: the reason is required and the approvers see the flag (never a hard block). */
 export type BudgetPart = { category: string; share: number; usage: BudgetUsage; afterRemaining: number; over: boolean };
-export function budgetImpact(pr: PrRow): { usage: BudgetUsage; afterRemaining: number; over: boolean; quota: QuotaImpact | null; parts: BudgetPart[] } {
+export function budgetImpact(pr: PrRow): { usage: BudgetUsage; afterRemaining: number; over: boolean; overCeiling: boolean; quota: QuotaImpact | null; parts: BudgetPart[] } {
   const year = Number((pr.neededDate ?? pr.createdAt).slice(0, 4));
   const ym = (pr.neededDate ?? pr.createdAt).slice(0, 7);
   const alreadyCounted = COMMITTED.includes(pr.status) || pr.status === "closed";   // closed: its bills are the actual spend
@@ -498,7 +498,10 @@ export function budgetImpact(pr: PrRow): { usage: BudgetUsage; afterRemaining: n
   const head = parts.find((x) => x.category === pr.category);
   const afterRemaining = head ? head.afterRemaining : round2(alreadyCounted ? usage.remaining : usage.remaining - pr.total);
   const quota = quotaImpact(pr);
-  return { usage, afterRemaining, over: parts.some((x) => x.over) || afterRemaining < 0 || (quota?.over ?? false), quota, parts };
+  const over = parts.some((x) => x.over) || afterRemaining < 0 || (quota?.over ?? false);
+  // Over the MAIN budget only (a monthly budget, with the reserve quota still holding): the reason is needed but it is not "over the ceiling".
+  const mainOnly = quota != null && !quota.over && parts.filter((x) => x.over).every((x) => x.usage.scope === "month") && (afterRemaining >= 0 || usage.scope === "month");
+  return { usage, afterRemaining, over, overCeiling: over && !mainOnly, quota, parts };
 }
 
 /** Draft → submitted. Over-budget PRs need a reason. Returns the PR (for notifying the approvers). */
@@ -512,9 +515,9 @@ export function submitPr(id: number, viewer: Viewer): PrRow {
   if (cur.memoId == null && cur.memoSkipReason.trim().length < 5) throw new PurchasingError("memo_skip_reason_required");
   const problems = compareProblems("pr", id);   // rival quotes scored and one chosen — or a sole-source reason (owner 2026-11-27)
   if (problems.length) throw new PurchasingError("compare_required", problems.join(" · "));
-  const over = budgetImpact(cur).over;
+  const bi = budgetImpact(cur), over = bi.over;
   if (over && !cur.overBudgetReason.trim()) throw new PurchasingError("over_budget_reason_required");
-  getDb().prepare("UPDATE purchase_requests SET status = 'submitted', over_budget = ?, submitted_at = datetime('now'), decided_by = NULL, decided_at = NULL, decision_note = '', updated_at = datetime('now') WHERE id = ?").run(over ? 1 : 0, id);
+  getDb().prepare("UPDATE purchase_requests SET status = 'submitted', over_budget = ?, over_ceiling = ?, submitted_at = datetime('now'), decided_by = NULL, decided_at = NULL, decision_note = '', updated_at = datetime('now') WHERE id = ?").run(over ? 1 : 0, bi.overCeiling ? 1 : 0, id);
   getDb().prepare("DELETE FROM pr_approvals WHERE pr_id = ?").run(id);   // a re-sent PR starts its approvals again
   return load(id);
 }

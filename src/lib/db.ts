@@ -4361,6 +4361,11 @@ function runMigrations(db: Database.Database): void {
       })();
     }
   }
+  // Main quota vs reserve quota (owner 2026-12-24): over_budget = beyond the main budget (reason needed); over_ceiling = beyond the reserve too (an extra C-level needed).
+  if (!columnExists(db, "purchase_requests", "over_ceiling")) {
+    db.exec("ALTER TABLE purchase_requests ADD COLUMN over_ceiling INTEGER NOT NULL DEFAULT 0");
+    db.exec("UPDATE purchase_requests SET over_ceiling = over_budget WHERE over_budget = 1");   // what was flagged before keeps the stricter rule
+  }
   if (!columnExists(db, "pr_approval_tiers", "branch_id")) db.exec("ALTER TABLE pr_approval_tiers ADD COLUMN branch_id INTEGER REFERENCES branches(id) ON DELETE CASCADE");
   // Approval capacity + per-position limits + over-quota rule (owner 2026-12-10): each signature is made IN one position (as_position); หัวหน้างาน /
   // หัวหน้าแผนก / หัวหน้าสาขา may only sign up to their limit per PR (executives: unlimited); a PR over its quota follows the over-quota rule.

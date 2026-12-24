@@ -67,6 +67,14 @@ export function withExtraExec(spec: Rule): Rule {
   return normalizeRule(out.map((a) => a.join("+")).join("|")) ?? spec;
 }
 
+/** The same rule plus the CEO on top (over the reserve quota: the CEO always joins; a rule that already needs the CEO stays as it is). */
+export function withExtraTop(spec: Rule): Rule {
+  const alts = parseRule(spec);
+  if (!alts) return spec;
+  const out = alts.map((a) => (a.includes("top") || a.length >= MAX_SLOTS ? a : [...a, "top" as Position]));
+  return normalizeRule(out.map((a) => a.join("+")).join("|")) ?? spec;
+}
+
 /** The ready-made rules offered in the picker (the label is the same sentence ruleText gives). */
 const PRESET_SPECS: Rule[] = ["top", "top+exec", "exec", "exec+exec|top", "exec+exec", "am+exec", "bh+exec", "dh+exec", "sup+exec", "am", "bh", "dh", "sup",
   "sup|bh|am|exec", "bh|am|exec", "am|exec"];   // the last three: this position or anyone above it (the usual DOA ladder)
