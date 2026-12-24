@@ -8,7 +8,7 @@
 // (table pr_approver_positions; branch supervisors from the PERSONA chain of command count as หัวหน้างาน too).
 import { getDb } from "./db";
 import { fundWarning } from "./funding";
-import { isMet, normalizeRule, parseRule, positionsIn, POSITION_TH, remainingText as remainingTextOf, ruleText, specOf, type Position, type Rule } from "./approval-rule";
+import { isMet, normalizeRule, parseRule, positionsIn, POSITION_TH, remainingText as remainingTextOf, ruleText, specOf, withExtraExec, type Position, type Rule } from "./approval-rule";
 
 export type { Rule, Position };
 export type Tier = { id: number | null; accountId: number | null; upTo: number | null; rule: Rule; sortNo: number };
@@ -78,11 +78,11 @@ export const DEFAULT_FUND_RULE: Rule = "bh|dh|exec";   // executives may still a
 export function fundRule(): Rule { return normalizeRule(getSetting("fund_rule") ?? "") ?? DEFAULT_FUND_RULE; }
 export type RuleSource = "tier" | "over_quota" | "fund";
 /**
- * The rule a PR must meet — in this order: beyond its quota → the over-quota rule; paid from a funded account and within what was transferred →
+ * The rule a PR must meet — in this order: beyond its quota → the amount tier's rule plus one more C-level; paid from a funded account and within what was transferred →
  * the fund rule (e.g. หัวหน้าสาขา หรือ หัวหน้าแผนก); otherwise its amount tier.
  */
 export function ruleForPr(pr: { id?: number; payAccountId: number | null; total: number; overBudget: boolean; branchId?: number | null }): { rule: Rule; source: RuleSource } {
-  if (pr.overBudget) return { rule: overQuotaRule(), source: "over_quota" };
+  if (pr.overBudget) return { rule: withExtraExec(ruleFor(pr.payAccountId, pr.total, pr.branchId ?? null)), source: "over_quota" };   // the amount tier's rule, plus one more C-level (owner 2026-12-24)
   if (pr.id != null) { const f = fundWarning({ id: pr.id, payAccountId: pr.payAccountId, total: pr.total }); if (f && !f.over) return { rule: fundRule(), source: "fund" }; }
   return { rule: ruleFor(pr.payAccountId, pr.total, pr.branchId ?? null), source: "tier" };
 }

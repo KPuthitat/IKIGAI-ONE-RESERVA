@@ -280,9 +280,7 @@ function LimitsSection({ limits, overQuotaRule, fundRule, onSaveFund, onSaveLimi
 
       <div className="border-t border-slate-100 pt-3 space-y-2">
         <h3 className="font-semibold text-slate-800">เกณฑ์เมื่อเกินโควตา</h3>
-        <p className="text-xs text-slate-500">ใบขอซื้อที่เกินงบคงเหลือของหมวด หรือเกินโควตาวัตถุดิบประจำเดือน ต้องผ่านเกณฑ์นี้ <b>แทน</b> เกณฑ์ตามช่วงยอดเงินด้านล่าง ส่วนใบที่อยู่ในโควตาใช้เกณฑ์ตามช่วงยอดเงินตามปกติ</p>
-        <RulePicker value={rule} onChange={setRule} />
-        <button type="button" className="btn-secondary min-h-[44px] px-4 text-sm" disabled={normalizeRule(rule) === normalizeRule(overQuotaRule)} onClick={() => onSaveRule(rule)}>บันทึกเกณฑ์เมื่อเกินโควตา</button>
+        <p className="text-sm text-slate-600">ใบขอซื้อที่เกินงบคงเหลือของหมวด หรือเกินโควตาวัตถุดิบประจำเดือน ใช้เกณฑ์ตามช่วงยอดเงินตามปกติ <b>และต้องมีผู้บริหาร (C-level) อนุมัติเพิ่มอีก 1 คนเสมอ</b> แม้ผู้ที่อนุมัติตามช่วงยอดจะมีอำนาจครบแล้ว (ตั้งตายตัว ไม่ต้องตั้งค่า)</p>
       </div>
 
       <div className="border-t border-slate-100 pt-3 space-y-2">
