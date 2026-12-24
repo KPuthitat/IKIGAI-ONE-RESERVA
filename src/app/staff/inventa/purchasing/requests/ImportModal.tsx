@@ -69,7 +69,7 @@ export default function ImportModal({ pr, items, d, canAddAccount, onClose, onDo
     : kind === "credit" ? dueMode !== "date" || !!dueDate
     : kind === "deposit" ? !!account && !!paidDate && depositN > 0 && depositN < calc.total && (dueMode !== "date" || !!dueDate)
     : !!payee;
-  const canSave = !busy && !calc.bad && calc.total > 0 && (!calc.differs || reason.trim().length >= 5) && /^\d{4}-\d{2}-\d{2}$/.test(billDate) && billDate <= today() && (noBill || !hasTax || invoiceNo.trim() !== "") && payOk;
+  const canSave = !busy && !calc.bad && calc.total > 0 && (!calc.differs || reason.trim().length >= 5) && /^\d{4}-\d{2}-\d{2}$/.test(billDate) && (noBill || !hasTax || invoiceNo.trim() !== "") && payOk;
 
   async function save() {
     setBusy(true); setErr(null);
@@ -107,7 +107,7 @@ export default function ImportModal({ pr, items, d, canAddAccount, onClose, onDo
           </div>
           <div className="space-y-4 px-5 py-4">
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block text-xs font-medium text-slate-600">{noBill ? "วันที่รับของ (วันที่ลงรายจ่าย)" : "วันที่ตามบิล / ใบกำกับภาษี"}<input type="date" className="input mt-1 w-full" max={today()} value={billDate} onChange={(e) => setBillDate(e.target.value)} /></label>
+              <label className="block text-xs font-medium text-slate-600">{noBill ? "วันที่รับของ (วันที่ลงรายจ่าย)" : "วันที่ตามบิล / ใบกำกับภาษี"}<input type="date" className="input mt-1 w-full" value={billDate} onChange={(e) => setBillDate(e.target.value)} /></label>
               <div className="block text-xs font-medium text-slate-600">สถานะบิล
                 <div className="mt-1 flex gap-2">
                   <button type="button" onClick={() => setNoBill(false)} className={`min-h-[44px] flex-1 rounded-xl border px-3 text-sm ${!noBill ? "border-emerald-500 bg-emerald-50 font-semibold text-emerald-800" : "border-slate-200 text-slate-600"}`}>ได้รับบิลแล้ว</button>

@@ -30,7 +30,7 @@ export class PurchasingError extends Error { constructor(public code: Purchasing
 export const PURCHASING_ERROR_TH: Record<PurchasingErrorCode, string> = {
   not_found: "ไม่พบรายการ",
   receive_diff_reason_required: "จำนวนที่รับหรือยอดตามใบกำกับไม่ตรงกับใบขอซื้อ ต้องเขียนเหตุผลก่อนบันทึก",
-  invoice_invalid: "ข้อมูลใบกำกับภาษีไม่ถูกต้อง (ต้องมีเลขที่เอกสารถ้าเป็นใบกำกับภาษี วันที่ต้องเป็นวันจริงและไม่เกินวันนี้)",
+  invoice_invalid: "ข้อมูลใบกำกับภาษีไม่ถูกต้อง (ต้องมีเลขที่เอกสารถ้าเป็นใบกำกับภาษี วันที่ต้องเป็นวันที่มีอยู่จริง)",
   already_imported: "ใบสั่งซื้อนี้นำเข้า ACCOUNTA ไปแล้ว",
   already_paid: "ใบสั่งซื้อนี้บันทึกการชำระล่วงหน้าไว้ใน ACCOUNTA แล้ว ให้เลือกวิธีชำระแบบ ชำระล่วงหน้า",
   pay_match_invalid: "รายการ ACCOUNTA ที่เลือกจับคู่ไม่ได้ (ต้องเป็นรายการของสาขานี้ ชำระแล้วในวันที่ระบุ และยังไม่ผูกกับใบสั่งซื้อใด)",
@@ -731,7 +731,7 @@ export function receiveWithInvoice(prId: number, input: ReceiveInvoiceInput, vie
   if ((db.prepare("SELECT pay_expense_id AS id FROM purchase_orders WHERE id = ?").get(po.id) as { id: number | null }).id) throw new PurchasingError("already_paid");
   const items = listItems(prId);
   const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
-  if (!realDay(input.invoiceDate) || input.invoiceDate > today) throw new PurchasingError("invoice_invalid");
+  if (!realDay(input.invoiceDate)) throw new PurchasingError("invoice_invalid");
   const invoiceNo = (input.invoiceNo ?? "").trim().slice(0, 60);
   if (input.billPending ? false : (input.hasTaxInvoice && !invoiceNo)) throw new PurchasingError("invoice_invalid");
   if (input.paymentStatus === "paid" && (input.paidDate && (!realDay(input.paidDate) || input.paidDate > today))) throw new PurchasingError("invoice_invalid");
@@ -816,7 +816,7 @@ export function importToAccounta(prId: number, input: ImportInput, viewer: Viewe
   if (((db.prepare("SELECT COUNT(*) n FROM purchase_order_bills WHERE po_id = ? AND expense_id IS NOT ?").get(po.id, payRow.id) as { n: number }).n) > 0) throw new PurchasingError("already_imported");
   if (payRow.id && input.payment.kind !== "prepaid") throw new PurchasingError("already_paid");
   const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
-  if (!realDay(input.billDate) || input.billDate > today) throw new PurchasingError("invoice_invalid");
+  if (!realDay(input.billDate)) throw new PurchasingError("invoice_invalid");
   const invoiceNo = (input.invoiceNo ?? "").trim().slice(0, 60);
   if (!input.billPending && input.hasTaxInvoice && !invoiceNo) throw new PurchasingError("invoice_invalid");
   const pay = input.payment;
