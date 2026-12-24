@@ -531,7 +531,7 @@ export function decidePr(id: number, approve: boolean, note: string, viewer: Vie
   // executives always may look at the decision; a branch position holder (หัวหน้าสาขา / แผนก / งาน) only when the rule names their position
   if (!isApprover(viewer) && !canApprove(viewer.userId, cur.payAccountId, rule, cur.branchId, null, dept)) throw new PurchasingError("forbidden");   // (the per-position limits are checked below as over_limit)
   if (cur.status !== "submitted") throw new PurchasingError("bad_status");
-  if (cur.requestedBy === viewer.userId && viewer.role !== "super_admin") throw new PurchasingError("own_request");
+  // the requester may sign as one of the approvers (owner 2026-12-24) — the PR is only approved once someone else has signed too (approvalState)
   const wasEligible = canApprove(viewer.userId, cur.payAccountId, rule, cur.branchId, null, dept);   // before the per-position limits
   if (!wasEligible) throw new PurchasingError("not_authorised");
   const n = (note ?? "").trim();
