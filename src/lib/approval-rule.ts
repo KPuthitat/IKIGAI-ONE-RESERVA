@@ -16,7 +16,7 @@ export const POSITION_TH: Record<Position, string> = { top: "ผู้บริ�
 /** The positions an admin hands out per branch (top / exec come from the person's executive flags). */
 export const BRANCH_POSITIONS: Array<"am" | "bh" | "dh" | "sup"> = ["am", "bh", "dh", "sup"];
 export type Rule = string;
-export const MAX_ALTERNATIVES = 4;
+export const MAX_ALTERNATIVES = 6;
 export const MAX_SLOTS = 4;
 
 

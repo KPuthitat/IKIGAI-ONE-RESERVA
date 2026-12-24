@@ -170,6 +170,19 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("over the reserve ceiling: tier rule + the CEO in every alternative; unknown (old rows) counts as over the ceiling", ceilOver.source === "over_quota" && ceilOver.rule === R.withExtraTop(normal.rule) && (R.parseRule(ceilOver.rule) ?? []).every((alt) => alt.includes("top")) && A.ruleForPr({ payAccountId: null, total: 500, overBudget: true, branchId: brT }).source === "over_quota");
   ok("a supervisor alone no longer completes a reserve-zone PR; supervisor + C-level does, and a ceiling PR needs the CEO", (() => { const P = (...x: import("../src/lib/approval-rule").Position[]) => new Set(x); const roles = (id: number) => (id === sup ? P("sup") : id === e1 ? P("exec") : P("top", "exec")); return !R.isMet(mainOver.rule, [sup], roles) && R.isMet(mainOver.rule, [sup, e1], roles) && !R.isMet(ceilOver.rule, [sup, e1], roles) && R.isMet(ceilOver.rule, [sup, top], roles); })());
 
+  // ── the three-step DOA policy (owner 2026-12-24)
+  const D = await import("../src/lib/doa-policy");
+  const pol = D.DEFAULT_POLICY;
+  ok("default policy: 800 → any of sup / dh / bh / am / exec / top alone", D.compileRule(pol, 800) === "sup|dh|bh|am|exec|top");
+  ok("3,000 → branch manager and above only; 8,000 → area manager and above", D.compileRule(pol, 3000) === "bh|am|exec|top" && D.compileRule(pol, 8000) === "am|exec|top");
+  ok("30,000 → a C-level together with the CEO (never the CEO or a C-level alone)", D.compileRule(pol, 30000) === "top+exec");
+  ok("over the main quota a C-level joins every alternative; over the reserve the CEO joins", D.compileRule(pol, 800, "main") === "exec+sup|exec+dh|exec+bh|exec+am|exec+exec|top+exec" && (R.parseRule(D.compileRule(pol, 800, "ceiling") ?? "") ?? []).every((a) => a.includes("top")));
+  ok("a policy with nobody unlimited is refused; so is a co-signer that is switched off; so is no position at all", D.policyProblem({ ...pol, bands: { ...pol.bands, exec: [{ upTo: 20000, with: [] }], top: [{ upTo: 20000, with: [] }] } }) != null && D.policyProblem({ ...pol, on: { ...pol.on, exec: false } }) != null && D.policyProblem({ on: {}, bands: {}, overMain: {}, overCeiling: {} }) != null);
+  ok("without a saved policy the old tiers still rule", A.doaPolicy() === null);
+  AD.setDoaPolicy(pol, owner);
+  ok("saved: ruleFor follows the policy, the per-position limits stop applying, and ruleForPr maps the quota levels", A.doaPolicy() != null && A.ruleFor(null, 3000, brT) === "bh|am|exec|top" && A.positionCovers("sup", 999999) && A.ruleForPr({ payAccountId: null, total: 30000, overBudget: false, branchId: brT }).rule === "top+exec" && A.ruleForPr({ payAccountId: null, total: 800, overBudget: true, overCeiling: false, branchId: brT }).source === "reserve" && A.ruleForPr({ payAccountId: null, total: 800, overBudget: true, overCeiling: true, branchId: brT }).source === "over_quota");
+  ok("a bad policy is refused and the saved one stays", (() => { try { AD.setDoaPolicy({ on: {}, bands: {} }, owner); return false; } catch { return A.doaPolicy() != null; } })());
+
   cleanup();
   if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
   console.log("\nall PR authority checks passed");

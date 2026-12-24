@@ -8,6 +8,7 @@
 // (table pr_approver_positions; branch supervisors from the PERSONA chain of command count as หัวหน้างาน too).
 import { getDb } from "./db";
 import { fundWarning } from "./funding";
+import { compileRule, limitOf, sanitizePolicy, policyProblem, type DoaPolicy, type Over } from "./doa-policy";
 import { isMet, normalizeRule, parseRule, positionsIn, POSITION_TH, remainingText as remainingTextOf, ruleText, specOf, withExtraExec, withExtraTop, type Position, type Rule } from "./approval-rule";
 
 export type { Rule, Position };
@@ -44,7 +45,15 @@ export function tiersFor(accountId: number | null, branchId: number | null = nul
   if (!t.length) t = [{ id: null, accountId: null, upTo: null, rule: "exec+exec|top", sortNo: 0 }];
   return t.sort((a, b) => (a.upTo ?? Infinity) - (b.upTo ?? Infinity));
 }
+/** The owner's delegation-of-authority policy (3 steps, 2026-12-24); null until he saves one — then the old tiers still apply. */
+export function doaPolicy(): DoaPolicy | null {
+  const raw = (getDb().prepare("SELECT value FROM pr_authority_settings WHERE key = 'doa_policy'").get() as { value: string } | undefined)?.value;
+  if (!raw) return null;
+  try { const p = sanitizePolicy(JSON.parse(raw)); return policyProblem(p) ? null : p; } catch { return null; }
+}
 export function ruleFor(accountId: number | null, total: number, branchId: number | null = null): Rule {
+  const pol = doaPolicy();
+  if (pol) { const r = compileRule(pol, total); if (r) return r; }
   const tiers = tiersFor(accountId, branchId);
   return (tiers.find((t) => t.upTo == null || round2(total) <= t.upTo) ?? tiers[tiers.length - 1]).rule;
 }
@@ -62,6 +71,8 @@ export const putSetting = (key: string, value: string | null): void => {
 /** The most a position may approve on ONE PR (null = no limit). Executives and the top executive are never limited. */
 export function positionLimits(): Record<LimitedPosition, number | null> {
   const out = { sup: null, dh: null, bh: null, am: null } as Record<LimitedPosition, number | null>;
+  const pol = doaPolicy();
+  if (pol) { for (const p of LIMITED_POSITIONS) out[p] = limitOf(pol, p) ?? null; return out; }   // informational: the bands are inside the rules
   for (const p of LIMITED_POSITIONS) { const v = getSetting(`limit_${p}`); const n = v == null ? NaN : Number(v); out[p] = Number.isFinite(n) && n > 0 ? n : null; }
   return out;
 }
@@ -69,6 +80,7 @@ export function positionLimits(): Record<LimitedPosition, number | null> {
 export function overQuotaRule(): Rule { return normalizeRule(getSetting("over_quota_rule") ?? "") ?? DEFAULT_OVER_QUOTA_RULE; }
 /** May this position sign a PR of this total? */
 export function positionCovers(pos: Position, total: number, limits = positionLimits()): boolean {
+  if (doaPolicy()) return true;   // with a policy the amount limits live in the rule itself (a co-signer is not bound by its own solo limit)
   if (pos === "top" || pos === "exec") return true;
   const l = limits[pos as LimitedPosition];
   return l == null || round2(total) <= l;
@@ -82,6 +94,12 @@ export type RuleSource = "tier" | "reserve" | "over_quota" | "fund";
  * the fund rule (e.g. หัวหน้าสาขา หรือ หัวหน้าแผนก); otherwise its amount tier.
  */
 export function ruleForPr(pr: { id?: number; payAccountId: number | null; total: number; overBudget: boolean; overCeiling?: boolean; branchId?: number | null }): { rule: Rule; source: RuleSource } {
+  const pol = doaPolicy();
+  if (pol) {
+    const over: Over = !pr.overBudget ? "none" : pr.overCeiling === false ? "main" : "ceiling";
+    const r = compileRule(pol, pr.total, over);
+    if (r) return { rule: r, source: over === "none" ? "tier" : over === "main" ? "reserve" : "over_quota" };
+  }
   if (pr.overBudget) {
     const tier = ruleFor(pr.payAccountId, pr.total, pr.branchId ?? null);
     // over the main quota but inside the reserve: a C-level joins; over the reserve ceiling too: the CEO joins (owner 2026-12-24)
