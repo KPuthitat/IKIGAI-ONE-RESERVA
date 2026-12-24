@@ -28,18 +28,24 @@ export function topExecIds(): number[] {
 export const accountApproverIds = (accountId: number): number[] =>
   (getDb().prepare("SELECT a.user_id FROM account_approvers a JOIN users u ON u.id = a.user_id WHERE a.account_id = ? AND u.status NOT IN ('disabled','resigned','terminated') AND COALESCE(u.is_test_account, 0) = 0").all(accountId) as Array<{ user_id: number }>).map((r) => r.user_id);
 
-/** The tiers that apply to a PR paid from `accountId`: the account's own, else the company-wide ones, else the default. Sorted by limit (no limit last). */
-export function tiersFor(accountId: number | null): Tier[] {
+/**
+ * The tiers that apply to a PR: the PR's BRANCH's own (owner 2026-12-24), else the paying account's, else the company-wide ones, else the default.
+ * Sorted by limit (no limit last).
+ */
+export function tiersFor(accountId: number | null, branchId: number | null = null): Tier[] {
   const db = getDb();
-  const read = (acc: number | null) => (db.prepare(`SELECT id, account_id, up_to, rule, rule_spec, sort_no FROM pr_approval_tiers WHERE ${acc == null ? "account_id IS NULL" : "account_id = ?"}`).all(...(acc == null ? [] : [acc])) as Array<{ id: number; account_id: number | null; up_to: number | null; rule: string; rule_spec: string | null; sort_no: number }>)
+  const read = (acc: number | null) => (db.prepare(`SELECT id, account_id, up_to, rule, rule_spec, sort_no FROM pr_approval_tiers WHERE branch_id IS NULL AND ${acc == null ? "account_id IS NULL" : "account_id = ?"}`).all(...(acc == null ? [] : [acc])) as Array<{ id: number; account_id: number | null; up_to: number | null; rule: string; rule_spec: string | null; sort_no: number }>)
     .map((r) => ({ id: r.id, accountId: r.account_id, upTo: r.up_to, rule: specOf(r.rule, r.rule_spec), sortNo: r.sort_no }));
-  let t: Tier[] = accountId != null ? read(accountId) : [];
+  const readBranch = (b: number): Tier[] => (db.prepare("SELECT id, account_id, up_to, rule, rule_spec, sort_no FROM pr_approval_tiers WHERE branch_id = ?").all(b) as Array<{ id: number; account_id: number | null; up_to: number | null; rule: string; rule_spec: string | null; sort_no: number }>)
+    .map((r) => ({ id: r.id, accountId: r.account_id, upTo: r.up_to, rule: specOf(r.rule, r.rule_spec), sortNo: r.sort_no }));
+  let t: Tier[] = branchId != null ? readBranch(branchId) : [];
+  if (!t.length && accountId != null) t = read(accountId);
   if (!t.length) t = read(null);
   if (!t.length) t = [{ id: null, accountId: null, upTo: null, rule: "exec+exec|top", sortNo: 0 }];
   return t.sort((a, b) => (a.upTo ?? Infinity) - (b.upTo ?? Infinity));
 }
-export function ruleFor(accountId: number | null, total: number): Rule {
-  const tiers = tiersFor(accountId);
+export function ruleFor(accountId: number | null, total: number, branchId: number | null = null): Rule {
+  const tiers = tiersFor(accountId, branchId);
   return (tiers.find((t) => t.upTo == null || round2(total) <= t.upTo) ?? tiers[tiers.length - 1]).rule;
 }
 
@@ -75,10 +81,10 @@ export type RuleSource = "tier" | "over_quota" | "fund";
  * The rule a PR must meet — in this order: beyond its quota → the over-quota rule; paid from a funded account and within what was transferred →
  * the fund rule (e.g. หัวหน้าสาขา หรือ หัวหน้าแผนก); otherwise its amount tier.
  */
-export function ruleForPr(pr: { id?: number; payAccountId: number | null; total: number; overBudget: boolean }): { rule: Rule; source: RuleSource } {
+export function ruleForPr(pr: { id?: number; payAccountId: number | null; total: number; overBudget: boolean; branchId?: number | null }): { rule: Rule; source: RuleSource } {
   if (pr.overBudget) return { rule: overQuotaRule(), source: "over_quota" };
   if (pr.id != null) { const f = fundWarning({ id: pr.id, payAccountId: pr.payAccountId, total: pr.total }); if (f && !f.over) return { rule: fundRule(), source: "fund" }; }
-  return { rule: ruleFor(pr.payAccountId, pr.total), source: "tier" };
+  return { rule: ruleFor(pr.payAccountId, pr.total, pr.branchId ?? null), source: "tier" };
 }
 
 export type BranchPositions = Record<"bh" | "dh" | "sup", number[]>;
@@ -194,7 +200,7 @@ export function approvalState(prId: number): ApprovalState {
   const pr = db.prepare("SELECT pay_account_id, total, branch_id, over_budget, department FROM purchase_requests WHERE id = ?").get(prId) as { pay_account_id: number | null; total: number; branch_id: number; over_budget: number; department: string } | undefined;
   const total = pr?.total ?? 0;
   const dept = pr?.department || null;
-  const { rule, source } = ruleForPr({ id: prId, payAccountId: pr?.pay_account_id ?? null, total, overBudget: pr?.over_budget === 1 });
+  const { rule, source } = ruleForPr({ id: prId, payAccountId: pr?.pay_account_id ?? null, total, overBudget: pr?.over_budget === 1, branchId: pr?.branch_id ?? null });
   const tops = new Set(topExecIds());
   const rows = db.prepare("SELECT user_id, decision, note, decided_at, as_position FROM pr_approvals WHERE pr_id = ? ORDER BY id").all(prId) as Array<{ user_id: number; decision: "approve" | "reject"; note: string; decided_at: string; as_position: Position | null }>;
   const roles = rolesFor(pr?.branch_id ?? null, dept);

@@ -11,7 +11,7 @@ type Person = { id: number; name: string; role: string; cLevel: boolean; top: bo
 type Account = { id: number; name: string; last4: string | null; purpose: string | null; ownTiers: Tier[]; approverIds: number[]; effective: Tier[] };
 type Holders = Record<"bh" | "dh" | "sup", number[]>;
 type DeptRow = { name: string; dh: number[]; sup: number[]; suggested: number | null };
-type BranchRow = { id: number; name: string; positions: Holders; explicit: Holders; departments: DeptRow[]; execs: number[] };
+type BranchRow = { id: number; name: string; tiers: Tier[]; positions: Holders; explicit: Holders; departments: DeptRow[]; execs: number[] };
 type Snap = { limits: Record<"sup" | "dh" | "bh", number | null>; overQuotaRule: Rule; fundRule: Rule; quotesRequired: boolean; accounts: Account[]; globalTiers: Tier[]; defaultTiers: Tier[]; people: Person[]; executiveIds: number[]; branches: BranchRow[]; staff: Array<{ id: number; name: string }> };
 const PURPOSE_TH: Record<string, string> = { savings: "บัญชีออม", working: "เงินหมุนเวียน", payroll_tax: "Payroll + ภาษี", procurement: "จัดซื้อ", other: "อื่นๆ" };
 const baht = (n: number) => n.toLocaleString("th-TH");
@@ -60,6 +60,8 @@ export default function AuthorityClient() {
 
       <PositionsSection branches={snap.branches} staff={snap.staff} onSave={(branchId, position, ids, label) => act({ action: "set_positions", branchId, position, userIds: ids }, `บันทึก${label}แล้ว`)} onSaveExecs={(branchId, ids, label) => act({ action: "set_branch_execs", branchId, userIds: ids }, `บันทึก${label}แล้ว`)} execPeople={execs.map((p) => ({ id: p.id, name: p.name }))} onSaveDept={(branchId, department, position, ids, label) => act({ action: "set_dept_positions", branchId, department, position, userIds: ids }, `บันทึก${label}แล้ว`)} />
 
+      <BranchTiersSection branches={snap.branches} fallback={snap.globalTiers.length ? snap.globalTiers : snap.defaultTiers} onSave={(branchId, t, name) => act({ action: "set_branch_tiers", branchId, tiers: t }, `บันทึกขั้นอนุมัติของ ${name} แล้ว`)} onCopy={(from, to, toName) => act({ action: "copy_branch_tiers", fromBranchId: from, toBranchId: to }, `คัดลอกขั้นอนุมัติมาที่ ${toName} แล้ว`)} />
+
       <TierSection title="ค่าเริ่มต้นทั้งบริษัท" hint="ใช้กับใบขอซื้อที่ไม่ระบุบัญชี หรือบัญชีที่ไม่ได้ตั้งขั้นเอง" tiers={snap.globalTiers} fallback={snap.defaultTiers} onSave={(t) => act({ action: "set_tiers", accountId: null, tiers: t }, "บันทึกค่าเริ่มต้นแล้ว")} />
 
       {snap.accounts.map((a) => (
@@ -73,7 +75,36 @@ export default function AuthorityClient() {
   );
 }
 
-function TierSection({ title, hint, tiers, fallback, onSave }: { title: string; hint: string; tiers: Tier[]; fallback: Tier[]; onSave: (t: Array<{ upTo: number | null; rule: Rule }>) => Promise<boolean> }) {
+/** Per-branch tiers (owner 2026-12-24): amount ceilings and who may approve within each; a branch may copy another branch's set. */
+function BranchTiersSection({ branches, fallback, onSave, onCopy }: { branches: BranchRow[]; fallback: Tier[]; onSave: (branchId: number, t: Array<{ upTo: number | null; rule: Rule }>, name: string) => Promise<boolean>; onCopy: (from: number, to: number, toName: string) => Promise<boolean> }) {
+  return (
+    <section className="space-y-3" aria-label="ขั้นอนุมัติรายสาขา">
+      <div className="card space-y-1">
+        <h2 className="font-bold text-slate-800">ยอดเงินและผู้มีสิทธิ์อนุมัติ แยกตามสาขา</h2>
+        <p className="text-xs text-slate-500">ตั้งแต่ละสาขาว่า ยอดไม่เกินเท่าไรใครอนุมัติได้ เช่น ไม่เกิน 1,000 บาท หัวหน้าสาขาอนุมัติได้เอง สาขาที่ยังไม่ได้ตั้งจะใช้ค่าเริ่มต้นทั้งบริษัท · วงเงินต่อครั้งตามตำแหน่งด้านบนยังใช้ควบคู่กันเหมือนเดิม · ตั้งสาขาหนึ่งเสร็จแล้วใช้ปุ่ม “คัดลอกจากสาขา” ไปสาขาอื่นได้</p>
+      </div>
+      {branches.map((b) => (
+        <TierSection key={b.id} title={b.name} hint="ขั้นอนุมัติของสาขานี้ (ว่าง = ใช้ค่าเริ่มต้นทั้งบริษัท)" tiers={b.tiers} fallback={fallback} onSave={(t) => onSave(b.id, t, b.name)}
+          extra={<CopyFrom branches={branches.filter((o) => o.id !== b.id && o.tiers.length > 0)} onCopy={(from) => onCopy(from, b.id, b.name)} />} />
+      ))}
+    </section>
+  );
+}
+function CopyFrom({ branches, onCopy }: { branches: BranchRow[]; onCopy: (from: number) => Promise<boolean> }) {
+  const [from, setFrom] = useState("");
+  if (!branches.length) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+      <select className="input min-h-[44px] !w-auto text-sm" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="คัดลอกขั้นอนุมัติจากสาขา">
+        <option value="">คัดลอกจากสาขา…</option>
+        {branches.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+      </select>
+      <button type="button" className="btn-secondary min-h-[44px] px-4 text-sm" disabled={!from} onClick={async () => { if (confirm("การคัดลอกจะแทนที่ขั้นอนุมัติเดิมของสาขานี้ ต้องการทำต่อหรือไม่")) { if (await onCopy(Number(from))) setFrom(""); } }}>คัดลอก</button>
+    </div>
+  );
+}
+
+function TierSection({ title, hint, tiers, fallback, onSave, extra }: { title: string; hint: string; tiers: Tier[]; fallback: Tier[]; onSave: (t: Array<{ upTo: number | null; rule: Rule }>) => Promise<boolean>; extra?: React.ReactNode }) {
   const init = (): TierRow[] => tiers.map((t) => ({ upTo: t.upTo == null ? "" : String(t.upTo), rule: t.rule }));
   const [rows, setRows] = useState<TierRow[]>(init);
   useEffect(() => setRows(init()), [JSON.stringify(tiers)]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -98,6 +129,7 @@ function TierSection({ title, hint, tiers, fallback, onSave }: { title: string; 
         <button type="button" className="btn-secondary min-h-[44px] px-4 text-sm" disabled={rows.length >= 8} onClick={() => setRows(rows.length === 0 ? [{ upTo: "", rule: "exec+exec|top" }] : [...rows.slice(0, -1), { upTo: "", rule: rows[last].rule }, { upTo: "", rule: rows[last].rule }].map((x, i, a) => ({ ...x, upTo: i === a.length - 1 ? "" : x.upTo })))}>+ เพิ่มขั้น</button>
         <button type="button" className="btn-primary min-h-[44px] px-5 text-sm" disabled={!valid} onClick={() => onSave(parsed)}>{rows.length === 0 ? "ใช้ค่าเริ่มต้น (ล้างขั้นที่ตั้งเอง)" : "บันทึก"}</button>
       </div>
+      {extra}
       {!valid && <p className="text-xs text-rose-700">ยอดของแต่ละขั้นต้องเป็นตัวเลขและเพิ่มขึ้นตามลำดับ (ขั้นสุดท้ายไม่ต้องใส่ยอด)</p>}
     </div>
   );

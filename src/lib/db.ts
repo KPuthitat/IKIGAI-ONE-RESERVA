@@ -4343,6 +4343,8 @@ function runMigrations(db: Database.Database): void {
   // Flexible approval rules (owner 2026-12-09): the rule text ("top+exec", "exec+exec|top"…) lives in rule_spec; the old CHECK-constrained
   // `rule` column keeps the nearest legacy value so nothing has to be rebuilt.
   if (!columnExists(db, "pr_approval_tiers", "rule_spec")) db.exec("ALTER TABLE pr_approval_tiers ADD COLUMN rule_spec TEXT");
+  // Per-branch approval tiers (owner 2026-12-24): a branch may keep its own amount ceilings + who may approve within each; NULL = the account / company-wide tiers as before.
+  if (!columnExists(db, "pr_approval_tiers", "branch_id")) db.exec("ALTER TABLE pr_approval_tiers ADD COLUMN branch_id INTEGER REFERENCES branches(id) ON DELETE CASCADE");
   // Approval capacity + per-position limits + over-quota rule (owner 2026-12-10): each signature is made IN one position (as_position); หัวหน้างาน /
   // หัวหน้าแผนก / หัวหน้าสาขา may only sign up to their limit per PR (executives: unlimited); a PR over its quota follows the over-quota rule.
   if (!columnExists(db, "pr_approvals", "as_position")) db.exec("ALTER TABLE pr_approvals ADD COLUMN as_position TEXT");
