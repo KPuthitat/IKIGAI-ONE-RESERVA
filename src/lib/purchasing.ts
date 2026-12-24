@@ -30,7 +30,7 @@ export class PurchasingError extends Error { constructor(public code: Purchasing
 export const PURCHASING_ERROR_TH: Record<PurchasingErrorCode, string> = {
   not_found: "ไม่พบรายการ",
   receive_diff_reason_required: "จำนวนที่รับหรือยอดตามใบกำกับไม่ตรงกับใบขอซื้อ ต้องเขียนเหตุผลก่อนบันทึก",
-  invoice_invalid: "ข้อมูลใบกำกับภาษีไม่ถูกต้อง (ต้องมีเลขที่เอกสารถ้าเป็นใบกำกับภาษี วันที่ต้องเป็นวันจริงและไม่เกินวันนี้)",
+  invoice_invalid: "ข้อมูลใบกำกับภาษีไม่ถูกต้อง (ต้องมีเลขที่เอกสารถ้าเป็นใบกำกับภาษี วันที่ต้องเป็นวันที่มีอยู่จริง)",
   already_imported: "ใบสั่งซื้อนี้นำเข้า ACCOUNTA ไปแล้ว",
   already_paid: "ใบสั่งซื้อนี้บันทึกการชำระล่วงหน้าไว้ใน ACCOUNTA แล้ว ให้เลือกวิธีชำระแบบ ชำระล่วงหน้า",
   pay_match_invalid: "รายการ ACCOUNTA ที่เลือกจับคู่ไม่ได้ (ต้องเป็นรายการของสาขานี้ ชำระแล้วในวันที่ระบุ และยังไม่ผูกกับใบสั่งซื้อใด)",
@@ -378,11 +378,20 @@ export function assignPr(id: number, input: { category?: string | null; payAccou
 }
 
 /** An executive adds a paying (bank) account right where they approve. Company-wide so every branch can use it. */
-export function addPayAccount(input: { name: string; bankName?: string; accountNo?: string; accountType?: string }, viewer: Viewer): number {
+export function addPayAccount(input: { name: string; nickname?: string; bankName?: string; accountNo?: string; accountType?: string }, viewer: Viewer): number {
   if (!isApprover(viewer)) throw new PurchasingError("forbidden");
   const name = (input.name ?? "").trim().slice(0, 80);
   if (!name) throw new PurchasingError("invalid_account");
-  return createCashAccount({ branchId: null, name, type: "bank", bankName: (input.bankName ?? "").trim().slice(0, 80) || null, accountNo: (input.accountNo ?? "").trim().slice(0, 40) || null, accountType: (input.accountType ?? "").trim().slice(0, 40) || null, createdBy: viewer.userId });
+  const id = createCashAccount({ branchId: null, name, type: "bank", bankName: (input.bankName ?? "").trim().slice(0, 80) || null, accountNo: (input.accountNo ?? "").trim().slice(0, 40) || null, accountType: (input.accountType ?? "").trim().slice(0, 40) || null, createdBy: viewer.userId });
+  if ((input.nickname ?? "").trim()) getDb().prepare("UPDATE accounta_cash_accounts SET nickname = ? WHERE id = ?").run(input.nickname!.trim().slice(0, 40), id);
+  return id;
+}
+
+/** ชื่อเล่นบัญชี (owner 2026-12-24): a short name such as KBiz or SCB ออมทรัพย์ shown in every account picker. Empty clears it. */
+export function setPayAccountNickname(accountId: number, nickname: string, viewer: Viewer): void {
+  if (!isApprover(viewer)) throw new PurchasingError("forbidden");
+  const n = (nickname ?? "").trim().slice(0, 40);
+  if (!getDb().prepare("UPDATE accounta_cash_accounts SET nickname = ? WHERE id = ? AND type = 'bank'").run(n || null, accountId).changes) throw new PurchasingError("invalid_account");
 }
 
 /** Validate the payment terms of a request: none, or one of the four; credit needs 1-365 days. */
@@ -731,7 +740,7 @@ export function receiveWithInvoice(prId: number, input: ReceiveInvoiceInput, vie
   if ((db.prepare("SELECT pay_expense_id AS id FROM purchase_orders WHERE id = ?").get(po.id) as { id: number | null }).id) throw new PurchasingError("already_paid");
   const items = listItems(prId);
   const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
-  if (!realDay(input.invoiceDate) || input.invoiceDate > today) throw new PurchasingError("invoice_invalid");
+  if (!realDay(input.invoiceDate)) throw new PurchasingError("invoice_invalid");
   const invoiceNo = (input.invoiceNo ?? "").trim().slice(0, 60);
   if (input.billPending ? false : (input.hasTaxInvoice && !invoiceNo)) throw new PurchasingError("invoice_invalid");
   if (input.paymentStatus === "paid" && (input.paidDate && (!realDay(input.paidDate) || input.paidDate > today))) throw new PurchasingError("invoice_invalid");
@@ -795,9 +804,9 @@ export function receiveWithInvoice(prId: number, input: ReceiveInvoiceInput, vie
 // (a bill of 5 lines may have only 3 COG), and how it is paid. The paying account and date of a PO paid in advance come from the PO — nothing is typed twice.
 export type ImportPayment =
   | { kind: "prepaid" }                                                                                    // the PO was paid in advance: account + date come from the PO
-  | { kind: "cod" | "petty_cash"; accountId: number; paidDate: string; method?: string | null }           // paid when the goods arrived (bank / petty-cash account)
+  | { kind: "cod" | "petty_cash"; accountId: number | null; paidDate: string; method?: string | null }           // paid when the goods arrived (bank / petty-cash account)
   | { kind: "credit"; dueMode: "on_receipt" | "cycle" | "date"; dueDate?: string | null }                 // unpaid: credit days or the supplier's cycle
-  | { kind: "deposit"; amount: number; accountId: number; paidDate: string; method?: string | null; dueMode: "on_receipt" | "cycle" | "date"; dueDate?: string | null }   // part paid, the rest owed
+  | { kind: "deposit"; amount: number; accountId: number | null; paidDate: string; method?: string | null; dueMode: "on_receipt" | "cycle" | "date"; dueDate?: string | null }   // part paid, the rest owed
   | { kind: "staff_advance"; userId: number };                                                             // an employee paid first and will be reimbursed
 export type ImportInput = {
   billDate: string; billPending?: boolean; hasTaxInvoice: boolean; invoiceNo?: string; note?: string; diffReason?: string;
@@ -816,7 +825,7 @@ export function importToAccounta(prId: number, input: ImportInput, viewer: Viewe
   if (((db.prepare("SELECT COUNT(*) n FROM purchase_order_bills WHERE po_id = ? AND expense_id IS NOT ?").get(po.id, payRow.id) as { n: number }).n) > 0) throw new PurchasingError("already_imported");
   if (payRow.id && input.payment.kind !== "prepaid") throw new PurchasingError("already_paid");
   const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
-  if (!realDay(input.billDate) || input.billDate > today) throw new PurchasingError("invoice_invalid");
+  if (!realDay(input.billDate)) throw new PurchasingError("invoice_invalid");
   const invoiceNo = (input.invoiceNo ?? "").trim().slice(0, 60);
   if (!input.billPending && input.hasTaxInvoice && !invoiceNo) throw new PurchasingError("invoice_invalid");
   const pay = input.payment;
@@ -852,9 +861,11 @@ export function importToAccounta(prId: number, input: ImportInput, viewer: Viewe
   // the payment plan → (status, date, account, due) of each part of the bill
   type Part = { status: "paid" | "unpaid"; paidDate: string | null; accountId: number | null; method: string | null; dueMode: "on_receipt" | "cycle" | "date" | null; dueDate: string | null; note: string };
   const dueOf = (m: "on_receipt" | "cycle" | "date" | undefined, d: string | null | undefined) => { const mode = m ?? "on_receipt"; if (mode === "date" && !realDay(d ?? "")) throw new PurchasingError("invoice_invalid"); return { mode, date: mode === "date" ? (d ?? null) : null }; };
-  const paidPart = (accountId: number, paidDate: string, method: string | null | undefined, mustBeCash: boolean): Part => {
-    if (!cashAccountOk(accountId, mustBeCash) || !realPastDay(paidDate)) throw new PurchasingError("invalid_account");
-    return { status: "paid", paidDate, accountId, method: method ?? null, dueMode: null, dueDate: null, note: "" };
+  const paidPart = (accountId: number | null | undefined, paidDate: string, method: string | null | undefined, mustBeCash: boolean): Part => {
+    // cash / card / other channels need no bank account (owner 2026-12-24: pick the way first, the account only for a transfer); petty cash always does
+    if (accountId == null ? mustBeCash : !cashAccountOk(accountId, mustBeCash)) throw new PurchasingError("invalid_account");
+    if (!realPastDay(paidDate)) throw new PurchasingError("invalid_account");
+    return { status: "paid", paidDate, accountId: accountId ?? null, method: method ?? null, dueMode: null, dueDate: null, note: "" };
   };
   let parts: Array<{ part: Part; amount: number | "rest" }>;
   if (pay.kind === "prepaid") {

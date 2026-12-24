@@ -63,21 +63,23 @@ export default function ImportModal({ pr, items, d, canAddAccount, onClose, onDo
   }, [items, price, cat, pr.vatAmount, pr.subtotal, pr.total, pr.category]);
 
   const depositN = num(deposit);
+  // pick HOW it was paid first; only a transfer needs a bank account (owner 2026-12-24)
+  const isTransfer = method.includes("โอน");
   const payOk = kind === "prepaid" ? prepaidOk
-    : kind === "cod" ? !!account && !!paidDate
+    : kind === "cod" ? (!isTransfer || !!account) && !!paidDate
     : kind === "petty_cash" ? !!account && !!paidDate
     : kind === "credit" ? dueMode !== "date" || !!dueDate
-    : kind === "deposit" ? !!account && !!paidDate && depositN > 0 && depositN < calc.total && (dueMode !== "date" || !!dueDate)
+    : kind === "deposit" ? (!isTransfer || !!account) && !!paidDate && depositN > 0 && depositN < calc.total && (dueMode !== "date" || !!dueDate)
     : !!payee;
-  const canSave = !busy && !calc.bad && calc.total > 0 && (!calc.differs || reason.trim().length >= 5) && /^\d{4}-\d{2}-\d{2}$/.test(billDate) && billDate <= today() && (noBill || !hasTax || invoiceNo.trim() !== "") && payOk;
+  const canSave = !busy && !calc.bad && calc.total > 0 && (!calc.differs || reason.trim().length >= 5) && /^\d{4}-\d{2}-\d{2}$/.test(billDate) && (noBill || !hasTax || invoiceNo.trim() !== "") && payOk;
 
   async function save() {
     setBusy(true); setErr(null);
     const payment =
       kind === "prepaid" ? { kind } :
-      kind === "cod" || kind === "petty_cash" ? { kind, account_id: Number(account), paid_date: paidDate, method: kind === "cod" ? method || null : null } :
+      kind === "cod" || kind === "petty_cash" ? { kind, account_id: kind === "petty_cash" || isTransfer ? Number(account) : null, paid_date: paidDate, method: kind === "cod" ? method || null : null } :
       kind === "credit" ? { kind, due_mode: dueMode, due_date: dueMode === "date" ? dueDate : null } :
-      kind === "deposit" ? { kind, amount: depositN, account_id: Number(account), paid_date: paidDate, method: method || null, due_mode: dueMode, due_date: dueMode === "date" ? dueDate : null } :
+      kind === "deposit" ? { kind, amount: depositN, account_id: isTransfer ? Number(account) : null, paid_date: paidDate, method: method || null, due_mode: dueMode, due_date: dueMode === "date" ? dueDate : null } :
       { kind, user_id: Number(payee) };
     const r = await api(apiUrl(URL_), { method: "POST", body: { action: "import_accounta", id: pr.id, imp: {
       bill_date: billDate, bill_pending: noBill, has_tax_invoice: hasTax, invoice_no: invoiceNo, note, diff_reason: reason,
@@ -107,7 +109,7 @@ export default function ImportModal({ pr, items, d, canAddAccount, onClose, onDo
           </div>
           <div className="space-y-4 px-5 py-4">
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block text-xs font-medium text-slate-600">{noBill ? "วันที่รับของ (วันที่ลงรายจ่าย)" : "วันที่ตามบิล / ใบกำกับภาษี"}<input type="date" className="input mt-1 w-full" max={today()} value={billDate} onChange={(e) => setBillDate(e.target.value)} /></label>
+              <label className="block text-xs font-medium text-slate-600">{noBill ? "วันที่รับของ (วันที่ลงรายจ่าย)" : "วันที่ตามบิล / ใบกำกับภาษี"}<input type="date" className="input mt-1 w-full" value={billDate} onChange={(e) => setBillDate(e.target.value)} /></label>
               <div className="block text-xs font-medium text-slate-600">สถานะบิล
                 <div className="mt-1 flex gap-2">
                   <button type="button" onClick={() => setNoBill(false)} className={`min-h-[44px] flex-1 rounded-xl border px-3 text-sm ${!noBill ? "border-emerald-500 bg-emerald-50 font-semibold text-emerald-800" : "border-slate-200 text-slate-600"}`}>ได้รับบิลแล้ว</button>
@@ -163,11 +165,11 @@ export default function ImportModal({ pr, items, d, canAddAccount, onClose, onDo
               {kind === "prepaid" && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">ชำระแล้วเมื่อ {share?.paidDate ?? "-"}{(() => { const a = accounts.find((x) => x.id === share?.payAccountId); return a ? ` จากบัญชี ${[a.bank, a.type].filter(Boolean).join(" · ")} ····${a.last4 ?? "—"} ${a.name}` : ""; })()}</p>}
               {(kind === "cod" || kind === "deposit") && (
                 <div className="space-y-2">
-                  <PayAccountPicker accounts={accounts} value={account} onChange={setAccount} canAdd={canAddAccount} />
                   <div className="flex flex-wrap gap-3">
+                    <label className="block text-xs font-medium text-slate-600">ชำระด้วยวิธี<select className="input mt-1" value={method} onChange={(e) => setMethod(e.target.value)}>{(d.paymentMethods ?? []).map((m) => <option key={m}>{m}</option>)}</select></label>
                     <label className="block text-xs font-medium text-slate-600">วันที่ชำระ<input type="date" className="input mt-1" max={today()} value={paidDate} onChange={(e) => setPaidDate(e.target.value)} /></label>
-                    <label className="block text-xs font-medium text-slate-600">ช่องทาง<select className="input mt-1" value={method} onChange={(e) => setMethod(e.target.value)}>{(d.paymentMethods ?? []).map((m) => <option key={m}>{m}</option>)}</select></label>
                   </div>
+                  {isTransfer && <PayAccountPicker accounts={accounts} value={account} onChange={setAccount} canAdd={canAddAccount} label="โอนจากบัญชี" />}
                 </div>
               )}
               {kind === "petty_cash" && (

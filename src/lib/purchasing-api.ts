@@ -42,7 +42,7 @@ export const PrBody = z.object({
 });
 
 export const Body = z.object({
-  action: z.enum(["save_pr", "send_line", "po_pay", "po_terms", "import_accounta", "submit", "decide", "reopen", "cancel", "issue_po", "receive", "link_bills", "unlink_bill", "set_budget", "set_memo_skip", "receive_check", "bill_received", "pair_bill", "po_send", "assign", "add_account"]),
+  action: z.enum(["save_pr", "send_line", "po_pay", "po_terms", "import_accounta", "submit", "decide", "reopen", "cancel", "issue_po", "receive", "link_bills", "unlink_bill", "set_budget", "set_memo_skip", "receive_check", "bill_received", "pair_bill", "po_send", "assign", "add_account", "set_account_nickname"]),
   pr: PrBody.optional(),
   id: z.number().int().positive().optional(),
   ids: z.array(z.number().int().positive()).max(30).optional(),
@@ -56,9 +56,9 @@ export const Body = z.object({
     lines: z.array(z.object({ line_no: z.number().int().positive(), unit_price: z.number().min(0).max(100_000_000), category: z.string().max(80).nullable().optional() })).max(100),
     payment: z.discriminatedUnion("kind", [
       z.object({ kind: z.literal("prepaid") }),
-      z.object({ kind: z.enum(["cod", "petty_cash"]), account_id: z.number().int().positive(), paid_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), method: z.string().max(60).nullable().optional() }),
+      z.object({ kind: z.enum(["cod", "petty_cash"]), account_id: z.number().int().positive().nullable().optional(), paid_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), method: z.string().max(60).nullable().optional() }),
       z.object({ kind: z.literal("credit"), due_mode: z.enum(["on_receipt", "cycle", "date"]), due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional() }),
-      z.object({ kind: z.literal("deposit"), amount: z.number().positive(), account_id: z.number().int().positive(), paid_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), method: z.string().max(60).nullable().optional(), due_mode: z.enum(["on_receipt", "cycle", "date"]), due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional() }),
+      z.object({ kind: z.literal("deposit"), amount: z.number().positive(), account_id: z.number().int().positive().nullable().optional(), paid_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), method: z.string().max(60).nullable().optional(), due_mode: z.enum(["on_receipt", "cycle", "date"]), due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional() }),
       z.object({ kind: z.literal("staff_advance"), user_id: z.number().int().positive() })
     ])
   }).optional(),
@@ -75,7 +75,7 @@ export const Body = z.object({
   }).optional(),
   then_submit: z.boolean().optional(),
   assign_category: z.string().max(200).optional(), assign_account: z.number().int().positive().nullable().optional(),
-  acct_name: z.string().max(80).optional(), acct_bank: z.string().max(80).optional(), acct_no: z.string().max(40).optional(), acct_type: z.string().max(40).optional(),   // save_pr that is about to be submitted: no "new draft" card
+  acct_name: z.string().max(80).optional(), acct_bank: z.string().max(80).optional(), acct_no: z.string().max(40).optional(), acct_type: z.string().max(40).optional(), acct_nickname: z.string().max(40).optional(), acct_id: z.number().int().positive().optional(),   // save_pr that is about to be submitted: no "new draft" card
   approve: z.boolean().optional(), as_position: z.enum(["top", "exec", "bh", "dh", "sup"]).optional(), memo_skip_reason: z.string().max(500).optional(), note: z.string().max(1000).optional(), pin: z.string().optional(),
   expected_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(), vendor_name: z.string().max(200).optional(),
   expense_ids: z.array(z.number().int().positive()).max(50).optional(), expense_id: z.number().int().positive().optional(), real_expense_id: z.number().int().positive().optional(),
