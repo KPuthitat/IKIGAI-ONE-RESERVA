@@ -16,7 +16,7 @@ export default function AuthorityPage() {
       <div>
         <Link href="/staff/inventa/purchasing/requests" className="text-sm text-slate-500 hover:text-brand">← กลับ งบ / ใบขอซื้อ / ใบสั่งซื้อ</Link>
         <h1 className="text-2xl font-bold text-slate-800 mt-1">อำนาจอนุมัติใบขอซื้อ</h1>
-        <p className="text-sm text-slate-500">กำหนดว่าใบขอซื้อยอดเท่าไรต้องมีผู้บริหารกี่คนอนุมัติ แยกตามบัญชีที่จ่าย — ใบที่ไม่ระบุบัญชีหรือบัญชีที่ไม่ได้ตั้งเอง ใช้ค่าเริ่มต้นทั้งบริษัท (ถ้าไม่ได้ตั้งเลย = ผู้บริหาร 2 คน หรือผู้บริหารสูงสุด 1 คน)</p>
+        <p className="text-sm text-slate-500">ตั้งเกณฑ์สามขั้น: เลือกตำแหน่ง · กำหนดยอดที่แต่ละตำแหน่งอนุมัติได้ว่าคนเดียวหรือร่วมกับใคร · กำหนดผู้ร่วมอนุมัติเมื่อใบเกินโควตา แล้วระบุว่าใครดำรงตำแหน่งไหนในแต่ละสาขา</p>
       </div>
       <AuthorityClient />
     </div>
