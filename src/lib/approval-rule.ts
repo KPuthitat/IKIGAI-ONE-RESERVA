@@ -7,31 +7,19 @@
 //   "top+exec"       ผู้บริหารสูงสุด 1 คน ร่วมกับผู้บริหารคนใดคนหนึ่ง
 //   "exec+exec|top"  ผู้บริหาร 2 คน หรือผู้บริหารสูงสุด 1 คน
 //   "sup+exec"       หัวหน้างาน 1 คน ร่วมกับผู้บริหารคนใดคนหนึ่ง
-// Positions, high → low: top (ผู้บริหารสูงสุด), exec (ผู้บริหาร), bh (หัวหน้าสาขา), dh (หัวหน้าแผนก), sup (หัวหน้างาน).
+// Positions, high → low: top (ผู้บริหารสูงสุด / CEO), exec (ผู้บริหาร / C-level), am (ผู้จัดการเขต), bh (หัวหน้าสาขา), dh (หัวหน้าแผนก), sup (หัวหน้างาน).
 // A top executive is also an executive (may fill an "exec" slot); the lower positions only fill their own slot.
 
-export type Position = "top" | "exec" | "bh" | "dh" | "sup";
-export const POSITIONS: Position[] = ["top", "exec", "bh", "dh", "sup"];
-export const POSITION_TH: Record<Position, string> = { top: "ผู้บริหารสูงสุด", exec: "ผู้บริหาร", bh: "หัวหน้าสาขา", dh: "หัวหน้าแผนก", sup: "หัวหน้างาน" };
+export type Position = "top" | "exec" | "am" | "bh" | "dh" | "sup";
+export const POSITIONS: Position[] = ["top", "exec", "am", "bh", "dh", "sup"];
+export const POSITION_TH: Record<Position, string> = { top: "ผู้บริหารสูงสุด (CEO)", exec: "ผู้บริหาร (C-level)", am: "ผู้จัดการเขต (Area Manager)", bh: "หัวหน้าสาขา (Branch Manager)", dh: "หัวหน้าแผนก (Department Head)", sup: "หัวหน้างาน (Supervisor)" };
 /** The positions an admin hands out per branch (top / exec come from the person's executive flags). */
-export const BRANCH_POSITIONS: Array<"bh" | "dh" | "sup"> = ["bh", "dh", "sup"];
+export const BRANCH_POSITIONS: Array<"am" | "bh" | "dh" | "sup"> = ["am", "bh", "dh", "sup"];
 export type Rule = string;
 export const MAX_ALTERNATIVES = 4;
 export const MAX_SLOTS = 4;
 
-export const PRESETS: Array<{ spec: Rule; label: string }> = [
-  { spec: "top", label: "ผู้บริหารสูงสุด 1 คน" },
-  { spec: "top+exec", label: "ผู้บริหารสูงสุด 1 คน ร่วมกับผู้บริหารคนใดคนหนึ่ง" },
-  { spec: "exec", label: "ผู้บริหาร 1 คน" },
-  { spec: "exec+exec|top", label: "ผู้บริหาร 2 คน หรือผู้บริหารสูงสุด 1 คน" },
-  { spec: "exec+exec", label: "ผู้บริหาร 2 คน" },
-  { spec: "bh+exec", label: "หัวหน้าสาขา 1 คน ร่วมกับผู้บริหารคนใดคนหนึ่ง" },
-  { spec: "dh+exec", label: "หัวหน้าแผนก 1 คน ร่วมกับผู้บริหารคนใดคนหนึ่ง" },
-  { spec: "sup+exec", label: "หัวหน้างาน 1 คน ร่วมกับผู้บริหารคนใดคนหนึ่ง" },
-  { spec: "bh", label: "หัวหน้าสาขา 1 คน" },
-  { spec: "dh", label: "หัวหน้าแผนก 1 คน" },
-  { spec: "sup", label: "หัวหน้างาน 1 คน" }
-];
+
 
 const LEGACY: Record<string, Rule> = { one_exec: "exec", two_execs_or_top: "exec+exec|top", top_only: "top" };
 const LEGACY_BACK: Record<Rule, string> = { exec: "one_exec", "exec+exec|top": "two_execs_or_top", top: "top_only" };
@@ -40,7 +28,7 @@ export const specOf = (rule: string | null | undefined, spec?: string | null): R
 /** The value for the old CHECK-constrained `rule` column (new rules park on the nearest legacy value; `rule_spec` is the truth). */
 export const legacyColumnOf = (spec: Rule): string => LEGACY_BACK[spec] ?? "one_exec";
 
-const ORDER: Record<Position, number> = { top: 0, exec: 1, bh: 2, dh: 3, sup: 4 };
+const ORDER: Record<Position, number> = { top: 0, exec: 1, am: 2, bh: 3, dh: 4, sup: 5 };
 /** Parse and normalise (slots sorted high → low, duplicates dropped). null when it is not a valid rule. */
 export function parseRule(input: string): Position[][] | null {
   const alts: Position[][] = [];
@@ -61,18 +49,21 @@ const altText = (slots: Position[]): string => {
   const parts = [...counts.entries()].map(([p, n]) => `${POSITION_TH[p]} ${n} คน`);
   if (parts.length === 2 && slots.length === 2 && slots.includes("exec") && !slots.every((s) => s === "exec")) {
     const other = slots.find((s) => s !== "exec") as Position;
-    return `${POSITION_TH[other]} 1 คน ร่วมกับผู้บริหารคนใดคนหนึ่ง`;
+    return `${POSITION_TH[other]} 1 คน ร่วมกับ${POSITION_TH.exec} คนใดคนหนึ่ง`;
   }
   return parts.join(" ร่วมกับ ");
 };
 /** The sentence shown to people. */
 export function ruleText(spec: Rule): string {
   const n = normalizeRule(spec);
-  const hit = PRESETS.find((p) => p.spec === n);
-  if (hit) return hit.label;
   const p = n ? parseRule(n) : null;
   return p ? p.map(altText).join(" หรือ ") : "—";
 }
+/** The ready-made rules offered in the picker (the label is the same sentence ruleText gives). */
+const PRESET_SPECS: Rule[] = ["top", "top+exec", "exec", "exec+exec|top", "exec+exec", "am+exec", "bh+exec", "dh+exec", "sup+exec", "am", "bh", "dh", "sup",
+  "sup|bh|am|exec", "bh|am|exec", "am|exec"];   // the last three: this position or anyone above it (the usual DOA ladder)
+export const PRESETS: Array<{ spec: Rule; label: string }> = PRESET_SPECS.map((spec) => ({ spec, label: (parseRule(spec) ?? []).map(altText).join(" หรือ ") }));
+
 /** Positions that appear in the rule (who needs to be asked). */
 export const positionsIn = (spec: Rule): Set<Position> => new Set((parseRule(spec) ?? []).flat());
 
