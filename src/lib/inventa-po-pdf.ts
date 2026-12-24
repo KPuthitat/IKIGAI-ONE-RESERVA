@@ -64,11 +64,14 @@ function baht(n: number): string {
   return "฿" + n.toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+// House colours (the app's violet) so the document reads as part of the same system (owner 2026-12-24: the old layout looked plain).
+const BRAND = "#6B4FD8", BRAND_D = "#4F36B0", TINT = "#F3F0FD", INK = "#1f2937", MUTED = "#6b7280", HAIR = "#e5e7eb", ZEBRA = "#faf9fe";
+
 /** Generate the PO PDF and resolve to a Buffer. */
 export function generatePoPdf(data: PoPdfData): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     try {
-      const doc = new PDFDocument({ size: "A4", margin: 40 });
+      const doc = new PDFDocument({ size: "A4", margin: 40, bufferPages: true });
       const chunks: Buffer[] = [];
       doc.on("data", (c: Buffer) => chunks.push(c));
       doc.on("end", () => resolve(Buffer.concat(chunks)));
@@ -77,163 +80,169 @@ export function generatePoPdf(data: PoPdfData): Promise<Buffer> {
       doc.registerFont("th", FONT_REG);
       doc.registerFont("th-b", FONT_BOLD);
 
+      const pageW = doc.page.width;
       const left = doc.page.margins.left;
-      const right = doc.page.width - doc.page.margins.right;
+      const right = pageW - doc.page.margins.right;
       const contentW = right - left;
-      const bottom = doc.page.height - doc.page.margins.bottom;
+      const top = 40;
+      const bottom = doc.page.height - 64;   // room for the footer
+      const band = () => { doc.save(); doc.rect(0, 0, pageW, 8).fill(BRAND); doc.restore(); };
+      band();
+      doc.on("pageAdded", band);
+      const label = (text: string, x: number, y: number, w: number, align: "left" | "right" | "center" = "left") =>
+        doc.font("th").fontSize(8).fillColor(MUTED).text(text, x, y, { width: w, align, lineBreak: false });
 
-      // ── Header ──────────────────────────────────────────────────
-      doc.font("th-b").fontSize(20).fillColor("#1a1a2e")
-        .text("ใบสั่งซื้อ", left, doc.page.margins.top);
-      doc.font("th").fontSize(10).fillColor("#666666")
-        .text(`เลขที่ ${data.poNo ?? `PO-${data.orderId}`}`, left, doc.y + 2);
-      doc.text(`วันที่ ${thaiDate(data.createdAtIso)}  ·  สถานะ ${data.status}`);
+      // ── Header: the buyer (left) and the document title (right) ──
+      const halfW = contentW / 2 - 10;
+      let ly = top;
+      doc.font("th-b").fontSize(13).fillColor(INK).text(data.buyerName, left, ly, { width: halfW });
+      ly = doc.y + 1;
+      doc.font("th").fontSize(8.5).fillColor(MUTED);
+      if (data.buyerAddress) { doc.text(data.buyerAddress, left, ly, { width: halfW }); ly = doc.y; }
+      if (data.buyerTaxId) { doc.text(`เลขประจำตัวผู้เสียภาษี ${data.buyerTaxId}${data.buyerBranchCode ? ` (สาขา ${data.buyerBranchCode})` : ""}`, left, ly, { width: halfW }); ly = doc.y; }
+      if (data.buyerPhone) { doc.text(`โทร. ${data.buyerPhone}`, left, ly, { width: halfW }); ly = doc.y; }
+      doc.font("th-b").fontSize(26).fillColor(BRAND).text("ใบสั่งซื้อ", left + contentW / 2, top - 4, { width: contentW / 2, align: "right", lineBreak: false });
+      doc.font("th").fontSize(8.5).fillColor(MUTED).text("PURCHASE ORDER", left + contentW / 2, top + 30, { width: contentW / 2, align: "right", characterSpacing: 1.6, lineBreak: false });
+      let y = Math.max(ly, top + 48) + 14;
 
-      // Buyer block (right-aligned)
-      const buyerTop = doc.page.margins.top;
-      doc.font("th-b").fontSize(11).fillColor("#1a1a2e")
-        .text(data.buyerName, left + contentW / 2, buyerTop, { width: contentW / 2, align: "right" });
-      doc.font("th").fontSize(9).fillColor("#555555");
-      if (data.buyerAddress) {
-        doc.text(data.buyerAddress, left + contentW / 2, doc.y + 1, { width: contentW / 2, align: "right" });
-      }
-      if (data.buyerTaxId) {
-        const code = data.buyerBranchCode ? ` (สาขา ${data.buyerBranchCode})` : "";
-        doc.text(`เลขประจำตัวผู้เสียภาษี ${data.buyerTaxId}${code}`, { width: contentW / 2, align: "right" });
-      }
-      if (data.buyerPhone) {
-        doc.text(`โทร. ${data.buyerPhone}`, { width: contentW / 2, align: "right" });
-      }
+      // ── Document facts: number · date · (status | requester) ──
+      const metaH = 44;
+      doc.roundedRect(left, y, contentW, metaH, 10).fill(TINT);
+      const facts: Array<[string, string, boolean]> = [
+        ["เลขที่ใบสั่งซื้อ", data.poNo ?? `PO-${data.orderId}`, true],
+        ["วันที่", thaiDate(data.createdAtIso), false],
+        ...(data.hideCost ? [] : [["สถานะ", data.status, false] as [string, string, boolean]])   // the supplier copy has no internal status
+      ];
+      const fw = data.hideCost ? [contentW * 0.5, contentW * 0.5] : [contentW * 0.3, contentW * 0.4, contentW * 0.3];
+      let fx = left;
+      facts.forEach(([k, v, strong], i) => {
+        label(k, fx + 16, y + 8, fw[i] - 20);
+        doc.font("th-b").fontSize(strong ? 12 : 11).fillColor(strong ? BRAND_D : INK).text(v, fx + 16, y + 21, { width: fw[i] - 20, lineBreak: false, ellipsis: true });
+        fx += fw[i];
+      });
+      y += metaH + 12;
 
-      // Supplier line
-      let y = Math.max(doc.y, buyerTop + 70) + 14;
-      doc.font("th").fontSize(10).fillColor("#666666").text("ผู้จำหน่าย:", left, y, { continued: true });
-      doc.font("th-b").fillColor("#1a1a2e").text(` ${data.supplierName}`);
-      // One-line clarification for the vendor (owner 2026-06-08): who is
-      // ordering, from whom, and where the detail is — so a supplier who
-      // only receives the forwarded link understands the document.
-      doc.font("th").fontSize(9).fillColor("#666666")
-        .text(`ใบสั่งซื้อจาก: ${data.buyerName}  ·  ผู้จำหน่าย: ${data.supplierName}  ·  รายละเอียดรายการตามตารางด้านล่าง`,
-          left, doc.y + 3, { width: contentW });
-      y = doc.y + 10;
+      // ── Supplier ──
+      doc.font("th-b").fontSize(12);
+      const supH = doc.heightOfString(data.supplierName, { width: contentW - 32 });
+      const supBoxH = 26 + supH + 8;
+      doc.roundedRect(left, y, contentW, supBoxH, 10).lineWidth(0.8).strokeColor(HAIR).stroke();
+      label("ผู้จำหน่าย", left + 16, y + 9, 200);
+      doc.font("th-b").fontSize(12).fillColor(INK).text(data.supplierName, left + 16, y + 22, { width: contentW - 32 });
+      y += supBoxH + 16;
 
-      // ── Table ───────────────────────────────────────────────────
-      // Column widths (sum = contentW = 515pt on A4 @ 40pt margins).
-      // Supplier copy (hideCost) drops คงเหลือ/ทุน/รวม and widens the rest.
+      // ── Table ──
+      // Column widths (sum = contentW = 515pt). Supplier copy (hideCost) drops คงเหลือ/ทุน/รวม and widens the rest.
       const cols = data.hideCost ? [
-        { key: "no", label: "#", w: 26, align: "left" as const },
-        { key: "item", label: "รายการ", w: 253, align: "left" as const },
+        { key: "no", label: "ลำดับ", w: 36, align: "center" as const },
+        { key: "item", label: "รายการ", w: 243, align: "left" as const },
         { key: "code", label: "รหัส", w: 110, align: "left" as const },
-        { key: "order", label: "จำนวนสั่ง", w: 56, align: "right" as const },
+        { key: "order", label: "จำนวน", w: 56, align: "right" as const },
         { key: "unit", label: "หน่วย", w: 70, align: "left" as const }
       ] : [
-        { key: "no", label: "#", w: 22, align: "left" as const },
-        { key: "item", label: "รายการ", w: 148, align: "left" as const },
-        { key: "code", label: "รหัส", w: 82, align: "left" as const },
+        { key: "no", label: "ลำดับ", w: 40, align: "center" as const },
+        { key: "item", label: "รายการ", w: 130, align: "left" as const },
+        { key: "code", label: "รหัส", w: 80, align: "left" as const },
         { key: "onhand", label: "คงเหลือ", w: 50, align: "right" as const },
-        { key: "order", label: "สั่ง", w: 42, align: "right" as const },
+        { key: "order", label: "จำนวน", w: 44, align: "right" as const },
         { key: "unit", label: "หน่วย", w: 48, align: "left" as const },
-        { key: "cost", label: "ทุน/หน่วย", w: 60, align: "right" as const },
-        { key: "total", label: "รวม", w: 63, align: "right" as const }
+        { key: "cost", label: "ราคาต่อหน่วย", w: 62, align: "right" as const },
+        { key: "total", label: "รวม", w: 61, align: "right" as const }
       ];
       const colX: number[] = [];
       { let x = left; for (const c of cols) { colX.push(x); x += c.w; } }
-      const cellPad = 3;
+      const cellPad = 6;
 
       function drawHeaderRow(atY: number): number {
-        doc.font("th-b").fontSize(9).fillColor("#1a1a2e");
-        cols.forEach((c, i) => {
-          doc.text(c.label, colX[i] + cellPad, atY + 4, {
-            width: c.w - cellPad * 2, align: c.align
-          });
-        });
-        const hb = atY + 18;
-        doc.moveTo(left, hb).lineTo(right, hb).strokeColor("#888888").lineWidth(0.8).stroke();
-        return hb + 3;
+        doc.roundedRect(left, atY, contentW, 24, 7).fill(BRAND);
+        doc.font("th-b").fontSize(9).fillColor("#ffffff");
+        cols.forEach((c, i) => doc.text(c.label, colX[i] + cellPad, atY + 6, { width: c.w - cellPad * 2, align: c.align, lineBreak: false }));
+        return atY + 24;
       }
-
       y = drawHeaderRow(y);
 
-      doc.font("th").fontSize(9).fillColor("#333333");
       let subtotal = 0;
-      const numFmt = (n: number) =>
-        n.toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const numFmt = (n: number) => n.toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const qtyFmt = (n: number) => n.toLocaleString("th-TH", { maximumFractionDigits: 3 });
       data.lines.forEach((l, idx) => {
         const lineTotal = l.order_qty * l.unit_cost_at_order;
         subtotal += lineTotal;
-        // Value per column key — so the supplier (hideCost) + internal
-        // column sets both render from one source.
         const cellFor = (key: string): string => {
           switch (key) {
             case "no": return String(idx + 1);
             case "item": return l.item_name;
             case "code": return l.item_code ?? "—";
-            case "onhand": return l.qty_on_hand != null ? String(l.qty_on_hand) : "—";
-            case "order": return String(l.order_qty);
+            case "onhand": return l.qty_on_hand != null ? qtyFmt(l.qty_on_hand) : "—";
+            case "order": return qtyFmt(l.order_qty);
             case "unit": return l.unit ?? "—";
             case "cost": return numFmt(l.unit_cost_at_order);
             case "total": return numFmt(lineTotal);
             default: return "";
           }
         };
-        // Row height = tallest cell (item column wraps).
         const itemCol = cols.find((c) => c.key === "item")!;
-        const itemH = doc.heightOfString(l.item_name, { width: itemCol.w - cellPad * 2 });
-        const rowH = Math.max(16, itemH + 6);
-
-        // Page break — repeat the header on the new page.
-        if (y + rowH > bottom - 90) {
-          doc.addPage();
-          y = doc.page.margins.top;
-          y = drawHeaderRow(y);
-          doc.font("th").fontSize(9).fillColor("#333333");
-        }
-
+        doc.font("th").fontSize(9.5);
+        const rowH = Math.max(24, doc.heightOfString(l.item_name, { width: itemCol.w - cellPad * 2 }) + 12);
+        if (y + rowH > bottom) { doc.addPage(); y = drawHeaderRow(top); }
+        if (idx % 2 === 1) doc.rect(left, y, contentW, rowH).fill(ZEBRA);
+        doc.font("th").fontSize(9.5).fillColor(INK);
         cols.forEach((c, i) => {
-          doc.text(cellFor(c.key), colX[i] + cellPad, y + 2, {
+          doc.fillColor(c.key === "no" ? MUTED : INK).text(cellFor(c.key), colX[i] + cellPad, y + 6, {
             width: c.w - cellPad * 2, align: c.align,
             // Keep the รหัส (drug code) on a single line (owner 2026-06-07).
-            // The "/" in codes like IKGPH/A0226 is a break opportunity, so
-            // even with the wider column we explicitly disable wrapping.
             lineBreak: c.key !== "code"
           });
         });
         y += rowH;
-        doc.moveTo(left, y - 2).lineTo(right, y - 2).strokeColor("#eeeeee").lineWidth(0.5).stroke();
+        doc.moveTo(left, y).lineTo(right, y).lineWidth(0.5).strokeColor(HAIR).stroke();
       });
+      y += 10;
 
-      // Subtotal row — internal copy only (hidden on the supplier PDF).
+      // Total — internal copy only (hidden on the supplier PDF).
       if (!data.hideCost) {
-        const totalW = cols[cols.length - 1].w;
-        y += 4;
-        doc.moveTo(left, y).lineTo(right, y).strokeColor("#888888").lineWidth(0.8).stroke();
-        y += 6;
-        doc.font("th-b").fontSize(11).fillColor("#1a1a2e");
-        doc.text("รวมเป็นเงิน (ทุน)", left, y, { width: contentW - totalW - 10, align: "right" });
-        doc.text(baht(subtotal), right - totalW, y, { width: totalW, align: "right" });
-        y = doc.y + 10;
-      } else {
-        y += 6;
-      }
+        if (y + 40 > bottom) { doc.addPage(); y = top; }
+        const bw = 230;
+        doc.roundedRect(right - bw, y, bw, 34, 10).fill(TINT);
+        doc.font("th").fontSize(9.5).fillColor(MUTED).text("รวมเป็นเงิน (ราคาทุน)", right - bw + 14, y + 10, { width: 110, lineBreak: false });
+        doc.font("th-b").fontSize(14).fillColor(BRAND_D).text(baht(subtotal), right - 120, y + 8, { width: 106, align: "right", lineBreak: false });
+        y += 34 + 14;
+      } else y += 4;
 
       // Note
       if (data.note) {
-        doc.font("th").fontSize(9).fillColor("#555555")
-          .text(`หมายเหตุ: ${data.note}`, left, y, { width: contentW });
-        y = doc.y + 6;
+        doc.font("th").fontSize(9.5);
+        const nh = doc.heightOfString(data.note, { width: contentW - 30 });
+        if (y + nh + 30 > bottom) { doc.addPage(); y = top; }
+        doc.roundedRect(left, y, 3, nh + 22, 1.5).fill(BRAND);
+        label("หมายเหตุ", left + 14, y + 2, 200);
+        doc.font("th").fontSize(9.5).fillColor(INK).text(data.note, left + 14, y + 15, { width: contentW - 30 });
+        y += nh + 22 + 16;
       }
 
-      // ── Signatures ──────────────────────────────────────────────
-      const sigY = Math.max(y + 30, bottom - 60);
-      const halfW = (contentW - 40) / 2;
-      doc.strokeColor("#888888").lineWidth(0.8);
-      doc.moveTo(left + 20, sigY).lineTo(left + 20 + halfW, sigY).stroke();
-      doc.moveTo(right - halfW - 20, sigY).lineTo(right - 20, sigY).stroke();
-      doc.font("th").fontSize(9).fillColor("#555555");
-      doc.text(`ผู้ขอสั่งซื้อ${data.requesterName ? " — " + data.requesterName : ""}`,
-        left + 20, sigY + 4, { width: halfW, align: "center" });
-      doc.text(`ผู้อนุมัติ${data.approverName ? " — " + data.approverName : ""}`,
-        right - halfW - 20, sigY + 4, { width: halfW, align: "center" });
+      // ── Signatures (right after the content, not pinned to the page bottom) ──
+      if (y + 96 > bottom) { doc.addPage(); y = top; }
+      const sigW = (contentW - 60) / 2;
+      const sigTop = y + 40;
+      const sig = (x: number, role: string, name: string | null) => {
+        doc.moveTo(x, sigTop).lineTo(x + sigW, sigTop).lineWidth(0.8).strokeColor("#9ca3af").stroke();
+        doc.font("th-b").fontSize(9.5).fillColor(INK).text(name ?? " ", x, sigTop + 6, { width: sigW, align: "center", lineBreak: false, ellipsis: true });
+        doc.font("th").fontSize(8.5).fillColor(MUTED).text(role, x, sigTop + 20, { width: sigW, align: "center", lineBreak: false });
+        doc.text("วันที่ ........ / ........ / ........", x, sigTop + 33, { width: sigW, align: "center", lineBreak: false });
+      };
+      sig(left, "ผู้ขอสั่งซื้อ", data.requesterName);
+      sig(right - sigW, "ผู้อนุมัติ", data.approverName);
+
+      // ── Footer + page numbers on every page ──
+      const range = doc.bufferedPageRange();
+      for (let i = 0; i < range.count; i++) {
+        doc.switchToPage(range.start + i);
+        doc.page.margins.bottom = 0;   // writing below the bottom margin would otherwise open a new page
+        const fy = doc.page.height - 36;
+        doc.moveTo(left, fy - 8).lineTo(right, fy - 8).lineWidth(0.5).strokeColor(HAIR).stroke();
+        doc.font("th").fontSize(8).fillColor(MUTED)
+          .text(`${data.poNo ?? `PO-${data.orderId}`} · ${data.buyerName}`, left, fy, { width: contentW * 0.7, lineBreak: false, ellipsis: true })
+          .text(`หน้า ${i + 1} / ${range.count}`, left + contentW * 0.7, fy, { width: contentW * 0.3, align: "right", lineBreak: false });
+      }
 
       doc.end();
     } catch (e) {
