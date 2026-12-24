@@ -177,7 +177,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("3,000 → branch manager and above only; 8,000 → area manager and above", D.compileRule(pol, 3000) === "bh|am|exec|top" && D.compileRule(pol, 8000) === "am|exec|top");
   ok("30,000 → a C-level together with the CEO (never the CEO or a C-level alone)", D.compileRule(pol, 30000) === "top+exec");
   ok("over the main quota a C-level joins every alternative; over the reserve the CEO joins", D.compileRule(pol, 800, "main") === "exec+sup|exec+dh|exec+bh|exec+am|exec+exec|top+exec" && (R.parseRule(D.compileRule(pol, 800, "ceiling") ?? "") ?? []).every((a) => a.includes("top")));
-  ok("a policy with nobody unlimited is refused; so is a co-signer that is switched off; so is no position at all", D.policyProblem({ ...pol, bands: { ...pol.bands, exec: [{ upTo: 20000, with: [] }], top: [{ upTo: 20000, with: [] }] } }) != null && D.policyProblem({ ...pol, on: { ...pol.on, exec: false } }) != null && D.policyProblem({ on: {}, bands: {}, overMain: {}, overCeiling: {} }) != null);
+  ok("a policy with nobody unlimited is refused; so is a co-signer that is switched off; so is no position at all", D.policyProblem({ ...pol, bands: { ...pol.bands, exec: [{ upTo: 20000, with: [] }], top: [{ upTo: 20000, with: [] }] } }) != null && D.policyProblem({ ...pol, on: { ...pol.on, exec: false } }) != null && D.policyProblem({ on: {}, bands: {}, overMain: {}, overCeiling: {}, selfApprove: {} }) != null);
   ok("without a saved policy the old tiers still rule", A.doaPolicy() === null);
   AD.setDoaPolicy(pol, owner);
   ok("saved: ruleFor follows the policy, the per-position limits stop applying, and ruleForPr maps the quota levels", A.doaPolicy() != null && A.ruleFor(null, 3000, brT) === "bh|am|exec|top" && A.positionCovers("sup", 999999) && A.ruleForPr({ payAccountId: null, total: 30000, overBudget: false, branchId: brT }).rule === "top+exec" && A.ruleForPr({ payAccountId: null, total: 800, overBudget: true, overCeiling: false, branchId: brT }).source === "reserve" && A.ruleForPr({ payAccountId: null, total: 800, overBudget: true, overCeiling: true, branchId: brT }).source === "over_quota");
@@ -187,6 +187,14 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   const pol2 = { ...pol, bands: { ...pol.bands, sup: [{ upTo: 500, with: [] }] } };
   ok("changing a saved policy needs the PIN: none or wrong is refused (policy unchanged), the right PIN saves", (() => { let n = 0; try { AD.setDoaPolicy(pol2, owner); } catch { n++; } try { AD.setDoaPolicy(pol2, owner, "9999"); } catch { n++; } const same = A.ruleFor(null, 800, brT) === "sup|dh|bh|am|exec|top"; AD.setDoaPolicy(pol2, owner, "1234"); return n === 2 && same && A.ruleFor(null, 800, brT) === "dh|bh|am|exec|top"; })());
 
+  // ── which requesters may approve their own PR alone is a setting of the policy (owner 2026-12-24)
+  const selfPr = () => { const vE = P.viewerOf({ id: e1, role: "admin", adminBranchIds: [br] }); const id = P.createPr({ memoSkipReason: "ทดสอบ ไม่ทำ Memo", branchId: br, category: cat, title: "ผู้ขอ C-level", payAccountId: null, overBudgetReason: "x", items: [{ description: "x", qty: 1, unit_price: 800 }] }, vE); P.submitPr(id, vE); return { id, vE }; };
+  AD.setDoaPolicy({ ...pol, bands: pol.bands, selfApprove: { exec: true, top: true } }, owner, "1234");
+  const sA = selfPr(); P.decidePr(sA.id, true, "", sA.vE);
+  ok("policy lets a C-level requester approve alone", status(sA.id) === "approved");
+  AD.setDoaPolicy({ ...pol, selfApprove: { top: true } }, owner, "1234");
+  const sB = selfPr(); P.decidePr(sB.id, true, "", sB.vE);
+  ok("with C-level unticked, the same requester's own signature is not enough", status(sB.id) === "submitted" && A.approvalState(sB.id).remainingText.includes("คนอื่น"));
   cleanup();
   if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
   console.log("\nall PR authority checks passed");

@@ -12,6 +12,7 @@ export type DoaPolicy = {
   bands: Partial<Record<Position, Band[]>>;
   overMain: Partial<Record<Position, Position[]>>;      // over the main quota: also needed
   overCeiling: Partial<Record<Position, Position[]>>;   // over the reserve quota too: also needed
+  selfApprove: Partial<Record<Position, boolean>>;      // a requester holding this position may approve their OWN PR alone (otherwise someone else must sign too)
 };
 export type Over = "none" | "main" | "ceiling";
 
@@ -23,7 +24,8 @@ export const DEFAULT_POLICY: DoaPolicy = {
     exec: [{ upTo: 20000, with: [] }, { upTo: null, with: ["top"] }], top: [{ upTo: 20000, with: [] }, { upTo: null, with: ["exec"] }]
   },
   overMain: { sup: ["exec"], dh: ["exec"], bh: ["exec"], am: ["exec"], exec: ["exec"], top: ["exec"] },
-  overCeiling: { sup: ["top"], dh: ["top"], bh: ["top"], am: ["top"], exec: ["top"], top: ["exec"] }
+  overCeiling: { sup: ["top"], dh: ["top"], bh: ["top"], am: ["top"], exec: ["top"], top: ["exec"] },
+  selfApprove: { exec: true, top: true }
 };
 
 const isPos = (x: unknown): x is Position => typeof x === "string" && (DOA_POSITIONS as string[]).includes(x);
@@ -33,7 +35,8 @@ const sortBands = (b: Band[]): Band[] => [...b].sort((a, c) => (a.upTo ?? Infini
 /** Clean up anything stored or posted: unknown positions dropped, numbers checked, bands sorted. Never throws. */
 export function sanitizePolicy(raw: unknown): DoaPolicy {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, Record<string, unknown>>;
-  const out: DoaPolicy = { on: {}, bands: {}, overMain: {}, overCeiling: {} };
+  const out: DoaPolicy = { on: {}, bands: {}, overMain: {}, overCeiling: {}, selfApprove: {} };
+  const selfRaw = (r.selfApprove ?? DEFAULT_POLICY.selfApprove) as Record<string, unknown>;
   for (const p of DOA_POSITIONS) {
     out.on[p] = r.on?.[p] === true;
     const bands = Array.isArray(r.bands?.[p]) ? (r.bands[p] as unknown[]) : [];
@@ -44,6 +47,7 @@ export function sanitizePolicy(raw: unknown): DoaPolicy {
     }));
     out.overMain[p] = posList(r.overMain?.[p]);
     out.overCeiling[p] = posList(r.overCeiling?.[p]);
+    out.selfApprove[p] = selfRaw?.[p] === true;
   }
   return out;
 }

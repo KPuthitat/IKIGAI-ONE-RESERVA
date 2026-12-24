@@ -114,6 +114,7 @@ function PolicySection({ saved, initial, onSave, onVerify }: { saved: DoaPolicy 
                 </div>
               ))}
               <button type="button" className="btn-secondary min-h-[40px] px-3 text-xs" onClick={() => setBands(p, (x) => [...x, { upTo: null, with: [] }])}>เพิ่มช่วงวงเงิน</button>
+              <label className="flex cursor-pointer items-start gap-2 text-xs text-slate-600"><input type="checkbox" className="mt-0.5 h-4 w-4" checked={pol.selfApprove?.[p] === true} onChange={(e) => setPol({ ...pol, selfApprove: { ...pol.selfApprove, [p]: e.target.checked } })} /><span>ถ้าผู้ขออยู่ตำแหน่งนี้ อนุมัติใบของตัวเองคนเดียวได้ (ถ้าไม่ติ๊ก ต้องมีผู้อนุมัติคนอื่นที่ไม่ใช่ผู้ขอร่วมด้วย)</span></label>
             </div>
           ))}
           {active.length === 0 && <p className="text-sm text-slate-500">เลือกตำแหน่งในขั้นที่ 1 ก่อน</p>}
