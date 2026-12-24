@@ -2,6 +2,7 @@
 
 import { visibleCategories, categoryLabel } from "@/lib/category-scope";
 import ItemCodeAdd from "@/app/components/ItemCodeAdd";
+import NewItemModal from "./NewItemModal";
 import VendorPicker from "./VendorPicker";
 import ItemNameInput from "./ItemNameInput";
 import ModalPortal from "@/app/components/ModalPortal";
@@ -68,6 +69,7 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
   const [category, setCategory] = useState(visibleCategories(data.categories, data.catScope, activeAllowed ?? defaultBranch ?? allowed[0]?.id)[0]?.name ?? data.categories[0]?.name ?? "");
   const [title, setTitle] = useState(""); const [reason, setReason] = useState(""); const [needed, setNeeded] = useState("");
   const [vendorId, setVendorId] = useState<string>(""); const [vendorName, setVendorName] = useState("");
+  const [newItemRow, setNewItemRow] = useState<number | null>(null);   // the line being entered as a brand-new stock item
   const [vatText, setVatText] = useState("");
   const [over, setOver] = useState("");
   const [payAccount, setPayAccount] = useState<string>("");
@@ -193,6 +195,9 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
                           return rs.map((x, k) => (k === i ? { ...x, description: it.name, unit: it.unit, price: it.price ? String(it.price) : x.price, itemId: it.id, category: it.category ?? x.category } : x)); })} />
                       <button type="button" className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-lg text-rose-400 hover:bg-rose-50 hover:text-rose-600" onClick={() => setRows((rs) => (rs.length > 1 ? rs.filter((_, k) => k !== i) : rs))} aria-label="ลบรายการ">×</button>
                     </div>
+                    {!r.itemId && r.description.trim() && (data.activeBranchId == null || branchId === data.activeBranchId) && (
+                      <button type="button" className="text-xs font-semibold text-brand underline-offset-2 hover:underline" onClick={() => setNewItemRow(i)}>ไม่พบในคลัง? บันทึกเป็นรายการใหม่เข้าคลัง</button>
+                    )}
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                       <label className="block text-[11px] text-slate-500">จำนวน<input className="input mt-0.5 w-full text-right" inputMode="decimal" value={r.qty} onChange={(e) => set(i, { qty: e.target.value })} /></label>
                       <label className="block text-[11px] text-slate-500">หน่วย<input className="input mt-0.5 w-full" value={r.unit} onChange={(e) => set(i, { unit: e.target.value })} /></label>
@@ -240,6 +245,13 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
           </div>
         )}
       </div>
+      {newItemRow != null && rows[newItemRow] && (
+        <ModalPortal><div onClick={(e) => e.stopPropagation()}><NewItemModal initialName={rows[newItemRow].description} initialUnit={rows[newItemRow].unit} initialPrice={rows[newItemRow].price} category={rows[newItemRow].category ?? null}
+          vendors={data.vendors[branchId] ?? []} initialVendorId={vendorId} onClose={() => setNewItemRow(null)}
+          onUse={(it) => { const i = newItemRow; setNewItemRow(null); setRows((rs) => { const dup = rs.findIndex((x, k) => k !== i && x.itemId === it.id); if (dup >= 0) return rs.map((x, k) => (k === dup ? { ...x, qty: String(n(x.qty) + 1) } : x)).filter((_, k) => k !== i);
+            return rs.map((x, k) => (k === i ? { ...x, description: it.name, unit: it.unit || x.unit, price: it.price ? String(it.price) : x.price, itemId: it.id } : x)); }); }}
+          onCreated={(it) => { const i = newItemRow; setNewItemRow(null); setRows((rs) => rs.map((x, k) => (k === i ? { ...x, description: it.name, unit: it.unit || x.unit, price: it.price ? String(it.price) : x.price, itemId: it.id } : x))); }} /></div></ModalPortal>
+      )}
     </div></ModalPortal>
   );
 }
