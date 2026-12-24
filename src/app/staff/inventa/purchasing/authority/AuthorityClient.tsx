@@ -155,20 +155,20 @@ function PolicySection({ saved, initial, onSave }: { saved: DoaPolicy | null; in
   );
 }
 
-/** A row of position chips (repeats allowed: two C-levels) with an add-select. */
+/** "Alone" or "together with …" as dropdowns: the first picks alone / one position, and once one is chosen another dropdown lets a further position be added (up to three). */
 function Chips({ label, empty, value, options, onChange }: { label: string; empty: string; value: Position[]; options: Position[]; onChange: (v: Position[]) => void }) {
+  const slots = Math.min(value.length + 1, 3);
   return (
     <div className="space-y-1">
       <div className="text-xs text-slate-500">{label}</div>
-      <div className="flex flex-wrap items-center gap-1.5">
-        {value.length === 0 && <span className="rounded-full bg-white px-2.5 py-1 text-xs text-slate-500 shadow-sm">{empty}</span>}
-        {value.map((w, i) => <span key={i} className="flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-xs shadow-sm">{POSITION_TH[w]}<button type="button" aria-label="เอาออก" className="text-rose-500" onClick={() => onChange(value.filter((_, j) => j !== i))}>×</button></span>)}
-        {value.length < 3 && (
-          <select className="input !w-auto min-h-[36px] !py-0 text-xs" value="" aria-label={`เพิ่มผู้ร่วมอนุมัติ ${label}`} onChange={(e) => { if (e.target.value) onChange([...value, e.target.value as Position]); }}>
-            <option value="">เพิ่มตำแหน่ง…</option>
-            {options.map((o) => <option key={o} value={o}>{POSITION_TH[o]}</option>)}
+      <div className="space-y-1.5">
+        {Array.from({ length: slots }, (_, i) => (
+          <select key={i} className="input min-h-[40px] w-full text-sm" value={value[i] ?? ""} aria-label={`${label} ลำดับที่ ${i + 1}`}
+            onChange={(e) => { const v = e.target.value as Position | ""; onChange(v === "" ? value.slice(0, i) : [...value.slice(0, i), v, ...value.slice(i + 1)]); }}>
+            <option value="">{i === 0 ? empty : "ไม่มีเพิ่ม"}</option>
+            {options.map((o) => <option key={o} value={o}>{i === 0 ? "ร่วมกับ" : "และ"} {POSITION_TH[o]}</option>)}
           </select>
-        )}
+        ))}
       </div>
     </div>
   );
