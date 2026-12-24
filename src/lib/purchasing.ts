@@ -475,7 +475,7 @@ export function quotaImpact(pr: PrRow): QuotaImpact | null {
     const md = ledgerDashboard(pr.branchId, "month", today);
     const q = materialQuotaFor(pr.branchId, today, md.salesRevenue, md.forecast);
     if (!q) return null;
-    return { monthBudget: q.monthBudget, spent: q.spentThisMonth, remaining: q.remainingBudget, over: q.remainingBudget < 0, mainPct: q.budgetPct, ceilingPct: Math.round((q.budgetPct + q.reservePct) * 100) / 100 };
+    return { monthBudget: q.monthBudget, spent: q.spentThisMonth, remaining: q.remainingBudget, over: q.remainingBudget < 0, mainPct: q.goalPct ?? q.budgetPct, ceilingPct: Math.round((q.budgetPct + q.reservePct) * 100) / 100 };
   } catch { return null; }
 }
 
