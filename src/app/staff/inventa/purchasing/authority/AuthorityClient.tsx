@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { apiUrl } from "@/lib/url";
-import { BRANCH_POSITIONS, POSITION_TH, ruleText, type Position } from "@/lib/approval-rule";
+import { BRANCH_POSITIONS, POSITION_TH, parseRule, type Position } from "@/lib/approval-rule";
 import { DOA_POSITIONS, breakpoints, compileRule, policyProblem, sanitizePolicy, type Band, type DoaPolicy } from "@/lib/doa-policy";
 
 type Rule = string;
@@ -134,16 +134,21 @@ function PolicySection({ saved, initial, onSave }: { saved: DoaPolicy | null; in
       <div className="space-y-2">
         <h3 className="font-semibold text-slate-800">สรุปผลตามยอดเงิน</h3>
         {problem ? <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{problem}</p> : (
-          <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
-            {rows.map((r) => (
-              <li key={r.label} className="space-y-1 px-3 py-2 text-xs sm:text-sm">
-                <div className="font-semibold text-slate-700">{r.label}</div>
-                <div><span className="text-slate-400">ปกติ </span>{ruleText(compileRule(clean, r.total, "none") ?? "")}</div>
-                <div><span className="text-amber-700">เกินโควตาหลัก </span>{ruleText(compileRule(clean, r.total, "main") ?? "")}</div>
-                <div><span className="text-rose-700">เกินโควตาสำรอง </span>{ruleText(compileRule(clean, r.total, "ceiling") ?? "")}</div>
-              </li>
-            ))}
-          </ul>
+          <div className="overflow-hidden rounded-xl border border-slate-200 text-sm">
+            <div className="hidden grid-cols-[9rem_1fr_1fr_1fr] gap-3 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-500 lg:grid">
+              <div>ช่วงยอดเงิน</div><div>ปกติ</div><div className="text-amber-700">เกินโควตาหลัก</div><div className="text-rose-700">เกินโควตาสำรอง</div>
+            </div>
+            <ul className="divide-y divide-slate-100">
+              {rows.map((r) => (
+                <li key={r.label} className="grid gap-x-3 gap-y-2 px-3 py-2.5 lg:grid-cols-[9rem_1fr_1fr_1fr]">
+                  <div className="font-semibold text-slate-800">{r.label}</div>
+                  <RuleCell tag="ปกติ" tagClass="text-slate-400" rule={compileRule(clean, r.total, "none")} />
+                  <RuleCell tag="เกินโควตาหลัก" tagClass="text-amber-700" rule={compileRule(clean, r.total, "main")} />
+                  <RuleCell tag="เกินโควตาสำรอง" tagClass="text-rose-700" rule={compileRule(clean, r.total, "ceiling")} />
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
       </div>
 
@@ -152,6 +157,26 @@ function PolicySection({ saved, initial, onSave }: { saved: DoaPolicy | null; in
         {dirty && saved && <button type="button" className="btn-secondary min-h-[44px] px-4 text-sm" onClick={() => setPol(initial)}>ยกเลิกที่แก้</button>}
       </div>
     </section>
+  );
+}
+
+const SHORT: Record<Position, string> = { top: "ผู้บริหารสูงสุด", exec: "ผู้บริหาร", am: "ผู้จัดการเขต", bh: "หัวหน้าสาขา", dh: "หัวหน้าแผนก", sup: "หัวหน้างาน" };
+/** A rule in short: the people who may sign alone on one line, then each combination on its own line. */
+function RuleCell({ tag, tagClass, rule }: { tag: string; tagClass: string; rule: string | null }) {
+  const alts = rule ? parseRule(rule) ?? [] : [];
+  const solo = alts.filter((a) => a.length === 1).map((a) => SHORT[a[0]]);
+  const combos = alts.filter((a) => a.length > 1).map((a) => {
+    const c = new Map<Position, number>();
+    a.forEach((x) => c.set(x, (c.get(x) ?? 0) + 1));
+    return [...c.entries()].map(([x, k]) => (k > 1 ? `${SHORT[x]} ${k} คน` : SHORT[x])).join(" + ");
+  });
+  return (
+    <div className="space-y-0.5">
+      <div className={`text-[11px] font-semibold lg:hidden ${tagClass}`}>{tag}</div>
+      {solo.length > 0 && <div><span className="text-slate-400">คนเดียว: </span>{solo.join(" · ")}</div>}
+      {combos.map((c) => <div key={c}>{c}</div>)}
+      {!alts.length && <div className="text-slate-400">—</div>}
+    </div>
   );
 }
 
