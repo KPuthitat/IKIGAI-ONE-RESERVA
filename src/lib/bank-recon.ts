@@ -161,11 +161,11 @@ export function parseStatement(buf: Buffer, fileName: string, mapping?: Columns)
 }
 
 // ── importing ───────────────────────────────────────────────────────────────────────────────
-export type BankAccount = { id: number; name: string; bankName: string | null; accountLast4: string | null; purpose: string | null; branchId: number | null; accountType?: string | null };
+export type BankAccount = { id: number; name: string; bankName: string | null; accountLast4: string | null; purpose: string | null; branchId: number | null; accountType?: string | null; nickname?: string | null };
 export function listBankAccounts(): BankAccount[] {
-  return (getDb().prepare("SELECT id, name, bank_name, account_no, purpose, branch_id, account_type FROM accounta_cash_accounts WHERE type = 'bank' AND active = 1 ORDER BY sort_order, name").all() as
-    Array<{ id: number; name: string; bank_name: string | null; account_no: string | null; purpose: string | null; branch_id: number | null; account_type: string | null }>)
-    .map((r) => ({ id: r.id, name: r.name, bankName: r.bank_name, accountLast4: r.account_no ? r.account_no.replace(/\D/g, "").slice(-4) || null : null, purpose: r.purpose, branchId: r.branch_id, accountType: r.account_type }));
+  return (getDb().prepare("SELECT id, name, bank_name, account_no, purpose, branch_id, account_type, nickname FROM accounta_cash_accounts WHERE type = 'bank' AND active = 1 ORDER BY sort_order, name").all() as
+    Array<{ id: number; name: string; bank_name: string | null; account_no: string | null; purpose: string | null; branch_id: number | null; account_type: string | null; nickname: string | null }>)
+    .map((r) => ({ nickname: r.nickname?.trim() || null, id: r.id, name: r.name, bankName: r.bank_name, accountLast4: r.account_no ? r.account_no.replace(/\D/g, "").slice(-4) || null : null, purpose: r.purpose, branchId: r.branch_id, accountType: r.account_type }));
 }
 const PURPOSES = new Set(["savings", "working", "payroll_tax", "procurement", "other"]);
 export function setPurpose(accountId: number, purpose: string | null): void {

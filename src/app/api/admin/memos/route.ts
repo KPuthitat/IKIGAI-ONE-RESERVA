@@ -35,7 +35,7 @@ export async function GET(req: Request) {
     ok: true, me: { userId: g.user.id, hasSignature: !!getSignature(g.user.id), isCLevel: g.viewer.isCLevel, role: g.user.role },
     memos: listMemos(g.viewer), awaiting: awaitingMySignature(g.user.id), branches, vendors,
     categories: listCategories().map((c) => ({ name: c.name, kind: c.name === CAPEX_CATEGORY_NAME ? "capex" : "opex" })), catScope: categoryScope(), signers: signerChoices().filter((s) => s.id !== g.user.id), people: ccChoices().filter((s) => s.id !== g.user.id),
-    accounts: listBankAccounts().map((a) => ({ id: a.id, name: a.name, last4: a.accountLast4, purpose: a.purpose })), executiveIds: executiveIds(), topExecIds: topExecIds()
+    accounts: listBankAccounts().map((a) => ({ id: a.id, name: a.name, nickname: a.nickname ?? null, last4: a.accountLast4, purpose: a.purpose })), executiveIds: executiveIds(), topExecIds: topExecIds()
   });
 }
 
