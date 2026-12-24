@@ -7,6 +7,7 @@ import { apiUrl } from "@/lib/url";
 import { useLang } from "@/lib/LangProvider";
 import BarcodeScanner from "@/app/components/BarcodeScanner";
 import { useConfirm } from "@/app/components/useConfirm";
+import SearchSelect from "@/app/components/SearchSelect";
 import {
   PICK_FREQ_META, isLowStock, isLowStockItem, isFractionalItem, formatFracQty,
   expiryBucket, packRelationCaption,
@@ -327,42 +328,18 @@ export default function InventaClient({
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <label className="flex items-center gap-1 w-full sm:w-auto">
             <span className="text-slate-500 w-20 shrink-0 sm:w-auto">{t("inv.flt.cat")}</span>
-            <select className="input !py-1 !pl-2 !pr-9 flex-1 min-w-0 sm:flex-none sm:!w-auto sm:max-w-[220px] text-xs"
-              value={catFilter}
-              onChange={(e) => setCatFilter(e.target.value)}>
-              <option value="">{t("inv.filter.all")}</option>
-              {categoryList.map((c) => (
-                <option key={c.id} value={c.value}>
-                  {c.code ? `${c.code} · ${c.value}` : c.value}
-                </option>
-              ))}
-            </select>
+            <SearchSelect className="flex-1 min-w-0 sm:flex-none sm:w-[220px]" buttonClassName="!py-1 !pl-2 !pr-2 text-xs" value={catFilter} onChange={setCatFilter} allLabel={t("inv.filter.all")}
+              options={categoryList.map((c) => ({ value: c.value, label: c.code ? `${c.code} · ${c.value}` : c.value }))} ariaLabel={t("inv.flt.cat")} />
           </label>
           <label className="flex items-center gap-1 w-full sm:w-auto">
             <span className="text-slate-500 w-20 shrink-0 sm:w-auto">{t("inv.flt.sup")}</span>
-            <select className="input !py-1 !pl-2 !pr-9 flex-1 min-w-0 sm:flex-none sm:!w-auto sm:max-w-[220px] text-xs"
-              value={supFilter}
-              onChange={(e) => setSupFilter(e.target.value)}>
-              <option value="">{t("inv.filter.all")}</option>
-              {suppliers.map((s) => (
-                <option key={s.id} value={String(s.id)}>
-                  {s.code ? `${s.code} · ${s.name}` : s.name}
-                </option>
-              ))}
-            </select>
+            <SearchSelect className="flex-1 min-w-0 sm:flex-none sm:w-[220px]" buttonClassName="!py-1 !pl-2 !pr-2 text-xs" value={supFilter} onChange={setSupFilter} allLabel={t("inv.filter.all")}
+              options={suppliers.map((s) => ({ value: String(s.id), label: s.code ? `${s.code} · ${s.name}` : s.name }))} ariaLabel={t("inv.flt.sup")} />
           </label>
           <label className="flex items-center gap-1 w-full sm:w-auto">
             <span className="text-slate-500 w-20 shrink-0 sm:w-auto">{t("inv.flt.loc")}</span>
-            <select className="input !py-1 !pl-2 !pr-9 flex-1 min-w-0 sm:flex-none sm:!w-auto sm:max-w-[220px] text-xs"
-              value={locFilter}
-              onChange={(e) => setLocFilter(e.target.value)}>
-              <option value="">{t("inv.filter.all")}</option>
-              {storageList.map((s) => (
-                <option key={s.id} value={s.value}>
-                  {s.code ? `${s.code} · ${s.value}` : s.value}
-                </option>
-              ))}
-            </select>
+            <SearchSelect className="flex-1 min-w-0 sm:flex-none sm:w-[220px]" buttonClassName="!py-1 !pl-2 !pr-2 text-xs" value={locFilter} onChange={setLocFilter} allLabel={t("inv.filter.all")}
+              options={storageList.map((s) => ({ value: s.value, label: s.code ? `${s.code} · ${s.value}` : s.value }))} ariaLabel={t("inv.flt.loc")} />
           </label>
           <label className="flex items-center gap-1 w-full sm:w-auto sm:ml-auto">
             <span className="text-slate-500 w-20 shrink-0 sm:w-auto">{t("inv.sort.label")}</span>

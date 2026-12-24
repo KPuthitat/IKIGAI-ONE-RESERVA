@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { apiUrl } from "@/lib/url";
 import { fmtMoney } from "@/lib/format";
 import type { PickedItem } from "./ItemNameInput";
+import SearchSelect from "@/app/components/SearchSelect";
 
 type Similar = { id: number; name: string; unit: string | null; supplierId: number | null; supplierName: string | null; itemCode: string | null; price: number | null; score: number };
 
@@ -59,9 +60,7 @@ export default function NewItemModal({ initialName, initialUnit, initialPrice, c
         <div className="mt-4 space-y-3">
           <label className="field"><span>ชื่อรายการสินค้า <b className="text-rose-600">*</b></span><input className="input w-full" value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" /></label>
           <label className="field"><span>ผู้ขายสินค้า <b className="text-rose-600">*</b></span>
-            <select className="input w-full" value={vendorId} onChange={(e) => setVendorId(e.target.value)}>
-              <option value="">เลือกผู้ขาย</option>{vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-            </select>
+            <SearchSelect value={vendorId} onChange={setVendorId} allLabel="เลือกผู้ขาย" placeholder="พิมพ์ชื่อผู้ขายเพื่อค้นหา" options={vendors.map((v) => ({ value: String(v.id), label: v.name }))} ariaLabel="ผู้ขายสินค้า" />
             {vendors.length === 0 && <span className="text-xs text-rose-600">สาขานี้ยังไม่มีผู้ขายในระบบ เพิ่มผู้จำหน่ายที่หน้า ผู้จำหน่าย / คู่ค้า ก่อน</span>}
           </label>
           <div className="grid grid-cols-2 gap-3">
