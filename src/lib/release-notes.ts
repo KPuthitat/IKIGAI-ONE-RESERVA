@@ -993,6 +993,14 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     items: [
       "ปุ่มโมดูลด้านบน (PERSONA, RESERVA, INVENTA, ACCOUNTA ฯลฯ) ขึ้นเลขวงกลมสีแดงบอกจำนวนงานที่รอดำเนินการทั้งหมดในโมดูลนั้น จะได้รู้ก่อนเปิดเข้าไป"
     ]
+  },
+  {
+    id: "2026-12-24-18", date: "2026-12-24", title: "Supervisor ตั้งเองได้ และชื่อตำแหน่งอนุมัติ", audience: "admin",
+    items: [
+      "Supervisor ตั้งเองได้เหมือนตำแหน่งอื่น ไม่นับจากผังสายบังคับบัญชาอัตโนมัติอีกแล้ว คนที่เคยนับอยู่เดิมถูกคัดลอกเข้ารายชื่อให้ครั้งเดียว จะลบหรือเพิ่มได้เอง",
+      "ชื่อตำแหน่งในหน้าอำนาจอนุมัติใช้ตามนี้ Supervisor, Head of Department (HOD), Branch Manager (BM), Area Manager (AM), C-level, Chief Executive Officer (CEO)",
+      "ตารางสรุปผลตามยอดเงินอ่านง่ายขึ้น แยกเป็นสี่คอลัมน์"
+    ]
   }
 ];
 

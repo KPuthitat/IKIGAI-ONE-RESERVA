@@ -83,7 +83,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
 
   // ── flexible positions (owner 2026-12-09): top+exec, sup+exec, sup…
   const R = await import("../src/lib/approval-rule");
-  ok("rules are data: parse, normalise and describe", R.normalizeRule("top+exec") === "top+exec" && R.normalizeRule("nope") === null && R.ruleText("top+exec") === "ผู้บริหารสูงสุด (CEO) 1 คน ร่วมกับผู้บริหาร (C-level) คนใดคนหนึ่ง" && R.ruleText("sup+exec|bh") === "หัวหน้างาน (Supervisor) 1 คน ร่วมกับผู้บริหาร (C-level) คนใดคนหนึ่ง หรือ หัวหน้าสาขา (Branch Manager) 1 คน");
+  ok("rules are data: parse, normalise and describe", R.normalizeRule("top+exec") === "top+exec" && R.normalizeRule("nope") === null && R.ruleText("top+exec") === "Chief Executive Officer (CEO) 1 คน ร่วมกับC-level คนใดคนหนึ่ง" && R.ruleText("sup+exec|bh") === "Supervisor 1 คน ร่วมกับC-level คนใดคนหนึ่ง หรือ Branch Manager (BM) 1 คน");
   const sup = mk("sup1", "staff"), bh = mk("bh1", "staff"), dh = mk("dh1", "staff"), sup2 = mk("sup2", "staff");
   AD.setPositionHolders(br, "bh", [bh], owner); AD.setPositionHolders(br, "dh", [dh], owner); AD.setPositionHolders(br, "sup", [sup, sup2], owner);
   ok("branch positions are stored per branch; a bad position or user is refused", A.branchPositions(br).bh.join() === String(bh) && A.branchPositions(br).sup.length === 2 && bad(() => AD.setPositionHolders(br, "top", [bh], owner)) === "invalid" && bad(() => AD.setPositionHolders(br, "bh", [99999], owner)) === "invalid");
@@ -92,7 +92,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   const q1 = pr(sc2, 5000);
   ok("top+exec: the top executive alone is not enough; executive alone is not enough", (P.decidePr(q1, true, "", v(top)), status(q1) === "submitted") && (P.decidePr(q1, true, "", v(e1)), status(q1) === "approved"));
   const q2 = pr(sc2, 5000);
-  ok("top+exec: two ordinary executives never satisfy it", (P.decidePr(q2, true, "", v(e1)), P.decidePr(q2, true, "", v(e2)), status(q2) === "submitted" && A.approvalState(q2).remainingText.includes("ผู้บริหารสูงสุด")));
+  ok("top+exec: two ordinary executives never satisfy it", (P.decidePr(q2, true, "", v(e1)), P.decidePr(q2, true, "", v(e2)), status(q2) === "submitted" && A.approvalState(q2).remainingText.includes("Chief Executive Officer")));
   AD.setTiers(sc2, [{ upTo: null, rule: "sup+exec" }], owner);
   const q3 = pr(sc2, 5000);
   ok("sup+exec: a branch supervisor may decide; an unrelated person may not; an executive plus the supervisor approves", code(() => P.decidePr(q3, true, "", P.viewerOf({ id: plain, role: "admin", adminBranchIds: [br] }))) === "forbidden"
@@ -150,11 +150,11 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   AD.setBranchTiers(brT, [], owner);
   ok("clearing returns the branch to the company tiers", A.ruleFor(ownAcct, 500, brT) === "exec" && A.ruleFor(ownAcct, 500, brU) === "bh");
 
-  // ── ผู้จัดการเขต (Area Manager) + the standard ladder (owner 2026-12-24)
+  // ── Area Manager (AM) + the standard ladder (owner 2026-12-24)
   const am = mk("areamgr", "staff");
   AD.setPositionHolders(brT, "am", [am], owner);
   ok("an area manager is held per branch and may fill the am slot", A.branchPositions(brT).am.includes(am) && A.rolesFor(brT)(am).has("am") && !A.rolesFor(brU)(am).has("am"));
-  ok("the ladder rules are valid and read in Thai + English", R.normalizeRule("sup|bh|am|exec") === "sup|bh|am|exec" && R.ruleText("am|exec") === "ผู้จัดการเขต (Area Manager) 1 คน หรือ ผู้บริหาร (C-level) 1 คน");
+  ok("the ladder rules are valid and read in Thai + English", R.normalizeRule("sup|bh|am|exec") === "sup|bh|am|exec" && R.ruleText("am|exec") === "Area Manager (AM) 1 คน หรือ C-level 1 คน");
   AD.setBranchTiers(brT, [{ upTo: 1000, rule: "sup|bh|am|exec" }, { upTo: 2000, rule: "bh|am|exec" }, { upTo: 5000, rule: "am|exec" }, { upTo: 10000, rule: "exec" }, { upTo: 20000, rule: "top+exec" }, { upTo: null, rule: "top+exec" }], owner);
   ok("each step picks its rule by the ceiling", A.ruleFor(null, 900, brT) === "sup|bh|am|exec" && A.ruleFor(null, 4000, brT) === "am|exec" && A.ruleFor(null, 10000, brT) === "exec" && A.ruleFor(null, 15000, brT) === "top+exec" && A.ruleFor(null, 90000, brT) === "top+exec");
   ok("an area manager is eligible on a 4,000 PR but not on a 9,000 one; the CEO rule needs a CEO", A.eligibleApprovers(null, "am|exec", brT, 4000).includes(am) && !A.eligibleApprovers(null, "exec", brT, 9000).includes(am));
