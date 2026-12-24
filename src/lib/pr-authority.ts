@@ -116,7 +116,7 @@ export function departmentsOf(branchId: number | null): string[] {
   return (getDb().prepare("SELECT DISTINCT TRIM(department) AS d FROM org_chart_nodes WHERE branch_id = ? AND department IS NOT NULL AND TRIM(department) != '' ORDER BY d").all(branchId) as Array<{ d: string }>).map((r) => r.d);
 }
 /**
- * The people holding the branch-level positions at one branch (หัวหน้างาน also includes the branch's PERSONA supervisors). With a department, หัวหน้าแผนก /
+ * The people holding the branch-level positions at one branch . With a department, หัวหน้าแผนก /
  * หัวหน้างาน are that department's heads plus the branch-wide holders; with none, every department's heads count.
  */
 export function branchPositions(branchId: number | null, department: string | null = null): BranchPositions {
@@ -128,8 +128,6 @@ export function branchPositions(branchId: number | null, department: string | nu
   const dep = (department ?? "").trim();
   const drows = db.prepare(`SELECT p.position, p.user_id FROM pr_dept_positions p JOIN users u ON u.id = p.user_id WHERE p.branch_id = ? AND u.${ACTIVE} ${dep ? "AND p.department = ?" : ""}`).all(...(dep ? [branchId, dep] : [branchId])) as Array<{ position: "dh" | "sup"; user_id: number }>;
   for (const r of drows) out[r.position].push(r.user_id);
-  const sups = db.prepare(`SELECT t.user_id FROM branch_approval_tiers t JOIN users u ON u.id = t.user_id WHERE t.branch_id = ? AND t.tier_level = 1 AND u.${ACTIVE}`).all(branchId) as Array<{ user_id: number }>;
-  out.sup = [...out.sup, ...sups.map((r) => r.user_id)];
   (Object.keys(out) as Array<keyof BranchPositions>).forEach((k) => { out[k] = [...new Set(out[k])]; });
   return out;
 }

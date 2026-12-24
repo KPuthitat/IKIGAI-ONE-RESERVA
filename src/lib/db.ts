@@ -4371,6 +4371,16 @@ function runMigrations(db: Database.Database): void {
   // หัวหน้าแผนก / หัวหน้าสาขา may only sign up to their limit per PR (executives: unlimited); a PR over its quota follows the over-quota rule.
   if (!columnExists(db, "pr_approvals", "as_position")) db.exec("ALTER TABLE pr_approvals ADD COLUMN as_position TEXT");
   db.exec("CREATE TABLE IF NOT EXISTS pr_authority_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+  // หัวหน้างาน is set by hand like every other position (owner 2026-12-24): the PERSONA chain-of-command supervisors stop counting automatically,
+  // so they are copied ONCE into the explicit list (nobody loses authority at deploy) and can then be removed or changed freely.
+  if (tableExists(db, "branch_approval_tiers") && !db.prepare("SELECT 1 FROM pr_authority_settings WHERE key = 'sup_chain_imported'").get()) {
+    db.transaction(() => {
+      db.exec(`INSERT OR IGNORE INTO pr_approver_positions (branch_id, user_id, position)
+        SELECT DISTINCT t.branch_id, t.user_id, 'sup' FROM branch_approval_tiers t JOIN users u ON u.id = t.user_id
+        WHERE t.tier_level = 1 AND u.status NOT IN ('disabled','resigned','terminated') AND COALESCE(u.is_test_account, 0) = 0`);
+      db.exec("INSERT OR REPLACE INTO pr_authority_settings (key, value) VALUES ('sup_chain_imported', '1')");
+    })();
+  }
   // The kind of business of a branch, for the starting budget plan (owner 2026-12-10).
   // Month close (owner 2026-12-10): at month end the budget boxes are locked as a snapshot (what was budgeted / used / left per category and the profit box).
   db.exec(`CREATE TABLE IF NOT EXISTS budget_month_close (

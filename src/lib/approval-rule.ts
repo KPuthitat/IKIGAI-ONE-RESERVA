@@ -12,7 +12,7 @@
 
 export type Position = "top" | "exec" | "am" | "bh" | "dh" | "sup";
 export const POSITIONS: Position[] = ["top", "exec", "am", "bh", "dh", "sup"];
-export const POSITION_TH: Record<Position, string> = { top: "ผู้บริหารสูงสุด (CEO)", exec: "ผู้บริหาร (C-level)", am: "ผู้จัดการเขต (Area Manager)", bh: "หัวหน้าสาขา (Branch Manager)", dh: "หัวหน้าแผนก (Department Head)", sup: "หัวหน้างาน (Supervisor)" };
+export const POSITION_TH: Record<Position, string> = { top: "Chief Executive Officer (CEO)", exec: "C-level", am: "Area Manager (AM)", bh: "Branch Manager (BM)", dh: "Head of Department (HOD)", sup: "Supervisor" };
 /** The positions an admin hands out per branch (top / exec come from the person's executive flags). */
 export const BRANCH_POSITIONS: Array<"am" | "bh" | "dh" | "sup"> = ["am", "bh", "dh", "sup"];
 export type Rule = string;

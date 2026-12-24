@@ -160,7 +160,7 @@ function PolicySection({ saved, initial, onSave }: { saved: DoaPolicy | null; in
   );
 }
 
-const SHORT: Record<Position, string> = { top: "ผู้บริหารสูงสุด", exec: "ผู้บริหาร", am: "ผู้จัดการเขต", bh: "หัวหน้าสาขา", dh: "หัวหน้าแผนก", sup: "หัวหน้างาน" };
+const SHORT: Record<Position, string> = POSITION_TH;
 /** A rule in short: the people who may sign alone on one line, then each combination on its own line. */
 function RuleCell({ tag, tagClass, rule }: { tag: string; tagClass: string; rule: string | null }) {
   const alts = rule ? parseRule(rule) ?? [] : [];
@@ -205,7 +205,7 @@ function PositionsSection({ branches, staff, onSave, onSaveDept, onSaveExecs, ex
     <section className="card space-y-3" aria-label="ตำแหน่งผู้อนุมัติรายสาขา">
       <div>
         <h2 className="font-bold text-slate-800">ตำแหน่งผู้อนุมัติรายสาขา</h2>
-        <p className="text-xs text-slate-500">กำหนดว่าใครอยู่ชั้นไหนของแต่ละสาขา คือ ผู้จัดการเขต (Area Manager) หัวหน้าสาขา (Branch Manager) หัวหน้าแผนก (Department Head) หัวหน้างาน (Supervisor) เพื่อใช้ในเกณฑ์อนุมัติด้านล่าง (ผู้บริหารสูงสุด (CEO) / ผู้บริหาร (C-level) ตั้งจากป้ายผู้บริหารตามปกติ) ผู้จัดการเขตที่ดูแลหลายสาขา เพิ่มชื่อในแต่ละสาขาที่ดูแล หัวหน้างานที่ตั้งในผังสายบังคับบัญชา (PERSONA) นับเป็นหัวหน้างานให้อัตโนมัติ</p>
+        <p className="text-xs text-slate-500">กำหนดว่าใครอยู่ชั้นไหนของแต่ละสาขา คือ Area Manager (AM), Branch Manager (BM), Head of Department (HOD), Supervisor เพื่อใช้ในเกณฑ์อนุมัติด้านบน (Chief Executive Officer (CEO) และ C-level ตั้งจากป้ายผู้บริหารตามปกติ) Area Manager ที่ดูแลหลายสาขา เพิ่มชื่อในแต่ละสาขาที่ดูแล Supervisor ตั้งเองได้เหมือนตำแหน่งอื่น ไม่นับจากผังสายบังคับบัญชาโดยอัตโนมัติอีกแล้ว</p>
       </div>
       {branches.map((b) => (
         <div key={b.id} className="rounded-xl border border-slate-200 p-3 space-y-2">
@@ -278,8 +278,8 @@ function DeptCard({ branch, dept, staff, onSave }: { branch: BranchRow; dept: De
         {dept.suggested != null && !dh.includes(dept.suggested) && <button type="button" className="rounded-full border border-slate-300 px-2.5 py-0.5 text-[11px] text-slate-600" onClick={() => setDh([...dh, dept.suggested as number])}>ตั้งตามผัง: {nameOf(dept.suggested)}</button>}
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Pick label="หัวหน้าแผนก" ids={dh} set={setDh} orig={dept.dh} pos="dh" />
-        <Pick label="หัวหน้างาน" ids={sup} set={setSup} orig={dept.sup} pos="sup" />
+        <Pick label="Head of Department (HOD)" ids={dh} set={setDh} orig={dept.dh} pos="dh" />
+        <Pick label="Supervisor" ids={sup} set={setSup} orig={dept.sup} pos="sup" />
       </div>
     </div>
   );
