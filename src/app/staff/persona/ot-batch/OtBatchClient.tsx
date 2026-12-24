@@ -94,11 +94,11 @@ export default function OtBatchClient({ people, dates, today, initialRows }: { p
             return (
               <div key={r.key} className="rounded-xl border border-slate-200 p-2 space-y-1.5">
                 <div className="flex items-center gap-1.5">
-                  <select className="input min-w-0 flex-1 !px-2" value={r.userId} onChange={(e) => setRow(r.key, { userId: Number(e.target.value) })} aria-label={`พนักงานคนที่ ${i + 1}`}>
+                  <select className="input min-w-0 flex-1 !pl-2 !pr-9" value={r.userId} onChange={(e) => setRow(r.key, { userId: Number(e.target.value) })} aria-label={`พนักงานคนที่ ${i + 1}`}>
                     <option value={0}>— เลือกพนักงาน —</option>
                     {onShift.filter((x) => !taken.has(x.id)).map((x) => <option key={x.id} value={x.id}>{personLabel(x)}</option>)}
                   </select>
-                  <select className="input !w-[6.5rem] shrink-0 !px-2" value={r.minutes} onChange={(e) => setRow(r.key, { minutes: e.target.value })} aria-label="จำนวนนาทีที่ขอ">
+                  <select className="input !w-[6.5rem] shrink-0 !pl-2 !pr-9" value={r.minutes} onChange={(e) => setRow(r.key, { minutes: e.target.value })} aria-label="จำนวนนาทีที่ขอ">
                     <option value="">นาที</option>
                     {STEPS.map((m) => <option key={m} value={m}>{m} นาที</option>)}
                   </select>
