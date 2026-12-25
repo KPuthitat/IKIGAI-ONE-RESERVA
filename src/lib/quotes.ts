@@ -115,6 +115,7 @@ function evaluate(c: Compare): { ok: boolean; problems: string[] } {
   for (const q of c.quotes) {
     if (!(q.amount > 0)) p.push(`${q.vendorName}: ยังไม่ได้ใส่ยอดเสนอราคา`);
     if (!q.priceReason.trim() || !q.benefitReason.trim()) p.push(`${q.vendorName}: ต้องใส่เหตุผลทั้งด้านราคาและด้านประโยชน์อื่น`);
+    if (!c.files.some((f) => f.quoteId === q.id)) p.push(`${q.vendorName}: ต้องแนบไฟล์ใบเสนอราคา (รูปภาพหรือ PDF)`);   // owner 2026-12-25: attach before sending
   }
   const chosen = c.quotes.find((q) => q.id === c.chosenQuoteId);
   if (!chosen) p.push("ยังไม่ได้เลือกรายที่เสนอให้ซื้อ");
