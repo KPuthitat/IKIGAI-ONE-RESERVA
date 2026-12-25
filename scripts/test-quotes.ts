@@ -3,8 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import bcrypt from "bcryptjs";
 const TMP = path.join(process.cwd(), "data", "test-quotes.db");
-function cleanup() { for (const f of [TMP, `${TMP}-wal`, `${TMP}-shm`]) { try { fs.rmSync(f, { force: true }); } catch { /* ignore */ } } }
-cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DATABASE_PATH = TMP;
+const ROOT = path.join(process.cwd(), "data", "test-quotes-root");
+function cleanup() { for (const f of [TMP, `${TMP}-wal`, `${TMP}-shm`]) { try { fs.rmSync(f, { force: true }); } catch { /* ignore */ } } fs.rmSync(ROOT, { recursive: true, force: true }); }
+cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DATABASE_PATH = TMP; process.env.PURCHASING_DATA_ROOT = ROOT;
 
 (async () => {
   const { getDb } = await import("../src/lib/db");
@@ -46,6 +47,9 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   let c = Q.getCompare("memo", id);
   ok("every quote needs reasons for both sides, and a winner must be chosen", c.ready.problems.some((p) => p.includes("บริษัท B") && p.includes("เหตุผล")) && c.ready.problems.some((p) => p.includes("ยังไม่ได้เลือก")));
   Q.saveQuote("memo", id, { id: qb, vendorName: "บริษัท B", amount: 9800, priceScore: 90, priceReason: "ถูกสุด", benefitScore: 40, benefitReason: "ไม่มีรับประกันในไทย" }, V);
+  ok("every quote needs its quotation file attached before sending (owner 2026-12-25)", Q.getCompare("memo", id).ready.problems.filter((p) => p.includes("แนบไฟล์")).length === 2);
+  for (const qq of [qa, qb]) Q.addFile("memo", id, qq, Buffer.from("%PDF-1.4"), "application/pdf", "q", V);
+  ok("…and attaching them clears that problem", !Q.getCompare("memo", id).ready.problems.some((p) => p.includes("แนบไฟล์")));
   ok("scores stay within 0–100", code(() => Q.saveQuote("memo", id, { vendorName: "C", amount: 1, priceScore: 120, benefitScore: 50 }, V)) !== "");
   ok("choosing needs a reason", code(() => Q.chooseQuote("memo", id, qa, 40, " ", V)) === "invalid");
   Q.chooseQuote("memo", id, qa, 40, "ให้น้ำหนักประโยชน์มากกว่า: รับประกันและบริการหลังขาย", V);
