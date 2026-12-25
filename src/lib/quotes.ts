@@ -1,6 +1,9 @@
 // Quotation comparison (owner 2026-11-27). Anything that is not the only one of its kind needs rival quotes. The person who brings each quote in scores it
 // twice on a 0–100 % scale — price, and every other benefit to the company — with a reason for each; the team and the executives weigh the two against each
 // other (a weight slider) and pick the winner. A "sole source" purchase skips the comparison but must say why.
+import fs from "node:fs";
+import path from "node:path";
+import { randomBytes } from "node:crypto";
 import { getDb, logPersonaAction } from "./db";
 import { combinedScore, clampPct } from "./quotes-score";
 import type { Viewer } from "./purchasing";
@@ -20,9 +23,12 @@ export type Compare = {
   scope: Scope; refId: number; required: boolean; soleSource: boolean; soleReason: string; weightPrice: number;
   chosenQuoteId: number | null; chosenReason: string; chosenByName: string | null; chosenAt: string | null; quotes: Quote[];
   ready: { ok: boolean; problems: string[] };
+  /** Attached files (quotation scans, photos, specs) — quoteId null = a supporting document of the whole request. */
+  files: PurchaseFileMeta[];
   /** The vendor on the request is one we already trade with (owner 2026-12-12): no rival quotes needed. */
   established: { vendorName: string; reason: string } | null;
 };
+export type PurchaseFileMeta = { id: number; quoteId: number | null; label: string; mime: string; createdAt: string; byName: string | null };
 export type ComparePerms = { edit: boolean; choose: boolean };
 
 const SOLE_MIN = 10;
@@ -70,7 +76,7 @@ export function getCompare(scope: Scope, refId: number): Compare {
   const quotes = (db.prepare("SELECT q.*, u.display_name AS by_name FROM purchase_quotes q LEFT JOIN users u ON u.id = q.created_by WHERE q.scope = ? AND q.ref_id = ? ORDER BY q.id").all(scope, refId) as QDb[]).map(toQuote);
   const cmp: Compare = {
     scope, refId, required: quotesRequired(), soleSource: row?.sole_source === 1, soleReason: row?.sole_reason ?? "", weightPrice: row?.weight_price ?? 60,
-    chosenQuoteId: row?.chosen_quote_id ?? null, chosenReason: row?.chosen_reason ?? "", chosenByName: row?.by_name ?? null, chosenAt: row?.chosen_at ?? null, quotes, ready: { ok: true, problems: [] }, established: establishedVendor(scope, refId)
+    chosenQuoteId: row?.chosen_quote_id ?? null, chosenReason: row?.chosen_reason ?? "", chosenByName: row?.by_name ?? null, chosenAt: row?.chosen_at ?? null, quotes, ready: { ok: true, problems: [] }, files: listFiles(scope, refId), established: establishedVendor(scope, refId)
   };
   cmp.ready = evaluate(cmp);
   return cmp;
@@ -167,6 +173,7 @@ export function deleteQuote(scope: Scope, refId: number, quoteId: number, v: Vie
   must(scope, refId, v, "edit");
   const db = getDb();
   db.prepare("DELETE FROM purchase_quotes WHERE id = ? AND scope = ? AND ref_id = ?").run(quoteId, scope, refId);
+  for (const f of db.prepare("SELECT id FROM purchase_files WHERE scope = ? AND ref_id = ? AND quote_id = ?").all(scope, refId, quoteId) as Array<{ id: number }>) removeFile(f.id);   // a deleted quote takes its scans with it
   db.prepare("UPDATE purchase_compare SET chosen_quote_id = NULL, chosen_reason = '', chosen_by = NULL, chosen_at = NULL WHERE scope = ? AND ref_id = ? AND chosen_quote_id = ?").run(scope, refId, quoteId);
 }
 
@@ -206,8 +213,66 @@ export function copyCompare(memoId: number, prId: number): void {
       VALUES ('pr', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(prId, q.vendor_id, q.vendor_name, q.quote_no, q.quote_date, q.valid_until, q.amount, q.note, q.price_score, q.price_reason, q.benefit_score, q.benefit_reason, q.created_by);
     map.set(q.id, Number(r.lastInsertRowid));
   }
+  copyFiles(memoId, prId, map);
   if (cmp) db.prepare("INSERT OR REPLACE INTO purchase_compare (scope, ref_id, sole_source, sole_reason, weight_price, chosen_quote_id, chosen_reason, chosen_by, chosen_at) VALUES ('pr', ?, ?, ?, ?, ?, ?, ?, ?)")
     .run(prId, cmp.sole_source, cmp.sole_reason, cmp.weight_price, cmp.chosen_quote_id != null ? map.get(cmp.chosen_quote_id) ?? null : null, cmp.chosen_reason, cmp.chosen_by, cmp.chosen_at);
+}
+
+// ── attached files (owner 2026-12-25) ──
+const FILE_DIR = path.join(process.env.PURCHASING_DATA_ROOT ?? path.join(process.cwd(), "data", "purchasing"), "files");
+export const FILE_MAX_BYTES = 8 * 1024 * 1024;
+export const FILE_MIME_EXT: Record<string, string> = { "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "application/pdf": ".pdf" };
+const MAX_FILES = 20;
+
+export function listFiles(scope: Scope, refId: number): PurchaseFileMeta[] {
+  return (getDb().prepare("SELECT f.id, f.quote_id AS quoteId, f.label, f.doc_mime AS mime, f.created_at AS createdAt, u.display_name AS byName FROM purchase_files f LEFT JOIN users u ON u.id = f.created_by WHERE f.scope = ? AND f.ref_id = ? ORDER BY f.id").all(scope, refId)) as PurchaseFileMeta[];
+}
+
+/** Attach a file (only while the memo / PR is still editable by this person). quoteId = the quotation it belongs to, null = a supporting document. */
+export function addFile(scope: Scope, refId: number, quoteId: number | null, buf: Buffer, mime: string, label: string, v: Viewer): number {
+  must(scope, refId, v, "edit");
+  const ext = FILE_MIME_EXT[mime];
+  if (!ext || buf.length === 0 || buf.length > FILE_MAX_BYTES) throw new QuoteError("invalid", "รองรับเฉพาะรูป PNG / JPG / WebP หรือไฟล์ PDF ขนาดไม่เกิน 8 MB");
+  const db = getDb();
+  if (quoteId != null && !db.prepare("SELECT 1 FROM purchase_quotes WHERE id = ? AND scope = ? AND ref_id = ?").get(quoteId, scope, refId)) throw new QuoteError("not_found");
+  if ((db.prepare("SELECT COUNT(*) n FROM purchase_files WHERE scope = ? AND ref_id = ?").get(scope, refId) as { n: number }).n >= MAX_FILES) throw new QuoteError("too_many", `แนบไฟล์ได้ไม่เกิน ${MAX_FILES} ไฟล์ต่อรายการ`);
+  fs.mkdirSync(FILE_DIR, { recursive: true });
+  const full = path.join(FILE_DIR, `${scope}-${refId}-${randomBytes(6).toString("hex")}${ext}`);
+  fs.writeFileSync(full, buf);
+  const id = Number(db.prepare("INSERT INTO purchase_files (scope, ref_id, quote_id, doc_path, doc_mime, label, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)").run(scope, refId, quoteId, full, mime, label.trim().slice(0, 80), v.userId).lastInsertRowid);
+  logPersonaAction(v.userId, `quotes.file_add.${scope}`, refId);
+  return id;
+}
+
+export function getFile(id: number): { scope: Scope; refId: number; path: string; mime: string } | null {
+  const r = getDb().prepare("SELECT scope, ref_id AS refId, doc_path AS path, doc_mime AS mime FROM purchase_files WHERE id = ?").get(id) as { scope: Scope; refId: number; path: string; mime: string } | undefined;
+  return r ?? null;
+}
+
+function removeFile(id: number): void {
+  const db = getDb();
+  const r = db.prepare("SELECT doc_path FROM purchase_files WHERE id = ?").get(id) as { doc_path: string } | undefined;
+  db.prepare("DELETE FROM purchase_files WHERE id = ?").run(id);
+  if (r) { try { fs.unlinkSync(r.doc_path); } catch { /* already gone */ } }
+}
+
+export function deleteFile(id: number, v: Viewer): void {
+  const f = getFile(id);
+  if (!f) throw new QuoteError("not_found");
+  must(f.scope, f.refId, v, "edit");
+  removeFile(id);
+  logPersonaAction(v.userId, `quotes.file_delete.${f.scope}`, f.refId);
+}
+
+/** The PR opened from a memo carries the memo's files (copies, so the memo keeps what its signers saw); quote ids are remapped to the PR's copies. */
+function copyFiles(memoId: number, prId: number, quoteMap: Map<number, number>): void {
+  const db = getDb();
+  for (const f of db.prepare("SELECT quote_id, doc_path, doc_mime, label, created_by FROM purchase_files WHERE scope = 'memo' AND ref_id = ? ORDER BY id").all(memoId) as Array<{ quote_id: number | null; doc_path: string; doc_mime: string; label: string; created_by: number | null }>) {
+    const dest = path.join(FILE_DIR, `pr-${prId}-${randomBytes(6).toString("hex")}${path.extname(f.doc_path)}`);
+    try { fs.mkdirSync(FILE_DIR, { recursive: true }); fs.copyFileSync(f.doc_path, dest); } catch { continue; }
+    db.prepare("INSERT INTO purchase_files (scope, ref_id, quote_id, doc_path, doc_mime, label, created_by) VALUES ('pr', ?, ?, ?, ?, ?, ?)")
+      .run(prId, f.quote_id != null ? quoteMap.get(f.quote_id) ?? null : null, dest, f.doc_mime, f.label, f.created_by);
+  }
 }
 
 /** Suppliers of the memo's / PR's branch — suggestions for the vendor field of a quote. */

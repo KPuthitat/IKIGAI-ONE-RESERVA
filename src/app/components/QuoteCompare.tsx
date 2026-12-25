@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiUrl } from "@/lib/url";
 import { combinedScore } from "@/lib/quotes-score";
-import type { Compare, ComparePerms, Quote } from "@/lib/quotes";
+import type { Compare, ComparePerms, PurchaseFileMeta, Quote } from "@/lib/quotes";
 
 // Quotation comparison (owner 2026-11-27): rival quotes, each scored on price and on every other benefit (0–100 % sliders, with a reason),
 // weighed against each other with a weight slider that re-ranks live; the team and the executives pick the winner.
@@ -32,6 +32,27 @@ function Pct({ label, value, onChange, disabled }: { label: string; value: numbe
 }
 function Bar({ label, value }: { label: string; value: number }) {
   return <div className="flex items-center gap-2 text-xs"><span className="w-20 shrink-0 text-slate-500">{label}</span><div className="h-2 flex-1 rounded-full bg-slate-200 overflow-hidden"><div className="h-full nk-gradient" style={{ width: `${value}%` }} /></div><b className="w-10 text-right tabular-nums">{value}%</b></div>;
+}
+
+// Attached files (owner 2026-12-25): open in a new tab; whoever may edit can add / remove. Camera or gallery on a phone, PDF on a computer.
+function Files({ files, canEdit, busy, onAdd, onRemove, addLabel }: { files: PurchaseFileMeta[]; canEdit: boolean; busy: boolean; onAdd: (f: File) => void; onRemove: (id: number) => void; addLabel: string }) {
+  if (!files.length && !canEdit) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {files.map((f, i) => (
+        <span key={f.id} className="inline-flex items-center gap-1 rounded-full bg-slate-100 pl-3 pr-1 min-h-[36px] text-xs">
+          <a href={apiUrl(`/api/admin/quotes/files?id=${f.id}`)} target="_blank" rel="noreferrer" className="text-brand underline">{f.label || `ไฟล์แนบ ${i + 1}`}{f.mime === "application/pdf" ? " (PDF)" : ""}</a>
+          {canEdit && <button type="button" className="min-h-[32px] px-2 text-rose-600" disabled={busy} onClick={() => { if (window.confirm("ลบไฟล์แนบนี้?")) onRemove(f.id); }} aria-label="ลบไฟล์แนบ">ลบ</button>}
+        </span>
+      ))}
+      {canEdit && (
+        <label className={`btn-secondary min-h-[44px] px-4 text-sm inline-flex items-center cursor-pointer ${busy ? "opacity-50 pointer-events-none" : ""}`}>
+          {addLabel}
+          <input type="file" className="hidden" accept="image/*,application/pdf" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) onAdd(f); }} />
+        </label>
+      )}
+    </div>
+  );
 }
 
 export default function QuoteCompare({ scope, refId, onChanged }: { scope: "memo" | "pr"; refId: number; onChanged?: () => void }) {
@@ -65,6 +86,26 @@ export default function QuoteCompare({ scope, refId, onChanged }: { scope: "memo
     onChanged?.(); return true;
   }
 
+  async function upload(file: File, quoteId: number | null, label: string) {
+    setBusy(true); setMsg(null);
+    try {
+      const fd = new FormData(); fd.append("scope", scope); fd.append("id", String(refId)); if (quoteId) fd.append("quote_id", String(quoteId)); fd.append("label", label); fd.append("file", file);
+      const r = await fetch(apiUrl("/api/admin/quotes/files"), { method: "POST", body: fd });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || j.ok === false) { setMsg({ ok: false, text: (j.message as string) ?? "แนบไฟล์ไม่สำเร็จ" }); return; }
+      apply(j); setMsg({ ok: true, text: "แนบไฟล์แล้ว" }); onChanged?.();
+    } catch { setMsg({ ok: false, text: "เชื่อมต่อไม่สำเร็จ" }); } finally { setBusy(false); }
+  }
+  async function removeFile(id: number) {
+    setBusy(true); setMsg(null);
+    try {
+      const r = await fetch(apiUrl(`/api/admin/quotes/files?id=${id}`), { method: "DELETE" });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || j.ok === false) { setMsg({ ok: false, text: (j.message as string) ?? "ลบไฟล์ไม่สำเร็จ" }); return; }
+      apply(j); onChanged?.();
+    } catch { setMsg({ ok: false, text: "เชื่อมต่อไม่สำเร็จ" }); } finally { setBusy(false); }
+  }
+
   const ranked = useMemo(() => {
     if (!cmp) return [];
     const cheapest = Math.min(...cmp.quotes.filter((q) => q.amount > 0).map((q) => q.amount), Infinity);
@@ -91,11 +132,12 @@ export default function QuoteCompare({ scope, refId, onChanged }: { scope: "memo
   }
   if (complete && !expanded) {
     const summary = cmp.soleSource ? `มีเพียงรายเดียวในตลาด — ${cmp.soleReason}` : chosen ? `เลือก ${chosen.vendorName} ฿${baht(chosen.amount)} จากใบเสนอราคา ${cmp.quotes.length} ราย` : `ใบเสนอราคา ${cmp.quotes.length} ราย`;
+    const withFiles = cmp.files.length ? `${summary} · แนบไฟล์ ${cmp.files.length} ไฟล์` : summary;
     return (
       <section className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3" aria-label="เปรียบเทียบใบเสนอราคา">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2"><h3 className="font-bold text-slate-800">เปรียบเทียบใบเสนอราคา</h3><span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">ครบถ้วน</span></div>
-          <p className="mt-0.5 line-clamp-2 break-words text-xs text-slate-600">{summary}</p>
+          <p className="mt-0.5 line-clamp-2 break-words text-xs text-slate-600">{withFiles}</p>
         </div>
         <button type="button" className="btn-secondary min-h-[40px] px-4 text-sm" onClick={() => setOpen(true)}>ดู / แก้ไข</button>
       </section>
@@ -157,6 +199,7 @@ export default function QuoteCompare({ scope, refId, onChanged }: { scope: "memo
                 <Bar label="ประโยชน์อื่น" value={q.benefitScore} />
                 {q.benefitReason && <p className="text-xs text-slate-600 pl-[5.5rem] whitespace-pre-line break-words">{q.benefitReason}</p>}
                 {q.note && <p className="text-xs text-slate-500">หมายเหตุ: {q.note}</p>}
+                <Files files={cmp.files.filter((f) => f.quoteId === q.id)} canEdit={perms.edit} busy={busy} addLabel="แนบไฟล์ใบเสนอราคา" onAdd={(f) => upload(f, q.id, q.vendorName)} onRemove={removeFile} />
                 {(perms.edit || perms.choose) && (
                   <div className="flex flex-wrap gap-2">
                     {perms.choose && q.id !== cmp.chosenQuoteId && <button type="button" className="btn-primary min-h-[44px] px-4 text-sm" disabled={busy} onClick={() => { setChoosing(q.id); setWhy(""); }}>เลือกเจ้านี้</button>}
@@ -210,6 +253,14 @@ export default function QuoteCompare({ scope, refId, onChanged }: { scope: "memo
             </div>
           )}
         </>
+      )}
+
+      {(cmp.files.some((f) => f.quoteId == null) || perms.edit) && (
+        <div className="rounded-lg bg-slate-50 p-2.5 space-y-1.5">
+          <div className="text-sm font-semibold text-slate-800">เอกสารประกอบอื่น</div>
+          <p className="text-xs text-slate-500">เช่น รูปสินค้า สเปก แคตตาล็อก หรือหลักฐานว่ามีรายเดียวในตลาด (รูปภาพหรือ PDF ไม่เกิน 8 MB)</p>
+          <Files files={cmp.files.filter((f) => f.quoteId == null)} canEdit={perms.edit} busy={busy} addLabel="แนบเอกสาร" onAdd={(f) => upload(f, null, "")} onRemove={removeFile} />
+        </div>
       )}
 
       {cmp.required && !cmp.ready.ok && (perms.edit || perms.choose) && (

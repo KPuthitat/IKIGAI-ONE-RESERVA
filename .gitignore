@@ -16,3 +16,4 @@ tsconfig.tsbuildinfo
 # /var/www/maintenance/ instead).
 maintenance-out/
 _commitmsg.txt
+data/purchasing/
