@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { fmtMoney } from "@/lib/format";
 import { apiUrl } from "@/lib/url";
 import { api, KIND_LABEL, STATUS, type Kind, type Overview, type Pr, type Usage, type View } from "./types";
@@ -46,6 +47,7 @@ function Bar({ used, budget }: { used: number; budget: number }) {
 }
 
 export default function PurchasingClient({ openPrId, view = "pr" }: { openPrId: number | null; view?: View }) {
+  const router = useRouter();   // refresh the server-drawn menu badges after every change
   const TABS = TABS_BY_VIEW[view];
   const [year, setYear] = useState(new Date().getFullYear());
   const [data, setData] = useState<Overview | null>(null);
@@ -146,7 +148,7 @@ export default function PurchasingClient({ openPrId, view = "pr" }: { openPrId: 
       {view === "pr" && <SendPrBar ids={[...picked]} endpoint="admin" onDone={async () => { setPicked(new Set()); await load(); }} />}
       {form && <PrFormModal data={data} editId={form.edit} defaultBranch={data.activeBranchId ?? (branchFilter === "all" ? (data.me.adminBranchIds[0] ?? data.branches[0]?.id) : branchFilter)}
         onClose={() => setForm(null)} onSaved={async (id) => { setForm(null); await load(); setDetailId(id); }} />}
-      {detailId != null && <PrDetailModal id={detailId} view={view} me={data.me} memoSkipDefault={data.memoSkipDefault ?? ""} onClose={() => setDetailId(null)} onChanged={load} onEdit={(id) => { setDetailId(null); setForm({ edit: id }); }} />}
+      {detailId != null && <PrDetailModal id={detailId} view={view} me={data.me} memoSkipDefault={data.memoSkipDefault ?? ""} onClose={() => setDetailId(null)} onChanged={async () => { await load(); router.refresh(); }} onEdit={(id) => { setDetailId(null); setForm({ edit: id }); }} />}
       {budgetOpen && <BudgetModal data={data} onClose={() => setBudgetOpen(false)} onSaved={async () => { setBudgetOpen(false); await load(); }} />}
     </div>
   );

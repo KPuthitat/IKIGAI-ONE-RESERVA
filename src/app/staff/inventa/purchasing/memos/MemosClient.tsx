@@ -2,6 +2,7 @@
 
 import { visibleCategories, type CategoryScopeData } from "@/lib/category-scope";
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { apiUrl } from "@/lib/url";
 import type { MemoDetail, MemoRow, MemoStatus } from "@/lib/memos";
 import SignaturePad from "./SignaturePad";
@@ -30,7 +31,7 @@ const STATUS: Record<MemoStatus, { th: string; cls: string }> = {
 };
 const baht = (n: number) => n.toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const when = (s: string | null) => (s ? new Date(s.replace(" ", "T") + "Z").toLocaleString("th-TH", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" }) : "—");
-const EVENT_TH: Record<string, string> = { create: "สร้างบันทึกข้อความ", update: "แก้ไข", submit: "ส่งขอลงนาม", sign: "ลงลายมือชื่อ", approved: "ลงนามครบ — อนุมัติบันทึกข้อความ", reject: "ไม่เห็นชอบ", reopen: "ดึงกลับมาแก้ไข", cancel: "ยกเลิก", open_pr: "เปิดใบขอซื้อ" };
+const EVENT_TH: Record<string, string> = { create: "สร้างบันทึกข้อความ", update: "แก้ไข", submit: "ส่งขอลงนาม", sign: "ลงลายมือชื่อ", approved: "ลงนามครบ — อนุมัติบันทึกข้อความ", reject: "ไม่เห็นชอบ", reopen: "ดึงกลับมาแก้ไข", cancel: "ยกเลิก", open_pr: "เปิดใบขอซื้อ", fix_text: "ผู้ลงนามแก้คำพิมพ์" };
 /** Fill a purchase form from below-safety stock items. A single supplier becomes the memo's vendor; rows stay linked to the stock item. */
 function fromLowStock(f: Form, items: LowStock[]): Form {
   const have = new Set(f.items.map((i) => i.inventa_item_id).filter(Boolean));
@@ -60,6 +61,7 @@ function printMemo(m: MemoDetail) {
 }
 
 export default function MemosClient({ openId }: { openId: number | null }) {
+  const router = useRouter();   // the menu badges are drawn by the server layout: refresh it after every action so a cancelled / signed memo stops counting (owner 2026-12-25)
   const [data, setData] = useState<ListData | null>(null);
   const [tab, setTab] = useState<"sign" | "mine" | "all">("sign");
   const [detail, setDetail] = useState<MemoDetail | null>(null);
@@ -99,7 +101,7 @@ export default function MemosClient({ openId }: { openId: number | null }) {
     const r = await call("POST", "/api/admin/memos", { action, id, ...extra });
     setBusy(false);
     if (!r.ok) { setMsg({ ok: false, text: (r.j.message as string) ?? "ไม่สำเร็จ" }); return { error: r.j.error, detail: r.j.detail } as Record<string, unknown>; }
-    setMsg({ ok: true, text: okText }); await load(); await open(id);
+    setMsg({ ok: true, text: okText }); await load(); await open(id); router.refresh();
     return null;
   }
 
@@ -172,10 +174,15 @@ function MemoView({ m, flow, onChanged, data, busy, act, onEdit, onNeedSignature
   const [pin, setPin] = useState("");
   const [reason, setReason] = useState("");
   const [rejecting, setRejecting] = useState(false);
+  const [fixing, setFixing] = useState(false);
+  const [fSubject, setFSubject] = useState("");
+  const [fBody, setFBody] = useState("");
+  const [fItems, setFItems] = useState<Record<number, string>>({});
   const [obr, setObr] = useState<string | null>(null);
   const isAuthor = m.authorId === data.me.userId || data.me.role === "super_admin";
   const mySigner = m.signers.find((s) => s.userId === data.me.userId);
   const canSign = m.status === "pending" && mySigner?.status === "pending";
+  const canFix = canSign && m.signers.every((s) => s.status === "pending");   // typing only, and only until the first signature (owner 2026-12-25)
 
   return (
     <section className="card space-y-4" aria-label="รายละเอียดบันทึกข้อความ">
@@ -233,6 +240,27 @@ function MemoView({ m, flow, onChanged, data, busy, act, onEdit, onNeedSignature
         </ul>
       </div>
 
+      {canFix && !fixing && (
+        <div><button type="button" className="btn-secondary min-h-[44px] px-4 text-sm" onClick={() => { setFSubject(m.subject); setFBody(m.body); setFItems(Object.fromEntries(m.items.map((i) => [i.lineNo, i.description]))); setFixing(true); }}>แก้คำพิมพ์ผิด</button>
+          <span className="ml-2 text-xs text-slate-500">แก้ได้เฉพาะข้อความ ตัวเลขและผู้ขายแก้ไม่ได้ และแก้ได้จนกว่าจะมีผู้ลงนามคนแรก</span></div>
+      )}
+      {canFix && fixing && (
+        <div className="rounded-xl border-2 border-amber-300 bg-amber-50/40 p-3 space-y-2">
+          <div className="font-semibold text-sm text-slate-800">แก้คำพิมพ์ผิด</div>
+          <label className="block text-sm"><span className="label">หัวเรื่อง</span><input className="input w-full min-h-[44px]" maxLength={200} value={fSubject} onChange={(e) => setFSubject(e.target.value)} /></label>
+          <label className="block text-sm"><span className="label">เนื้อหา</span><textarea className="input w-full" rows={4} maxLength={4000} value={fBody} onChange={(e) => setFBody(e.target.value)} /></label>
+          {m.items.map((i) => (
+            <label key={i.lineNo} className="block text-sm"><span className="label">รายการที่ {i.lineNo} (จำนวน {i.qty} · ฿{baht(i.amount)} แก้ไม่ได้)</span>
+              <input className="input w-full min-h-[44px]" maxLength={200} value={fItems[i.lineNo] ?? ""} onChange={(e) => setFItems({ ...fItems, [i.lineNo]: e.target.value })} /></label>
+          ))}
+          <div className="flex gap-2"><button type="button" className="btn-secondary min-h-[44px] px-4" onClick={() => setFixing(false)}>ยกเลิก</button>
+            <button type="button" className="btn-primary min-h-[44px] px-5" disabled={busy || !fSubject.trim() || m.items.some((i) => !(fItems[i.lineNo] ?? "").trim())} onClick={async () => {
+              const r = await act("fix_text", m.id, { fix: { subject: fSubject, body: fBody, items: m.items.map((i) => ({ line_no: i.lineNo, description: fItems[i.lineNo] ?? i.description })) } }, "แก้คำพิมพ์แล้ว — ผู้ขอได้รับแจ้ง และเก็บประวัติไว้");
+              if (!r) setFixing(false);
+            }}>บันทึกการแก้</button></div>
+        </div>
+      )}
+
       {canSign && (
         <div className="rounded-xl border-2 border-brand/30 p-3 space-y-2">
           <div className="font-semibold text-sm text-slate-800">ลงลายมือชื่อ</div>
@@ -240,7 +268,7 @@ function MemoView({ m, flow, onChanged, data, busy, act, onEdit, onNeedSignature
             <div className="flex flex-wrap items-center gap-2 text-sm text-amber-900"><span>ยังไม่มีลายเซ็น</span><button type="button" className="btn-primary min-h-[44px] px-4" onClick={onNeedSignature}>วาดลายเซ็น</button></div>
           ) : rejecting ? (
             <div className="space-y-2">
-              <textarea className="input w-full" rows={2} maxLength={1000} placeholder="เหตุผลที่ไม่เห็นชอบ (จำเป็น)" value={reason} onChange={(e) => setReason(e.target.value)} />
+              <textarea className="input w-full" rows={2} maxLength={1000} placeholder="เหตุผล หรือสิ่งที่ต้องให้ผู้ขอแก้ไข (จำเป็น)" value={reason} onChange={(e) => setReason(e.target.value)} />
               <div className="flex gap-2"><button type="button" className="btn-secondary min-h-[44px] px-4" onClick={() => setRejecting(false)}>กลับ</button>
                 <button type="button" className="min-h-[44px] px-4 rounded-xl bg-rose-600 text-white font-semibold disabled:opacity-60" disabled={busy || !reason.trim()} onClick={() => act("reject", m.id, { reason }, "บันทึกว่าไม่เห็นชอบแล้ว")}>ยืนยันไม่เห็นชอบ</button></div>
             </div>
@@ -248,7 +276,7 @@ function MemoView({ m, flow, onChanged, data, busy, act, onEdit, onNeedSignature
             <div className="flex flex-wrap items-center gap-2">
               <input className="input w-32 min-h-[44px] text-center tracking-widest" inputMode="numeric" type="password" maxLength={4} placeholder="PIN 4 หลัก" aria-label="PIN" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} />
               <button type="button" className="btn-primary min-h-[44px] px-5" disabled={busy || pin.length !== 4} onClick={async () => { const r = await act("sign", m.id, { pin }, "ลงลายมือชื่อแล้ว"); if (!r) setPin(""); }}>เห็นชอบและลงลายมือชื่อ</button>
-              <button type="button" className="btn-secondary min-h-[44px] px-4" onClick={() => setRejecting(true)}>ไม่เห็นชอบ</button>
+              <button type="button" className="btn-secondary min-h-[44px] px-4" onClick={() => setRejecting(true)}>ไม่เห็นชอบ / ส่งกลับให้แก้</button>
             </div>
           )}
         </div>

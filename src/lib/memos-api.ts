@@ -33,7 +33,8 @@ export const MemoBody = z.object({
   purposes: z.array(z.enum(["approve", "comment", "info", "other"])).max(4).optional(), purpose_other: z.string().max(200).optional(), cc_ids: z.array(z.number().int().positive()).max(60).optional()
 });
 export const Body = z.object({
-  action: z.enum(["save", "submit", "reopen", "cancel", "sign", "reject", "open_pr"]),
+  action: z.enum(["save", "submit", "reopen", "cancel", "sign", "reject", "open_pr", "fix_text"]),
+  fix: z.object({ subject: z.string().max(200), body: z.string().max(4000), items: z.array(z.object({ line_no: z.number().int().positive(), description: z.string().max(200) })).max(100) }).optional(),
   memo: MemoBody.optional(), id: z.number().int().positive().optional(), pin: z.string().max(10).optional(), reason: z.string().max(1000).optional(), over_budget_reason: z.string().max(1000).optional()
 });
 

@@ -40,6 +40,16 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("submitted: status pending, both signers waiting, it shows in their 'to sign' list", M.getMemoDetail(id).status === "pending" && M.awaitingMySignature(e1).length === 1 && M.awaitingMySignature(e2).length === 1 && M.awaitingMySignature(author).length === 0);
   ok("a pending memo cannot be edited", err(() => M.updateMemo(id, input([e1, e2]), V)) === "bad_status");
 
+  // a signer fixes typing before anyone has signed (owner 2026-12-25)
+  const before = M.getMemoDetail(id);
+  const fixInput = { subject: before.subject + " (แก้)", body: before.body, items: before.items.map((i, n) => ({ lineNo: i.lineNo, description: n === 0 ? i.description + "!" : i.description })) };
+  ok("only a signer of the memo can fix its text", err(() => M.fixMemoText(id, top, fixInput)) === "not_signer" && err(() => M.fixMemoText(id, author, fixInput)) === "not_signer");
+  ok("an empty subject or line is refused", err(() => M.fixMemoText(id, e1, { ...fixInput, subject: " " })) === "invalid" && err(() => M.fixMemoText(id, e1, { ...fixInput, items: [{ lineNo: 1, description: "" }] })) === "invalid" && err(() => M.fixMemoText(id, e1, { ...fixInput, items: [{ lineNo: 99, description: "x" }] })) === "invalid");
+  const fx = M.fixMemoText(id, e1, fixInput);
+  const after = M.getMemoDetail(id);
+  ok("the wording changes, the money does not, and the history keeps before → after", fx.changes.length === 2 && after.subject.endsWith("(แก้)") && after.items[0].description.endsWith("!") && after.total === before.total && after.items[0].amount === before.items[0].amount
+    && after.events.some((e) => e.action === "fix_text" && e.detail.includes("→")));
+  ok("fixing with nothing changed does nothing", M.fixMemoText(id, e1, { subject: after.subject, body: after.body, items: after.items.map((i) => ({ lineNo: i.lineNo, description: i.description })) }).changes.length === 0);
   ok("signing needs a saved signature first", err(() => M.signMemo(id, e1, "1234")) === "no_signature");
   ok("a bad signature image is refused", err(() => M.saveSignature(e1, "data:image/png;base64,@@@")) === "bad_signature_image" && err(() => M.saveSignature(e1, "data:image/jpeg;base64,AAAA")) === "bad_signature_image");
   M.saveSignature(e1, SIG); M.saveSignature(e2, SIG);
@@ -47,6 +57,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("someone who is not a signer cannot sign", err(() => M.signMemo(id, top, "1234")) === "not_signer");
   const r1 = M.signMemo(id, e1, "1234");
   ok("first signature: still pending (1 of 2)", !r1.allSigned && r1.memo.status === "pending" && r1.memo.signed === 1);
+  ok("once someone has signed the text is locked", err(() => M.fixMemoText(id, e2, fixInput)) === "already_signed");
   ok("signing twice is refused", err(() => M.signMemo(id, e1, "1234")) === "already_signed");
   M.saveSignature(e2, SIG.replace("AAAA", "AAAA"));
   const r2 = M.signMemo(id, e2, "1234");
@@ -58,7 +69,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("no budget set: opening the PR asks for an over-budget reason, and nothing is half-created", (() => { try { M.openPrFromMemo(id, V); return false; } catch (e) { return e instanceof M.MemoError && e.code === "pr_failed" && e.detail === "over_budget_reason_required" && M.getMemoDetail(id).status === "approved" && (db.prepare("SELECT COUNT(*) n FROM purchase_requests").get() as { n: number }).n === 0; } })());
   const o = M.openPrFromMemo(id, V, "ยังไม่ได้ตั้งงบ");
   const pr = P.getPr(o.prId)!;
-  ok("PR opened from the memo: same items, vendor, VAT and total, submitted for approval, linked both ways", pr.status === "submitted" && pr.total === 32100 && pr.title === "ซื้อเครื่องปรับอากาศ" && P.listItems(o.prId).length === 1 && o.memo.status === "pr_opened" && o.memo.prId === o.prId && (db.prepare("SELECT memo_id FROM purchase_requests WHERE id = ?").get(o.prId) as { memo_id: number }).memo_id === id);
+  ok("PR opened from the memo: same items, vendor, VAT and total, submitted for approval, linked both ways", pr.status === "submitted" && pr.total === 32100 && pr.title === "ซื้อเครื่องปรับอากาศ (แก้)" && P.listItems(o.prId).length === 1 && o.memo.status === "pr_opened" && o.memo.prId === o.prId && (db.prepare("SELECT memo_id FROM purchase_requests WHERE id = ?").get(o.prId) as { memo_id: number }).memo_id === id);
   ok("a second PR cannot be opened from the same memo", err(() => M.openPrFromMemo(id, V)) === "bad_status");
 
   // rejection path
@@ -73,7 +84,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
 
   // visibility
   ok("who sees what: the author and the signers see the memo; an unrelated staff user does not; executives see all", M.listMemos(V).length === 3 && M.listMemos(view(e1, "admin")).length >= 2 && M.listMemos(view(staff, "staff")).length === 0 && M.listMemos(view(top, "super_admin")).length === 3);
-  ok("audit log has the whole story", M.getMemoDetail(id).events.map((e) => e.action).join(",") === "create,submit,sign,sign,approved,open_pr");
+  ok("audit log has the whole story", M.getMemoDetail(id).events.map((e) => e.action).join(",") === "create,submit,fix_text,sign,sign,approved,open_pr");
 
   // memorandum layout: purposes, CC and the printed document
   const dm = M.createMemo({ ...input([e1, e2]), purposes: ["approve", "info", "other"], purposeOther: "ติดตามผล", ccIds: [staff, e1, staff] }, V);
