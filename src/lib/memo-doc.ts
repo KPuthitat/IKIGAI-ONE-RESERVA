@@ -44,8 +44,8 @@ export function memoDocumentHtml(m: MemoDetail, o: MemoDocOpts = {}): string {
   .page{width:186mm;margin:0 auto;padding:4mm 0}
   .head{display:flex;align-items:center;justify-content:center;gap:12px;position:relative;min-height:74px}
   .logo{display:flex;align-items:center;gap:10px}.logo img{height:64px;width:64px;object-fit:contain}.logo .t{font-size:22px;font-weight:700;color:#1e3a5f;letter-spacing:.02em;line-height:1.1}.logo .s{font-size:11px;color:#8a6d2f;letter-spacing:.18em}
-  .tag{position:absolute;right:0;top:8px;background:#1e3a5f;color:#fff;border-radius:8px;padding:3px 12px;font-size:11px;letter-spacing:.06em}
-  .date{font-weight:700;margin:2px 0 3px}
+  .tag{position:absolute;right:0;bottom:0;background:#1e3a5f;color:#fff;border-radius:8px 8px 0 0;padding:3px 12px;font-size:11px;letter-spacing:.06em}
+  .date{font-weight:700;margin:2px 0 0;padding-bottom:3px;position:relative}
   .rule{height:5px;background:linear-gradient(90deg,#1e3a5f 0 66%,#b8964e 66% 100%);border-radius:1px}
   table.fromto{width:100%;border-collapse:collapse;border-bottom:1px solid #1e3a5f}
   table.fromto td{vertical-align:top;padding:8px 10px;width:50%}table.fromto td+td{border-left:1px solid #1e3a5f}
@@ -63,8 +63,8 @@ export function memoDocumentHtml(m: MemoDetail, o: MemoDocOpts = {}): string {
   .sig .dots{border-bottom:1.5px dotted #334155;margin:0 6px}.sn{margin-top:4px}.sp{font-weight:700}.ss{font-size:11px;color:#64748b;margin-top:2px}
   .foot{margin-top:34px}.foot .lines{display:flex;justify-content:space-between;gap:10px;font-size:12px;margin-top:8px}.foot .lines span{flex:1;white-space:nowrap;overflow:hidden}
   </style></head><body><div class="page">
-  <div class="head"><div class="logo"><img src="${origin}/app-icon.png" alt=""><div><div class="t">${esc(company)}</div><div class="s">M E M O R A N D U M</div></div></div><div class="tag">MEMORANDUM</div></div>
-  <div class="date">วันที่ / Date : ${esc(memoDate(m.submittedAt ?? m.createdAt))}</div><div class="rule"></div>
+  <div class="head"><div class="logo"><img src="${origin}/app-icon.png" alt=""><div><div class="t">${esc(company)}</div><div class="s">M E M O R A N D U M</div></div></div></div>
+  <div class="date">วันที่ / Date : ${esc(memoDate(m.submittedAt ?? m.createdAt))}<div class="tag">MEMORANDUM</div></div><div class="rule"></div>
   <table class="fromto"><tr>
     <td><div class="lab">จาก / From :</div><div><span class="k">ชื่อ / Name :</span> <span class="pn">${esc(m.author.name || m.authorName)}</span></div><div><span class="k">สังกัด / Dept :</span> ${esc(authorPos || "—")}</div></td>
     <td><div class="lab">ถึง / To :</div>${m.signers.length ? m.signers.map((s) => `<div>${person(s.name, s.position ?? "")}</div>`).join("") : '<div class="pp">ยังไม่ได้เลือกผู้ลงนาม</div>'}</td>
