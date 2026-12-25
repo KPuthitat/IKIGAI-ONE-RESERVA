@@ -4288,6 +4288,19 @@ function runMigrations(db: Database.Database): void {
       PRIMARY KEY (scope, ref_id)
     );
     CREATE TABLE IF NOT EXISTS purchasing_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    -- Files attached to a memo / PR: a rival's quotation (quote_id) or any other supporting document (quote_id NULL) — owner 2026-12-25.
+    CREATE TABLE IF NOT EXISTS purchase_files (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      scope       TEXT NOT NULL CHECK (scope IN ('memo','pr')),
+      ref_id      INTEGER NOT NULL,
+      quote_id    INTEGER,
+      doc_path    TEXT NOT NULL,
+      doc_mime    TEXT NOT NULL,
+      label       TEXT NOT NULL DEFAULT '',
+      created_by  INTEGER REFERENCES users(id),
+      created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_purchase_files_ref ON purchase_files(scope, ref_id);
   `);
 
   // ── Approval authority by amount + funding between company accounts (owner 2026-11-26, round 2) ──
