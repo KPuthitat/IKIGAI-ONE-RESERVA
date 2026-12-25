@@ -3,8 +3,8 @@ import { logPersonaAction, getDb } from "@/lib/db";
 import { listCategories, categoryScope } from "@/lib/accounta-db";
 import { CAPEX_CATEGORY_NAME } from "@/lib/accounta";
 import { getPr } from "@/lib/purchasing";
-import { awaitingMySignature, canSee, cancelMemo, createMemo, getMemoDetail, getSignature, listMemos, MemoError, openPrFromMemo, rejectMemo, reopenMemo, signerChoices, ccChoices, signMemo, submitMemo, updateMemo, type MemoInput } from "@/lib/memos";
-import { notifyAuthorApproved, notifyAuthorRejected, notifyPrApprovers, notifySigners } from "@/lib/memo-notify";
+import { awaitingMySignature, canSee, cancelMemo, createMemo, getMemoDetail, getSignature, listMemos, MemoError, fixMemoText, openPrFromMemo, rejectMemo, reopenMemo, signerChoices, ccChoices, signMemo, submitMemo, updateMemo, type MemoInput } from "@/lib/memos";
+import { notifyAuthorApproved, notifyAuthorRejected, notifyAuthorTextFixed, notifyPrApprovers, notifySigners } from "@/lib/memo-notify";
 import { buildFlow } from "@/lib/purchase-flow";
 import { listBankAccounts } from "@/lib/bank-recon";
 import { executiveIds, topExecIds } from "@/lib/pr-authority";
@@ -68,6 +68,12 @@ export async function POST(req: Request) {
         logPersonaAction(g.user.id, "memo.reject", m.id);
         notifyAuthorRejected(m, g.user.display_name, (d.reason ?? "").trim());
         return NextResponse.json({ ok: true, memo: m });
+      }
+      case "fix_text": {
+        if (!d.fix) return NextResponse.json({ error: "invalid_body", message: "ข้อมูลไม่ถูกต้อง" }, { status: 400 });
+        const r = fixMemoText(d.id ?? 0, g.user.id, { subject: d.fix.subject, body: d.fix.body, items: d.fix.items.map((i) => ({ lineNo: i.line_no, description: i.description })) });
+        if (r.changes.length) { logPersonaAction(g.user.id, "memo.fix_text", r.memo.id); notifyAuthorTextFixed(r.memo, g.user.display_name, r.changes); }
+        return NextResponse.json({ ok: true, memo: r.memo, changed: r.changes.length });
       }
       case "open_pr": {
         const r = openPrFromMemo(d.id ?? 0, v, d.over_budget_reason);

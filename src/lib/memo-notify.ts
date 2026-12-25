@@ -35,6 +35,14 @@ export function notifyAuthorRejected(m: MemoRow, byName: string, reason: string)
   })).catch(warn("rejected"));
 }
 
+export function notifyAuthorTextFixed(m: MemoRow, byName: string, changes: string[]): void {
+  void pushIndividually([userLine(m.authorId)], noticeFlex({
+    title: "ผู้ลงนามแก้คำพิมพ์ในบันทึกข้อความของท่าน",
+    lines: [`${m.memoNo} · ${m.subject}`, `โดย ${byName}`, ...changes.slice(0, 5)],
+    url: url(m.id), button: "ดูบันทึกข้อความ"
+  })).catch(warn("text_fixed"));
+}
+
 /** The PR opened from a memo goes to the executives who approve PRs, exactly like a PR made by hand. */
 export function notifyPrApprovers(pr: PrRow, memoNo: string): void {
   void pushIndividually(approverRecipients().map((a) => a.lineUserId), noticeFlex({

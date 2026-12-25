@@ -298,6 +298,42 @@ export function rejectMemo(id: number, userId: number, reason: string): MemoRow 
   return load(id);
 }
 
+/**
+ * A signer corrects TYPING in a memo that waits for signatures (owner 2026-12-25): the subject, the body and the wording of each item line — never a number,
+ * vendor or line count. Allowed only while nobody has signed or declined yet (otherwise the earlier signature would cover text its signer never saw);
+ * every change is kept in the history as before → after, and the author is told.
+ */
+export type MemoTextFix = { subject: string; body: string; items: Array<{ lineNo: number; description: string }> };
+export function fixMemoText(id: number, userId: number, fix: MemoTextFix): { memo: MemoRow; changes: string[] } {
+  const cur = load(id);
+  const db = getDb();
+  if (!isSignerOf(id, userId)) throw new MemoError("not_signer");
+  if (cur.status !== "pending") throw new MemoError("bad_status");
+  if ((db.prepare("SELECT COUNT(*) n FROM memo_signers WHERE memo_id = ? AND status <> 'pending'").get(id) as { n: number }).n > 0) throw new MemoError("already_signed");
+  const subject = (fix.subject ?? "").trim(), body = (fix.body ?? "").trim();
+  if (!subject || subject.length > 200 || body.length > 4000) throw new MemoError("invalid");
+  const short = (s: string) => (s.length > 60 ? `${s.slice(0, 60)}…` : s);
+  const changes: string[] = [];
+  const old = db.prepare("SELECT line_no, description FROM memo_items WHERE memo_id = ?").all(id) as Array<{ line_no: number; description: string }>;
+  const edits: Array<{ lineNo: number; description: string }> = [];
+  for (const it of fix.items ?? []) {
+    const o = old.find((x) => x.line_no === it.lineNo);
+    const d = (it.description ?? "").trim();
+    if (!o || !d || d.length > 200) throw new MemoError("invalid");
+    if (d !== o.description) { edits.push({ lineNo: it.lineNo, description: d }); changes.push(`รายการที่ ${it.lineNo}: "${short(o.description)}" → "${short(d)}"`); }
+  }
+  if (subject !== cur.subject) changes.unshift(`หัวเรื่อง: "${short(cur.subject)}" → "${short(subject)}"`);
+  if (body !== cur.body.trim()) changes.push(`เนื้อหา: แก้ข้อความ`);
+  if (!changes.length) return { memo: cur, changes };
+  db.transaction(() => {
+    db.prepare("UPDATE memos SET subject = ?, body = ?, updated_at = datetime('now') WHERE id = ?").run(subject, body, id);
+    const upd = db.prepare("UPDATE memo_items SET description = ? WHERE memo_id = ? AND line_no = ?");
+    for (const e of edits) upd.run(e.description, id, e.lineNo);
+    log(id, userId, "fix_text", changes.join(" · ").slice(0, 900));
+  })();
+  return { memo: load(id), changes };
+}
+
 // ── PR from an approved memo ──
 /** The author opens the PR; the memo's items, vendor, VAT and reason are copied. The PR is sent for approval straight away. */
 export function openPrFromMemo(id: number, viewer: Viewer, overBudgetReason?: string): { memo: MemoRow; prId: number } {
