@@ -164,8 +164,8 @@ export default function OtRequestList({ rows, summary, isExec, onChanged }: { ro
           <div className="basis-full space-y-0.5 border-t border-violet-200 pt-1.5 text-xs text-slate-600">
             {weeks.map((w) => (
               <div key={w.mon}>
-                สัปดาห์ {weekLabel(w.mon)}: อนุมัติแล้ว <b className="text-slate-800">{baht(w.approved)}</b> บาท
-                {w.selected > 0 && <> · ที่เลือกครั้งนี้ ประมาณ <b className="text-slate-800">{baht(w.selected)}</b> บาท · <b className="text-emerald-700">รวมหลังอนุมัติ {baht(w.approved + w.selected)} บาท</b></>}
+                <div>สัปดาห์ {weekLabel(w.mon)}: อนุมัติแล้ว <b className="text-slate-800">{baht(w.approved)}</b> บาท</div>
+                {w.selected > 0 && <div className="pl-3">ที่เลือกครั้งนี้ ประมาณ <b className="text-slate-800">{baht(w.selected)}</b> บาท · <b className="text-emerald-700">รวมหลังอนุมัติ {baht(w.approved + w.selected)} บาท</b></div>}
               </div>
             ))}
           </div>
@@ -179,12 +179,14 @@ export default function OtRequestList({ rows, summary, isExec, onChanged }: { ro
         const rejectOpen = rejecting === c.key;
         return (
           <div key={c.key} className="card !p-3 space-y-1.5">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              {tab === "pending" && canApprove(c) && <input type="checkbox" className="h-5 w-5 shrink-0" checked={picked.has(c.key)} onChange={() => toggle(c.key)} aria-label="เลือกคำขอนี้" />}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              {tab === "pending" && canApprove(c) && <input type="checkbox" className="h-6 w-6 shrink-0" checked={picked.has(c.key)} onChange={() => toggle(c.key)} aria-label="เลือกคำขอนี้" />}
               <div className="min-w-0 flex-1">
-                <div className="font-bold text-slate-800">{thShort(c.date)} <span className="font-normal text-slate-500">· {[c.branch, c.area].filter(Boolean).join(" · ")}</span></div>
+                <div className="font-bold text-slate-800">{thShort(c.date)}</div>
+                <div className="text-xs text-slate-500">{[c.branch, c.area].filter(Boolean).join(" · ")}</div>
                 {c.filedBy && <div className="text-[11px] text-slate-500">ผู้ขอ {c.filedBy}</div>}
               </div>
+              <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end">
               <div className="text-xs tabular-nums text-slate-600">{c.rows.length > 1 ? `${c.rows.length} คน` : ""}{cost > 0 ? `${c.rows.length > 1 ? " · " : ""}ประมาณ ${baht(cost)} บาท` : ""}</div>
               {tab === "pending" && !rejectOpen && (
                 <div className="flex items-center gap-1.5">
@@ -194,17 +196,27 @@ export default function OtRequestList({ rows, summary, isExec, onChanged }: { ro
                     : <span className="rounded-full bg-fuchsia-50 px-2.5 py-1 text-[11px] font-semibold text-fuchsia-700">รอผู้บริหารอนุมัติ</span>}
                 </div>
               )}
+              </div>
             </div>
             {c.batchReason && <p className="rounded-lg bg-rose-50 px-2.5 py-1 text-xs text-rose-800">การขอค่าล่วงเวลาเกินงบประมาณ — เหตุผล: {c.batchReason}</p>}
             <div className="space-y-1 border-t border-slate-100 pt-1.5">
               {c.rows.map((r) => (
-                <div key={r.id} className="text-sm">
-                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
-                    <span className="font-medium text-slate-800">{nameWithPrefix(r.title_prefix, r.display_name)}</span>
-                    {hasEarly(r) && <span className="text-xs text-slate-600">เข้าก่อน {r.requested_from} น.</span>}
-                    {r.sched_out && <span className="text-xs text-slate-600">เลิกงานตามตาราง {r.sched_out} น.</span>}
-                    {hasLate(r) && <span className="text-xs text-slate-600">ขอถึง {r.requested_until} น.{r.req_minutes ? ` (${minutesLabel(r.req_minutes)})` : ""}</span>}
-                    <span className={`text-xs ${r.actual_out ? "font-semibold text-slate-800" : "text-slate-400"}`}>{r.actual_out ? `ออกงานจริง ${r.actual_out} น.` : "ยังไม่มีเวลาออกงานจริง"}</span>
+                <div key={r.id} className="space-y-1.5 rounded-xl bg-slate-50 p-2.5 text-sm">
+                  <div className="font-semibold text-slate-800">{nameWithPrefix(r.title_prefix, r.display_name)}</div>
+                  {hasEarly(r) && (
+                    <TimeBlock title="เข้าก่อนเวลาปกติ" tone="sky">
+                      {r.sched_in && <TimeLine k="เวลาเข้างานตามตาราง" v={`${r.sched_in} น.`} />}
+                      <TimeLine k="เข้างานก่อนเวลา" v={`${r.requested_from} น.`} strong />
+                    </TimeBlock>
+                  )}
+                  {hasLate(r) && (
+                    <TimeBlock title="ออกหลังเวลาปกติ" tone="violet">
+                      {r.sched_out && <TimeLine k="เลิกงานตามตาราง" v={`${r.sched_out} น.`} />}
+                      <TimeLine k="ขอทำงานถึง" v={`${r.requested_until} น.${r.req_minutes ? ` (${minutesLabel(r.req_minutes)})` : ""}`} />
+                      <TimeLine k="ออกงานจริง" v={r.actual_out ? `${r.actual_out} น.` : "ยังไม่มีเวลาออกงานจริง"} strong={!!r.actual_out} muted={!r.actual_out} />
+                    </TimeBlock>
+                  )}
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {r.source === "self" && <Chip tone="amber">ไม่มีรายชื่อขอทำงานล่วงเวลา</Chip>}
                     {(!!r.is_backdated || r.source === "retro") && <Chip tone="amber">ขอย้อนหลัง</Chip>}
                     {!!r.over_budget && <Chip tone="red">เกินงบประมาณ</Chip>}
@@ -233,6 +245,25 @@ export default function OtRequestList({ rows, summary, isExec, onChanged }: { ro
           </div>
         );
       })}
+    </div>
+  );
+}
+
+// One part of a person's request (before the normal hours / after them), each as its own labelled block so the lines read one by one on a phone.
+function TimeBlock({ title, tone, children }: { title: string; tone: "sky" | "violet"; children: React.ReactNode }) {
+  const c = tone === "sky" ? "border-sky-200 bg-sky-50 text-sky-800" : "border-violet-200 bg-violet-50 text-violet-800";
+  return (
+    <div className={`rounded-lg border px-2.5 py-1.5 ${c}`}>
+      <div className="mb-0.5 text-[11px] font-bold">{title}</div>
+      <div className="space-y-0.5 text-slate-700">{children}</div>
+    </div>
+  );
+}
+function TimeLine({ k, v, strong, muted }: { k: string; v: string; strong?: boolean; muted?: boolean }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 text-xs">
+      <span className="text-slate-500">{k}</span>
+      <span className={`text-right tabular-nums ${strong ? "font-bold text-slate-900" : muted ? "text-slate-400" : "text-slate-700"}`}>{v}</span>
     </div>
   );
 }
