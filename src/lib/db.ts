@@ -4303,6 +4303,35 @@ function runMigrations(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_purchase_files_ref ON purchase_files(scope, ref_id);
   `);
 
+  // ── Permissions by position (owner 2026-12-27) ──
+  // One row per (permission, position); individual exceptions (grant / deny) carry a reason and an end (a date, or "this round" only), and are revoked, never deleted.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS position_permissions (
+      permission_key TEXT NOT NULL,
+      position       TEXT NOT NULL CHECK (position IN ('top','exec','am','bh','dh','sup')),
+      limit_value    REAL,
+      scope          TEXT NOT NULL DEFAULT 'own_branch' CHECK (scope IN ('own_branch','all')),
+      round_bound    INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (permission_key, position)
+    );
+    CREATE TABLE IF NOT EXISTS user_permission_overrides (
+      id             INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      permission_key TEXT NOT NULL,
+      effect         TEXT NOT NULL CHECK (effect IN ('grant','deny')),
+      limit_value    REAL,
+      scope          TEXT NOT NULL DEFAULT 'own_branch' CHECK (scope IN ('own_branch','all')),
+      round_bound    INTEGER NOT NULL DEFAULT 0,
+      reason         TEXT NOT NULL,
+      expires_at     TEXT,
+      created_by     INTEGER REFERENCES users(id),
+      created_at     TEXT NOT NULL DEFAULT (datetime('now')),
+      revoked_at     TEXT,
+      revoked_by     INTEGER REFERENCES users(id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_perm_overrides_user ON user_permission_overrides(user_id, permission_key);
+  `);
+
   // ── Approval authority by amount + funding between company accounts (owner 2026-11-26, round 2) ──
   // A PR names the account it is paid from; how many / which executives must approve it depends on the amount (tiers per account, with a
   // company-wide fallback). KBANK-style accounts name their own approvers. Weekly funding (SCB → KBANK) is a memo of kind 'funding';

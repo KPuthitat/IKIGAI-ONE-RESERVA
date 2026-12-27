@@ -160,6 +160,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         // a belt-and-braces second check.
         ...(isSuperAdmin ? [
           { href: "/admin/roles", label: "บทบาทและสิทธิ์" },
+          { href: "/admin/permissions", label: "สิทธิ์ตามตำแหน่ง" },
           { href: "/admin/system-settings", label: t(lang, "admin.systemSettings.title") },
           { href: "/admin/line-destinations", label: "ปลายทางไลน์" },
           { href: "/admin/companies", label: t(lang, "admin.companies.title") },
@@ -466,6 +467,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       .map((m) => ({ key: m.key, label: m.label, href: gate(m.href), base: m.base, badge: mb[m.key] || undefined })),
     ...(isSuperAdmin ? [
       { key: "roles", label: "บทบาทและสิทธิ์", href: "/admin/roles", base: "/admin/roles" },
+      { key: "permissions", label: "สิทธิ์ตามตำแหน่ง", href: "/admin/permissions", base: "/admin/permissions" },
       { key: "settings", label: t(lang, "admin.systemSettings.title"), href: "/admin/system-settings", base: "/admin/system-settings" },
       { key: "companies", label: t(lang, "admin.companies.title"), href: "/admin/companies", base: "/admin/companies" },
       { key: "quota", label: t(lang, "admin.persona.nav.messagingQuota"), href: "/admin/persona/messaging/quota", base: "/admin/persona/messaging/quota", exact: true }
