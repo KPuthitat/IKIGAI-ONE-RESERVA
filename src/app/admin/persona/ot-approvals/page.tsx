@@ -64,6 +64,9 @@ export default function OtApprovalsPage() {
     }
     // the rostered end of that day, so the real clock-out can be compared with it
     if (r.branch_id != null) { try { r.sched_out = scheduledShiftEndForUserDate(r.user_id, r.branch_id, r.work_date); } catch { /* shown only as a hint */ } }
+    if (r.branch_id != null) {
+      try { r.sched_in = (db.prepare("SELECT MIN(s.start_time) AS t FROM roster_assignments a JOIN shift_codes s ON s.id = a.shift_code_id WHERE a.user_id = ? AND a.branch_id = ? AND a.assignment_date = ?").get(r.user_id, r.branch_id, r.work_date) as { t: string | null }).t; } catch { /* shown only as a hint */ }
+    }
     r.actual_out = t ? new Date(new Date(t).getTime() + 7 * 3600_000).toISOString().slice(11, 16) : null;
   }
   const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
