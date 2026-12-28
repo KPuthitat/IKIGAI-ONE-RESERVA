@@ -21,7 +21,7 @@ export type AdminBadges = { ot: number; shift: number; leave: number; resignatio
 export function adminBadges(branchIds: number[] | null): AdminBadges {
   const s = scopeSql("branch_id", branchIds), u = userScope(branchIds);
   return {
-    ot: safe(() => { const q = scopeSql("r.branch_id", branchIds); return n(`SELECT COUNT(*) AS n FROM ot_requests r WHERE (r.status = 'pending' OR r.early_status = 'pending')${q.sql}`, ...q.p); }),
+    ot: safe(() => { const q = scopeSql("r.branch_id", branchIds); return n(`SELECT COUNT(*) AS n FROM ot_requests r WHERE ((r.status = 'pending' AND r.requested_until != '') OR (r.early_status = 'pending' AND r.requested_from IS NOT NULL))${q.sql}`, ...q.p); }),
     shift: safe(() => { const q = scopeSql("r.branch_id", branchIds); return n(`SELECT COUNT(*) AS n FROM shift_change_requests r WHERE r.status = 'pending'${q.sql}`, ...q.p); }),
     leave: safe(() => n(`SELECT COUNT(*) AS n FROM leave_requests r WHERE r.status = 'pending'${u.sql}`, ...u.p)),
     resignation: safe(() => n(`SELECT COUNT(*) AS n FROM resignation_requests r WHERE r.status = 'pending'${u.sql}`, ...u.p)),
