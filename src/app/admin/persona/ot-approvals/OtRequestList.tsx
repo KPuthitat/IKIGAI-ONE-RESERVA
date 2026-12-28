@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { apiUrl } from "@/lib/url";
 import { nameWithPrefix } from "@/lib/name";
 import type { OtRow } from "./OtApprovalsClient";
+import type { BreakSkipWithName } from "@/lib/break-skip";
 
 // The overtime approval menu (owner 2026-12-13): four figures + budget bar on top, tabs (waiting / approved / not approved), an area filter,
 // sort by date, one card per request (a supervisor's filing, or a single person's own request) with every person's asked-vs-real time,
@@ -11,6 +12,10 @@ import type { OtRow } from "./OtApprovalsClient";
 
 export type OtSummary = { envelope: number | null; approved: number; pending: number; headroom: number | null; ym: string };
 type Tab = "pending" | "approved" | "rejected";
+// what kind of overtime a card is (owner 2026-12-28): before the normal hours / after them / working through the break
+type Kind = "all" | "early" | "late" | "break";
+const KINDS: Array<[Kind, string]> = [["all", "ทั้งหมด"], ["early", "เข้าก่อนเวลาปกติ"], ["late", "ออกหลังเวลาปกติ"], ["break", "ขอทำงานเวลาพัก"]];
+const breakTab = (b: BreakSkipWithName): Tab => (b.status === "pending" ? "pending" : b.status === "approved" ? "approved" : "rejected");
 
 const hasLate = (r: OtRow) => !!r.requested_until;
 const hasEarly = (r: OtRow) => !!r.requested_from;
@@ -42,9 +47,10 @@ function Chip({ tone, children, title }: { tone: "red" | "amber" | "violet" | "s
   return <span title={title} className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${c}`}>{children}</span>;
 }
 
-export default function OtRequestList({ rows, summary, isExec, onChanged }: { rows: OtRow[]; summary: OtSummary; isExec: boolean; onChanged: () => void }) {
+export default function OtRequestList({ rows, breaks = [], summary, isExec, onChanged }: { rows: OtRow[]; breaks?: BreakSkipWithName[]; summary: OtSummary; isExec: boolean; onChanged: () => void }) {
   const [tab, setTab] = useState<Tab>("pending");
   const [area, setArea] = useState("");
+  const [kind, setKind] = useState<Kind>("all");
   const [asc, setAsc] = useState(true);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [rejecting, setRejecting] = useState<string | null>(null);
@@ -53,12 +59,26 @@ export default function OtRequestList({ rows, summary, isExec, onChanged }: { ro
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const areas = useMemo(() => [...new Set(rows.map((r) => r.area?.trim()).filter(Boolean) as string[])].sort(), [rows]);
-  const counts = useMemo(() => ({ pending: rows.filter((r) => tabOf(r) === "pending").length, approved: rows.filter((r) => tabOf(r) === "approved").length, rejected: rows.filter((r) => tabOf(r) === "rejected").length }), [rows]);
+  const kindOk = (r: OtRow) => kind === "all" || (kind === "early" && hasEarly(r)) || (kind === "late" && hasLate(r));
+  const breakOk = (b: BreakSkipWithName) => (kind === "all" || kind === "break") && !area;   // a break request has no work area
+  const counts = useMemo(() => {
+    const c = { pending: 0, approved: 0, rejected: 0 };
+    for (const r of rows) if (kindOk(r)) c[tabOf(r)]++;
+    for (const b of breaks) if (breakOk(b)) c[breakTab(b)]++;
+    return c;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, breaks, kind, area]);
+  const kindCounts = useMemo(() => {
+    const k = { all: 0, early: 0, late: 0, break: 0 };
+    for (const r of rows) if (tabOf(r) === tab) { k.all++; if (hasEarly(r)) k.early++; if (hasLate(r)) k.late++; }
+    for (const b of breaks) if (breakTab(b) === tab) { k.all++; k.break++; }
+    return k;
+  }, [rows, breaks, tab]);
 
   const cards = useMemo(() => {
     const m = new Map<string, Card>();
     for (const r of rows) {
-      if (tabOf(r) !== tab) continue;
+      if (tabOf(r) !== tab || !kindOk(r)) continue;
       if (area && (r.area ?? "") !== area) continue;
       const key = r.batch_id ? `b${r.batch_id}-${r.work_date}` : `s${r.id}`;
       const c = m.get(key) ?? { key, date: r.work_date, area: "", filedBy: r.filed_by_name ?? null, branch: r.branch_name, rows: [], batchReason: r.reason ?? null };
@@ -68,7 +88,22 @@ export default function OtRequestList({ rows, summary, isExec, onChanged }: { ro
     const list = [...m.values()];
     list.sort((a, b) => (a.date === b.date ? a.key.localeCompare(b.key) : asc ? (a.date < b.date ? -1 : 1) : (a.date < b.date ? 1 : -1)));
     return list;
-  }, [rows, tab, area, asc]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, tab, area, asc, kind]);
+  const breakCards = useMemo(() => breaks.filter((b) => breakTab(b) === tab && breakOk(b)).sort((a, b) => (a.work_date === b.work_date ? a.id - b.id : asc ? (a.work_date < b.work_date ? -1 : 1) : (a.work_date < b.work_date ? 1 : -1))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [breaks, tab, area, asc, kind]);
+  const [brejecting, setBrejecting] = useState<number | null>(null);
+  async function decideBreak(id: number, action: "approve" | "reject", note?: string) {
+    setBusy(true); setMsg(null);
+    try {
+      const r = await fetch(apiUrl(`/api/admin/persona/break-skip-requests/${id}`), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, note: note || undefined }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { setMsg({ ok: false, text: j.error === "branch_forbidden" ? "ไม่มีสิทธิ์อนุมัติของสาขานี้" : j.error === "already_decided" ? "รายการนี้มีผู้พิจารณาไปแล้ว" : "ทำรายการไม่สำเร็จ" }); return; }
+      setMsg({ ok: true, text: action === "approve" ? "อนุมัติการทำงานเวลาพักแล้ว" : "ไม่อนุมัติการทำงานเวลาพักแล้ว" });
+      setBrejecting(null); setReason(""); onChanged();
+    } finally { setBusy(false); }
+  }
 
   const canApprove = (c: Card) => c.rows.every((r) => !r.over_quota || isExec);
   const flagged = rows.filter((r) => tabOf(r) === "pending" && (r.over_budget || r.over_quota || r.source === "self" || r.source === "retro" || r.is_backdated || r.staff_answer === "no"));
@@ -119,7 +154,7 @@ export default function OtRequestList({ rows, summary, isExec, onChanged }: { ro
       </div>
 
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-        <Tile label="รออนุมัติ" value={`${pendingCards} คำขอ`} sub={`${pendingRows.length} คน · ประมาณ ${baht(pendingCost)} บาท`} />
+        <Tile label="รออนุมัติ" value={`${pendingCards + breaks.filter((b) => b.status === "pending").length} คำขอ`} sub={`${pendingRows.length} คน · ประมาณ ${baht(pendingCost)} บาท`} />
         <Tile label="ต้องพิจารณาเป็นพิเศษ" value={`${flagged.length} รายการ`} sub="เกินงบประมาณ · ไม่มีรายชื่อ · ขอย้อนหลัง" tone={flagged.length ? "warn" : undefined} />
         <Tile label="อนุมัติแล้วเดือนนี้" value={`${baht(summary.approved)} บาท`} sub={env && env > 0 ? `ร้อยละ ${Math.round((summary.approved / env) * 100)} ของงบประมาณค่าล่วงเวลา` : "ยังไม่ได้ตั้งงบประมาณ"} />
         <Tile label="คงเหลือถ้าอนุมัติทั้งหมด" value={after == null ? "—" : `${baht(after)} บาท`} sub={after != null && after < 0 ? "เกินงบประมาณ" : "หลังรวมคำขอที่รออนุมัติ"} tone={after != null && after < 0 ? "bad" : undefined} />
@@ -144,6 +179,12 @@ export default function OtRequestList({ rows, summary, isExec, onChanged }: { ro
           {([["pending", "รออนุมัติ"], ["approved", "อนุมัติแล้ว"], ["rejected", "ไม่อนุมัติ"]] as Array<[Tab, string]>).map(([t, l]) => (
             <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setPicked(new Set()); setRejecting(null); }}
               className={`min-h-[40px] rounded-full px-3 font-medium ${tab === t ? "bg-violet-600 text-white" : "text-slate-600"}`}>{l} ({counts[t]})</button>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="ประเภทการทำงานล่วงเวลา">
+          {KINDS.map(([k, l]) => (
+            <button key={k} type="button" aria-pressed={kind === k} onClick={() => { setKind(k); setPicked(new Set()); setRejecting(null); }}
+              className={`min-h-[40px] rounded-full border px-3 text-sm font-medium ${kind === k ? "border-violet-600 bg-violet-50 text-violet-700" : "border-slate-200 bg-white text-slate-600"}`}>{l} ({kindCounts[k]})</button>
           ))}
         </div>
         {areas.length > 0 && (
@@ -173,7 +214,43 @@ export default function OtRequestList({ rows, summary, isExec, onChanged }: { ro
       )}
       {msg && <div className={`rounded-xl px-3 py-2 text-sm ${msg.ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-700"}`}>{msg.text}</div>}
 
-      {cards.length === 0 && <div className="card text-sm text-slate-400">ไม่มีรายการ</div>}
+      {cards.length === 0 && breakCards.length === 0 && <div className="card text-sm text-slate-400">ไม่มีรายการ</div>}
+      {breakCards.map((b) => (
+        <div key={`k${b.id}`} className="card !p-3 space-y-1.5">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <div className="min-w-0 flex-1">
+              <div className="font-bold text-slate-800">{thShort(b.work_date)}</div>
+              <div className="text-xs text-slate-500">{b.branch_name ?? ""}</div>
+            </div>
+            {tab === "pending" && brejecting !== b.id && (
+              <div className="flex w-full items-center justify-end gap-1.5 sm:w-auto">
+                <button type="button" disabled={busy} className="rounded-full border border-rose-300 px-3 py-1 text-xs text-rose-600 hover:bg-rose-50" onClick={() => { setBrejecting(b.id); setReason(""); }}>ไม่อนุมัติ</button>
+                <button type="button" disabled={busy} className="rounded-full bg-emerald-600 px-3.5 py-1 text-xs font-bold text-white disabled:opacity-50" onClick={() => decideBreak(b.id, "approve")}>อนุมัติ</button>
+              </div>
+            )}
+          </div>
+          <div className="space-y-1.5 rounded-xl bg-slate-50 p-2.5 text-sm">
+            <div className="font-semibold text-slate-800">{nameWithPrefix(b.title_prefix, b.display_name)}</div>
+            <TimeBlock title="ขอทำงานเวลาพัก" tone="amber">
+              <TimeLine k="เวลาพักตามตาราง" v={b.break_label ?? "—"} />
+              <TimeLine k="ช่วงที่ขอทำงาน" v={b.from_time && b.until_time ? `${b.from_time} – ${b.until_time} น.` : "ตลอดช่วงพัก"} strong />
+            </TimeBlock>
+            <div className="flex flex-wrap items-center gap-1.5">{!!b.is_backdated && <Chip tone="amber">ขอย้อนหลัง</Chip>}</div>
+            {b.reason && <p className="text-xs text-slate-700">เหตุผล: {b.reason}</p>}
+            {tab === "rejected" && b.decision_note && <p className="text-xs font-medium text-rose-700">เหตุผลที่ไม่อนุมัติ: {b.decision_note}</p>}
+          </div>
+          {tab === "pending" && brejecting === b.id && (
+            <div className="space-y-2 rounded-xl border border-rose-200 bg-rose-50 p-2.5">
+              <label className="block text-xs font-medium text-rose-800">เหตุผลที่ไม่อนุมัติ (ถ้ามี)
+                <textarea className="input mt-1 w-full" rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+              <div className="flex justify-end gap-2">
+                <button type="button" className="rounded-full border border-slate-300 px-3 py-1 text-xs" onClick={() => { setBrejecting(null); setReason(""); }}>ยกเลิก</button>
+                <button type="button" disabled={busy} className="rounded-full bg-rose-600 px-3.5 py-1 text-xs font-bold text-white disabled:opacity-50" onClick={() => decideBreak(b.id, "reject", reason)}>ยืนยันไม่อนุมัติ</button>
+              </div>
+            </div>
+          )}
+        </div>
+      ))}
       {cards.map((c) => {
         const cost = c.rows.reduce((x, r) => x + (r.est_cost ?? 0), 0);
         const rejectOpen = rejecting === c.key;
@@ -250,8 +327,8 @@ export default function OtRequestList({ rows, summary, isExec, onChanged }: { ro
 }
 
 // One part of a person's request (before the normal hours / after them), each as its own labelled block so the lines read one by one on a phone.
-function TimeBlock({ title, tone, children }: { title: string; tone: "sky" | "violet"; children: React.ReactNode }) {
-  const c = tone === "sky" ? "border-sky-200 bg-sky-50 text-sky-800" : "border-violet-200 bg-violet-50 text-violet-800";
+function TimeBlock({ title, tone, children }: { title: string; tone: "sky" | "violet" | "amber"; children: React.ReactNode }) {
+  const c = tone === "sky" ? "border-sky-200 bg-sky-50 text-sky-800" : tone === "amber" ? "border-amber-200 bg-amber-50 text-amber-800" : "border-violet-200 bg-violet-50 text-violet-800";
   return (
     <div className={`rounded-lg border px-2.5 py-1.5 ${c}`}>
       <div className="mb-0.5 text-[11px] font-bold">{title}</div>
