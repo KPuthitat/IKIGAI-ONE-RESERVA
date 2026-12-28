@@ -34,6 +34,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (!check.ok) {
     if (check.error === "not_found") return NextResponse.json({ error: "not_found" }, { status: 404 });
     if (check.error === "branch_forbidden") return NextResponse.json({ error: "branch_forbidden" }, { status: 403 });
+    if (check.error === "position_forbidden") return NextResponse.json({ error: "position_forbidden", message: check.message }, { status: 403 });
     if (check.error === "already_decided") return NextResponse.json({ error: "already_decided", currentStatus: check.currentStatus }, { status: 409 });
     return NextResponse.json(
       {

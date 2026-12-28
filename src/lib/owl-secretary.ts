@@ -84,7 +84,8 @@ function actorOf(lineUserId: string | undefined): Actor | null {
   return { id: w.id, role: w.role, branchIds };
 }
 
-const ERR_TH: Record<string, (c: { currentStatus?: string; tier?: number }) => string> = {
+const ERR_TH: Record<string, (c: { currentStatus?: string; tier?: number; message?: string }) => string> = {
+  position_forbidden: (c) => `${c.message ?? "ตำแหน่งของท่านไม่มีสิทธิ์อนุมัติรายการนี้"}ครับ`,
   not_found: () => "ไม่พบใบลาเลขนี้ครับ",
   branch_forbidden: () => "ใบลานี้เป็นของสาขาที่ท่านไม่ได้ดูแลครับ",
   already_decided: (c) => `ใบลานี้ตัดสินแล้ว (สถานะ ${c.currentStatus ?? "-"}) ครับ`,
@@ -113,6 +114,7 @@ function card(args: { altText: string; title: string; lines: string[]; reject: b
 
 const FOOT = "กดยืนยันภายใน 5 นาที เฉพาะผู้สั่งเท่านั้นที่กดได้";
 const DECISION_ERR: Record<string, string> = {
+  position_forbidden: "ตำแหน่งของท่านไม่มีสิทธิ์อนุมัติรายการนี้ตามที่เจ้าของระบบกำหนดครับ",
   not_found: "ไม่พบรายการเลขนี้ครับ", branch_forbidden: "รายการนี้เป็นของสาขาที่ท่านไม่ได้ดูแลครับ", already_decided: "รายการนี้ตัดสินแล้วครับ"
 };
 

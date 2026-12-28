@@ -128,7 +128,8 @@ export default function OtRequestList({ rows, breaks = [], summary, isExec, onCh
       const j = await r.json().catch(() => ({}));
       if (!r.ok) { setMsg({ ok: false, text: j.message ?? "ไม่สำเร็จ" }); return false; }
       const skip = (j.skipped ?? []).filter((s: { why: string }) => s.why === "exec_required").length;
-      setMsg({ ok: true, text: `${action === "approve" ? "อนุมัติ" : "ไม่อนุมัติ"}แล้ว ${j.changed} รายการ${skip ? ` · ข้าม ${skip} รายการที่เกินงบประมาณ (ต้องให้ผู้บริหารอนุมัติ)` : ""}` });
+      const posSkip = (j.skipped ?? []).filter((s: { why: string }) => s.why === "position_forbidden") as Array<{ message?: string }>;
+      setMsg({ ok: j.changed > 0 || posSkip.length === 0, text: `${action === "approve" ? "อนุมัติ" : "ไม่อนุมัติ"}แล้ว ${j.changed} รายการ${skip ? ` · ข้าม ${skip} รายการที่เกินงบประมาณ (ต้องให้ผู้บริหารอนุมัติ)` : ""}${posSkip.length ? ` · ข้าม ${posSkip.length} รายการที่ตำแหน่งของคุณไม่มีสิทธิ์หรือเกินวงเงิน (${posSkip[0].message ?? "ต้องให้ตำแหน่งที่สูงกว่าพิจารณา"})` : ""}` });
       setPicked(new Set()); setRejecting(null); setReason(""); onChanged();
       return true;
     } finally { setBusy(false); }

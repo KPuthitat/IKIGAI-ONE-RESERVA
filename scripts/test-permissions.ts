@@ -77,6 +77,31 @@ async function main() {
   P.revokeOverride(oid, owner, "1234");
   assert.equal(P.can({ id: bm, role: "staff" }, "leave.approve", { branchId: branch }).allowed, true); ok("revoking restores the position's right");
 
+  // ── wired gates: leave + OT ──
+  const L = await import("../src/lib/leave-decide");
+  const R = await import("../src/lib/request-decide");
+  db.prepare("INSERT INTO user_branches (user_id, branch_id, is_admin) VALUES (?,?,1)").run(sup, branch);
+  db.prepare("INSERT INTO user_branches (user_id, branch_id, is_admin) VALUES (?,?,1)").run(bm, branch);
+  const mkLeave = (days: number) => Number(db.prepare("INSERT INTO leave_requests (ref_no, user_id, branch_id, type, date_from, date_to, days, status) VALUES (?,?,?,?,?,?,?, 'pending')").run(`LV${Math.random()}`, plain, branch, "personal", "2030-01-01", "2030-01-02", days).lastInsertRowid);
+  const supA = { id: sup, role: "admin", branchIds: [branch] }, bmA = { id: bm, role: "admin", branchIds: [branch] };
+  P.savePolicy("ot.approve", {}, owner, "1234");   // saved but nobody ticked → nobody (owner excepted)
+  const l2 = mkLeave(2), l10 = mkLeave(10);
+  assert.equal((L.checkLeaveDecision(l2, supA) as { ok: boolean }).ok, true); ok("leave: sup within 3 days passes the policy gate");
+  const c10 = L.checkLeaveDecision(l10, supA);
+  assert.equal(c10.ok, false); assert.equal((c10 as { error: string }).error, "position_forbidden"); ok("leave: beyond the position's days is refused");
+  assert.equal(L.checkLeaveDecision(l10, bmA).ok, true); ok("leave: the higher position may approve more days");
+  assert.equal(L.checkLeaveDecision(l10, { id: owner, role: "super_admin", branchIds: [branch] }).ok, true); ok("leave: owner always passes");
+  const ot = Number(db.prepare("INSERT INTO ot_requests (user_id, branch_id, work_date, requested_until, status, est_cost) VALUES (?,?,?,?, 'pending', 500)").run(plain, branch, "2030-01-01", "21:00").lastInsertRowid);
+  const o1 = R.checkOtDecision(ot, supA);
+  assert.equal(o1.ok, false); assert.equal((o1 as { error: string }).error, "position_forbidden"); ok("OT: saved policy with nobody ticked refuses a position holder");
+  P.savePolicy("ot.approve", { sup: { allowed: true, limit: 300 }, bh: { allowed: true, limit: 1000 } }, owner, "1234");
+  assert.equal(R.checkOtDecision(ot, supA).ok, false); assert.equal(R.checkOtDecision(ot, bmA).ok, true); ok("OT: cost limit by position");
+  const ot2 = Number(db.prepare("INSERT INTO ot_requests (user_id, branch_id, work_date, requested_until, status, est_cost) VALUES (?,?,?,?, 'pending', 100)").run(plain, branch, "2030-01-02", "21:00").lastInsertRowid);
+  assert.equal(R.checkOtDecision(ot2, supA).ok, true); ok("OT: within the limit passes");
+  db.prepare("DELETE FROM position_permissions WHERE permission_key = 'leave.approve'").run(); db.prepare("DELETE FROM pr_authority_settings WHERE key = 'perm_saved:leave.approve'").run();
+  assert.equal(L.checkLeaveDecision(l10, supA).ok, true); ok("no saved policy → the old rule only (nothing changes until the owner decides)");
+  P.savePolicy("leave.approve", { sup: { allowed: true, limit: 3, roundBound: true }, bh: { allowed: true, limit: 14 } }, owner, "1234");
+
   // reports
   const eff = P.effectiveFor(sup);
   assert.equal(eff.length, C.PERMISSIONS.length); assert.equal(eff.find((e) => e.def.key === "leave.approve")!.decision.allowed, true); ok("effectiveFor lists every permission");
