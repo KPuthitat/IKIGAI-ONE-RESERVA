@@ -208,7 +208,7 @@ export function pendingOtList(a: { branch_name?: string }) {
     `SELECT o.id, COALESCE(NULLIF(u.nickname_th,''), u.display_name) AS name, b.name AS branch, o.work_date AS workDate,
             o.requested_until AS until, o.requested_from AS fromTime, o.status, o.early_status AS earlyStatus
        FROM ot_requests o JOIN users u ON u.id = o.user_id LEFT JOIN branches b ON b.id = o.branch_id
-      WHERE (o.status = 'pending' OR (o.requested_from IS NOT NULL AND o.early_status = 'pending')) ${branchId != null ? "AND o.branch_id = ?" : ""}
+      WHERE ((o.status = 'pending' AND o.requested_until != '') OR (o.requested_from IS NOT NULL AND o.early_status = 'pending')) ${branchId != null ? "AND o.branch_id = ?" : ""}
       ORDER BY o.work_date LIMIT 30`
   ).all(...(branchId != null ? [branchId] : [])) as Array<{ id: number; name: string; branch: string | null; workDate: string; until: string; fromTime: string | null; status: string; earlyStatus: string | null }>;
   return {
