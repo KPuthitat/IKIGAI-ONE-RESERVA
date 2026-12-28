@@ -75,6 +75,19 @@ export function permitted(user: Who, key: string, ctx: { branchId?: number | nul
   return withinLimit(can(user, key, ctx), ctx.amount);
 }
 
+// ── the gate a feature calls ──
+/**
+ * Once the owner has SAVED a policy for this permission, the person must also hold it (position + limit + branch) — on top of the feature's own
+ * rule (owner 2026-12-28: round 2). No saved policy → always ok, so nothing changes until the owner decides. The owner (super admin) always passes.
+ */
+export function policyGate(user: Who, key: string, ctx: { branchId?: number | null; amount?: number | null } = {}): { ok: true } | { ok: false; message: string } {
+  if (user.role === "super_admin" || !policyConfigured(key)) return { ok: true };
+  const def = permDef(key), d = can(user, key, { branchId: ctx.branchId ?? null });
+  if (!d.allowed) return { ok: false, message: `ตำแหน่งของคุณไม่มีสิทธิ์${def ? ` ${def.labelTh}` : ""} ตามที่เจ้าของระบบกำหนด` };
+  if (!withinLimit(d, ctx.amount)) return { ok: false, message: `เกินวงเงินของตำแหน่งคุณ (ไม่เกิน ${(d.limit ?? 0).toLocaleString("th-TH")} ${def?.unit ?? ""}) ต้องให้ตำแหน่งที่สูงกว่าพิจารณา` };
+  return { ok: true };
+}
+
 // ── reports ──
 /** "What can this person do": every permission with the decision. */
 export function effectiveFor(userId: number): Array<{ def: PermDef; decision: Decision }> {

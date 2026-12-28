@@ -83,7 +83,7 @@ export default function PermissionsClient() {
                     <li key={p.key}>
                       <button type="button" onClick={() => setSel(p.key)} className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-3 text-left text-sm ${sel === p.key ? "bg-brand/10 font-semibold text-brand" : "hover:bg-slate-50"}`}>
                         <span>{p.labelTh}</span>
-                        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] ${data.policies[p.key]?.configured || p.wired ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-500"}`}>{p.wired ? "ใช้งานจริง" : data.policies[p.key]?.configured ? "บันทึกแล้ว" : "ยังไม่ตั้ง"}</span>
+                        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] ${p.managedAt || data.policies[p.key]?.configured ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-500"}`}>{p.managedAt || (p.wired && data.policies[p.key]?.configured) ? "ใช้งานจริง" : data.policies[p.key]?.configured ? "บันทึกแล้ว" : "ยังไม่ตั้ง"}</span>
                       </button>
                     </li>
                   ))}
@@ -102,7 +102,8 @@ export default function PermissionsClient() {
               <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">สิทธิ์นี้ใช้งานจริงแล้ว และตั้งที่เดียวกับที่เคยตั้ง <a className="font-semibold underline" href={apiUrl(def.managedAt.href)}>{def.managedAt.labelTh}</a></div>
             ) : (
               <>
-                {!pol?.configured && <p className="text-xs text-slate-500">ยังไม่เคยบันทึก ระบบใช้กติกาเดิมของฟีเจอร์นี้</p>}
+                {!pol?.configured && <p className="text-xs text-slate-500">ยังไม่เคยบันทึก ระบบใช้กติกาเดิมของฟีเจอร์นี้ เมื่อบันทึกแล้ว ผู้อนุมัติต้องมีสิทธิ์ตามตำแหน่งที่ตั้งไว้ในหน้านี้ เพิ่มจากกติกาเดิม</p>}
+                {pol?.configured && def.wired && <p className="text-xs text-emerald-700">สิทธิ์นี้มีผลกับระบบแล้ว ตำแหน่งที่ไม่ได้ติ๊กจะอนุมัติไม่ได้ และเกินวงเงินต้องให้ตำแหน่งที่สูงกว่าพิจารณา (เจ้าของระบบอนุมัติได้เสมอ)</p>}
                 <ul className="space-y-2">
                   {POSITIONS.map((p) => {
                     const r = draft[p]; if (!r) return null;

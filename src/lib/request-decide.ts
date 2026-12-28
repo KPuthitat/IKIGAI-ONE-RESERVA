@@ -5,23 +5,27 @@
 import { getDb, logPersonaAction } from "./db";
 import { decideShiftRequest } from "./shift-requests";
 import type { Actor } from "./leave-decide";
+import { policyGate } from "./permissions";
 
 export type SimpleCheck =
   | { ok: true; branchId: number | null }
-  | { ok: false; error: "not_found" | "branch_forbidden" | "already_decided" };
+  | { ok: false; error: "not_found" | "branch_forbidden" | "already_decided" | "position_forbidden"; message?: string };
 
 const inBranch = (actor: Actor, branchId: number | null) => branchId == null || actor.branchIds.includes(branchId);
 
 // ── OT: a day's row has a late-end segment (status) and an early-start segment (early_status) ──
 
 export function checkOtDecision(id: number, actor: Actor): SimpleCheck {
-  const row = getDb().prepare("SELECT branch_id, status, requested_from, early_status FROM ot_requests WHERE id = ?").get(id) as
-    { branch_id: number | null; status: string; requested_from: string | null; early_status: string | null } | undefined;
+  const row = getDb().prepare("SELECT branch_id, status, requested_from, early_status, est_cost FROM ot_requests WHERE id = ?").get(id) as
+    { branch_id: number | null; status: string; requested_from: string | null; early_status: string | null; est_cost: number | null } | undefined;
   if (!row) return { ok: false, error: "not_found" };
   if (!inBranch(actor, row.branch_id)) return { ok: false, error: "branch_forbidden" };
   const latePending = row.status === "pending";
   const earlyPending = row.requested_from != null && row.early_status === "pending";
   if (!latePending && !earlyPending) return { ok: false, error: "already_decided" };
+  // the position policy the owner saved: the approver must hold "approve OT" for this branch and this cost
+  const gate = policyGate(actor, "ot.approve", { branchId: row.branch_id, amount: row.est_cost });
+  if (!gate.ok) return { ok: false, error: "position_forbidden", message: gate.message };
   return { ok: true, branchId: row.branch_id };
 }
 
