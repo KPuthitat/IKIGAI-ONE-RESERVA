@@ -6,6 +6,7 @@ import { apiUrl } from "@/lib/url";
 import { nameWithPrefix } from "@/lib/name";
 import { snapTo15 } from "@/lib/time";
 import PinPromptModal from "@/app/components/PinPromptModal";
+import type { BreakSkipWithName } from "@/lib/break-skip";
 import OtBudgetPanel from "./OtBudgetPanel";
 import OtRequestList, { type OtSummary } from "./OtRequestList";
 
@@ -68,14 +69,14 @@ const lateActionable = (r: OtRow) => hasLate(r) && r.status === "pending";
 const earlyActionable = (r: OtRow) => hasEarly(r) && r.early_status === "pending";
 const isActionable = (r: OtRow) => lateActionable(r) || earlyActionable(r);
 
-export default function OtApprovalsClient({ rows, staff, summary, isExec = false }: { rows: OtRow[]; staff: OtStaff[]; summary: OtSummary; isExec?: boolean }) {
+export default function OtApprovalsClient({ rows, breaks = [], staff, summary, isExec = false }: { rows: OtRow[]; breaks?: BreakSkipWithName[]; staff: OtStaff[]; summary: OtSummary; isExec?: boolean }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [budgetKey, setBudgetKey] = useState(0);
   const refresh = () => { setBudgetKey((k) => k + 1); startTransition(() => router.refresh()); };
   return (
     <div className="space-y-4">
-      <OtRequestList rows={rows} summary={summary} isExec={isExec} onChanged={refresh} />
+      <OtRequestList rows={rows} breaks={breaks} summary={summary} isExec={isExec} onChanged={refresh} />
       <details className="card">
         <summary className="cursor-pointer select-none text-sm font-semibold text-slate-700">รายละเอียดงบประมาณและการคำนวณ</summary>
         <div className="mt-3"><OtBudgetPanel refreshKey={budgetKey} /></div>

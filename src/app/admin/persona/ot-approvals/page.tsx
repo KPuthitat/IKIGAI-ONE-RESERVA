@@ -4,6 +4,7 @@ import { otBranchClause } from "@/lib/ot-scope";
 import { canApproveOverQuota } from "@/lib/ot-quota";
 import { estimateOt, otBudget } from "@/lib/ot-budget";
 import { scheduledShiftEndForUserDate } from "@/lib/roster";
+import { listBreakSkipsForReview } from "@/lib/break-skip";
 import OtApprovalsClient, { type OtRow, type OtStaff } from "./OtApprovalsClient";
 
 export const dynamic = "force-dynamic";
@@ -69,6 +70,8 @@ export default function OtApprovalsPage() {
     }
     r.actual_out = t ? new Date(new Date(t).getTime() + 7 * 3600_000).toISOString().slice(11, 16) : null;
   }
+  // "ขอทำงานเวลาพัก" requests are approved on this same page (owner 2026-12-28: this page is the approval of every kind of overtime)
+  const breaks = listBreakSkipsForReview(db, user.role === "super_admin" ? null : user.adminBranchIds, true);
   const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
   const bud = user.activeBranchId ? otBudget(user.activeBranchId, today.slice(0, 7), today) : null;
   const summary = {
@@ -78,7 +81,7 @@ export default function OtApprovalsPage() {
 
   return (
     <div className="space-y-4">
-      <OtApprovalsClient rows={rows} staff={staff} summary={summary} isExec={canApproveOverQuota(user.id, user.activeBranchId ?? null) || user.role === "super_admin"} />
+      <OtApprovalsClient rows={rows} breaks={breaks} staff={staff} summary={summary} isExec={canApproveOverQuota(user.id, user.activeBranchId ?? null) || user.role === "super_admin"} />
     </div>
   );
 }
