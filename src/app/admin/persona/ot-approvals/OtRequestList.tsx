@@ -93,6 +93,7 @@ export default function OtRequestList({ rows, breaks = [], summary, isExec, onCh
   const breakCards = useMemo(() => breaks.filter((b) => breakTab(b) === tab && breakOk(b)).sort((a, b) => (a.work_date === b.work_date ? a.id - b.id : asc ? (a.work_date < b.work_date ? -1 : 1) : (a.work_date < b.work_date ? 1 : -1))),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [breaks, tab, area, asc, kind]);
+  const [partReject, setPartReject] = useState<{ id: number; part: "early" | "late" } | null>(null);
   const [brejecting, setBrejecting] = useState<number | null>(null);
   async function decideBreak(id: number, action: "approve" | "reject", note?: string) {
     setBusy(true); setMsg(null);
@@ -120,10 +121,10 @@ export default function OtRequestList({ rows, breaks = [], summary, isExec, onCh
   const pct = (n: number) => (env && env > 0 ? Math.min(100, Math.max(0, (n / env) * 100)) : 0);
   const after = summary.headroom;   // headroom already excludes the waiting requests
 
-  async function decide(ids: number[], action: "approve" | "reject", why?: string) {
+  async function decide(ids: number[], action: "approve" | "reject", why?: string, part?: "early" | "late") {
     setBusy(true); setMsg(null);
     try {
-      const r = await fetch(apiUrl("/api/admin/persona/ot-requests/decide"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids, action, reason: why ?? null }) });
+      const r = await fetch(apiUrl("/api/admin/persona/ot-requests/decide"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids, action, reason: why ?? null, part }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) { setMsg({ ok: false, text: j.message ?? "ไม่สำเร็จ" }); return false; }
       const skip = (j.skipped ?? []).filter((s: { why: string }) => s.why === "exec_required").length;
@@ -143,6 +144,19 @@ export default function OtRequestList({ rows, breaks = [], summary, isExec, onCh
     }
     return [...m.values()].sort((a, b) => (a.mon < b.mon ? -1 : 1));
   }, [cards, picked, approvedByWeek]);
+  // When one person asked for BOTH (before and after the normal hours) the approver may decide each part on its own (owner 2026-12-28).
+  const partControls = (r: OtRow, part: "early" | "late") => {
+    if (!(hasEarly(r) && hasLate(r))) return null;
+    const st = part === "early" ? r.early_status : r.status;
+    if (st !== "pending") return <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${st === "approved" ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-600"}`}>{st === "approved" ? "อนุมัติแล้ว" : "ไม่อนุมัติ"}</span>;
+    if (tab !== "pending" || (r.over_quota && !isExec)) return null;
+    return (
+      <span className="flex items-center gap-1">
+        <button type="button" disabled={busy} className="rounded-full border border-rose-300 bg-white px-2.5 py-0.5 text-[11px] text-rose-600" onClick={() => { setPartReject({ id: r.id, part }); setReason(""); }}>ไม่อนุมัติส่วนนี้</button>
+        <button type="button" disabled={busy} className="rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-bold text-white disabled:opacity-50" onClick={() => decide([r.id], "approve", undefined, part)}>อนุมัติส่วนนี้</button>
+      </span>
+    );
+  };
   const approvable = cards.filter((c) => tab === "pending" && canApprove(c));
   const toggle = (k: string) => setPicked((p) => { const n = new Set(p); if (n.has(k)) n.delete(k); else n.add(k); return n; });
 
@@ -281,17 +295,27 @@ export default function OtRequestList({ rows, breaks = [], summary, isExec, onCh
                 <div key={r.id} className="space-y-1.5 rounded-xl bg-slate-50 p-2.5 text-sm">
                   <div className="font-semibold text-slate-800">{nameWithPrefix(r.title_prefix, r.display_name)}</div>
                   {hasEarly(r) && (
-                    <TimeBlock title="เข้าก่อนเวลาปกติ" tone="sky">
+                    <TimeBlock title="เข้าก่อนเวลาปกติ" tone="sky" aside={partControls(r, "early")}>
                       {r.sched_in && <TimeLine k="เวลาเข้างานตามตาราง" v={`${r.sched_in} น.`} />}
                       <TimeLine k="เข้างานก่อนเวลา" v={`${r.requested_from} น.`} strong />
                     </TimeBlock>
                   )}
                   {hasLate(r) && (
-                    <TimeBlock title="ออกหลังเวลาปกติ" tone="violet">
+                    <TimeBlock title="ออกหลังเวลาปกติ" tone="violet" aside={partControls(r, "late")}>
                       {r.sched_out && <TimeLine k="เลิกงานตามตาราง" v={`${r.sched_out} น.`} />}
                       <TimeLine k="ขอทำงานถึง" v={`${r.requested_until} น.${r.req_minutes ? ` (${minutesLabel(r.req_minutes)})` : ""}`} />
                       <TimeLine k="ออกงานจริง" v={r.actual_out ? `${r.actual_out} น.` : "ยังไม่มีเวลาออกงานจริง"} strong={!!r.actual_out} muted={!r.actual_out} />
                     </TimeBlock>
+                  )}
+                  {partReject?.id === r.id && (
+                    <div className="space-y-2 rounded-xl border border-rose-200 bg-rose-50 p-2.5">
+                      <label className="block text-xs font-medium text-rose-800">เหตุผลที่ไม่อนุมัติส่วน{partReject.part === "early" ? "เข้าก่อนเวลาปกติ" : "ออกหลังเวลาปกติ"}
+                        <textarea className="input mt-1 w-full" rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+                      <div className="flex justify-end gap-2">
+                        <button type="button" className="rounded-full border border-slate-300 px-3 py-1 text-xs" onClick={() => { setPartReject(null); setReason(""); }}>ยกเลิก</button>
+                        <button type="button" disabled={busy || reason.trim().length < 3} className="rounded-full bg-rose-600 px-3.5 py-1 text-xs font-bold text-white disabled:opacity-50" onClick={async () => { if (await decide([r.id], "reject", reason, partReject.part)) setPartReject(null); }}>ยืนยันไม่อนุมัติ</button>
+                      </div>
+                    </div>
                   )}
                   <div className="flex flex-wrap items-center gap-1.5">
                     {r.source === "self" && <Chip tone="amber">ไม่มีรายชื่อขอทำงานล่วงเวลา</Chip>}
@@ -327,11 +351,11 @@ export default function OtRequestList({ rows, breaks = [], summary, isExec, onCh
 }
 
 // One part of a person's request (before the normal hours / after them), each as its own labelled block so the lines read one by one on a phone.
-function TimeBlock({ title, tone, children }: { title: string; tone: "sky" | "violet" | "amber"; children: React.ReactNode }) {
+function TimeBlock({ title, tone, aside, children }: { title: string; tone: "sky" | "violet" | "amber"; aside?: React.ReactNode; children: React.ReactNode }) {
   const c = tone === "sky" ? "border-sky-200 bg-sky-50 text-sky-800" : tone === "amber" ? "border-amber-200 bg-amber-50 text-amber-800" : "border-violet-200 bg-violet-50 text-violet-800";
   return (
     <div className={`rounded-lg border px-2.5 py-1.5 ${c}`}>
-      <div className="mb-0.5 text-[11px] font-bold">{title}</div>
+      <div className="mb-0.5 flex flex-wrap items-center justify-between gap-2"><span className="text-[11px] font-bold">{title}</span>{aside}</div>
       <div className="space-y-0.5 text-slate-700">{children}</div>
     </div>
   );

@@ -6,9 +6,10 @@ import { otBranchAllowed } from "@/lib/ot-scope";
 import { canApproveOverQuota } from "@/lib/ot-quota";
 
 // POST /api/admin/persona/ot-requests/decide — approve (many at once) or reject overtime requests (owner 2026-12-13).
+// With `part` only that segment (before / after the normal hours) is decided, so the approver may take one and leave or refuse the other (owner 2026-12-28).
 // Decides every segment of each row that is still pending. Rejecting needs a reason; it is kept in `note` and shown to the supervisor and the staff.
 // A request over the quota / budget can only be approved by an executive of the branch; it is skipped (and reported) for anyone else.
-const Body = z.object({ ids: z.array(z.number().int().positive()).min(1).max(200), action: z.enum(["approve", "reject"]), reason: z.string().max(500).nullish() });
+const Body = z.object({ ids: z.array(z.number().int().positive()).min(1).max(200), action: z.enum(["approve", "reject"]), reason: z.string().max(500).nullish(), part: z.enum(["early", "late"]).optional() });
 
 export async function POST(req: Request) {
   const user = getSessionUser();
@@ -32,13 +33,13 @@ export async function POST(req: Request) {
       if (!row) { skipped.push({ id, why: "not_found" }); continue; }
       if (!otBranchAllowed(user, row.branch_id)) { skipped.push({ id, why: "branch_forbidden" }); continue; }
       if (d.action === "approve" && row.over_quota === 1 && !canApproveOverQuota(user.id, row.branch_id)) { skipped.push({ id, why: "exec_required" }); continue; }
-      const late = row.requested_until !== "" && row.status === "pending";
-      const early = row.requested_from != null && row.early_status === "pending";
+      const late = d.part !== "early" && row.requested_until !== "" && row.status === "pending";
+      const early = d.part !== "late" && row.requested_from != null && row.early_status === "pending";
       if (!late && !early) { skipped.push({ id, why: "already_decided" }); continue; }
       const note = d.action === "reject" ? reason : null;
       if (late) db.prepare("UPDATE ot_requests SET status = ?, decided_by = ?, decided_at = ?, note = ? WHERE id = ?").run(status, user.id, now, note, id);
       if (early) db.prepare("UPDATE ot_requests SET early_status = ?, decided_by = ?, decided_at = ?, note = ? WHERE id = ?").run(status, user.id, now, note, id);
-      logPersonaAction(user.id, `ot.${d.action}${late ? "" : "_early"}`, id);
+      logPersonaAction(user.id, `ot.${d.action}${late ? "" : "_early"}`, id);   // a "both" decision is logged once, as the late one
       changed++;
     }
   })();
