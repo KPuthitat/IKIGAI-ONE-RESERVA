@@ -126,7 +126,7 @@ export default function ApplicationsListClient({
                   {/* PDPA countdown — only for terminal-no-go stages.
                       The 30-day purge clock runs from submitted_at (when
                       they applied), per owner rule 2026-06-14. */}
-                  {(r.stage === "rejected" || r.stage === "withdrawn") && r.submitted_at && (
+                  {((r.stage === "rejected" || r.stage === "withdrawn") || (r.stage === "applied" && !r.updated_at)) && r.submitted_at && (
                     <DaysToPurge submittedAt={r.submitted_at} />
                   )}
                   {/* Progress tags next to the name (owner 2026-06-14) */}
