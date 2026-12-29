@@ -27,10 +27,14 @@ export default function ApplicationsListClient({
   const [q, setQ] = useState("");
   const [positionFilter, setPositionFilter] = useState<string>("");
   const [stageFilter, setStageFilter] = useState<ApplicationStage | "">("");
+  // two tabs (owner 2026-12-30): people still in the process / people already hired (they are employees now and have left the pipeline)
+  const [tab, setTab] = useState<"active" | "hired">("active");
+  const hiredCount = useMemo(() => rows.filter((r) => r.stage === "hired").length, [rows]);
 
   const filtered = useMemo(() => {
     const term = q.trim().toLowerCase();
     return rows.filter((r) => {
+      if ((r.stage === "hired") !== (tab === "hired")) return false;
       if (positionFilter && String(r.position_id) !== positionFilter) return false;
       if (stageFilter && r.stage !== stageFilter) return false;
       if (!term) return true;
@@ -42,7 +46,7 @@ export default function ApplicationsListClient({
       ];
       return fields.some((v) => (v ?? "").toLowerCase().includes(term));
     });
-  }, [rows, q, positionFilter, stageFilter]);
+  }, [rows, q, positionFilter, stageFilter, tab]);
 
   const activeFilters = (positionFilter ? 1 : 0) + (stageFilter ? 1 : 0);
 
@@ -52,6 +56,12 @@ export default function ApplicationsListClient({
 
   return (
     <div className="space-y-3">
+      <div className="flex gap-2" role="tablist">
+        {([["active", `ใบสมัคร (${rows.length - hiredCount})`], ["hired", `รับเข้าทำงานแล้ว (${hiredCount})`]] as const).map(([k, l]) => (
+          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => { setTab(k); setStageFilter(""); }}
+            className={`min-h-[44px] rounded-full px-4 text-sm font-semibold ${tab === k ? "bg-brand text-white" : "bg-slate-100 text-slate-700"}`}>{l}</button>
+        ))}
+      </div>
       {/* Filter bar */}
       <div className="card space-y-3">
         <input className="input" value={q}
@@ -88,7 +98,7 @@ export default function ApplicationsListClient({
               ล้าง
             </button>
           )}
-          <span className="text-slate-400">แสดง {filtered.length} / {rows.length} รายการ</span>
+          <span className="text-slate-400">แสดง {filtered.length} / {tab === "hired" ? hiredCount : rows.length - hiredCount} รายการ</span>
         </div>
       </div>
 
@@ -96,7 +106,7 @@ export default function ApplicationsListClient({
       <div className="space-y-2">
         {filtered.length === 0 && (
           <div className="card text-sm text-slate-400 text-center py-8">
-            ไม่พบใบสมัครตามเงื่อนไข
+            {tab === "hired" ? "ยังไม่มีผู้ที่รับเข้าทำงานตามเงื่อนไข" : "ไม่พบใบสมัครตามเงื่อนไข"}
           </div>
         )}
         {filtered.map((r) => {
@@ -105,7 +115,8 @@ export default function ApplicationsListClient({
             .filter(Boolean).join(" ") || "—";
           const nick = r.nickname_th ? ` (${r.nickname_th})` : "";
           return (
-            <Link key={r.id} href={`/admin/recruita/applications/${r.id}`}
+            <div key={r.id} className="space-y-1">
+            <Link href={`/admin/recruita/applications/${r.id}`}
               className="card hover:shadow-md transition flex flex-col sm:flex-row gap-2 sm:items-center">
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
@@ -162,6 +173,15 @@ export default function ApplicationsListClient({
                 {formatBkkDateTime(r.submitted_at)}
               </div>
             </Link>
+            {r.stage === "hired" && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2 text-xs text-slate-600">
+                {r.hired_at && <span>รับเข้าทำงานเมื่อ {formatBkkDateTime(r.hired_at)}</span>}
+                {r.hired_user_id
+                  ? <Link href={`/admin/persona/employees/${r.hired_user_id}`} className="inline-flex min-h-[40px] items-center rounded-full border border-slate-300 bg-white px-3 font-semibold text-brand hover:bg-slate-50">เปิดโปรไฟล์พนักงาน</Link>
+                  : <span className="text-slate-400">ยังไม่พบโปรไฟล์พนักงานที่เชื่อมไว้</span>}
+              </div>
+            )}
+            </div>
           );
         })}
       </div>
