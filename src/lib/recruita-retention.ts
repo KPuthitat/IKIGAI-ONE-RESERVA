@@ -30,9 +30,14 @@ export async function purgeOldRecruitaApplications(): Promise<{
   const stale = db.prepare(`
     SELECT id, candidate_id
     FROM recruita_applications
-    WHERE stage IN ('rejected', 'withdrawn')
-      AND submitted_at IS NOT NULL
+    WHERE submitted_at IS NOT NULL
       AND submitted_at < datetime('now', '-${RETENTION_DAYS} days')
+      AND (
+        stage IN ('rejected', 'withdrawn')
+        -- owner 2026-12-29: an application nobody has touched for 30 days (still "applied", the stage never changed) is dropped too.
+        -- updated_at is set by every stage move, interview and offer, so NULL means untouched; a hired person is never removed.
+        OR (stage = 'applied' AND updated_at IS NULL AND hired_user_id IS NULL)
+      )
   `).all() as Array<{ id: number; candidate_id: number }>;
 
   if (stale.length === 0) return { apps: 0, candidates: 0, files: 0 };
