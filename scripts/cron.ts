@@ -15,6 +15,7 @@ if (fs.existsSync(".env")) {
 import { getDb, type Branch, type Booking } from "../src/lib/db";
 import { notifyCustomer, notifyStaff } from "../src/lib/line";
 import { purgeOldBookings } from "../src/lib/retention";
+import { purgeOldRecruitaApplications } from "../src/lib/recruita-retention";
 import { bookingStartMs } from "../src/lib/time";
 
 const db = getDb();
@@ -44,6 +45,10 @@ const branches = db.prepare("SELECT * FROM branches").all() as Branch[];
     }
   }
   const purged = purgeOldBookings();
-  console.log(`[cron] reminders=${remindersSent} purged=${purged}`);
+  // RECRUITA PDPA retention (rejected / withdrawn / untouched for 30 days). The 5-minute systemd timer runs THIS script, not /api/cron,
+  // so without this line the purge only ran if something else happened to call /api/cron (owner 2026-12-29: old applications never went away).
+  let recruita = { apps: 0, candidates: 0, files: 0 };
+  try { recruita = await purgeOldRecruitaApplications(); } catch (e) { console.error("[cron] recruita purge error", e); }
+  console.log(`[cron] reminders=${remindersSent} purged=${purged} recruita_apps=${recruita.apps}`);
   process.exit(0);
 })();
