@@ -63,6 +63,16 @@ export default function CompareClient({
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pin, setPin] = useState("");
   const [showSend, setShowSend] = useState(false);
+  const [preview, setPreview] = useState<{ title: string; lines: string[]; button: string; destinations: Array<{ label: string; hasGroup: boolean }> } | null>(null);
+  async function openSend() {
+    if (showSend) { setShowSend(false); return; }
+    setShowSend(true); setPreview(null); setMsg(null);
+    try {
+      const res = await fetch(apiUrl("/api/admin/reporta/compare"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "preview", ...query }) });
+      const j = await res.json().catch(() => ({}));
+      if (res.ok && j.ok) setPreview(j); else setMsg({ ok: false, text: humanizeApiError(j, "โหลดตัวอย่างข้อความไม่สำเร็จ") });
+    } catch { setMsg({ ok: false, text: "เชื่อมต่อไม่สำเร็จ" }); }
+  }
   const [showAllHl, setShowAllHl] = useState(false);
 
   function go(next: { a?: number; b?: number; kind?: "month" | "week"; key?: string }) {
@@ -231,8 +241,23 @@ export default function CompareClient({
             <h2 className="text-base font-bold text-slate-800">Points to discuss ความต่างที่ควรคุยกัน</h2>
             <p className="text-xs text-slate-500">ระบบเลือกเฉพาะเรื่องที่ต่างกันมากพอ เรียงจากต่างมากไปน้อย</p>
           </div>
-          <button className="btn btn-secondary text-sm" onClick={() => setShowSend((s) => !s)}><span className="inline-flex items-center gap-2"><LineLogo size={18} />ส่งสรุปเข้ากลุ่ม LINE HOD</span></button>
+          <button className="btn btn-secondary text-sm" onClick={openSend}><span className="inline-flex items-center gap-2"><LineLogo size={18} />ส่งสรุปเข้ากลุ่ม LINE HOD</span></button>
         </div>
+        {showSend && preview && (
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3 space-y-2" aria-label="ตัวอย่างข้อความที่จะส่ง">
+            <div className="text-xs font-semibold text-emerald-800">ตัวอย่างข้อความที่จะส่งเข้า LINE</div>
+            <div className="rounded-xl bg-white p-3 text-sm text-slate-800 ring-1 ring-slate-200 space-y-1">
+              <div className="font-bold">{preview.title}</div>
+              {preview.lines.map((l, i) => <div key={i} className="text-slate-700">{l}</div>)}
+              <div className="pt-1"><span className="inline-block rounded-full bg-emerald-600 px-3 py-1 text-xs font-semibold text-white">{preview.button}</span></div>
+            </div>
+            <div className="text-xs text-slate-600">
+              ส่งถึงกลุ่มหัวหน้างานของ: {preview.destinations.map((d, i) => (
+                <span key={i} className={d.hasGroup ? "font-semibold text-slate-800" : "font-semibold text-rose-700"}>{i ? " · " : ""}{d.label}{d.hasGroup ? "" : " (ยังไม่ได้ตั้งกลุ่ม ข้ามไป)"}</span>
+              ))}
+            </div>
+          </div>
+        )}
         {showSend && (
           <div className="flex items-center gap-2 flex-wrap">
             <input type="password" inputMode="numeric" maxLength={4} className="input !w-40" placeholder="PIN 4 หลักของคุณ" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))} />
