@@ -43,6 +43,9 @@ export type ApplicationRow = {
   /** Active dual-approval request awaiting a second admin, or null.
    *  Drives the "รออนุมัติเปลี่ยนสถานะ" tag on the row. */
   pending: PendingStageTag | null;
+  /** Set once the person was hired: the PERSONA employee and when (owner 2026-12-30: hired people live in their own tab, not the pipeline). */
+  hired_user_id: number | null;
+  hired_at: string | null;
 };
 
 type PositionOption = {
@@ -61,7 +64,7 @@ export default function ApplicationsListPage() {
            (SELECT COUNT(*) FROM recruita_applications za
              WHERE date(za.submitted_at, '+7 hours') = date(a.submitted_at, '+7 hours')
                AND za.id <= a.id) AS day_seq,
-           a.updated_at, a.expected_salary, a.info_source, a.health_check_status,
+           a.updated_at, a.expected_salary, a.info_source, a.health_check_status, a.hired_user_id, a.hired_at,
            c.title_prefix, c.first_name_th, c.last_name_th, c.nickname_th,
            c.mobile_phone, c.personal_email,
            (c.line_user_id IS NOT NULL) AS line_linked,

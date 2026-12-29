@@ -66,6 +66,7 @@ export default function PipelinePage() {
     JOIN recruita_candidates c ON c.id = a.candidate_id
     JOIN recruita_positions p  ON p.id = a.position_id
     LEFT JOIN branches b ON b.id = p.branch_id
+    WHERE a.stage != 'hired'   -- hired people are employees now: they live in RECRUITA → ใบสมัคร → รับเข้าทำงานแล้ว (owner 2026-12-30)
     ORDER BY
       CASE a.stage
         WHEN 'applied' THEN 0

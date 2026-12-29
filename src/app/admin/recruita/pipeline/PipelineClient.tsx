@@ -14,10 +14,13 @@ type PositionOpt = {
   id: number; title: string; code: string | null; application_count: number;
 };
 
+// The board has no "hired" column any more (owner 2026-12-30); the move menu keeps the full list.
 const STAGE_ORDER: ApplicationStage[] = [
   "applied", "screening", "interview", "health_check", "offered",
   "accepted", "hired", "rejected", "withdrawn"
 ];
+
+const BOARD_ORDER = STAGE_ORDER.filter((s) => s !== "hired");
 
 // Column accent — used for the column header strip + drop highlight.
 // Mirrors the chip palette so the card chip and column chrome match.
@@ -93,7 +96,7 @@ export default function PipelineClient({
 
   const byStage = useMemo(() => {
     const m = new Map<ApplicationStage, PipelineCard[]>();
-    for (const s of STAGE_ORDER) m.set(s, []);
+    for (const s of BOARD_ORDER) m.set(s, []);
     for (const c of filtered) m.get(c.stage)?.push(c);
     return m;
   }, [filtered]);
@@ -181,7 +184,7 @@ export default function PipelineClient({
       {/* Kanban board — horizontal scroll on narrow viewports */}
       <div className="overflow-x-auto">
         <div className="flex gap-3 min-w-max pb-2">
-          {STAGE_ORDER.map((stage) => {
+          {BOARD_ORDER.map((stage) => {
             const meta = stageMeta[stage];
             const accent = STAGE_ACCENT[stage];
             const list = byStage.get(stage) ?? [];
