@@ -9,6 +9,7 @@
 //    linked (closed) — from then on the ACCOUNTA bills are the actual spend, so nothing is counted twice.
 import { isPayTerms, type PayTerms } from "./pay-terms";
 import { getDb } from "./db";
+import { RefError, bookRef, checkRefFor, issueRef, refRequired, refsOfPr, releaseRefOfExpense, voidRef, type TransferRef } from "./transfer-refs";
 import { PR_SHARE_SQL, prCategoryParts } from "./purchase-quota";
 import { setPoPayment } from "./purchase-po-doc";
 import { addStockQty, onHandQty } from "./inventa-stock";
@@ -24,10 +25,12 @@ export type Kind = "opex" | "capex";
 export type PrStatus = "draft" | "submitted" | "approved" | "rejected" | "ordered" | "received" | "closed" | "cancelled";
 
 export type PurchasingErrorCode =
+  | "transfer_ref"
   | "not_found" | "forbidden" | "bad_status" | "po_in_use" | "no_items" | "invalid_item" | "invalid_category" | "invalid_vendor" | "invalid_amount"
   | "over_budget_reason_required" | "memo_skip_reason_required" | "reject_note_required" | "own_request" | "not_authorised" | "over_limit" | "bad_capacity" | "invalid_department" | "bill_invalid" | "already_paid" | "pay_match_invalid" | "invalid_vat" | "invalid_terms" | "invalid_account" | "bill_taken" | "no_bills" | "invalid_branch" | "compare_required" | "receive_diff_reason_required" | "invoice_invalid" | "invoice_duplicate" | "already_imported" | "po_not_paid" | "receive_empty" | "lump_invalid";
 export class PurchasingError extends Error { constructor(public code: PurchasingErrorCode, public detail?: string) { super(code); } }
 export const PURCHASING_ERROR_TH: Record<PurchasingErrorCode, string> = {
+  transfer_ref: "รหัสอ้างอิงโอนไม่ถูกต้อง",
   not_found: "ไม่พบรายการ",
   receive_diff_reason_required: "จำนวนที่รับหรือยอดตามใบกำกับไม่ตรงกับใบขอซื้อ ต้องเขียนเหตุผลก่อนบันทึก",
   invoice_invalid: "ข้อมูลใบกำกับภาษีไม่ถูกต้อง (ต้องมีเลขที่เอกสารถ้าเป็นใบกำกับภาษี วันที่ต้องเป็นวันที่มีอยู่จริง)",
@@ -828,9 +831,9 @@ export function receiveWithInvoice(prId: number, input: ReceiveInvoiceInput, vie
 // (a bill of 5 lines may have only 3 COG), and how it is paid. The paying account and date of a PO paid in advance come from the PO — nothing is typed twice.
 export type ImportPayment =
   | { kind: "prepaid" }                                                                                    // the PO was paid in advance: account + date come from the PO
-  | { kind: "cod" | "petty_cash"; accountId: number | null; paidDate: string; method?: string | null }           // paid when the goods arrived (bank / petty-cash account)
+  | { kind: "cod" | "petty_cash"; accountId: number | null; paidDate: string; method?: string | null; refCode?: string | null }           // paid when the goods arrived (bank / petty-cash account)
   | { kind: "credit"; dueMode: "on_receipt" | "cycle" | "date"; dueDate?: string | null }                 // unpaid: credit days or the supplier's cycle
-  | { kind: "deposit"; amount: number; accountId: number | null; paidDate: string; method?: string | null; dueMode: "on_receipt" | "cycle" | "date"; dueDate?: string | null }   // part paid, the rest owed
+  | { kind: "deposit"; amount: number; accountId: number | null; paidDate: string; method?: string | null; refCode?: string | null; dueMode: "on_receipt" | "cycle" | "date"; dueDate?: string | null }   // part paid, the rest owed
   | { kind: "staff_advance"; userId: number };                                                             // an employee paid first and will be reimbursed
 export type ImportInput = {
   billDate: string; billPending?: boolean; hasTaxInvoice: boolean; invoiceNo?: string; note?: string; diffReason?: string;
@@ -892,6 +895,10 @@ export function importToAccounta(prId: number, input: ImportInput, viewer: Viewe
     return { status: "paid", paidDate, accountId: accountId ?? null, method: method ?? null, dueMode: null, dueDate: null, note: "" };
   };
   let parts: Array<{ part: Part; amount: number | "rest" }>;
+  // paying by transfer on receipt (all or the deposit): the code of that transfer, for exactly that amount
+  const refNeeded = (pay.kind === "cod" && isTransferMethod(pay.method)) || (pay.kind === "deposit" && isTransferMethod(pay.method));
+  const payRef = refNeeded && (refRequired() || ((pay as { refCode?: string | null }).refCode ?? "").trim())
+    ? refGuard(() => checkRefFor((pay as { refCode?: string | null }).refCode, prId, pay.kind === "deposit" ? pay.amount : total)) : null;
   if (pay.kind === "prepaid") {
     const p = db.prepare("SELECT pay_status, paid_date, pay_account_id FROM purchase_orders WHERE pr_id = ?").get(prId) as { pay_status: string; paid_date: string | null; pay_account_id: number | null };
     if (p.pay_status !== "paid" || !p.paid_date) throw new PurchasingError("po_not_paid");
@@ -965,6 +972,12 @@ export function importToAccounta(prId: number, input: ImportInput, viewer: Viewe
       void si;
     });
     for (const id of expenseIds) db.prepare("INSERT OR IGNORE INTO purchase_order_bills (po_id, expense_id, linked_by) VALUES (?, ?, ?)").run(po.id, id, viewer.userId);
+    if (payRef) {
+      // the code is tied to the paid part of the bill (a deposit has a paid slice and an unpaid one)
+      const paidId = (db.prepare(`SELECT id FROM accounta_expenses WHERE id IN (${expenseIds.map(() => "?").join(",")}) AND payment_status = 'paid' ORDER BY id LIMIT 1`).get(...expenseIds) as { id: number } | undefined)?.id ?? expenseIds[0];
+      bookRef(payRef.code, paidId);
+      db.prepare("UPDATE accounta_expenses SET note = TRIM(COALESCE(note, '') || ' · รหัสโอน ' || ?) WHERE id = ?").run(payRef.code, paidId);
+    }
   })();
   refreshClosed(prId);
   return { expenseIds, total, difference };
@@ -1093,11 +1106,32 @@ export function listPayCandidates(prId: number): PayCandidate[] {
     .map((r) => ({ expenseId: r.id, billDate: r.bill_date, paidDate: r.paid_date, vendorName: r.vendor_name, description: r.description, amount: r.amount_total }));
 }
 
+// ── Transfer reference codes (owner 2026-12-31) ──
+/** Turns a code problem into the purchasing error the API already knows how to show. */
+function refGuard<T>(fn: () => T): T { try { return fn(); } catch (e) { if (e instanceof RefError) throw new PurchasingError("transfer_ref", e.message); throw e; } }
+export function listTransferRefs(prId: number): TransferRef[] { return refsOfPr(prId); }
+/** A code for one transfer of this purchase — only once the PO exists; the codes together may not pass the PO total. */
+export function issueTransferRef(prId: number, amount: number, note: string, viewer: Viewer): TransferRef {
+  const cur = load(prId);
+  if (!canActOnBranch(viewer, cur.branchId)) throw new PurchasingError("forbidden");
+  if (cur.status !== "ordered" && cur.status !== "received") throw new PurchasingError("bad_status");
+  const po = getPo(prId); if (!po) throw new PurchasingError("bad_status");
+  return refGuard(() => issueRef({ prefix: "PO", prId, branchId: cur.branchId, payee: po.vendorName || cur.vendorName, amount, poTotal: po.total, note, userId: viewer.userId }));
+}
+export function voidTransferRef(refId: number, reason: string, viewer: Viewer): void {
+  const r = getDb().prepare("SELECT pr_id FROM transfer_refs WHERE id = ?").get(refId) as { pr_id: number | null } | undefined;
+  if (!r?.pr_id) throw new PurchasingError("not_found");
+  if (!canActOnBranch(viewer, load(r.pr_id).branchId)) throw new PurchasingError("forbidden");
+  refGuard(() => voidRef(refId, reason, viewer.userId));
+}
+const isTransferMethod = (m: string | null | undefined) => (m ?? "").includes("โอน");
+
 /** Drop the entry the last payment record booked: a placeholder we made is deleted, a matched entry is only released. */
 function releasePayEntry(poId: number): void {
   const db = getDb();
   const r = db.prepare("SELECT pay_expense_id AS id, pay_expense_auto AS auto FROM purchase_orders WHERE id = ?").get(poId) as { id: number | null; auto: number } | undefined;
   if (!r?.id) return;
+  releaseRefOfExpense(r.id);
   db.prepare("DELETE FROM purchase_order_bills WHERE po_id = ? AND expense_id = ?").run(poId, r.id);
   if (r.auto) db.prepare("DELETE FROM accounta_expenses WHERE id = ? AND COALESCE(awaiting_doc, 0) = 1").run(r.id);
   db.prepare("UPDATE purchase_orders SET pay_expense_id = NULL, pay_expense_auto = 0 WHERE id = ?").run(poId);
@@ -1113,7 +1147,7 @@ export function unpayPo(prId: number, viewer: Viewer): void {
 }
 
 /** Record the advance payment and book it in ACCOUNTA: link `expenseId` (an existing entry paid that day) or, without one, create a paid entry for the whole PO. */
-export function payPo(prId: number, a: { paidDate: string; payNote?: string | null; accountId?: number | null; expenseId?: number | null }, viewer: Viewer): { expenseId: number; matched: boolean } {
+export function payPo(prId: number, a: { paidDate: string; payNote?: string | null; accountId?: number | null; expenseId?: number | null; refCode?: string | null }, viewer: Viewer): { expenseId: number; matched: boolean } {
   const cur = load(prId);
   if (!canActOnBranch(viewer, cur.branchId)) throw new PurchasingError("forbidden");
   if (cur.status !== "ordered") throw new PurchasingError("bad_status");
@@ -1122,6 +1156,8 @@ export function payPo(prId: number, a: { paidDate: string; payNote?: string | nu
   if (!realDay(a.paidDate) || a.paidDate > today) throw new PurchasingError("invalid_account");
   const db = getDb();
   let expenseId = 0;
+  // an advance payment is one transfer of the whole PO: it needs a code (when the owner switched the rule on), and the code must be for exactly that amount
+  const ref = refRequired() || (a.refCode ?? "").trim() ? refGuard(() => checkRefFor(a.refCode, prId, po.total)) : null;
   db.transaction(() => {
     releasePayEntry(po.id);
     setPoPayment(prId, { paid: true, paidDate: a.paidDate, payNote: a.payNote ?? null, accountId: a.accountId ?? null });
@@ -1144,6 +1180,7 @@ export function payPo(prId: number, a: { paidDate: string; payNote?: string | nu
     }
     db.prepare("INSERT INTO purchase_order_bills (po_id, expense_id, linked_by) VALUES (?, ?, ?)").run(po.id, expenseId, viewer.userId);
     db.prepare("UPDATE purchase_orders SET pay_expense_id = ?, pay_expense_auto = ? WHERE id = ?").run(expenseId, a.expenseId ? 0 : 1, po.id);
+    if (ref) { bookRef(ref.code, expenseId); db.prepare("UPDATE accounta_expenses SET note = TRIM(COALESCE(note, '') || ' · รหัสโอน ' || ?) WHERE id = ?").run(ref.code, expenseId); }
   })();
   return { expenseId, matched: !!a.expenseId };
 }

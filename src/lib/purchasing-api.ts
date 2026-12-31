@@ -42,7 +42,7 @@ export const PrBody = z.object({
 });
 
 export const Body = z.object({
-  action: z.enum(["save_pr", "send_line", "po_pay", "po_terms", "import_accounta", "submit", "decide", "reopen", "cancel", "issue_po", "receive", "link_bills", "unlink_bill", "set_budget", "set_memo_skip", "receive_check", "bill_received", "pair_bill", "po_send", "assign", "add_account", "set_account_nickname"]),
+  action: z.enum(["issue_ref", "void_ref", "set_ref_required", "save_pr", "send_line", "po_pay", "po_terms", "import_accounta", "submit", "decide", "reopen", "cancel", "issue_po", "receive", "link_bills", "unlink_bill", "set_budget", "set_memo_skip", "receive_check", "bill_received", "pair_bill", "po_send", "assign", "add_account", "set_account_nickname"]),
   pr: PrBody.optional(),
   id: z.number().int().positive().optional(),
   ids: z.array(z.number().int().positive()).max(30).optional(),
@@ -51,14 +51,16 @@ export const Body = z.object({
   po_pay_note: z.string().max(200).optional(),
   po_pay_account: z.number().int().positive().optional(),
   po_match_expense: z.number().int().positive().optional(),
+  po_ref_code: z.string().max(20).optional(),
+  ref_amount: z.number().positive().max(1_000_000_000).optional(), ref_note: z.string().max(200).optional(), ref_id: z.number().int().positive().optional(), ref_reason: z.string().max(200).optional(), ref_on: z.boolean().optional(),
   imp: z.object({
     bill_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), bill_pending: z.boolean().optional(), has_tax_invoice: z.boolean(), invoice_no: z.string().max(60).optional(), note: z.string().max(500).optional(), diff_reason: z.string().max(500).optional(),
     lines: z.array(z.object({ line_no: z.number().int().positive(), unit_price: z.number().min(0).max(100_000_000), category: z.string().max(80).nullable().optional() })).max(100),
     payment: z.discriminatedUnion("kind", [
       z.object({ kind: z.literal("prepaid") }),
-      z.object({ kind: z.enum(["cod", "petty_cash"]), account_id: z.number().int().positive().nullable().optional(), paid_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), method: z.string().max(60).nullable().optional() }),
+      z.object({ kind: z.enum(["cod", "petty_cash"]), account_id: z.number().int().positive().nullable().optional(), paid_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), method: z.string().max(60).nullable().optional(), ref_code: z.string().max(20).nullable().optional() }),
       z.object({ kind: z.literal("credit"), due_mode: z.enum(["on_receipt", "cycle", "date"]), due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional() }),
-      z.object({ kind: z.literal("deposit"), amount: z.number().positive(), account_id: z.number().int().positive().nullable().optional(), paid_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), method: z.string().max(60).nullable().optional(), due_mode: z.enum(["on_receipt", "cycle", "date"]), due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional() }),
+      z.object({ kind: z.literal("deposit"), amount: z.number().positive(), account_id: z.number().int().positive().nullable().optional(), paid_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), method: z.string().max(60).nullable().optional(), ref_code: z.string().max(20).nullable().optional(), due_mode: z.enum(["on_receipt", "cycle", "date"]), due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional() }),
       z.object({ kind: z.literal("staff_advance"), user_id: z.number().int().positive() })
     ])
   }).optional(),
@@ -85,7 +87,7 @@ export const Body = z.object({
 export function purchasingError(e: unknown) {
   if (e instanceof PurchasingError) {
     const status = e.code === "not_found" ? 404 : e.code === "forbidden" ? 403 : e.code === "bad_status" ? 409 : 400;
-    return NextResponse.json({ error: e.code, message: e.code === "compare_required" && e.detail ? `${PURCHASING_ERROR_TH[e.code]}: ${e.detail}` : PURCHASING_ERROR_TH[e.code] }, { status });
+    return NextResponse.json({ error: e.code, message: (e.code === "compare_required" || e.code === "transfer_ref") && e.detail ? (e.code === "transfer_ref" ? e.detail : `${PURCHASING_ERROR_TH[e.code]}: ${e.detail}`) : PURCHASING_ERROR_TH[e.code] }, { status });
   }
   throw e;
 }

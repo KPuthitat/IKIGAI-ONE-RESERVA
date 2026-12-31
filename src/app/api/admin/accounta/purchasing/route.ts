@@ -8,10 +8,11 @@ import { approvalState, capacitiesFor, departmentsOf } from "@/lib/pr-authority"
 import { buildFlow } from "@/lib/purchase-flow";
 import { fundWarning } from "@/lib/funding";
 import { listBankAccounts } from "@/lib/bank-recon";
+import { refRequired, setRefRequired } from "@/lib/transfer-refs";
 import { CAPEX_CATEGORY_NAME } from "@/lib/accounta";
 import { noticeFlex, pushIndividually } from "@/lib/special-duty-notify";
 import {
-  approverRecipients, budgetImpact, payPo, unpayPo, listPayCandidates, cancelPr, createPr, decidePr, memoSkipDefault, receiveWithInvoice, importToAccounta, type ImportPayment, setMemoSkipReason, getPo, getPr, isApprover, issuePo, linkBills, listItems, listLinkableBills, listLinkedBills, listPrs, markBillReceived,
+  approverRecipients, issueTransferRef, voidTransferRef, listTransferRefs, budgetImpact, payPo, unpayPo, listPayCandidates, cancelPr, createPr, decidePr, memoSkipDefault, receiveWithInvoice, importToAccounta, type ImportPayment, setMemoSkipReason, getPo, getPr, isApprover, issuePo, linkBills, listItems, listLinkableBills, listLinkedBills, listPrs, markBillReceived,
   receivePo, monthlyUsageOf, assignPr, addPayAccount, setPayAccountNickname, budgetBoxes, reopenPr, pairBill, suggestBillMatches, itemCostInfo, setBudget, submitPr, unlinkBill, updatePr, usageTable, userLine, type PrInput, type PrRow
 , settleApprovedPrs } from "@/lib/purchasing";
 import { awaitingOrDecidedBy, Body, purchasingError, purchasingGate, visibleBranches } from "@/lib/purchasing-api";
@@ -55,7 +56,7 @@ export async function GET(req: Request) {
   if (prId) {
     const pr = getPr(prId);
     if (!pr || !ids.includes(pr.branchId) || (g.positionOnly && !awaitingOrDecidedBy(prId, g.user.id))) return NextResponse.json({ error: "not_found" }, { status: 404 });
-    return NextResponse.json({ ok: true, flow: buildFlow({ prId }), authority: { ...approvalState(prId), myCapacities: pr.status === "submitted" ? capacitiesFor(g.user.id, approvalState(prId).rule, pr.branchId, pr.total, pr.department || null) : [] }, fund: fundWarning({ id: prId, payAccountId: pr.payAccountId, total: pr.total }), pr, items: listItems(prId), po: getPo(prId), poShare: getPo(prId) ? { url: supplierPoUrl(prId), hasGroup: !!supplierGroupOf(prId), payStatus: ((getDb().prepare("SELECT pay_status AS s FROM purchase_orders WHERE pr_id = ?").get(prId) as { s: string | null } | undefined)?.s ?? "pending"), paidDate: ((getDb().prepare("SELECT paid_date AS s FROM purchase_orders WHERE pr_id = ?").get(prId) as { s: string | null } | undefined)?.s ?? null), payNote: ((getDb().prepare("SELECT pay_note AS s FROM purchase_orders WHERE pr_id = ?").get(prId) as { s: string | null } | undefined)?.s ?? null), payAccountId: ((getDb().prepare("SELECT pay_account_id AS s FROM purchase_orders WHERE pr_id = ?").get(prId) as { s: number | null } | undefined)?.s ?? null), sentAt: (getDb().prepare("SELECT supplier_sent_at AS t FROM purchase_orders WHERE pr_id = ?").get(prId) as { t: string | null } | undefined)?.t ?? null } : null, itemCosts: itemCostInfo(prId), boxes: budgetBoxes(pr.branchId, (pr.neededDate ?? pr.createdAt).slice(0, 7)), accounts: listBankAccounts().map((a) => ({ id: a.id, name: a.name, nickname: a.nickname ?? null, last4: a.accountLast4, purpose: a.purpose, bank: a.bankName, type: a.accountType ?? null })), bills: listLinkedBills(prId), matches: suggestBillMatches(prId), payCandidates: pr.status === "ordered" ? listPayCandidates(prId) : [], linkable: ["ordered", "received", "closed"].includes(pr.status) ? listLinkableBills(prId) : [], impact: budgetImpact(pr), paymentMethods: listPaymentMethods().map((m) => m.name), categories: listCategories().map((c) => c.name), cashAccounts: (getDb().prepare("SELECT id, name FROM accounta_cash_accounts WHERE type = 'cash' AND active = 1 ORDER BY sort_order, name").all() as Array<{ id: number; name: string }>), payees: (getDb().prepare("SELECT DISTINCT u.id, u.display_name AS name FROM users u JOIN user_branches ub ON ub.user_id = u.id AND ub.branch_id = ? WHERE u.status NOT IN ('disabled','resigned','terminated') AND COALESCE(u.is_test_account,0) = 0 AND u.role IN ('staff','admin') ORDER BY u.display_name").all(pr.branchId) as Array<{ id: number; name: string }>) });
+    return NextResponse.json({ ok: true, flow: buildFlow({ prId }), authority: { ...approvalState(prId), myCapacities: pr.status === "submitted" ? capacitiesFor(g.user.id, approvalState(prId).rule, pr.branchId, pr.total, pr.department || null) : [] }, fund: fundWarning({ id: prId, payAccountId: pr.payAccountId, total: pr.total }), pr, items: listItems(prId), po: getPo(prId), transferRefs: listTransferRefs(prId), refRequired: refRequired(), poShare: getPo(prId) ? { url: supplierPoUrl(prId), hasGroup: !!supplierGroupOf(prId), payStatus: ((getDb().prepare("SELECT pay_status AS s FROM purchase_orders WHERE pr_id = ?").get(prId) as { s: string | null } | undefined)?.s ?? "pending"), paidDate: ((getDb().prepare("SELECT paid_date AS s FROM purchase_orders WHERE pr_id = ?").get(prId) as { s: string | null } | undefined)?.s ?? null), payNote: ((getDb().prepare("SELECT pay_note AS s FROM purchase_orders WHERE pr_id = ?").get(prId) as { s: string | null } | undefined)?.s ?? null), payAccountId: ((getDb().prepare("SELECT pay_account_id AS s FROM purchase_orders WHERE pr_id = ?").get(prId) as { s: number | null } | undefined)?.s ?? null), sentAt: (getDb().prepare("SELECT supplier_sent_at AS t FROM purchase_orders WHERE pr_id = ?").get(prId) as { t: string | null } | undefined)?.t ?? null } : null, itemCosts: itemCostInfo(prId), boxes: budgetBoxes(pr.branchId, (pr.neededDate ?? pr.createdAt).slice(0, 7)), accounts: listBankAccounts().map((a) => ({ id: a.id, name: a.name, nickname: a.nickname ?? null, last4: a.accountLast4, purpose: a.purpose, bank: a.bankName, type: a.accountType ?? null })), bills: listLinkedBills(prId), matches: suggestBillMatches(prId), payCandidates: pr.status === "ordered" ? listPayCandidates(prId) : [], linkable: ["ordered", "received", "closed"].includes(pr.status) ? listLinkableBills(prId) : [], impact: budgetImpact(pr), paymentMethods: listPaymentMethods().map((m) => m.name), categories: listCategories().map((c) => c.name), cashAccounts: (getDb().prepare("SELECT id, name FROM accounta_cash_accounts WHERE type = 'cash' AND active = 1 ORDER BY sort_order, name").all() as Array<{ id: number; name: string }>), payees: (getDb().prepare("SELECT DISTINCT u.id, u.display_name AS name FROM users u JOIN user_branches ub ON ub.user_id = u.id AND ub.branch_id = ? WHERE u.status NOT IN ('disabled','resigned','terminated') AND COALESCE(u.is_test_account,0) = 0 AND u.role IN ('staff','admin') ORDER BY u.display_name").all(pr.branchId) as Array<{ id: number; name: string }>) });
   }
 
   const year = Number(q.get("year")) || new Date(Date.now() + 7 * 3600_000).getUTCFullYear();
@@ -180,13 +181,33 @@ export async function POST(req: Request) {
         if (!d.id || !d.imp) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
         const m = d.imp, pm = m.payment;
         const payment: ImportPayment = pm.kind === "prepaid" ? { kind: "prepaid" }
-          : pm.kind === "cod" || pm.kind === "petty_cash" ? { kind: pm.kind, accountId: pm.account_id ?? null, paidDate: pm.paid_date, method: pm.method ?? null }
+          : pm.kind === "cod" || pm.kind === "petty_cash" ? { kind: pm.kind, accountId: pm.account_id ?? null, paidDate: pm.paid_date, method: pm.method ?? null, refCode: pm.ref_code ?? null }
           : pm.kind === "credit" ? { kind: "credit", dueMode: pm.due_mode, dueDate: pm.due_date ?? null }
-          : pm.kind === "deposit" ? { kind: "deposit", amount: pm.amount, accountId: pm.account_id ?? null, paidDate: pm.paid_date, method: pm.method ?? null, dueMode: pm.due_mode, dueDate: pm.due_date ?? null }
+          : pm.kind === "deposit" ? { kind: "deposit", amount: pm.amount, accountId: pm.account_id ?? null, paidDate: pm.paid_date, method: pm.method ?? null, refCode: pm.ref_code ?? null, dueMode: pm.due_mode, dueDate: pm.due_date ?? null }
           : { kind: "staff_advance", userId: (pm as { user_id: number }).user_id };
         const out = importToAccounta(d.id, { billDate: m.bill_date, billPending: !!m.bill_pending, hasTaxInvoice: m.has_tax_invoice, invoiceNo: m.invoice_no, note: m.note, diffReason: m.diff_reason, lines: m.lines.map((l) => ({ lineNo: l.line_no, unitPrice: l.unit_price, category: l.category ?? null })), payment }, v);
         logPersonaAction(g.user.id, "purchasing.po.import_accounta", d.id);
         return NextResponse.json({ ok: true, ...out });
+      }
+      case "issue_ref": {
+        if (!d.id || !d.ref_amount) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
+        const r = issueTransferRef(d.id, d.ref_amount, d.ref_note ?? "", v);
+        logPersonaAction(g.user.id, "purchasing.transfer_ref.issue", d.id);
+        return NextResponse.json({ ok: true, code: r.code });
+      }
+      case "void_ref": {
+        if (!d.ref_id) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
+        voidTransferRef(d.ref_id, d.ref_reason ?? "", v);
+        logPersonaAction(g.user.id, "purchasing.transfer_ref.void", d.ref_id);
+        return NextResponse.json({ ok: true });
+      }
+      case "set_ref_required": {
+        // the rule is the owner's: the system owner only
+        if (g.user.role !== "super_admin") return NextResponse.json({ error: "forbidden", message: "เฉพาะเจ้าของระบบเท่านั้นที่เปิดหรือปิดกติการหัสโอนได้" }, { status: 403 });
+        if (d.ref_on === undefined) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
+        setRefRequired(d.ref_on);
+        logPersonaAction(g.user.id, d.ref_on ? "purchasing.transfer_ref.require_on" : "purchasing.transfer_ref.require_off", 0);
+        return NextResponse.json({ ok: true });
       }
       case "po_terms": {
         // Payment terms are chosen on the PO, not on the request (owner 2026-12-14): the requester is not the one who pays.
@@ -209,7 +230,7 @@ export async function POST(req: Request) {
         if (d.po_paid && !d.po_paid_date) return NextResponse.json({ error: "invalid_body", message: "ระบุวันที่ชำระเงิน" }, { status: 400 });
         if (d.po_paid && !d.po_pay_account && listBankAccounts().length > 0) return NextResponse.json({ error: "invalid_body", message: "เลือกบัญชีที่ชำระ" }, { status: 400 });
         if (d.po_paid && d.po_pay_account && !listBankAccounts().some((a) => a.id === d.po_pay_account)) return NextResponse.json({ error: "invalid_body", message: "ไม่พบบัญชีที่เลือก" }, { status: 400 });
-        if (d.po_paid) payPo(d.id, { paidDate: d.po_paid_date ?? "", payNote: d.po_pay_note ?? null, accountId: d.po_pay_account ?? null, expenseId: d.po_match_expense ?? null }, v);
+        if (d.po_paid) payPo(d.id, { paidDate: d.po_paid_date ?? "", payNote: d.po_pay_note ?? null, accountId: d.po_pay_account ?? null, expenseId: d.po_match_expense ?? null, refCode: d.po_ref_code ?? null }, v);
         else unpayPo(d.id, v);
         logPersonaAction(g.user.id, d.po_paid ? "purchasing.po.paid" : "purchasing.po.unpaid", d.id);
         return NextResponse.json({ ok: true });

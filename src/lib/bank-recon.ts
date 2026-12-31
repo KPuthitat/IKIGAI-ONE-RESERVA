@@ -11,10 +11,12 @@ import crypto from "node:crypto";
 import * as XLSX from "xlsx";
 import { getDb } from "./db";
 import { autoMarkFromBank, undoAutoMark } from "./funding";
+import { clearRefOfExpense, extractRefCode, refByCode, refSince, unclearRefOfLine } from "./transfer-refs";
 
 export class ReconError extends Error { constructor(public code: ReconErrorCode, public detail?: string) { super(code); } }
-export type ReconErrorCode = "not_found" | "bad_file" | "no_columns" | "period_closed" | "unmatched_remain" | "amount_mismatch" | "already_used" | "reason_required" | "no_lines" | "forbidden" | "bad_account" | "bad_status";
+export type ReconErrorCode = "not_found" | "bad_file" | "no_columns" | "period_closed" | "unmatched_remain" | "amount_mismatch" | "already_used" | "reason_required" | "no_lines" | "ref_missing" | "forbidden" | "bad_account" | "bad_status";
 export const RECON_ERROR_TH: Record<ReconErrorCode, string> = {
+  ref_missing: "เดือนนี้มีรายการโอนออกที่ไม่มีรหัสอ้างอิงโอนหรือรหัสไม่ถูกต้อง — ต้องเขียนหมายเหตุอธิบายก่อนปิดงวด",
   not_found: "ไม่พบรายการ", bad_file: "อ่านไฟล์ไม่ได้ (ใช้ไฟล์ CSV หรือ Excel จากธนาคาร)", no_columns: "หาคอลัมน์วันที่/จำนวนเงินในไฟล์ไม่เจอ — เลือกคอลัมน์เองในหน้าตัวอย่าง",
   period_closed: "เดือนนี้ปิดงวดแล้ว แก้ไม่ได้", unmatched_remain: "ยังมีรายการที่ยังไม่ได้จับคู่หรืออธิบาย จึงปิดงวดไม่ได้", amount_mismatch: "ยอดไม่ตรงกับรายการที่เลือก",
   already_used: "รายการนี้ถูกจับคู่กับรายการธนาคารอื่นแล้ว", reason_required: "กรุณาระบุเหตุผล", no_lines: "เดือนนี้ไม่มีรายการให้กระทบ", forbidden: "ไม่มีสิทธิ์", bad_account: "ไม่พบบัญชี", bad_status: "สถานะไม่ถูกต้อง"
@@ -227,6 +229,18 @@ export function candidatesFor(lineId: number): Candidate[] {
 
 function setMatch(l: LineRow, kind: "expense" | "income" | "transfer", ref: number, actorId: number, auto: boolean): void {
   getDb().prepare("UPDATE bank_lines SET status = 'matched', match_kind = ?, match_ref = ?, reason = '', auto = ?, matched_by = ?, matched_at = datetime('now') WHERE id = ?").run(kind, ref, auto ? 1 : 0, actorId, l.id);
+  if (kind === "expense") clearRefOfExpense(ref, l.id);   // a payment booked with a transfer code is now seen on the statement
+}
+
+/** Money out whose memo carries a transfer code of a booked payment for exactly that amount → matched to that payment (a code is far stronger than amount + date). */
+function matchByCode(l: LineRow, actorId: number): boolean {
+  if (!(l.debit > 0)) return false;
+  const code = extractRefCode(l.description); if (!code) return false;
+  const r = refByCode(code);
+  if (!r || r.status !== "booked" || !r.expenseId || !same(r.amount, l.debit)) return false;
+  if (getDb().prepare("SELECT 1 FROM bank_lines WHERE match_kind = 'expense' AND match_ref = ? AND id <> ?").get(r.expenseId, l.id)) return false;
+  setMatch(l, "expense", r.expenseId, actorId, true);
+  return true;
 }
 
 /** Matches every line that has exactly one candidate. A vendor name found in the description breaks a tie between expenses. Returns how many lines were matched. */
@@ -238,6 +252,7 @@ export function autoMatch(accountId: number | null, actorId: number): number {
     if (isClosed(l.account_id, l.period)) continue;
     const cur = db.prepare("SELECT status FROM bank_lines WHERE id = ?").get(l.id) as { status: string };
     if (cur.status !== "unmatched") continue;                 // matched as the other side of a transfer a moment ago
+    if (matchByCode(l, actorId)) { n++; continue; }
     let c = candidatesFor(l.id);
     const transfers = c.filter((x) => x.kind === "transfer"), others = c.filter((x) => x.kind !== "transfer");
     if (transfers.length === 1 && others.length === 0) {
@@ -295,6 +310,7 @@ export function explainLine(lineId: number, reason: string, actorId: number): vo
   const l = lineOf(lineId);
   const why = (reason ?? "").trim();
   if (!why) throw new ReconError("reason_required");
+  unclearRefOfLine(l.id);
   getDb().prepare("UPDATE bank_lines SET status = 'ignored', match_kind = 'explained', match_ref = NULL, reason = ?, auto = 0, matched_by = ?, matched_at = datetime('now') WHERE id = ?").run(why.slice(0, 200), actorId, l.id);
 }
 
@@ -306,15 +322,22 @@ export function unmatchLine(lineId: number): void {
     if (l.match_kind === "transfer" && l.match_ref) { const o = db.prepare("SELECT account_id, period FROM bank_lines WHERE id = ?").get(l.match_ref) as { account_id: number; period: string } | undefined; if (o && isClosed(o.account_id, o.period)) throw new ReconError("period_closed"); clear(l.match_ref); }
     clear(l.id);
     undoAutoMark(l.id);
+    unclearRefOfLine(l.id);
   })();
 }
 
 // ── a month of one account ──────────────────────────────────────────────────────────────────
-export type ReconLine = { id: number; date: string; description: string; debit: number; credit: number; balance: number | null; status: "unmatched" | "matched" | "ignored"; kind: string | null; ref: number | null; reason: string; auto: boolean; matchLabel: string | null };
+export type ReconLine = { id: number; date: string; description: string; debit: number; credit: number; balance: number | null; status: "unmatched" | "matched" | "ignored"; kind: string | null; ref: number | null; reason: string; auto: boolean; matchLabel: string | null;
+  /** The transfer reference code found in the memo, and whether it is a known one (only for money out). */
+  refCode: string | null; refState: "ok" | "unknown" | "none" | null;
+  /** The owner's rule is on and this money out has no valid code (and is not explained). */
+  refFlag?: boolean };
 export type ReconSummary = {
   accountId: number; period: string; closed: boolean; closedAt: string | null; closedByName: string | null; note: string;
   opening: number | null; closing: number | null; totalDebit: number; totalCredit: number; computedClosing: number | null; balanceOk: boolean | null; chainBreaks: number;
   counts: { total: number; matched: number; ignored: number; unmatched: number }; lines: ReconLine[];
+  /** The owner's rule is on: money out since it started that has no (valid) transfer code and is not explained. */
+  refRequired: boolean; noRefCount: number;
   missingInBank: Array<{ id: number; date: string; label: string; amount: number }>;
 };
 
@@ -328,7 +351,14 @@ export function monthSummary(accountId: number, period: string): ReconSummary {
     const o = db.prepare("SELECT b.tx_date, a.name FROM bank_lines b JOIN accounta_cash_accounts a ON a.id = b.account_id WHERE b.id = ?").get(ref) as { tx_date: string; name: string } | undefined;
     return o ? `โอนระหว่างบัญชี ↔ ${o.name} (${o.tx_date})` : null;
   };
-  const lines: ReconLine[] = rows.map((r) => ({ id: r.id, date: r.tx_date, description: r.description, debit: r.debit, credit: r.credit, balance: r.balance, status: r.status as ReconLine["status"], kind: r.match_kind, ref: r.match_ref, reason: r.reason, auto: r.auto === 1, matchLabel: label(r.match_kind, r.match_ref) }));
+  const since = refSince();
+  const refInfo = (r: LineRow): { refCode: string | null; refState: ReconLine["refState"] } => {
+    if (!(r.debit > 0)) return { refCode: null, refState: null };
+    const code = extractRefCode(r.description);
+    return { refCode: code, refState: code ? (refByCode(code) ? "ok" : "unknown") : "none" };
+  };
+  const lines: ReconLine[] = rows.map((r) => ({ id: r.id, date: r.tx_date, description: r.description, debit: r.debit, credit: r.credit, balance: r.balance, status: r.status as ReconLine["status"], kind: r.match_kind, ref: r.match_ref, reason: r.reason, auto: r.auto === 1, matchLabel: label(r.match_kind, r.match_ref), ...refInfo(r) }));
+  for (const x of lines) x.refFlag = since != null && x.debit > 0 && x.status !== "ignored" && x.date >= since && (x.refState === "none" || x.refState === "unknown");
   const totalDebit = round2(rows.reduce((s, r) => s + r.debit, 0)), totalCredit = round2(rows.reduce((s, r) => s + r.credit, 0));
   const withBal = rows.length > 0 && rows.every((r) => r.balance != null);
   let opening: number | null = null, closing: number | null = null, chainBreaks = 0;
@@ -348,7 +378,8 @@ export function monthSummary(accountId: number, period: string): ReconSummary {
     accountId, period, closed: rec?.status === "closed", closedAt: rec?.closed_at ?? null, closedByName: rec?.by_name ?? null, note: rec?.note ?? "",
     opening, closing, totalDebit, totalCredit, computedClosing, balanceOk: computedClosing != null && closing != null ? same(computedClosing, closing) : null, chainBreaks,
     counts: { total: rows.length, matched: rows.filter((r) => r.status === "matched").length, ignored: rows.filter((r) => r.status === "ignored").length, unmatched: rows.filter((r) => r.status === "unmatched").length },
-    lines, missingInBank: missing
+    lines, missingInBank: missing,
+    refRequired: since != null, noRefCount: lines.filter((x) => x.refFlag).length
   };
 }
 
@@ -359,6 +390,7 @@ export function closePeriod(accountId: number, period: string, note: string, act
   if (s.counts.total === 0) throw new ReconError("no_lines");
   if (s.counts.unmatched > 0) throw new ReconError("unmatched_remain", String(s.counts.unmatched));
   if ((s.chainBreaks > 0 || s.balanceOk === false) && !(note ?? "").trim()) throw new ReconError("reason_required");
+  if (s.noRefCount > 0 && (note ?? "").trim().length < 5) throw new ReconError("ref_missing", String(s.noRefCount));
   getDb().prepare(`INSERT INTO bank_recon_periods (account_id, period, status, opening_balance, closing_balance, total_debit, total_credit, note, closed_by, closed_at)
     VALUES (?,?, 'closed', ?,?,?,?,?,?, datetime('now')) ON CONFLICT(account_id, period) DO UPDATE SET status = 'closed', opening_balance = excluded.opening_balance, closing_balance = excluded.closing_balance,
       total_debit = excluded.total_debit, total_credit = excluded.total_credit, note = excluded.note, closed_by = excluded.closed_by, closed_at = excluded.closed_at`)
