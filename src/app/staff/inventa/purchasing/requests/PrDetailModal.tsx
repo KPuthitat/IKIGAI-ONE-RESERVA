@@ -10,6 +10,7 @@ import PurchaseFlowChart from "@/app/components/PurchaseFlowChart";
 import TrackLinkButton from "@/app/components/TrackLinkButton";
 import QuoteCompare from "@/app/components/QuoteCompare";
 import ImportModal from "./ImportModal";
+import TransferRefs, { RefPicker } from "./TransferRefs";
 import NextStepBar from "./NextStepBar";
 import LineLogo from "@/app/components/LineLogo";
 import ApproverAssign from "./ApproverAssign";
@@ -154,7 +155,8 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
               {poRow.stockAppliedAt && items.some((i) => i.inventaItemId) && <div className="text-xs text-emerald-700">เพิ่มเข้าคลัง INVENTA แล้ว ({poRow.stockAppliedAt}) · รายการที่ผูกกับสินค้าในคลัง</div>}
             </div>
           )}
-          {poRow && view === "po" && d.poShare && <PoDocActions prId={pr.id} poNo={poRow.poNo} share={d.poShare} canSend={canAct} busy={busy} act={act} terms={pr.payTerms ?? null} creditDays={pr.creditDays ?? null} accounts={d.accounts ?? []} canAddAccount={me.isApprover} status={pr.status} candidates={d.payCandidates ?? []} />}
+          {poRow && view === "po" && d.poShare && <PoDocActions prId={pr.id} poNo={poRow.poNo} share={d.poShare} canSend={canAct} busy={busy} act={act} terms={pr.payTerms ?? null} creditDays={pr.creditDays ?? null} accounts={d.accounts ?? []} canAddAccount={me.isApprover} status={pr.status} candidates={d.payCandidates ?? []} refs={d.transferRefs ?? []} refRequired={!!d.refRequired} poTotal={poRow.total} />}
+          {poRow && view === "po" && (pr.status === "ordered" || pr.status === "received") && <TransferRefs refs={d.transferRefs ?? []} total={poRow.total} required={!!d.refRequired} canAct={canAct} isOwner={!!me.isSuperAdmin} busy={busy} act={act} />}
 
           {poRow && view === "gr" && (
             <div>
@@ -336,12 +338,13 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
 }
 
 /** The PO as a document: open the PDF, the vendor's copy (no prices), copy the link, or push it to the vendor's LINE group (owner 2026-12-11 — what the old INVENTA order page did). */
-export function PoDocActions({ prId, poNo, share, canSend, busy, act, terms, creditDays, accounts, canAddAccount, status, candidates }: { candidates?: Array<{ expenseId: number; billDate: string; paidDate: string; vendorName: string; description: string; amount: number }>; prId: number; poNo: string; share: { url: string | null; hasGroup: boolean; sentAt: string | null; payStatus?: string; paidDate?: string | null; payNote?: string | null; payAccountId?: number | null }; canSend: boolean; busy: boolean; act: (b: Record<string, unknown>) => Promise<boolean>; terms: PayTerms | null; creditDays: number | null; accounts: PayAcct[]; canAddAccount: boolean; status: string }) {
+export function PoDocActions({ prId, poNo, share, canSend, busy, act, terms, creditDays, accounts, canAddAccount, status, candidates, refs = [], refRequired = false, poTotal = 0 }: { poTotal?: number; refs?: import("./TransferRefs").TRef[]; refRequired?: boolean; candidates?: Array<{ expenseId: number; billDate: string; paidDate: string; vendorName: string; description: string; amount: number }>; prId: number; poNo: string; share: { url: string | null; hasGroup: boolean; sentAt: string | null; payStatus?: string; paidDate?: string | null; payNote?: string | null; payAccountId?: number | null }; canSend: boolean; busy: boolean; act: (b: Record<string, unknown>) => Promise<boolean>; terms: PayTerms | null; creditDays: number | null; accounts: PayAcct[]; canAddAccount: boolean; status: string }) {
   const [copied, setCopied] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
   const [payDate, setPayDate] = useState(new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10));
   const [payNote, setPayNote] = useState("");
   const [matchId, setMatchId] = useState("");   // "" = no match, book a new entry in ACCOUNTA
+  const [refCode, setRefCode] = useState("");
   const dayMatches = (candidates ?? []).filter((c) => c.paidDate === payDate);
   const [payAcct, setPayAcct] = useState(share.payAccountId ? String(share.payAccountId) : "");
   const [days, setDays] = useState(String(creditDays ?? ""));
@@ -379,6 +382,7 @@ export function PoDocActions({ prId, poNo, share, canSend, busy, act, terms, cre
             {payOpen && (
               <div className="space-y-2">
                 {accounts.length > 0 || canAddAccount ? <PayAccountPicker accounts={accounts} value={payAcct} onChange={setPayAcct} canAdd={canAddAccount} /> : null}
+                <RefPicker refs={refs} amount={poTotal} value={refCode} onChange={setRefCode} required={refRequired} />
                 <div className="flex flex-wrap gap-2">
                   <label className="text-xs text-slate-600">วันที่ชำระ<input type="date" className="input mt-1" value={payDate} onChange={(e) => { setPayDate(e.target.value); setMatchId(""); }} /></label>
                   <label className="min-w-[12rem] flex-1 text-xs text-slate-600">หมายเหตุ (ถ้ามี)<input className="input mt-1" maxLength={200} placeholder="เช่น โอนมัดจำครบจำนวน" value={payNote} onChange={(e) => setPayNote(e.target.value)} /></label>
@@ -404,7 +408,7 @@ export function PoDocActions({ prId, poNo, share, canSend, busy, act, terms, cre
                 <div className="flex flex-wrap justify-end gap-2">
                   {paid && <button type="button" className="btn-secondary text-xs" disabled={busy} onClick={async () => { if (await act({ action: "po_pay", po_paid: false })) setPayOpen(false); }}>กลับเป็นรอชำระ</button>}
                   <button type="button" className="btn-secondary text-xs" onClick={() => setPayOpen(false)}>ยกเลิก</button>
-                  <button type="button" className="btn-primary text-xs" disabled={busy || !payDate || (accounts.length > 0 && !payAcct)} onClick={async () => { if (await act({ action: "po_pay", po_paid: true, po_paid_date: payDate, po_pay_note: payNote.trim(), ...(payAcct ? { po_pay_account: Number(payAcct) } : {}), ...(matchId ? { po_match_expense: Number(matchId) } : {}) })) setPayOpen(false); }}>บันทึกว่าชำระแล้ว</button>
+                  <button type="button" className="btn-primary text-xs" disabled={busy || !payDate || (refRequired && !refCode) || (accounts.length > 0 && !payAcct)} onClick={async () => { if (await act({ action: "po_pay", po_paid: true, po_paid_date: payDate, po_pay_note: payNote.trim(), ...(refCode ? { po_ref_code: refCode } : {}), ...(payAcct ? { po_pay_account: Number(payAcct) } : {}), ...(matchId ? { po_match_expense: Number(matchId) } : {}) })) setPayOpen(false); }}>บันทึกว่าชำระแล้ว</button>
                 </div>
               </div>
             )}

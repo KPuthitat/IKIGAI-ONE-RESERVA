@@ -6,6 +6,7 @@ import { fmtMoney } from "@/lib/format";
 import { apiUrl } from "@/lib/url";
 import { addDaysIso, payTermsLabel } from "@/lib/pay-terms";
 import { api, type Detail, type Item, type Pr } from "./types";
+import { RefPicker } from "./TransferRefs";
 import PayAccountPicker from "./PayAccountPicker";
 
 // Import the goods receipt to ACCOUNTA (owner 2026-12-14): when the bill arrives — its date, whether the bill itself is here, every line's price and
@@ -65,11 +66,15 @@ export default function ImportModal({ pr, items, d, canAddAccount, onClose, onDo
   const depositN = num(deposit);
   // pick HOW it was paid first; only a transfer needs a bank account (owner 2026-12-24)
   const isTransfer = method.includes("โอน");
+  const [refCode, setRefCode] = useState("");
+  const refAmount = kind === "deposit" ? depositN : calc.total;
+  const needRef = isTransfer && (kind === "cod" || kind === "deposit");
+  const refMust = needRef && !!d.refRequired;
   const payOk = kind === "prepaid" ? prepaidOk
-    : kind === "cod" ? (!isTransfer || !!account) && !!paidDate
+    : kind === "cod" ? (!isTransfer || !!account) && !!paidDate && (!refMust || !!refCode)
     : kind === "petty_cash" ? !!account && !!paidDate
     : kind === "credit" ? dueMode !== "date" || !!dueDate
-    : kind === "deposit" ? (!isTransfer || !!account) && !!paidDate && depositN > 0 && depositN < calc.total && (dueMode !== "date" || !!dueDate)
+    : kind === "deposit" ? (!isTransfer || !!account) && !!paidDate && (!refMust || !!refCode) && depositN > 0 && depositN < calc.total && (dueMode !== "date" || !!dueDate)
     : !!payee;
   const canSave = !busy && !calc.bad && calc.total > 0 && (!calc.differs || reason.trim().length >= 5) && /^\d{4}-\d{2}-\d{2}$/.test(billDate) && (noBill || !hasTax || invoiceNo.trim() !== "") && payOk;
 
@@ -77,9 +82,9 @@ export default function ImportModal({ pr, items, d, canAddAccount, onClose, onDo
     setBusy(true); setErr(null);
     const payment =
       kind === "prepaid" ? { kind } :
-      kind === "cod" || kind === "petty_cash" ? { kind, account_id: kind === "petty_cash" || isTransfer ? Number(account) : null, paid_date: paidDate, method: kind === "cod" ? method || null : null } :
+      kind === "cod" || kind === "petty_cash" ? { kind, account_id: kind === "petty_cash" || isTransfer ? Number(account) : null, paid_date: paidDate, method: kind === "cod" ? method || null : null, ...(kind === "cod" && refCode && isTransfer ? { ref_code: refCode } : {}) } :
       kind === "credit" ? { kind, due_mode: dueMode, due_date: dueMode === "date" ? dueDate : null } :
-      kind === "deposit" ? { kind, amount: depositN, account_id: isTransfer ? Number(account) : null, paid_date: paidDate, method: method || null, due_mode: dueMode, due_date: dueMode === "date" ? dueDate : null } :
+      kind === "deposit" ? { kind, amount: depositN, account_id: isTransfer ? Number(account) : null, paid_date: paidDate, method: method || null, ...(refCode && isTransfer ? { ref_code: refCode } : {}), due_mode: dueMode, due_date: dueMode === "date" ? dueDate : null } :
       { kind, user_id: Number(payee) };
     const r = await api(apiUrl(URL_), { method: "POST", body: { action: "import_accounta", id: pr.id, imp: {
       bill_date: billDate, bill_pending: noBill, has_tax_invoice: hasTax, invoice_no: invoiceNo, note, diff_reason: reason,
@@ -170,6 +175,7 @@ export default function ImportModal({ pr, items, d, canAddAccount, onClose, onDo
                     <label className="block text-xs font-medium text-slate-600">วันที่ชำระ<input type="date" className="input mt-1" max={today()} value={paidDate} onChange={(e) => setPaidDate(e.target.value)} /></label>
                   </div>
                   {isTransfer && <PayAccountPicker accounts={accounts} value={account} onChange={setAccount} canAdd={canAddAccount} label="โอนจากบัญชี" />}
+                  {needRef && <RefPicker refs={d.transferRefs ?? []} amount={refAmount} value={refCode} onChange={setRefCode} required={!!d.refRequired} />}
                 </div>
               )}
               {kind === "petty_cash" && (

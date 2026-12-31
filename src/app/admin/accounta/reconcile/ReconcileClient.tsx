@@ -142,13 +142,13 @@ export default function ReconcileClient() {
 
 function CloseBox({ sum, busy, onAuto, onClose }: { sum: ReconSummary; busy: boolean; onAuto: () => void; onClose: (note: string) => void }) {
   const [note, setNote] = useState("");
-  const needNote = sum.chainBreaks > 0 || sum.balanceOk === false;
+  const needNote = sum.chainBreaks > 0 || sum.balanceOk === false || sum.noRefCount > 0;
   return (
     <div className="space-y-2">
-      {needNote && <textarea className="input w-full" rows={2} maxLength={500} placeholder="ยอดไม่ต่อเนื่อง — ระบุเหตุผลที่ปิดงวดได้ (จำเป็น)" value={note} onChange={(e) => setNote(e.target.value)} />}
+      {needNote && <textarea className="input w-full" rows={2} maxLength={500} placeholder={sum.noRefCount > 0 ? `มีรายการโอนออก ${sum.noRefCount} รายการที่ไม่มีรหัสอ้างอิงโอน — ระบุเหตุผลที่ปิดงวด (จำเป็น)` : "ยอดไม่ต่อเนื่อง — ระบุเหตุผลที่ปิดงวดได้ (จำเป็น)"} value={note} onChange={(e) => setNote(e.target.value)} />}
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn-secondary min-h-[44px] px-4" disabled={busy} onClick={onAuto}>จับคู่อัตโนมัติอีกครั้ง</button>
-        <button type="button" className="btn-primary min-h-[44px] px-5" disabled={busy || sum.counts.unmatched > 0 || (needNote && !note.trim())} onClick={() => { if (window.confirm(`ปิดงวด ${sum.period}? หลังปิดจะแก้รายการของเดือนนี้ไม่ได้`)) onClose(note); }}>ปิดงวดเดือนนี้</button>
+        <button type="button" className="btn-primary min-h-[44px] px-5" disabled={busy || sum.counts.unmatched > 0 || (needNote && note.trim().length < 5)} onClick={() => { if (window.confirm(`ปิดงวด ${sum.period}? หลังปิดจะแก้รายการของเดือนนี้ไม่ได้`)) onClose(note); }}>ปิดงวดเดือนนี้</button>
         <button type="button" className="btn-secondary min-h-[44px] px-4" onClick={() => window.print()}>พิมพ์รายงาน</button>
       </div>
       {sum.counts.unmatched > 0 && <p className="text-xs text-slate-500">ต้องจับคู่หรืออธิบายรายการที่ค้างให้ครบก่อนจึงปิดงวดได้</p>}
@@ -174,6 +174,8 @@ function LineRow({ l, closed, busy, act }: { l: ReconSummary["lines"][number]; c
         <div className="min-w-0 flex-1">
           <div className="text-xs text-slate-500">{thDate(l.date)}</div>
           <div className="text-sm font-medium text-slate-900 break-words">{l.description || "(ไม่มีรายละเอียด)"}</div>
+          {l.refCode && <div className="text-xs"><span className={`rounded px-1.5 py-0.5 font-mono font-semibold ${l.refState === "ok" ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-700"}`}>{l.refCode}</span>{l.refState === "unknown" && <span className="ml-1.5 text-rose-700">ไม่พบรหัสนี้ในระบบ</span>}</div>}
+          {l.refFlag && !l.refCode && <div className="text-xs font-semibold text-rose-700">โอนออกโดยไม่มีรหัสอ้างอิงโอน</div>}
           {l.status !== "unmatched" && <div className="text-xs text-slate-600 break-words">{l.status === "ignored" ? `อธิบาย: ${l.reason}` : `${l.matchLabel ?? ""}${l.auto ? " · อัตโนมัติ" : ""}`}</div>}
         </div>
         <div className="text-right shrink-0">

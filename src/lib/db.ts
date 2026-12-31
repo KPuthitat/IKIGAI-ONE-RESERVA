@@ -4454,6 +4454,27 @@ function runMigrations(db: Database.Database): void {
   // หัวหน้าแผนก / หัวหน้าสาขา may only sign up to their limit per PR (executives: unlimited); a PR over its quota follows the over-quota rule.
   if (!columnExists(db, "pr_approvals", "as_position")) db.exec("ALTER TABLE pr_approvals ADD COLUMN as_position TEXT");
   db.exec("CREATE TABLE IF NOT EXISTS pr_authority_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+  // Transfer reference codes (owner 2026-12-31): every money transfer out is first given a code (e.g. PO-2701-0042) that is pasted into the bank transfer's
+  // memo; the bank statement is then matched to the booked payment by that code. Round 1 covers purchasing (prefix PO).
+  db.exec(`CREATE TABLE IF NOT EXISTS transfer_refs (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    code        TEXT NOT NULL UNIQUE,
+    prefix      TEXT NOT NULL,
+    pr_id       INTEGER REFERENCES purchase_requests(id),
+    branch_id   INTEGER NOT NULL REFERENCES branches(id),
+    payee       TEXT NOT NULL DEFAULT '',
+    amount      REAL NOT NULL,
+    status      TEXT NOT NULL DEFAULT 'issued' CHECK (status IN ('issued','booked','cleared','void')),
+    expense_id  INTEGER,
+    bank_line_id INTEGER,
+    note        TEXT NOT NULL DEFAULT '',
+    issued_by   INTEGER REFERENCES users(id),
+    issued_at   TEXT NOT NULL DEFAULT (datetime('now')),
+    void_reason TEXT,
+    voided_by   INTEGER REFERENCES users(id),
+    voided_at   TEXT
+  )`);
+  db.exec("CREATE INDEX IF NOT EXISTS idx_transfer_refs_pr ON transfer_refs(pr_id)");
   // หัวหน้างาน is set by hand like every other position (owner 2026-12-24): the PERSONA chain-of-command supervisors stop counting automatically,
   // so they are copied ONCE into the explicit list (nobody loses authority at deploy) and can then be removed or changed freely.
   if (tableExists(db, "branch_approval_tiers") && !db.prepare("SELECT 1 FROM pr_authority_settings WHERE key = 'sup_chain_imported'").get()) {
