@@ -41,7 +41,7 @@ export type ParsedStatement = {
 const norm = (s: unknown) => String(s ?? "").toLowerCase().replace(/\s+/g, "");
 const HEAD = {
   date: /^(วันที่|วันเวลา|วัน|date|transactiondate|txdate|postdate|valuedate|effectivedate)/,
-  desc: /(รายละเอียด|รายการ|description|detail|memo|particulars|narrative|หมายเหตุ|ช่องทาง|channel|remark)/,
+  desc: /(รายละเอียด|รายการ|description|detail|memo|particulars|narrative|หมายเหตุ|ช่องทาง|channel|remark|note|บันทึกช่วยจำ)/,
   debit: /(ถอน|เดบิต|debit|withdraw|เงินออก|จ่ายออก|^dr$|^dr\b)/,
   credit: /(ฝาก|เครดิต|credit|deposit|เงินเข้า|รับเข้า|^cr$|^cr\b)/,
   amount: /(จำนวนเงิน|amount|ยอดเงิน(?!คงเหลือ))/,
