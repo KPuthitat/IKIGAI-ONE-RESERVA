@@ -31,6 +31,19 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   W.removeOwnWish(a, 2027);
   ok("a person can take their own wish back", W.myWish(a, 2027) === null && !W.sendStatus(2027).sent.some((x) => x.name === "แอน"));
   ok("the board is per year", W.listWishes(2028).length === 0);
+  {
+    const who = mk("เตือน"), ins = db.prepare("INSERT INTO time_entries (user_id, type, ts) VALUES (?, 'in', ?)");
+    ok("reminder: due on the first working day", W.wishReminderDue(who, "2027-01-04"));
+    ins.run(who, "2027-01-04 01:00:00"); ins.run(who, "2027-01-05 01:00:00");
+    ok("reminder: still due on the 3rd working day (2 worked before today)", W.wishReminderDue(who, "2027-01-06"));
+    ok("reminder: and on a day already clocked in (it is one of the 3)", W.wishReminderDue(who, "2027-01-05"));
+    ins.run(who, "2027-01-06 01:00:00");
+    ok("reminder: not due on the 4th working day", !W.wishReminderDue(who, "2027-01-07"));
+    ok("reminder: not outside January", !W.wishReminderDue(mk("เตือน2"), "2027-02-03"));
+    const w2 = mk("เตือน3"); W.saveWish(w2, "สวัสดีปีใหม่", 2027);
+    ok("reminder: not due once the person has written a wish", !W.wishReminderDue(w2, "2027-01-04"));
+    ok("a clock-in at 17:30 UTC counts for the next Bangkok day", (() => { const x = mk("เตือน4"); ins.run(x, "2026-12-31 18:00:00"); ins.run(x, "2027-01-01 18:00:00"); ins.run(x, "2027-01-02 18:00:00"); return !W.wishReminderDue(x, "2027-01-05") && W.wishReminderDue(x, "2027-01-03"); })());
+  }
   cleanup();
   console.log(failed ? `\n${failed} FAILED` : "\nall passed");
   process.exit(failed ? 1 : 0);
