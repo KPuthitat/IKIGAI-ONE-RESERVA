@@ -28,9 +28,9 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   r = row()!;
   ok("a single-line recompute keeps the deduction", r.unpaid_leave_deduction === 1000 && r.gross_pay === gross1);
 
-  reallocateUnpaid(unpaid, "annual", admin, "ยังเหลือพักร้อน");
-  computePayrollPeriod(db, pid);
-  r = row()!;
+  const res = reallocateUnpaid(unpaid, "annual", admin, "ยังเหลือพักร้อน");
+  r = row()!;   // no "คำนวณใหม่" — the allocation recomputes the draft line itself
+  ok("the result says from what to what, and how much deduction was lifted", res.fromLabel === "ลาไม่รับค่าจ้าง" && res.toLabel === "ลาพักร้อน" && res.deductionRestored === 1000 && res.recomputedPeriods.length === 1);
   ok("after allocating it to annual leave nothing is deducted and it counts as paid leave", r.unpaid_leave_days === 0 && r.unpaid_leave_deduction === 0 && r.leave_days === 2);
   ok("gross pay is 1,000 higher than while it was deducted", Math.abs(r.gross_pay - gross1 - 1000) < 1);
   cleanup();

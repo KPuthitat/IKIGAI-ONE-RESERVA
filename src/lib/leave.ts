@@ -482,12 +482,20 @@ export function analyzeLongLeave(args: {
 }
 
 /** Quota, days used (approved + pending) and days left of one leave type in a calendar year — for showing the balance next to a leave day. quota/remaining null = no ceiling. */
-export function leaveBalanceForYear(userId: number, code: string, year: string): { quota: number | null; used: number; remaining: number | null } | null {
+/** Balance of one leave type. With `upToDate` the balance is the RUNNING one: what was left right after the leave of that date, i.e. leaves of the same type that start
+ *  LATER in the year are not yet deducted (owner 2027-01-02 — each leave day shows its own "คงเหลือ", not the year-end figure). */
+export function leaveBalanceForYear(userId: number, code: string, year: string, upToDate?: string): { quota: number | null; used: number; remaining: number | null } | null {
   const type = getAllLeaveTypes().find((t) => t.code === code);
   if (!type) return null;
   const nowBkk = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const asOf = year === nowBkk.slice(0, 4) ? nowBkk : `${year}-12-31`;
   const quota = getEffectiveQuotaDays(userId, type, { year: Number(year), asOf });
   const used = Math.round((getLeaveHoursUsedThisYear(userId, type.code, year) / 8) * 100) / 100;
-  return { quota, used, remaining: quota == null ? null : Math.max(0, Math.round((quota - used) * 100) / 100) };
+  let usedAsOf = used;
+  if (upToDate) {
+    const later = getDb().prepare(`SELECT COALESCE(SUM(CASE WHEN hours IS NOT NULL THEN hours ELSE days * 8 END), 0) AS h FROM leave_requests
+      WHERE user_id = ? AND type = ? AND status IN ('pending','approved') AND substr(date_from, 1, 4) = ? AND date_from > ?`).get(userId, type.code, year, upToDate) as { h: number };
+    usedAsOf = Math.max(0, Math.round((used - (Number(later.h) || 0) / 8) * 100) / 100);
+  }
+  return { quota, used: usedAsOf, remaining: quota == null ? null : Math.max(0, Math.round((quota - usedAsOf) * 100) / 100) };
 }

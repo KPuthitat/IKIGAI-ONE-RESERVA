@@ -273,6 +273,18 @@ export default function PeriodDetailClient({
   }
 
   // "ตรวจแล้ว" toggle — review sign-off per line (owner 2026-08-03).
+  // Recompute ONE employee's line (owner 2027-01-02: per-person, not the whole round).
+  const [rowRecomputing, setRowRecomputing] = useState<number | null>(null);
+  async function recomputeRow(l: { user_id: number }) {
+    setRowRecomputing(l.user_id);
+    try {
+      const res = await fetch(apiUrl(`/api/admin/persona/payroll/periods/${period.id}/lines/${l.user_id}/recompute`), { method: "POST", headers: { "Content-Type": "application/json" } });
+      const j = await res.json().catch(() => ({}));
+      if (res.ok && j?.ok) { setMsg({ kind: "ok", text: "คำนวณใหม่เฉพาะคนนี้เรียบร้อย" }); router.refresh(); }
+      else setMsg({ kind: "err", text: j?.error ?? t(lang, "common.error") });
+    } finally { setRowRecomputing(null); }
+  }
+
   async function toggleReview(l: PayrollLineRow): Promise<void> {
     setReviewBusy(l.user_id);
     try {
@@ -846,6 +858,13 @@ export default function PeriodDetailClient({
                       </button>
                     )}
                     {isDraft && (
+                      <button type="button" onClick={() => recomputeRow(l)}
+                        disabled={rowRecomputing === l.user_id}
+                        className="btn-sm">
+                        {rowRecomputing === l.user_id ? "กำลังคำนวณ…" : "คำนวณใหม่"}
+                      </button>
+                    )}
+                    {isDraft && (
                       <button type="button" onClick={() => toggleReview(l)}
                         disabled={reviewBusy === l.user_id}
                         className={`btn-sm ${l.reviewed_at != null ? "is-ok" : ""}`}>
@@ -1219,13 +1238,14 @@ function SummaryCard({ label, value, sub, accent }: {
 // Selfie captured at a clock punch (owner 2026-07-14) — for the review strip.
 /** The status chip of a day. Leave chips stay on ONE line; an unpaid leave that the person could cover with another leave type still having balance gets an
  *  admin action to allocate it (owner 2027-01-02) — done before the pay is run, then recompute. */
-function DayStatusChip({ p }: { p: { statusLabel: string | null; leaveNote?: string | null; leaveId?: number | null; reallocOptions?: Array<{ code: string; label: string; remaining: number }> } }) {
+function DayStatusChip({ p, onChanged }: { p: { statusLabel: string | null; leaveNote?: string | null; leaveId?: number | null; leaveChange?: string | null; reallocOptions?: Array<{ code: string; label: string; remaining: number }> }; onChanged?: () => void }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [type, setType] = useState("");
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [done, setDone] = useState("");
   const cls = p.statusLabel === "ขาดงาน" ? "bg-rose-100 text-rose-700" : p.statusLabel === "วันหยุด" ? "bg-slate-100 text-slate-600" : p.statusLabel === ROSTER_LABEL ? "bg-emerald-50 text-emerald-700" : "bg-sky-100 text-sky-700";
   const opts = p.reallocOptions ?? [];
   async function go() {
@@ -1233,12 +1253,16 @@ function DayStatusChip({ p }: { p: { statusLabel: string | null; leaveNote?: str
     const r = await fetch(`/api/admin/persona/leave/${p.leaveId}/reallocate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type, pin }) });
     setBusy(false);
     if (!r.ok) { setErr(((await r.json().catch(() => ({}))) as { message?: string }).message ?? "จัดสรรไม่สำเร็จ"); return; }
-    setOpen(false); router.refresh();
+    const j = (await r.json().catch(() => ({}))) as { fromLabel?: string; toLabel?: string; deductionRestored?: number };
+    setOpen(false);
+    setDone(`เปลี่ยนจาก${j.fromLabel ?? "ลาไม่รับค่าจ้าง"}เป็น${j.toLabel ?? ""}แล้ว คำนวณเงินใหม่แล้ว${j.deductionRestored ? ` (ไม่หักค่าจ้าง ${j.deductionRestored.toLocaleString("th-TH", { minimumFractionDigits: 2 })} บาทแล้ว)` : ""}`);
+    onChanged?.(); router.refresh();
   }
   return (
     <div className="font-sans">
       <span className={`${p.leaveNote ? "text-xs font-semibold px-2 py-0.5" : "text-[9px] px-1.5 py-0.5"} inline-block whitespace-nowrap rounded ${cls}`}>{p.statusLabel}{p.leaveNote ? ` ${p.leaveNote}` : ""}</span>
-      {p.leaveId != null && (opts.length > 0 ? (
+      {(p.leaveChange || done) && <div className="mt-1 text-[11px] font-semibold text-emerald-700">{done || p.leaveChange}</div>}
+      {onChanged && p.leaveId != null && (opts.length > 0 ? (
         <div className="mt-1">
           {!open ? (
             <button type="button" className="text-[11px] text-brand underline" onClick={() => { setOpen(true); setType(opts[0].code); }}>จัดสรรไปลาประเภทอื่นที่ยังมีสิทธิ์</button>
@@ -1287,6 +1311,7 @@ type BreakdownDay = {
     statusLabel: string | null;
     leaveNote?: string | null;
     leaveId?: number | null;
+    leaveChange?: string | null;
     reallocOptions?: Array<{ code: string; label: string; remaining: number }>;
     otFrom: string | null;   // approved early-start (HH:MM) when work counted before the shift
     walkOff: boolean;        // ละทิ้งงานกลางคัน (ทำโทษ) — ค่าตอบแทนยังคิดจากเวลาที่ลงออกให้
@@ -1422,6 +1447,8 @@ function LineEditModal({
   const [doublePremium, setDoublePremium] = useState(0);
   const [restDayPremium, setRestDayPremium] = useState(0);
   const [actualOt, setActualOt] = useState(0);
+  const [otGap, setOtGap] = useState(0);
+  const [otOverrides, setOtOverrides] = useState<Array<{ date: string; otMin: number | null; otPay: number | null }>>([]);
   const [actualTotal, setActualTotal] = useState(0);
   const [breakdownLoading, setBreakdownLoading] = useState(true);
   const [breakdownErr, setBreakdownErr] = useState<string | null>(null);
@@ -1455,6 +1482,8 @@ function LineEditModal({
       setDoublePremium(Number(j.doublePremium) || 0);
       setRestDayPremium(Number(j.restDayPremium) || 0);
       setActualOt(Number(j.actualOt) || 0);
+      setOtGap(Number(j.otGap) || 0);
+      setOtOverrides((j.otOverrides ?? []) as Array<{ date: string; otMin: number | null; otPay: number | null }>);
       setActualTotal(Number(j.actualTotal) || 0);
       setBreakdownErr(null);
     } catch {
@@ -2161,7 +2190,7 @@ function LineEditModal({
                         <td className="px-3 py-2 font-mono align-middle">
                           {p.statusLabel ? (
                             <>
-                            <DayStatusChip p={p} />
+                            <DayStatusChip p={p} onChanged={() => { void loadBreakdown(); }} />
                             </>
                           ) : (
                             <>
@@ -2284,6 +2313,7 @@ function LineEditModal({
             </div>
             {showMoney && (ftMonthly ? (
               // FT ประจำ — กระทบยอด: เงินเดือน (รวมวันหยุด/วัน off) + ส่วนเพิ่ม = ยอดจ่ายจริง.
+              <>
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs bg-rose-50/60 rounded-lg px-3 py-2 border border-rose-100">
                 <span className="text-slate-600">
                   คำนวณชั่วโมงทำงานรวม: <b className="text-slate-800">{fmtMin(tot.work)}</b>
@@ -2301,6 +2331,15 @@ function LineEditModal({
                   ยอดจ่ายจริงรอบนี้: <b className="text-brand">{fmtMoney(actualTotal)}</b>
                 </span>
               </div>
+              {Math.abs(otGap) >= 0.5 && (
+                <div className="mt-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                  ค่าล่วงเวลาที่บันทึกไว้ต่างจากผลรวมในตารางรายวัน {fmtMoney(Math.abs(otGap))} บาท ({otGap > 0 ? "บันทึกไว้มากกว่า" : "บันทึกไว้น้อยกว่า"})
+                  {otOverrides.length > 0
+                    ? <> — วันที่มีการแก้ค่าล่วงเวลาเอง: {otOverrides.map((o) => `${o.date}${o.otPay != null ? ` ${fmtMoney(o.otPay)} บาท` : ""}${o.otMin != null ? ` ${o.otMin} นาที` : ""}`).join(", ")} ตรวจวันเหล่านี้ และถ้าแก้แล้วให้กด &quot;คำนวณใหม่เฉพาะคนนี้&quot;</>
+                    : <> — ไม่พบวันที่แก้ค่าล่วงเวลาเอง ให้กด &quot;คำนวณใหม่เฉพาะคนนี้&quot; แล้วแจ้งผู้พัฒนาถ้ายังต่าง</>}
+                </div>
+              )}
+              </>
             ) : (
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs bg-rose-50/60 rounded-lg px-3 py-2 border border-rose-100">
                 <span className="text-slate-600">
@@ -2331,7 +2370,7 @@ function LineEditModal({
             <div className="flex items-center gap-2">
               <button type="button" onClick={recompute} disabled={recomputing}
                 className="text-[11px] px-2.5 py-1 rounded-md border border-slate-300 text-slate-600 hover:bg-slate-50 disabled:opacity-50">
-                {recomputing ? "กำลังคำนวณ…" : "คำนวณใหม่"}
+                {recomputing ? "กำลังคำนวณ…" : "คำนวณใหม่เฉพาะคนนี้"}
               </button>
               {periodStart && (
                 <label className="text-[11px] text-slate-500 flex items-center gap-1">

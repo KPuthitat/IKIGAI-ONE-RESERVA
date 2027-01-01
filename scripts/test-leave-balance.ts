@@ -24,6 +24,15 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("holiday: a past year is fully accrued (13 days), 1 used, 12 left", hol.quota === 13 && hol.used === 1 && hol.remaining === 12);
   ok("another year has none used", L.leaveBalanceForYear(u, "sick", "2025")!.used === 0);
   ok("an unknown type gives nothing", L.leaveBalanceForYear(u, "nope", "2026") === null);
+  // running balance: each annual leave day shows what was left right after THAT day
+  lr.run(u, "annual", "2026-11-03", "2026-11-03", 1, "A1");
+  lr.run(u, "annual", "2026-12-08", "2026-12-08", 1, "A2");
+  lr.run(u, "annual", "2026-12-22", "2026-12-22", 1, "A3");
+  const end = L.leaveBalanceForYear(u, "annual", "2026")!;
+  const at1 = L.leaveBalanceForYear(u, "annual", "2026", "2026-11-03")!, at2 = L.leaveBalanceForYear(u, "annual", "2026", "2026-12-08")!, at3 = L.leaveBalanceForYear(u, "annual", "2026", "2026-12-22")!;
+  ok("year-end balance: 3 of the annual quota used", end.used === 3 && end.remaining === (end.quota as number) - 3);
+  ok("running balance falls with each leave: after the 1st/2nd/3rd day 1/2/3 used", at1.used === 1 && at2.used === 2 && at3.used === 3);
+  ok("the last leave of the year shows the year-end figure", at3.remaining === end.remaining && at2.remaining === (end.quota as number) - 2);
   cleanup();
   console.log(failed ? `\n${failed} FAILED` : "\nall passed");
   process.exit(failed ? 1 : 0);
