@@ -10,6 +10,7 @@ import { materialQuotaFor } from "@/lib/material-budget";
 import { salesTargetProgress, type SalesTargetProgress } from "@/lib/sales-target";
 import { financialAnalysisEnabled } from "@/lib/financial-analysis";
 import { fmtMoney } from "@/lib/format";
+import { StatementDropZone } from "../reconcile/ReconcileClient";
 import LedgerDashboardClient, { type LedgerExpenseRow } from "./LedgerDashboardClient";
 import { MoveRowProvider } from "../MoveBranch";
 import { accountaAccessFor } from "@/lib/accounta-access";
@@ -255,6 +256,7 @@ export default function DaybookPage({
   if (branchId == null) {
     return (
       <div className="space-y-4">
+      <StatementDropZone />
         <Link href="/admin/accounta" className="text-sm text-slate-500 hover:text-brand">← กลับ ACCOUNTA</Link>
         <div className="card text-sm text-slate-500">กรุณาเลือกสาขาที่มุมบนซ้ายก่อน แล้วเปิดหน้านี้อีกครั้ง</div>
       </div>

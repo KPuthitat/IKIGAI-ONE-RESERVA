@@ -211,9 +211,9 @@ function LineRow({ l, closed, busy, act }: { l: ReconSummary["lines"][number]; c
   );
 }
 
-function ImportPanel({ accounts, account, onDone, onError, onAccount }: { accounts: BankAccount[]; account: number; onDone: (t: string, acc: number) => void; onError: (t: string) => void; onAccount: (id: number) => void }) {
+export function ImportPanel({ accounts, account, onDone, onError, onAccount, initialFiles }: { accounts: BankAccount[]; account: number; onDone: (t: string, acc: number) => void; onError: (t: string) => void; onAccount: (id: number) => void; initialFiles?: File[] }) {
   const [acc, setAcc] = useState(account);
-  const [queue, setQueue] = useState<File[]>([]);            // files dropped / chosen; the first one is being reviewed
+  const [queue, setQueue] = useState<File[]>(initialFiles ?? []);            // files dropped / chosen; the first one is being reviewed
   const file = queue[0] ?? null;
   const [pv, setPv] = useState<Preview | null>(null);
   const [auto, setAuto] = useState<"found" | "none" | null>(null);
@@ -266,7 +266,7 @@ function ImportPanel({ accounts, account, onDone, onError, onAccount }: { accoun
       <div
         onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
         onDrop={(e) => { e.preventDefault(); setDrag(false); take(e.dataTransfer.files); }}
-        onClick={() => pickRef.current?.click()} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") pickRef.current?.click(); }}
+        data-statement-drop onClick={() => pickRef.current?.click()} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") pickRef.current?.click(); }}
         className={`flex min-h-[120px] cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed px-4 py-6 text-center transition ${drag ? "border-brand bg-brand/5" : "border-slate-300 bg-slate-50 hover:bg-slate-100"}`}>
         <div className="font-semibold text-slate-700">ลากไฟล์ statement มาวางที่นี่ หรือกดเพื่อเลือกไฟล์</div>
         <div className="text-xs text-slate-500">.csv หรือ .xlsx วางได้หลายไฟล์พร้อมกัน ระบบอ่านไฟล์และเลือกบัญชีจากเลขบัญชีในไฟล์ให้เอง</div>
@@ -311,5 +311,53 @@ function ImportPanel({ accounts, account, onDone, onError, onAccount }: { accoun
         </div>
       )}
     </section>
+  );
+}
+
+
+/** Page-wide drop target for other ACCOUNTA pages (owner 2027-01-02: "ลากสเตทเม้นท์ลงในนี้ได้ด้วย"): drag a statement file anywhere over the page, a veil appears,
+ *  drop it and the same reader opens in a dialog — account picked from the number in the file, confirm to import. */
+export function StatementDropZone() {
+  const [over, setOver] = useState(false);
+  const [files, setFiles] = useState<File[] | null>(null);
+  const [ov, setOv] = useState<Overview | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [acc, setAcc] = useState<number | null>(null);
+
+  useEffect(() => {
+    const hasFiles = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes("Files");
+    const inOwnZone = (e: Event) => !!(e.target as HTMLElement | null)?.closest?.("[data-statement-drop], input[type=file]");
+    const enter = (e: DragEvent) => { if (!hasFiles(e) || inOwnZone(e)) return; e.preventDefault(); setOver(true); };
+    const leave = (e: DragEvent) => { if (!e.relatedTarget) setOver(false); };
+    const drop = (e: DragEvent) => {
+      if (!hasFiles(e) || inOwnZone(e)) return;
+      e.preventDefault(); setOver(false);
+      const fs = [...(e.dataTransfer?.files ?? [])].filter((f) => /\.(csv|txt|xlsx|xls)$/i.test(f.name));
+      if (!fs.length) { setMsg({ ok: false, text: "ใช้ได้เฉพาะไฟล์ .csv หรือ .xlsx (ไฟล์ ZIP ให้แตกก่อน)" }); return; }
+      setMsg(null); setFiles(fs);
+      void api("GET", "/api/admin/accounta/reconcile").then((r) => {
+        if (!r.ok) { setFiles(null); setMsg({ ok: false, text: (r.j.message as string) ?? "ไม่มีสิทธิ์นำเข้า statement" }); return; }
+        const o = r.j as unknown as Overview; setOv(o); setAcc(o.accounts[0]?.id ?? null);
+      });
+    };
+    window.addEventListener("dragenter", enter); window.addEventListener("dragover", enter); window.addEventListener("dragleave", leave); window.addEventListener("drop", drop);
+    return () => { window.removeEventListener("dragenter", enter); window.removeEventListener("dragover", enter); window.removeEventListener("dragleave", leave); window.removeEventListener("drop", drop); };
+  }, []);
+
+  return (
+    <>
+      {over && <div className="pointer-events-none fixed inset-0 z-[60] flex items-center justify-center bg-brand/10 backdrop-blur-[1px]"><div className="rounded-3xl border-2 border-dashed border-brand bg-white px-8 py-6 text-center text-lg font-bold text-brand shadow-xl">วางไฟล์ statement ที่นี่เพื่อนำเข้า</div></div>}
+      {msg && <div role="status" className={`fixed bottom-20 left-1/2 z-[60] max-w-[90vw] -translate-x-1/2 rounded-xl px-4 py-2 text-sm shadow-lg ${msg.ok ? "bg-emerald-600 text-white" : "bg-rose-600 text-white"}`} onClick={() => setMsg(null)}>{msg.text}</div>}
+      {files && ov && acc != null && (
+        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4" onClick={() => setFiles(null)}>
+          <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-t-3xl bg-white p-4 sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
+            <ImportPanel accounts={ov.accounts} account={acc} initialFiles={files} onAccount={setAcc}
+              onError={(t) => setMsg({ ok: false, text: t })}
+              onDone={(t) => { setFiles(null); setMsg({ ok: true, text: t }); setTimeout(() => window.location.reload(), 1500); }} />
+            <button type="button" className="btn-secondary mt-3 min-h-[44px] w-full" onClick={() => setFiles(null)}>ปิด</button>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
