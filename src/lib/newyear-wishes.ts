@@ -42,3 +42,15 @@ export function sendStatus(year = bkkYear()): { sent: Array<{ name: string; stat
       WHERE w.year = ? AND ${ACTIVE} ORDER BY w.updated_at DESC, w.id DESC`).all(year) as Array<{ name: string; hidden: number }>;
   return { sent: rows.map((r) => ({ name: r.name, state: (r.hidden ? "rejected" : "published") as MyWish["state"] })) };
 }
+
+/** A gentle, skippable reminder (owner 2027-01-02): shown on the home page while the person has not written their wish and today is one of their first
+ *  `days` (3) working days of the year — a working day = a day with a clock-in (Bangkok date). Only in January of the year; never required. */
+export function wishReminderDue(userId: number, today: string, days = 3): boolean {
+  const year = Number(today.slice(0, 4));
+  if (today.slice(5, 7) !== "01") return false;
+  const db = getDb();
+  if (db.prepare("SELECT 1 FROM newyear_wishes WHERE year = ? AND user_id = ?").get(year, userId)) return false;
+  const r = db.prepare(`SELECT COUNT(DISTINCT date(ts, '+7 hours')) AS n FROM time_entries
+      WHERE user_id = ? AND type = 'in' AND date(ts, '+7 hours') >= ? AND date(ts, '+7 hours') < ?`).get(userId, `${year}-01-01`, today) as { n: number };
+  return r.n < days;   // the days worked BEFORE today; today is then one of the first `days`
+}

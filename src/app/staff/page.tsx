@@ -12,6 +12,8 @@ import { monthComparison, targetProgress } from "@/lib/salesa-analytics";
 import { clinicaRangeAgg } from "@/lib/clinica-db";
 import TeamGoalHero from "@/app/components/TeamGoalHero";
 import SafetyBanner from "@/app/components/SafetyBanner";
+import WishReminder from "@/app/components/WishReminder";
+import { wishReminderDue } from "@/lib/newyear-wishes";
 
 export const dynamic = "force-dynamic";
 
@@ -134,6 +136,7 @@ export default function StaffHomePage({
   return (
     <div className="space-y-6">
       {goal && <TeamGoalHero {...goal} />}
+      {(() => { const d = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10); let due = false; try { due = wishReminderDue(user.id, d); } catch { due = false; } return due ? <WishReminder today={d} /> : null; })()}
       <SafetyBanner branchId={user.activeBranchId ?? null} branchName={user.branches.find((b) => b.id === user.activeBranchId)?.name} />
       <div>
         <h1 className="text-2xl font-bold text-slate-800">{t(lang, "portal.chooseModule")}</h1>
