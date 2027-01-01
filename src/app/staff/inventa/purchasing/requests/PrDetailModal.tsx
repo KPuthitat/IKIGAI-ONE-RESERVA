@@ -33,7 +33,9 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
   const [rejecting, setRejecting] = useState(false); const [note, setNote] = useState("");
   const [po, setPo] = useState({ vendor: "", date: "", note: "" }); const [recvNote, setRecvNote] = useState("");
   const [recvLines, setRecvLines] = useState<Record<number, RecvLine>>({});   // line no → what really arrived (owner 2026-12-16)
-  const [billDay, setBillDay] = useState("");   // show only the bills of this day when linking
+  const todayBkk = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+  // Only the bills of ONE day are ever listed for linking; it starts at today (owner 2027-01-02: avoids linking the wrong bill).
+  const [billDay, setBillDay] = useState(todayBkk);
   const [picked, setPicked] = useState<number[]>([]);
   const [skip, setSkip] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
@@ -197,15 +199,18 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
                 <div className="mt-2 rounded-xl border border-slate-200 p-3">
                   <div className="text-xs text-slate-500 mb-1">บิลที่ลงบัญชีแล้วของสาขา/หมวดนี้ที่ยังไม่ผูก — เลือกที่ตรงกับใบสั่งซื้อนี้</div>
                   <div className="mb-2 flex flex-wrap items-center gap-2">
-                    <label className="flex items-center gap-2 text-xs text-slate-600">เลือกดูเฉพาะบิลของวันที่<input type="date" className="input !w-auto !py-1 text-sm" value={billDay} onChange={(e) => setBillDay(e.target.value)} /></label>
-                    {billDay && <button type="button" className="btn-sm is-ghost" onClick={() => setBillDay("")}>ดูทุกวัน</button>}
+                    <label className="flex items-center gap-2 text-sm font-semibold text-slate-800">แสดงบิลของวันที่
+                      <input type="date" required className="input !w-auto !py-1.5 !text-base !font-semibold !border-2 !border-teal-500" value={billDay} max={todayBkk} onChange={(e) => { setBillDay(e.target.value || todayBkk); setPicked([]); }} />
+                    </label>
+                    {billDay !== todayBkk && <button type="button" className="btn-sm" onClick={() => { setBillDay(todayBkk); setPicked([]); }}>กลับไปวันนี้</button>}
+                    <span className="text-xs text-slate-500">แสดงเฉพาะบิลของวันที่เลือกเท่านั้น เพื่อป้องกันผูกบิลผิดใบ</span>
                   </div>
-                  {billDay && linkable.every((b) => b.billDate !== billDay) && <div className="mb-1 text-xs text-amber-700">ไม่พบบิลของวันที่ {billDay} (แสดงเฉพาะบิลของสาขา/หมวดนี้ที่ลงในช่วง 30 วันก่อนอนุมัติจนถึงปัจจุบัน)</div>}
+                  {linkable.every((b) => b.billDate !== billDay) && <div className="mb-1 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">ไม่มีบิลของวันที่ {billDay} ที่ยังไม่ผูก ถ้าบิลที่ต้องการลงวันอื่น ให้เปลี่ยนวันที่ด้านบน</div>}
                   <div className="max-h-64 overflow-auto rounded-xl border border-slate-100">
                     <table className="data-table is-compact min-w-[34rem]">
                       <thead className="sticky top-0 z-10"><tr><th className="w-10" aria-label="เลือก" /><th>วันที่บิล</th><th>ผู้ขาย</th><th>รายการ</th><th className="text-right">ยอด (บาท)</th></tr></thead>
                       <tbody>
-                        {linkable.filter((b) => !billDay || b.billDate === billDay).map((b) => (
+                        {linkable.filter((b) => b.billDate === billDay).map((b) => (
                           <tr key={b.expenseId} className={`cursor-pointer ${picked.includes(b.expenseId) ? "bg-teal-50" : ""}`} onClick={() => setPicked((p) => (p.includes(b.expenseId) ? p.filter((x) => x !== b.expenseId) : [...p, b.expenseId]))}>
                             <td><input type="checkbox" className="h-4 w-4 accent-teal-600" aria-label={`เลือกบิล ${b.vendorName}`} checked={picked.includes(b.expenseId)} onClick={(e) => e.stopPropagation()} onChange={(e) => setPicked((p) => (e.target.checked ? [...p, b.expenseId] : p.filter((x) => x !== b.expenseId)))} /></td>
                             <td className="whitespace-nowrap tabular-nums text-slate-600">{b.billDate}</td>
