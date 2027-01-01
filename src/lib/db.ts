@@ -4237,6 +4237,8 @@ function runMigrations(db: Database.Database): void {
     if (!cols("purchase_request_items").includes("invoice_unit_price")) db.exec("ALTER TABLE purchase_request_items ADD COLUMN invoice_unit_price REAL");
     for (const [c, t] of [["invoice_no", "TEXT"], ["invoice_date", "TEXT"], ["invoice_total", "REAL"], ["receive_diff_reason", "TEXT"]] as const)
       if (!cols("purchase_orders").includes(c)) db.exec(`ALTER TABLE purchase_orders ADD COLUMN ${c} ${t}`);
+    // VAT as typed when the goods were received (owner 2027-01-02) — null = the request's own VAT share, scaled.
+    if (!cols("purchase_orders").includes("received_vat")) db.exec("ALTER TABLE purchase_orders ADD COLUMN received_vat REAL");
     // The PO is the document sent to the vendor (owner 2026-12-11): a public share token for its supplier-facing PDF (no login, no prices) and when it was sent to the vendor's LINE group.
     for (const [c, t] of [["public_token", "TEXT"], ["supplier_sent_at", "TEXT"]] as const)
       if (!cols("purchase_orders").includes(c)) db.exec(`ALTER TABLE purchase_orders ADD COLUMN ${c} ${t}`);

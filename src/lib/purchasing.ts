@@ -25,7 +25,7 @@ export type Kind = "opex" | "capex";
 export type PrStatus = "draft" | "submitted" | "approved" | "rejected" | "ordered" | "received" | "closed" | "cancelled";
 
 export type PurchasingErrorCode =
-  | "transfer_ref"
+  | "transfer_ref" | "po_paid_superadmin" | "cancel_reason_required" | "po_bank_matched"
   | "not_found" | "forbidden" | "bad_status" | "po_in_use" | "no_items" | "invalid_item" | "invalid_category" | "invalid_vendor" | "invalid_amount"
   | "over_budget_reason_required" | "memo_skip_reason_required" | "reject_note_required" | "own_request" | "not_authorised" | "over_limit" | "bad_capacity" | "invalid_department" | "bill_invalid" | "already_paid" | "pay_match_invalid" | "invalid_vat" | "invalid_terms" | "invalid_account" | "bill_taken" | "no_bills" | "invalid_branch" | "compare_required" | "receive_diff_reason_required" | "invoice_invalid" | "invoice_duplicate" | "already_imported" | "po_not_paid" | "receive_empty" | "lump_invalid";
 export class PurchasingError extends Error { constructor(public code: PurchasingErrorCode, public detail?: string) { super(code); } }
@@ -46,7 +46,10 @@ export const PURCHASING_ERROR_TH: Record<PurchasingErrorCode, string> = {
   receive_empty: "ยอดรวมที่รับเป็นศูนย์ — ถ้าไม่ได้รับของให้ยกเลิกใบขอซื้อแทน",
   forbidden: "ไม่มีสิทธิ์ทำรายการนี้",
   bad_status: "สถานะปัจจุบันทำรายการนี้ไม่ได้",
-  po_in_use: "ยกเลิกใบสั่งซื้อไม่ได้ เพราะรับสินค้า ชำระเงิน หรือผูกบิลแล้ว",
+  po_in_use: "ยกเลิกใบสั่งซื้อไม่ได้ เพราะรับสินค้าหรือผูกบิลแล้ว",
+  po_paid_superadmin: "ใบสั่งซื้อนี้โอนเงินหรือบันทึกการชำระแล้ว ต้องให้ super admin เป็นผู้ยกเลิกเท่านั้น",
+  cancel_reason_required: "ระบุเหตุผลที่ยกเลิก (อย่างน้อย 5 ตัวอักษร)",
+  po_bank_matched: "รายการโอนนี้จับคู่กับ statement ธนาคารแล้ว ต้องยกเลิกการจับคู่ที่หน้ากระทบยอดธนาคารก่อน",
   no_items: "ต้องมีรายการสินค้า/บริการอย่างน้อย 1 รายการ",
   invalid_item: "รายการสินค้าไม่ถูกต้อง (ต้องมีชื่อรายการ จำนวนมากกว่า 0 และราคาไม่ติดลบ)",
   invalid_category: "เลือกหมวดค่าใช้จ่ายไม่ถูกต้อง",
@@ -614,16 +617,35 @@ export function reopenPr(id: number, viewer: Viewer): void {
   getDb().prepare("DELETE FROM pr_approvals WHERE pr_id = ?").run(id);
 }
 
-export function cancelPr(id: number, viewer: Viewer): void {
+export function cancelPr(id: number, viewer: Viewer, reason?: string): void {
   const cur = load(id);
   if (!canActOnBranch(viewer, cur.branchId)) throw new PurchasingError("forbidden");
+  const db = getDb();
+  let po: { id: number; received_at: string | null; pay_status: string | null; pay_expense_id: number | null } | undefined;
+  let moneyMoved = false;
   if (cur.status === "ordered") {
-    // A PO already sent out may still be called off (owner 2026-12-16) — but only while nothing real hangs off it: no goods received, no payment, no bill.
-    const po = getDb().prepare("SELECT id, received_at, pay_status FROM purchase_orders WHERE pr_id = ?").get(id) as { id: number; received_at: string | null; pay_status: string | null } | undefined;
-    const bills = po ? (getDb().prepare("SELECT COUNT(*) AS n FROM purchase_order_bills WHERE po_id = ?").get(po.id) as { n: number }).n : 0;
-    if (po && (po.received_at || po.pay_status === "paid" || bills > 0)) throw new PurchasingError("po_in_use");
+    // A PO already sent out may be called off (owner 2026-12-16) — but not once goods were received or a real bill is linked.
+    // Once money has been transferred / a payment was booked, only a super admin may do it, with a reason (owner 2027-01-02).
+    po = db.prepare("SELECT id, received_at, pay_status, pay_expense_id FROM purchase_orders WHERE pr_id = ?").get(id) as typeof po;
+    const bills = po ? (db.prepare("SELECT COUNT(*) AS n FROM purchase_order_bills WHERE po_id = ? AND expense_id IS NOT ?").get(po.id, po.pay_expense_id) as { n: number }).n : 0;
+    if (po && (po.received_at || bills > 0)) throw new PurchasingError("po_in_use");
+    const refs = refsOfPr(id).filter((r) => r.status !== "void");
+    if (refs.some((r) => r.status === "cleared")) throw new PurchasingError("po_bank_matched");
+    moneyMoved = !!po && (po.pay_status === "paid" || !!po.pay_expense_id || refs.some((r) => r.status === "booked"));
+    if (moneyMoved) {
+      if (viewer.role !== "super_admin") throw new PurchasingError("po_paid_superadmin");
+      if ((reason ?? "").trim().length < 5) throw new PurchasingError("cancel_reason_required");
+    }
   } else if (!["draft", "submitted", "approved", "rejected"].includes(cur.status)) throw new PurchasingError("bad_status");
-  getDb().prepare("UPDATE purchase_requests SET status = 'cancelled', updated_at = datetime('now') WHERE id = ?").run(id);
+  db.transaction(() => {
+    if (po) {
+      if (moneyMoved) { releasePayEntry(po.id); setPoPayment(id, { paid: false }); }
+      // codes nobody used any more are called off together with the order
+      for (const r of refsOfPr(id)) if (r.status === "issued") voidRef(r.id, (reason ?? "").trim().length >= 5 ? (reason as string) : "ยกเลิกใบสั่งซื้อ", viewer.userId);
+      if ((reason ?? "").trim()) db.prepare("UPDATE purchase_orders SET note = TRIM(COALESCE(note, '') || ' [ยกเลิก: ' || ? || ']') WHERE id = ?").run((reason as string).trim().slice(0, 200), po.id);
+    }
+    db.prepare("UPDATE purchase_requests SET status = 'cancelled', updated_at = datetime('now') WHERE id = ?").run(id);
+  })();
 }
 
 // ── PO, receiving, bills ─────────────────────────────────────────────────
@@ -703,7 +725,14 @@ export function itemCostInfo(prId: number): Record<number, { name: string; unitC
 /** What really arrived, per PR line: the quantity and the unit price actually charged (owner 2026-12-16 — the price asked for is only the starting point). */
 export type ReceivedLine = { lineNo: number; qty: number; unitPrice: number };
 
-export function receivePo(prId: number, note: string, viewer: Viewer, lines?: ReceivedLine[]): { stockLines: number } {
+/** VAT of what was received: the amount typed at the goods receipt when there is one (never above the subtotal), else the request's own VAT share scaled to the received subtotal. */
+function vatForReceived(cur: { vatAmount: number; subtotal: number }, prId: number, subtotal: number): number {
+  const typed = (getDb().prepare("SELECT received_vat AS v FROM purchase_orders WHERE pr_id = ?").get(prId) as { v: number | null } | undefined)?.v;
+  if (typed != null) return round2(Math.min(Math.max(0, typed), subtotal));
+  return cur.vatAmount > 0 && cur.subtotal > 0 ? round2(subtotal * cur.vatAmount / cur.subtotal) : 0;
+}
+
+export function receivePo(prId: number, note: string, viewer: Viewer, lines?: ReceivedLine[], vatAmount?: number | null): { stockLines: number } {
   const cur = load(prId);
   if (!canActOnBranch(viewer, cur.branchId) && !requesterMayReceive(viewer, cur)) throw new PurchasingError("forbidden");
   if (cur.status !== "ordered") throw new PurchasingError("bad_status");
@@ -719,9 +748,13 @@ export function receivePo(prId: number, note: string, viewer: Viewer, lines?: Re
       return { lineNo: i.lineNo, qty: round4(qty), price: round4(price), amount: round2(qty * price), orderedAmount: i.amount, changed: round4(qty) !== i.qty || round4(price) !== i.unitPrice };
     });
     if (!(checked.reduce((s, c) => s + c.amount, 0) > 0)) throw new PurchasingError("receive_empty");
+    const subNow = round2(checked.reduce((t, c) => t + c.amount, 0));
+    if (vatAmount != null && (!Number.isFinite(Number(vatAmount)) || Number(vatAmount) < 0 || Number(vatAmount) > subNow)) throw new PurchasingError("invalid_item");
     db.transaction(() => {
       for (const c of checked) db.prepare("UPDATE purchase_request_items SET received_qty = ?, invoice_unit_price = ? WHERE pr_id = ? AND line_no = ?").run(c.qty, c.price, prId, c.lineNo);
+      if (vatAmount != null) db.prepare("UPDATE purchase_orders SET received_vat = ? WHERE pr_id = ?").run(round2(Number(vatAmount)), prId);
     })();
+    if (vatAmount != null && round2(Number(vatAmount)) !== round2(cur.subtotal > 0 ? subNow * cur.vatAmount / cur.subtotal : 0)) noteOut = [noteOut, `ปรับ VAT ตอนรับของเป็น ฿${round2(Number(vatAmount)).toLocaleString("en-US")}`].filter(Boolean).join(" · ");
     if (checked.some((c) => c.changed)) {
       const was = round2(checked.reduce((s, c) => s + c.orderedAmount, 0)), now = round2(checked.reduce((s, c) => s + c.amount, 0));
       noteOut = [noteOut, `ปรับจำนวน/ราคาตอนรับของ: ฿${was.toLocaleString("en-US")} → ฿${now.toLocaleString("en-US")} (ก่อน VAT)`].filter(Boolean).join(" · ").slice(0, 500);
@@ -781,7 +814,7 @@ export function receiveWithInvoice(prId: number, input: ReceiveInvoiceInput, vie
     return { ...i, gotQty: round2(qty), gotPrice: round2(price), gotAmount: round2(qty * price) };
   });
   const subtotal = round2(checked.reduce((s, c) => s + c.gotAmount, 0));
-  const vat = cur.vatAmount > 0 && cur.subtotal > 0 ? round2(subtotal * cur.vatAmount / cur.subtotal) : 0;   // the request's own VAT share, scaled to what was received
+  const vat = vatForReceived(cur, prId, subtotal);   // typed at the receipt, else the request's own VAT share scaled to what was received
   const total = round2(subtotal + vat);
   if (!(total > 0)) throw new PurchasingError("receive_empty");
   const difference = round2(total - cur.total);
@@ -870,14 +903,14 @@ export function importToAccounta(prId: number, input: ImportInput, viewer: Viewe
     return { lineNo: i.lineNo, qty, price: round2(price), amount: round2(qty * price), category, changed: !!l && round2(Number(l.unitPrice)) !== (i.invoiceUnitPrice ?? i.unitPrice) };
   });
   const subtotal = round2(checked.reduce((s, c) => s + c.amount, 0));
-  const vat = cur.vatAmount > 0 && cur.subtotal > 0 ? round2(subtotal * cur.vatAmount / cur.subtotal) : 0;
+  const vat = vatForReceived(cur, prId, subtotal);
   const total = round2(subtotal + vat);
   if (!(total > 0)) throw new PurchasingError("receive_empty");
   const difference = round2(total - cur.total);
   // What was keyed when the goods were received is the baseline once it exists (the difference from the order was already written then); otherwise the order itself.
   const receiptKeyed = items.some((i) => i.invoiceUnitPrice != null || i.receivedQty != null);
   const baseTotal = receiptKeyed
-    ? (() => { const sub = round2(items.reduce((t, i) => t + (i.receivedQty ?? i.qty) * (i.invoiceUnitPrice ?? i.unitPrice), 0)); return round2(sub + (cur.vatAmount > 0 && cur.subtotal > 0 ? sub * cur.vatAmount / cur.subtotal : 0)); })()
+    ? (() => { const sub = round2(items.reduce((t, i) => t + (i.receivedQty ?? i.qty) * (i.invoiceUnitPrice ?? i.unitPrice), 0)); return round2(sub + vatForReceived(cur, prId, sub)); })()
     : cur.total;
   const differs = Math.abs(round2(total - baseTotal)) > 0.5 || checked.some((c) => { const it = items.find((i) => i.lineNo === c.lineNo)!; return c.price !== (receiptKeyed ? (it.invoiceUnitPrice ?? it.unitPrice) : it.unitPrice); });
   const reason = (input.diffReason ?? "").trim().slice(0, 500);

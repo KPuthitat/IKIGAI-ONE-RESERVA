@@ -32,6 +32,7 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
   const [pin, setPin] = useState(false);
   const [rejecting, setRejecting] = useState(false); const [note, setNote] = useState("");
   const [po, setPo] = useState({ vendor: "", date: "", note: "" }); const [recvNote, setRecvNote] = useState("");
+  const [recvVat, setRecvVat] = useState<string | null>(null);   // VAT as typed at the receipt; null = the order's own share
   const [recvLines, setRecvLines] = useState<Record<number, RecvLine>>({});   // line no → what really arrived (owner 2026-12-16)
   const todayBkk = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
   // Only the bills of ONE day are ever listed for linking; it starts at today (owner 2027-01-02: avoids linking the wrong bill).
@@ -299,19 +300,35 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
                 <a className="btn-primary min-h-[44px] shrink-0 px-5 text-sm" href={apiUrl(`/staff/inventa/purchasing/receipts?pr=${pr.id}`)}>ไปที่บันทึกรับสินค้า →</a>
               </div>
             )}
-            {view === "po" && st === "ordered" && canAct && d.poShare?.payStatus !== "paid" && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-100 bg-rose-50/50 px-4 py-3">
-                <span className="text-sm text-slate-600">ผู้ขายยกเลิกหรือสั่งผิด? ยกเลิกใบสั่งซื้อนี้ได้ ตราบที่ยังไม่รับสินค้าและไม่ได้ชำระเงิน</span>
-                <button type="button" className="btn-sm is-ghost !text-rose-600" disabled={busy} onClick={() => window.confirm(`ยกเลิกใบสั่งซื้อ ${poRow?.poNo ?? ""}? ใบขอซื้อจะถูกยกเลิกด้วยและไม่สามารถเรียกคืนได้`) && act({ action: "cancel" })}>ยกเลิกใบสั่งซื้อ</button>
-              </div>
-            )}
+            {view === "po" && st === "ordered" && canAct && (() => {
+              const moneyMoved = d.poShare?.payStatus === "paid" || (d.transferRefs ?? []).some((r) => r.status === "booked" || r.status === "cleared");
+              return (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-100 bg-rose-50/50 px-4 py-3">
+                  <span className="text-sm text-slate-600">
+                    {moneyMoved
+                      ? (me.isSuperAdmin ? "ใบสั่งซื้อนี้โอนเงินหรือบันทึกการชำระแล้ว super admin ยกเลิกได้โดยระบุเหตุผล ระบบจะคืนรายการชำระและรหัสโอนให้" : "ใบสั่งซื้อนี้โอนเงินหรือบันทึกการชำระแล้ว ต้องให้ super admin เป็นผู้ยกเลิกเท่านั้น")
+                      : "ผู้ขายยกเลิกหรือสั่งผิด? ยกเลิกใบสั่งซื้อนี้ได้ ตราบที่ยังไม่รับสินค้า"}
+                  </span>
+                  {(!moneyMoved || me.isSuperAdmin) && (
+                    <button type="button" className="btn-sm is-ghost !text-rose-600" disabled={busy} onClick={() => {
+                      if (moneyMoved) {
+                        const why = window.prompt(`ยกเลิกใบสั่งซื้อ ${poRow?.poNo ?? ""} ที่โอนเงินแล้ว — ระบุเหตุผล (อย่างน้อย 5 ตัวอักษร)`);
+                        if (why && why.trim().length >= 5) void act({ action: "cancel", cancel_reason: why.trim() });
+                        return;
+                      }
+                      if (window.confirm(`ยกเลิกใบสั่งซื้อ ${poRow?.poNo ?? ""}? ใบขอซื้อจะถูกยกเลิกด้วยและไม่สามารถเรียกคืนได้`)) void act({ action: "cancel" });
+                    }}>ยกเลิกใบสั่งซื้อ</button>
+                  )}
+                </div>
+              );
+            })()}
             {view === "gr" && st === "ordered" && canAct && (
               <div className="space-y-2">
                 <div className="text-xs text-slate-600">ขั้นที่ 1 · รับสินค้า — ของมาถึงแล้วกดรับ ระบบเพิ่มสต็อกให้ ยังไม่ลงบัญชี</div>
                 {items.some((i) => i.inventaItemId) && <div className="text-xs text-emerald-800">รายการที่มีป้าย “คลัง” จะเพิ่มเข้าสต็อก INVENTA ของสาขาโดยอัตโนมัติ (ครั้งเดียว)</div>}
-                <ReceiveLines items={items} value={recvLines} onChange={setRecvLines} />
+                <ReceiveLines items={items} value={recvLines} onChange={setRecvLines} orderVat={pr.vatAmount} orderSubtotal={pr.subtotal} vatText={recvVat} onVat={setRecvVat} />
                 <input className="input w-full" maxLength={500} placeholder="หมายเหตุการรับของ (ถ้ามี) เช่น ของขาด 1 ถุง" value={recvNote} onChange={(e) => setRecvNote(e.target.value)} />
-                <button type="button" className="btn-primary min-h-[44px] text-sm" disabled={busy} onClick={() => window.confirm("ยืนยันว่าได้รับสินค้าแล้ว? จำนวนและราคาที่กรอกจะใช้เพิ่มสต็อกและเป็นยอดตั้งต้นของบิล") && act({ action: "receive", note: recvNote, recv_lines: items.map((i) => { const l = recvLines[i.lineNo]; return { line_no: i.lineNo, qty: l ? Number(l.qty) : i.qty, unit_price: l ? Number(l.price) : i.unitPrice }; }) })}>รับสินค้า</button>
+                <button type="button" className="btn-primary min-h-[44px] text-sm" disabled={busy} onClick={() => window.confirm("ยืนยันว่าได้รับสินค้าแล้ว? จำนวนและราคาที่กรอกจะใช้เพิ่มสต็อกและเป็นยอดตั้งต้นของบิล") && act({ action: "receive", note: recvNote, recv_vat: recvVat == null ? null : Math.max(0, Number(recvVat.replace(/,/g, "")) || 0), recv_lines: items.map((i) => { const l = recvLines[i.lineNo]; return { line_no: i.lineNo, qty: l ? Number(l.qty) : i.qty, unit_price: l ? Number(l.price) : i.unitPrice }; }) })}>รับสินค้า</button>
               </div>
             )}
             {view === "gr" && st === "received" && canAct && bills.length === 0 && (
@@ -460,7 +477,7 @@ export function PoDocActions({ prId, poNo, share, canSend, busy, act, terms, cre
 type RecvLine = { qty: string; price: string; amt?: string };   // amt = the line total as typed (so a half-typed decimal is not rewritten)
 
 /** Step 1 of receiving: what really arrived and at what price. The order's quantity and price are the starting point; a price per kilo can differ every day. */
-function ReceiveLines({ items, value, onChange }: { items: Item[]; value: Record<number, RecvLine>; onChange: (v: Record<number, RecvLine>) => void }) {
+function ReceiveLines({ items, value, onChange, orderVat, orderSubtotal, vatText, onVat }: { items: Item[]; value: Record<number, RecvLine>; onChange: (v: Record<number, RecvLine>) => void; orderVat: number; orderSubtotal: number; vatText: string | null; onVat: (v: string | null) => void }) {
   const cur = (i: Item) => value[i.lineNo] ?? { qty: String(i.qty), price: String(i.unitPrice) };
   const set = (i: Item, patch: Partial<RecvLine>) => onChange({ ...value, [i.lineNo]: { ...cur(i), amt: undefined, ...patch } });
   const num = (t: string) => { const n = Number(t); return Number.isFinite(n) && n >= 0 ? n : 0; };
@@ -490,6 +507,26 @@ function ReceiveLines({ items, value, onChange }: { items: Item[]; value: Record
         <span className="text-slate-600">รวมที่ได้รับจริง (ก่อน VAT) <b className="tabular-nums text-slate-800">฿{fmtMoney(now)}</b></span>
         <span className={`text-xs font-semibold tabular-nums ${diff === 0 ? "text-slate-400" : diff > 0 ? "text-rose-600" : "text-emerald-700"}`}>{diff === 0 ? "ตรงกับใบสั่งซื้อ" : `${diff > 0 ? "สูงกว่า" : "ต่ำกว่า"}ใบสั่งซื้อ ฿${fmtMoney(Math.abs(diff))}`}</span>
       </div>
+      {/* VAT and grand total, typed like on the order (owner 2027-01-02) */}
+      {(() => {
+        const share = orderSubtotal > 0 ? r2(now * orderVat / orderSubtotal) : 0;
+        const vat = vatText == null ? share : Math.min(now, Math.max(0, Number(vatText.replace(/,/g, "")) || 0));
+        return (
+          <div className="ml-auto w-full max-w-sm space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-sm">
+            <div className="flex items-center justify-between text-slate-600"><span>ยอดก่อน VAT</span><span className="tabular-nums">฿{fmtMoney(now)}</span></div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-slate-500">VAT (฿)</span>
+              <span className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                <input className="input !w-28 !py-1.5 text-right tabular-nums" inputMode="decimal" aria-label="ยอด VAT ที่ได้รับจริง" value={vatText ?? (share ? String(share) : "")} placeholder="0.00" onChange={(e) => onVat(e.target.value)} />
+                <button type="button" className="chip" onClick={() => onVat("")}>ไม่มี</button>
+                <button type="button" className="chip whitespace-nowrap" onClick={() => onVat(String(r2(now * 7 / 100)))}>7% ทั้งบิล</button>
+                <button type="button" className="chip whitespace-nowrap" onClick={() => onVat(null)}>ตามใบสั่งซื้อ</button>
+              </span>
+            </div>
+            <div className="flex items-center justify-between border-t border-slate-200 pt-2 text-base font-bold text-slate-800"><span>รวมทั้งสิ้น</span><span className="tabular-nums">฿{fmtMoney(r2(now + vat))}</span></div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

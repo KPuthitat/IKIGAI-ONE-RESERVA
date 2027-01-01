@@ -184,3 +184,33 @@ export function setBranchExecs(branchId: number, userIds: number[], userId: numb
   })();
   logPersonaAction(userId, "authority.branch_execs", branchId);
 }
+
+// ── The delegation of authority as a sheet + its always-current public link (owner 2027-01-02) ──
+import { buildDoaSheet, type DoaSheet } from "./doa-sheet";
+import { randomBytes } from "node:crypto";
+
+/** The sheet as it is RIGHT NOW (policy, people and branch holders are read fresh every call). */
+export function currentDoaSheet(): DoaSheet {
+  const s = authoritySnapshot();
+  const nm = (id: number) => (s.staff.find((x: { id: number; name: string }) => x.id === id)?.name ?? `#${id}`);
+  const updated = (getDb().prepare("SELECT MAX(created_at) AS t FROM persona_activity_log WHERE action LIKE 'authority.%' AND action NOT LIKE 'authority.share.%'").get() as { t: string | null } | undefined)?.t;
+  return buildDoaSheet({
+    policy: s.policy, fallback: s.defaultPolicy,
+    ceo: s.people.filter((p: { top: boolean }) => p.top).map((p: { id: number }) => nm(p.id)),
+    clevel: s.people.filter((p: { cLevel: boolean; top: boolean }) => p.cLevel && !p.top).map((p: { id: number }) => nm(p.id)),
+    updatedAt: (updated ?? new Date().toISOString()).slice(0, 10),
+    branches: s.branches.map((b: { name: string; positions: Record<"am" | "bh" | "dh" | "sup", number[]> }) => ({ name: b.name, am: b.positions.am.map(nm), bm: b.positions.bh.map(nm), hod: b.positions.dh.map(nm), sup: b.positions.sup.map(nm) }))
+  });
+}
+const SHARE_KEY = "doa_share_token";
+export function doaShareToken(): string | null { return (getDb().prepare("SELECT value FROM pr_authority_settings WHERE key = ?").get(SHARE_KEY) as { value: string } | undefined)?.value ?? null; }
+export function createDoaShareToken(userId: number): string {
+  const t = randomBytes(16).toString("hex");
+  getDb().prepare("INSERT INTO pr_authority_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(SHARE_KEY, t);
+  logPersonaAction(userId, "authority.share.create", 0);
+  return t;
+}
+export function revokeDoaShareToken(userId: number): void {
+  getDb().prepare("DELETE FROM pr_authority_settings WHERE key = ?").run(SHARE_KEY);
+  logPersonaAction(userId, "authority.share.revoke", 0);
+}
