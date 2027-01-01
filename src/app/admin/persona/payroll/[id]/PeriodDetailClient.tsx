@@ -1217,6 +1217,48 @@ function SummaryCard({ label, value, sub, accent }: {
 }
 
 // Selfie captured at a clock punch (owner 2026-07-14) — for the review strip.
+/** The status chip of a day. Leave chips stay on ONE line; an unpaid leave that the person could cover with another leave type still having balance gets an
+ *  admin action to allocate it (owner 2027-01-02) — done before the pay is run, then recompute. */
+function DayStatusChip({ p }: { p: { statusLabel: string | null; leaveNote?: string | null; leaveId?: number | null; reallocOptions?: Array<{ code: string; label: string; remaining: number }> } }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [type, setType] = useState("");
+  const [pin, setPin] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const cls = p.statusLabel === "ขาดงาน" ? "bg-rose-100 text-rose-700" : p.statusLabel === "วันหยุด" ? "bg-slate-100 text-slate-600" : p.statusLabel === ROSTER_LABEL ? "bg-emerald-50 text-emerald-700" : "bg-sky-100 text-sky-700";
+  const opts = p.reallocOptions ?? [];
+  async function go() {
+    setBusy(true); setErr("");
+    const r = await fetch(`/api/admin/persona/leave/${p.leaveId}/reallocate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type, pin }) });
+    setBusy(false);
+    if (!r.ok) { setErr(((await r.json().catch(() => ({}))) as { message?: string }).message ?? "จัดสรรไม่สำเร็จ"); return; }
+    setOpen(false); router.refresh();
+  }
+  return (
+    <div className="font-sans">
+      <span className={`${p.leaveNote ? "text-xs font-semibold px-2 py-0.5" : "text-[9px] px-1.5 py-0.5"} inline-block whitespace-nowrap rounded ${cls}`}>{p.statusLabel}{p.leaveNote ? ` ${p.leaveNote}` : ""}</span>
+      {p.leaveId != null && (opts.length > 0 ? (
+        <div className="mt-1">
+          {!open ? (
+            <button type="button" className="text-[11px] text-brand underline" onClick={() => { setOpen(true); setType(opts[0].code); }}>จัดสรรไปลาประเภทอื่นที่ยังมีสิทธิ์</button>
+          ) : (
+            <div className="flex flex-wrap items-center gap-1 text-xs">
+              <select className="rounded border border-slate-300 px-1 py-0.5" value={type} onChange={(e) => setType(e.target.value)}>
+                {opts.map((o) => <option key={o.code} value={o.code}>{o.label} (คงเหลือ {o.remaining} วัน)</option>)}
+              </select>
+              <input type="password" inputMode="numeric" maxLength={4} placeholder="PIN" className="w-14 rounded border border-slate-300 px-1 py-0.5" value={pin} onChange={(e) => setPin(e.target.value)} />
+              <button type="button" className="rounded bg-brand px-2 py-0.5 text-white disabled:opacity-50" disabled={busy || pin.length < 4} onClick={go}>ยืนยัน</button>
+              <button type="button" className="text-slate-500" onClick={() => setOpen(false)}>ปิด</button>
+              {err && <span className="text-rose-600">{err}</span>}
+            </div>
+          )}
+        </div>
+      ) : <div className="mt-1 text-[11px] text-slate-400">ไม่มีสิทธิ์ลาประเภทอื่นเหลือพอ</div>)}
+    </div>
+  );
+}
+
 type SelfiePunch = { entryId: number; date: string; time: string; type: "in" | "out" };
 
 type BreakdownDay = {
@@ -1244,6 +1286,8 @@ type BreakdownDay = {
     branch_id: number | null;
     statusLabel: string | null;
     leaveNote?: string | null;
+    leaveId?: number | null;
+    reallocOptions?: Array<{ code: string; label: string; remaining: number }>;
     otFrom: string | null;   // approved early-start (HH:MM) when work counted before the shift
     walkOff: boolean;        // ละทิ้งงานกลางคัน (ทำโทษ) — ค่าตอบแทนยังคิดจากเวลาที่ลงออกให้
     note: string | null;     // evidence note recorded for the day
@@ -2117,15 +2161,7 @@ function LineEditModal({
                         <td className="px-3 py-2 font-mono align-middle">
                           {p.statusLabel ? (
                             <>
-                            <span className={`${p.leaveNote ? "text-xs font-semibold px-2 py-0.5" : "text-[9px] px-1.5 py-0.5"} font-sans rounded ${
-                              p.statusLabel === "ขาดงาน"
-                                ? "bg-rose-100 text-rose-700"
-                                : p.statusLabel === "วันหยุด"
-                                ? "bg-slate-100 text-slate-600"
-                                : p.statusLabel === ROSTER_LABEL
-                                ? "bg-emerald-50 text-emerald-700"
-                                : "bg-sky-100 text-sky-700"
-                            }`}>{p.statusLabel}{p.leaveNote ? ` ${p.leaveNote}` : ""}</span>
+                            <DayStatusChip p={p} />
                             </>
                           ) : (
                             <>
@@ -2203,6 +2239,9 @@ function LineEditModal({
                                 ((day.absenceDeduction ?? 0) > 0 && p.statusLabel === "ขาดงาน") ? (
                                   // ยืนยันหักค่าจ้างแล้ว — ขาดงานโดยไม่ได้รับค่าจ้าง.
                                   <span className="text-[10px] font-sans font-semibold text-rose-600">ขาดงาน — ไม่ได้รับค่าจ้าง</span>
+                                ) : p.statusLabel === "ลาไม่รับค่าจ้าง" ? (
+                                  // ลาไม่รับค่าจ้าง — วันนี้ถูกหักค่าจ้าง (owner 2027-01-02)
+                                  <span className="text-[10px] font-sans font-semibold text-rose-600">ลาไม่รับค่าจ้าง — หักค่าจ้าง</span>
                                 ) : (
                                   // วันหยุด/วัน off/ลา — ได้รับค่าจ้างตามปกติในเงินเดือน.
                                   <span className="text-[10px] font-sans text-slate-400">ได้รับค่าจ้าง (ในเงินเดือน)</span>
@@ -2673,9 +2712,7 @@ function DayCalcModal({
                     <td className="px-3 py-2 font-mono align-middle">
                       {p.statusLabel ? (
                         <>
-                        <span className={`${p.leaveNote ? "text-xs font-semibold px-2 py-0.5" : "text-[9px] px-1.5 py-0.5"} font-sans rounded ${
-                          p.statusLabel === "ขาดงาน" ? "bg-rose-100 text-rose-700"
-                            : p.statusLabel === "วันหยุด" ? "bg-slate-100 text-slate-600" : "bg-sky-100 text-sky-700"}`}>{p.statusLabel}{p.leaveNote ? ` ${p.leaveNote}` : ""}</span>
+                        <DayStatusChip p={p} />
                         </>
                       ) : (
                         <>
@@ -2709,7 +2746,8 @@ function DayCalcModal({
                     <td className="px-2 py-1.5 text-right font-mono">{p.otPay > 0 ? fmtMoney(p.otPay) : <span className="text-slate-300">—</span>}</td>
                     <td className="px-2 py-1.5 text-right font-mono">
                       {ftMonthly
-                        ? (p.statusLabel ? <span className="text-[10px] font-sans text-slate-400">ได้ค่าจ้าง (ในเงินเดือน)</span>
+                        ? (p.statusLabel === "ลาไม่รับค่าจ้าง" ? <span className="text-[10px] font-sans font-semibold text-rose-600">หักค่าจ้าง</span>
+                          : p.statusLabel ? <span className="text-[10px] font-sans text-slate-400">ได้ค่าจ้าง (ในเงินเดือน)</span>
                           : p.pay > 0 ? <span className="text-emerald-600">+{fmtMoney(p.pay)}</span>
                           : <span className="text-[10px] font-sans text-slate-400">อยู่ในเงินเดือน</span>)
                         : (p.pay > 0 ? fmtMoney(p.pay) : <span className="text-slate-300">—</span>)}

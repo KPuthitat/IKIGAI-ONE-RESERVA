@@ -18,6 +18,7 @@ import {
 } from "@/lib/payroll-compute";
 import { resolveSiblingPeriods } from "@/lib/payroll-cycle";
 import { leaveBalanceForYear } from "@/lib/leave";
+import { reallocOptions, requestDays } from "@/lib/leave-realloc";
 
 type EntryRow = { id: number; ts: string; type: "in" | "out"; selfie_path: string | null; branch_id: number | null };
 
@@ -53,6 +54,9 @@ export type DayPair = {
   statusLabel: string | null;
   // On a leave day: the balance of that leave type for the year, e.g. "1 วัน (คงเหลือ 2 วัน)" (owner 2027-01-02).
   leaveNote?: string | null;
+  // An approved unpaid leave that the admin may move onto another type with balance left (owner 2027-01-02).
+  leaveId?: number | null;
+  reallocOptions?: Array<{ code: string; label: string; remaining: number }>;
   // Approved early-start (HH:MM) when it actually applied to THIS pair — i.e. work
   // was counted from before the shift. Null unless an early OT was approved and a
   // scheduled shift + clock-out let it take effect (matches what the pay used).
@@ -443,14 +447,15 @@ export function buildLineBreakdown(
     holiday: "ลาวันหยุดประเพณี", unpaid: "ลาไม่รับค่าจ้าง"
   } as Record<string, string>)[type] ?? "ลา";
   const leaveRows = db.prepare(`
-    SELECT type, date_from, date_to, hours FROM leave_requests
+    SELECT id, type, date_from, date_to, days, hours FROM leave_requests
     WHERE user_id = ? AND status = 'approved'
       AND NOT (date_to < ? OR date_from > ?)
   `).all(userId, period.period_start, period.period_end) as Array<{
-    type: string; date_from: string; date_to: string; hours: number | null;
+    id: number; type: string; date_from: string; date_to: string; days: number; hours: number | null;
   }>;
   const leaveByDate = new Map<string, string>();
   const leaveNoteByDate = new Map<string, string>();
+  const leaveReallocByDate = new Map<string, { id: number; options: Array<{ code: string; label: string; remaining: number }> }>();
   // "1 วัน (คงเหลือ 2 วัน)" — the leave taken that day and what is left of the type for the year (owner 2027-01-02).
   const fmt = (n: number) => String(Math.round(n * 100) / 100);
   const balanceNote = (type: string, year: string, dayCount: number): string | null => {
@@ -459,6 +464,7 @@ export function buildLineBreakdown(
     return b.quota == null ? `${fmt(dayCount)} วัน (ไม่จำกัดสิทธิ์)` : `${fmt(dayCount)} วัน (คงเหลือ ${fmt(b.remaining ?? 0)} วัน)`;
   };
   for (const lv of leaveRows) {
+    const realloc = lv.type === "unpaid" && lv.date_from.slice(0, 4) === lv.date_to.slice(0, 4) ? { id: lv.id, options: reallocOptions(userId, requestDays(lv), lv.date_from.slice(0, 4)) } : null;
     let cur = lv.date_from < period.period_start ? period.period_start : lv.date_from;
     const end = lv.date_to > period.period_end ? period.period_end : lv.date_to;
     while (cur <= end) {
@@ -466,6 +472,7 @@ export function buildLineBreakdown(
       const note = balanceNote(lv.type, cur.slice(0, 4), dayCount);
       if (note) leaveNoteByDate.set(cur, note);
       leaveByDate.set(cur, leaveLabelTh(lv.type));
+      if (realloc) leaveReallocByDate.set(cur, realloc);
       cur = addDayYmd(cur);
     }
   }
@@ -599,7 +606,7 @@ export function buildLineBreakdown(
       effectiveMinutes: 0, otMinutes: 0, otPay: 0, premiumPay: 0, pay: 0, edited: false,
       lateMin: 0, earlyMin: 0, holiday: holidaySet.has(d), double: false, restDay: false,
       publicHoliday: publicHolidaySet.has(d), holidayChoice: holidayChoiceByDate.get(d) ?? null,
-      branch: null, branch_id: null, statusLabel: label, leaveNote: leaveByDate.has(d) ? (leaveNoteByDate.get(d) ?? null) : null, otFrom: null, walkOff: false, note: null
+      branch: null, branch_id: null, statusLabel: label, leaveNote: leaveByDate.has(d) ? (leaveNoteByDate.get(d) ?? null) : null, leaveId: leaveReallocByDate.get(d)?.id ?? null, reallocOptions: leaveReallocByDate.get(d)?.options ?? [], otFrom: null, walkOff: false, note: null
     });
   }
 
