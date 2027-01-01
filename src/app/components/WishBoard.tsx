@@ -54,7 +54,7 @@ export default function WishBoard({ compact = false }: { compact?: boolean }) {
       </div>
       {mine == null || text ? (
         <div className="space-y-2">
-          <textarea className="input w-full" rows={compact ? 2 : 3} maxLength={max} placeholder="เช่น สวัสดีปีใหม่ครับ ขอให้ทุกท่านมีสุขภาพแข็งแรงและมีความสุขตลอดปี" value={text} onChange={(e) => setText(e.target.value)} />
+          <textarea className="input w-full min-h-[9rem] resize-y leading-relaxed" rows={compact ? 6 : 7} maxLength={max} placeholder="เช่น สวัสดีปีใหม่ครับ ขอให้ทุกท่านมีสุขภาพแข็งแรงและมีความสุขตลอดปี" value={text} onChange={(e) => setText(e.target.value)} />
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] text-slate-400">{text.length}/{max}</span>
             <button type="button" className="btn-primary min-h-[44px] px-5 text-sm" disabled={busy || !text.trim()} onClick={async () => { if (await send({ message: text })) setText(""); }}>{busy ? "กำลังส่ง…" : mine ? "บันทึกคำอวยพรใหม่" : "ส่งคำอวยพร"}</button>
