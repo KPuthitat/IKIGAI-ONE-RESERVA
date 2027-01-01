@@ -36,6 +36,8 @@ export type ParsedLine = { row: number; date: string; description: string; debit
 export type ParsedStatement = {
   headerRow: number; headers: string[]; columns: Columns | null; lines: ParsedLine[]; problems: string[]; sample: string[][];
   opening: number | null; closing: number | null; chainBreaks: number; firstDate: string | null; lastDate: string | null; order: "asc" | "desc"; hasBalance: boolean;
+  /** The account number printed in the file (digits only) when it can be found — lets the importer pick the account by itself. */
+  accountNo: string | null;
 };
 
 const norm = (s: unknown) => String(s ?? "").toLowerCase().replace(/\s+/g, "");
@@ -107,8 +109,39 @@ function detectColumns(headers: string[]): Columns | null {
   return { date, desc: desc >= 0 ? desc : null, debit: debit >= 0 && credit >= 0 ? debit : null, credit: debit >= 0 && credit >= 0 ? credit : null, amount: amount >= 0 ? amount : null, descExtra, type: type >= 0 ? type : null, balance: balance >= 0 ? balance : null };
 }
 
+const ACC_LABEL = /(เลขที่บัญชี|หมายเลขบัญชี|accountnumber|accountno|a\/cno|acctno)/;
+/** The account number a statement prints about itself: either a "label: value" pair in the lines above the table (KBank: "เลขที่บัญชีเงินฝาก 174-2-96767-7")
+ *  or an "Account Number" column in the table (SCB). Digits only; null when absent or too short to trust. */
+function findAccountNo(rows: unknown[][], headerRow: number): string | null {
+  const digits = (v: unknown) => String(v ?? "").replace(/\D/g, "");
+  const top = headerRow >= 0 ? headerRow : Math.min(rows.length, 15);
+  for (let i = 0; i < top; i++) {
+    const r = rows[i] ?? [];
+    for (let c = 0; c < r.length; c++) {
+      if (!ACC_LABEL.test(norm(r[c]))) continue;
+      const inline = digits(r[c]);
+      if (inline.length >= 8) return inline;
+      for (let k = c + 1; k < r.length; k++) { const d = digits(r[k]); if (d.length >= 8) return d; if (String(r[k] ?? "").trim()) break; }
+    }
+  }
+  if (headerRow >= 0) {
+    const col = (rows[headerRow] ?? []).findIndex((x) => ACC_LABEL.test(norm(x)));
+    if (col >= 0) for (let i = headerRow + 1; i < Math.min(rows.length, headerRow + 6); i++) { const d = digits(rows[i]?.[col]); if (d.length >= 8) return d; }
+  }
+  return null;
+}
+
+/** Which bank account a file belongs to, by the number printed in it. One clear match only — two accounts ending alike means "not sure" (the person picks). */
+export function detectAccount(accountNo: string | null): number | null {
+  const no = (accountNo ?? "").replace(/\D/g, "");
+  if (no.length < 8) return null;
+  const hits = (getDb().prepare("SELECT id, account_no FROM accounta_cash_accounts WHERE type = 'bank' AND active = 1 AND account_no IS NOT NULL").all() as Array<{ id: number; account_no: string }>)
+    .filter((a) => { const d = a.account_no.replace(/\D/g, ""); return d.length >= 4 && (no.endsWith(d) || d.endsWith(no)); });
+  return hits.length === 1 ? hits[0].id : null;
+}
+
 export function parseStatement(buf: Buffer, fileName: string, mapping?: Columns): ParsedStatement {
-  const out: ParsedStatement = { headerRow: -1, headers: [], columns: null, lines: [], problems: [], sample: [], opening: null, closing: null, chainBreaks: 0, firstDate: null, lastDate: null, order: "asc", hasBalance: false };
+  const out: ParsedStatement = { headerRow: -1, headers: [], columns: null, lines: [], problems: [], sample: [], opening: null, closing: null, chainBreaks: 0, firstDate: null, lastDate: null, order: "asc", hasBalance: false, accountNo: null };
   let rows: unknown[][];
   try {
     const wb = /\.(xlsx|xls)$/i.test(fileName) ? XLSX.read(buf, { type: "buffer" }) : XLSX.read(decodeText(buf), { type: "string", raw: true })   // raw: never let the library turn "05/11/69" into a (US-order) date;
@@ -128,6 +161,7 @@ export function parseStatement(buf: Buffer, fileName: string, mapping?: Columns)
   }
   out.headerRow = h; out.columns = cols;
   if (!cols) { out.problems.push("หาคอลัมน์วันที่ / จำนวนเงินไม่เจอ"); return out; }
+  out.accountNo = findAccountNo(rows, h);
   out.headers = (h >= 0 ? rows[h] : rows[0]).map((x) => String(x ?? ""));
   out.hasBalance = cols.balance != null;
 

@@ -6,7 +6,7 @@ import type { BankAccount, Candidate, ReconSummary } from "@/lib/bank-recon";
 
 type Overview = { accounts: BankAccount[]; periods: Array<{ accountId: number; period: string; total: number; unmatched: number; closed: boolean }>; isOwner: boolean };
 type Preview = { headers: string[]; columns: Record<string, number | null> | null; lines: Array<{ row: number; date: string; description: string; debit: number; credit: number; balance: number | null }>; lineTotal: number; totalDebit: number; totalCredit: number;
-  opening: number | null; closing: number | null; chainBreaks: number; firstDate: string | null; lastDate: string | null; order: string; problems: string[]; hasBalance: boolean };
+  opening: number | null; closing: number | null; chainBreaks: number; firstDate: string | null; lastDate: string | null; order: string; problems: string[]; hasBalance: boolean; detectedAccount?: number | null; accountNo?: string | null };
 
 const PURPOSE_TH: Record<string, string> = { savings: "บัญชีออม", working: "เงินหมุนเวียน", payroll_tax: "Payroll + ภาษี", procurement: "จัดซื้อ", other: "อื่นๆ" };
 const REASONS = ["ค่าธรรมเนียมธนาคาร", "ดอกเบี้ยรับ", "โอนเข้า/ออกบัญชีออม (ตัดออมรายเดือน)", "จ่ายเงินเดือน (Payroll)", "ชำระภาษี", "ยอดยกมา", "อื่นๆ (ระบุเอง)"];
@@ -87,7 +87,7 @@ export default function ReconcileClient() {
         )}
       </section>
 
-      {showImport && account && <ImportPanel accounts={ov.accounts} account={account} onDone={async (t) => { setMsg({ ok: true, text: t }); setShowImport(false); const o = await loadOv(); if (o) { const per = o.periods.find((p) => p.accountId === account)?.period; if (per) setPeriod(per); } if (account && period) await loadSum(account, period); }} onError={(t) => setMsg({ ok: false, text: t })} />}
+      {showImport && account && <ImportPanel accounts={ov.accounts} account={account} onAccount={(id) => setAccount(id)} onDone={async (t, acc) => { setMsg({ ok: true, text: t }); setShowImport(false); setAccount(acc); const o = await loadOv(); let per = period; if (o) { const pp = o.periods.find((p) => p.accountId === acc)?.period; if (pp) { per = pp; setPeriod(pp); } } if (per) await loadSum(acc, per); }} onError={(t) => setMsg({ ok: false, text: t })} />}
 
       {sum && sum.counts.total === 0 && <div className="card text-sm text-slate-600 text-center py-8">ยังไม่มีรายการของเดือน {monthTh(period)} ในบัญชีนี้ — นำเข้า statement ก่อน</div>}
 
@@ -211,14 +211,41 @@ function LineRow({ l, closed, busy, act }: { l: ReconSummary["lines"][number]; c
   );
 }
 
-function ImportPanel({ accounts, account, onDone, onError }: { accounts: BankAccount[]; account: number; onDone: (t: string) => void; onError: (t: string) => void }) {
+function ImportPanel({ accounts, account, onDone, onError, onAccount }: { accounts: BankAccount[]; account: number; onDone: (t: string, acc: number) => void; onError: (t: string) => void; onAccount: (id: number) => void }) {
   const [acc, setAcc] = useState(account);
-  const [file, setFile] = useState<File | null>(null);
+  const [queue, setQueue] = useState<File[]>([]);            // files dropped / chosen; the first one is being reviewed
+  const file = queue[0] ?? null;
   const [pv, setPv] = useState<Preview | null>(null);
+  const [auto, setAuto] = useState<"found" | "none" | null>(null);
+  const [drag, setDrag] = useState(false);
   const [map, setMap] = useState<Record<string, number | null> | null>(null);
   const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<string[]>([]);
+  const pickRef = useRef<HTMLInputElement>(null);
   useEffect(() => setAcc(account), [account]);
 
+  // Reading is automatic: as soon as a file is at the front of the queue it is read and the account is picked from the number printed in it.
+  useEffect(() => {
+    if (!file) { setPv(null); setAuto(null); return; }
+    let live = true;
+    (async () => {
+      setBusy(true); setPv(null); setAuto(null);
+      const f = new FormData(); f.set("file", file); f.set("mode", "preview");
+      const r = await api("POST", "/api/admin/accounta/reconcile", undefined, f);
+      if (!live) return;
+      setBusy(false);
+      if (!r.ok) { onError((r.j.message as string) ?? "ไม่สำเร็จ"); setQueue((q) => q.slice(1)); return; }
+      const p = r.j.preview as Preview; setPv(p); setMap(p.columns);
+      if (p.detectedAccount) { setAcc(p.detectedAccount); onAccount(p.detectedAccount); setAuto("found"); } else setAuto("none");
+    })();
+    return () => { live = false; };
+  }, [file]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function take(list: FileList | File[] | null) {
+    const fs = [...(list ?? [])].filter((f) => /\.(csv|txt|xlsx|xls)$/i.test(f.name));
+    if (!fs.length) { onError("ใช้ได้เฉพาะไฟล์ .csv หรือ .xlsx (ไฟล์ ZIP ให้แตกก่อน)"); return; }
+    setDone([]); setQueue(fs);
+  }
   async function send(mode: "preview" | "import", mapping: Record<string, number | null> | null) {
     if (!file) return;
     setBusy(true);
@@ -226,18 +253,36 @@ function ImportPanel({ accounts, account, onDone, onError }: { accounts: BankAcc
     const r = await api("POST", "/api/admin/accounta/reconcile", undefined, f);
     setBusy(false);
     if (!r.ok) { onError((r.j.message as string) ?? "ไม่สำเร็จ"); return; }
-    if (mode === "preview") { const p = r.j.preview as Preview; setPv(p); setMap(p.columns); }
-    else onDone(`นำเข้า ${r.j.inserted as number} รายการ (ซ้ำ ${r.j.duplicates as number}${(r.j.skippedClosed as number) ? ` · ข้ามเดือนที่ปิดแล้ว ${r.j.skippedClosed as number}` : ""}) · จับคู่อัตโนมัติ ${r.j.matched as number} รายการ${(r.j.chainBreaks as number) ? ` · ⚠ ยอดไม่ต่อเนื่อง ${r.j.chainBreaks as number} จุด` : ""}`);
+    if (mode === "preview") { const p = r.j.preview as Preview; setPv(p); setMap(p.columns); return; }
+    const text = `${file.name}: นำเข้า ${r.j.inserted as number} รายการ (ซ้ำ ${r.j.duplicates as number}${(r.j.skippedClosed as number) ? ` · ข้ามเดือนที่ปิดแล้ว ${r.j.skippedClosed as number}` : ""}) · จับคู่อัตโนมัติ ${r.j.matched as number}`;
+    const rest = queue.slice(1);
+    setDone((d) => [...d, text]);
+    if (rest.length === 0) { onDone([...done, text].join(" ; "), acc); setQueue([]); } else setQueue(rest);
   }
+  const accLabel = (id: number) => { const a = accounts.find((x) => x.id === id); return a ? `${a.name}${a.accountLast4 ? ` · ${a.accountLast4}` : ""}` : ""; };
   return (
     <section className="card space-y-3" aria-label="นำเข้า statement">
       <h2 className="font-bold text-slate-800">นำเข้า statement จากธนาคาร</h2>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block text-sm"><span className="label">บัญชี</span><select className="input w-full min-h-[44px]" value={acc} onChange={(e) => setAcc(Number(e.target.value))}>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}{a.accountLast4 ? ` · ${a.accountLast4}` : ""}</option>)}</select></label>
-        <label className="block text-sm"><span className="label">ไฟล์ (.csv / .xlsx)</span><input type="file" accept=".csv,.txt,.xlsx,.xls" className="input w-full" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setPv(null); }} /></label>
+      <div
+        onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
+        onDrop={(e) => { e.preventDefault(); setDrag(false); take(e.dataTransfer.files); }}
+        onClick={() => pickRef.current?.click()} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") pickRef.current?.click(); }}
+        className={`flex min-h-[120px] cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed px-4 py-6 text-center transition ${drag ? "border-brand bg-brand/5" : "border-slate-300 bg-slate-50 hover:bg-slate-100"}`}>
+        <div className="font-semibold text-slate-700">ลากไฟล์ statement มาวางที่นี่ หรือกดเพื่อเลือกไฟล์</div>
+        <div className="text-xs text-slate-500">.csv หรือ .xlsx วางได้หลายไฟล์พร้อมกัน ระบบอ่านไฟล์และเลือกบัญชีจากเลขบัญชีในไฟล์ให้เอง</div>
+        <input ref={pickRef} type="file" multiple accept=".csv,.txt,.xlsx,.xls" className="hidden" onChange={(e) => { take(e.target.files); e.target.value = ""; }} />
       </div>
-      <button type="button" className="btn-secondary min-h-[44px] px-4" disabled={!file || busy} onClick={() => send("preview", null)}>{busy ? "กำลังอ่านไฟล์…" : "อ่านไฟล์และดูตัวอย่าง"}</button>
-      <p className="text-xs text-slate-500">ขั้นนี้ยังไม่บันทึก ระบบอ่านคอลัมน์จากหัวตาราง (ไทย/อังกฤษ) และเช็กว่ายอดคงเหลือต่อเนื่อง ถ้าอ่านผิดให้เลือกคอลัมน์เอง</p>
+      {done.length > 0 && <ul className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900 list-disc pl-5">{done.map((t, i) => <li key={i}>{t}</li>)}</ul>}
+      {file && (
+        <div className="space-y-2">
+          <div className="text-sm text-slate-700 break-words">ไฟล์: <b>{file.name}</b>{queue.length > 1 ? ` (เหลืออีก ${queue.length - 1} ไฟล์ต่อจากนี้)` : ""}{busy && !pv ? " · กำลังอ่านไฟล์…" : ""}</div>
+          <label className="block text-sm"><span className="label">บัญชี</span>
+            <select className="input w-full min-h-[44px]" value={acc} onChange={(e) => { setAcc(Number(e.target.value)); setAuto(null); }}>{accounts.map((a) => <option key={a.id} value={a.id}>{accLabel(a.id)}{a.purpose ? ` · ${PURPOSE_TH[a.purpose]}` : ""}</option>)}</select></label>
+          {pv && auto === "found" && <p className="text-xs text-emerald-700">ตรวจพบบัญชีจากเลขในไฟล์ (ลงท้าย {pv.accountNo}): {accLabel(acc)} ตรวจให้ถูกต้องก่อนยืนยัน</p>}
+          {pv && auto === "none" && <p className="text-xs text-amber-700">{pv.accountNo ? `ไม่พบบัญชีที่ลงท้าย ${pv.accountNo} ในระบบ หรือมีมากกว่าหนึ่งบัญชี` : "ไฟล์นี้ไม่ระบุเลขบัญชี"} — เลือกบัญชีเอง</p>}
+          <button type="button" className="text-xs text-slate-500 underline" onClick={() => setQueue((q) => q.slice(1))}>ข้ามไฟล์นี้</button>
+        </div>
+      )}
 
       {pv && (
         <div className="space-y-3 border-t border-slate-200 pt-3">

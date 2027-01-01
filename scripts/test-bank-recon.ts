@@ -111,6 +111,15 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   const ps = R.parseStatement(Buffer.from("\uFEFF" + scbHist, "utf8"), "HISTSTMTAN.CSV");
   ok("SCB history CSV: 2 movements, chain intact, and the transfer code in Note is part of the description", ps.lines.length === 2 && ps.chainBreaks === 0 && ps.problems.length === 0 && T.extractRefCode(ps.lines[0].description) === "PO27010001" && ps.lines[0].debit === 1000 && ps.lines[1].credit === 5500.5);
 
+  // ── the account is picked from the number printed in the file (owner 2027-01-02: drag & drop, detect the account)
+  ok("KBank: the account number is read from the lines above the table (174-2-96767-7)", pk.accountNo === "1742967677");
+  ok("SCB: the account number is read from the Account Number column", ps.accountNo === "1234567890");
+  const kAcc = acct("บัญชีกสิกรทดสอบ", "KBANK", "174-2-96767-7"), sAcc = acct("บัญชีไทยพาณิชย์ทดสอบ", "SCB", "123-456789-0"), lastOnly = acct("บัญชีเก็บเลขสี่ตัว", "KBANK", "7677");
+  ok("two accounts that both end like the file → not sure, no auto-pick", R.detectAccount(pk.accountNo) === null);
+  db.prepare("UPDATE accounta_cash_accounts SET active = 0 WHERE id = ?").run(lastOnly);
+  ok("one clear match → that account (KBank by full number, SCB by dashed number)", R.detectAccount(pk.accountNo) === kAcc && R.detectAccount(ps.accountNo) === sAcc);
+  ok("a file with no account number, or an unknown one, picks nothing", R.detectAccount(null) === null && R.detectAccount("9999999999") === null);
+
   cleanup();
   if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
   console.log("\nall bank reconciliation checks passed");
