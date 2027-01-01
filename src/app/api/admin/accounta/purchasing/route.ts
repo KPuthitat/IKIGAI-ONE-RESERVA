@@ -156,7 +156,7 @@ export async function POST(req: Request) {
         return NextResponse.json({ ok: true });
       }
       case "reopen": if (!d.id) return NextResponse.json({ error: "invalid_body" }, { status: 400 }); reopenPr(d.id, v); return NextResponse.json({ ok: true });
-      case "cancel": if (!d.id) return NextResponse.json({ error: "invalid_body" }, { status: 400 }); cancelPr(d.id, v); logPersonaAction(g.user.id, "purchasing.pr.cancel", d.id); return NextResponse.json({ ok: true });
+      case "cancel": if (!d.id) return NextResponse.json({ error: "invalid_body" }, { status: 400 }); cancelPr(d.id, v, d.cancel_reason); logPersonaAction(g.user.id, d.cancel_reason ? "purchasing.pr.cancel_with_reason" : "purchasing.pr.cancel", d.id); return NextResponse.json({ ok: true });
       case "issue_po": {
         if (!d.id) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
         const po = issuePo(d.id, { expectedDate: d.expected_date ?? null, note: d.note, vendorName: d.vendor_name }, v);
@@ -164,7 +164,7 @@ export async function POST(req: Request) {
         { const prRow = getPr(d.id); if (prRow) notifyHodPoIssued(prRow, po.poNo); }
         return NextResponse.json({ ok: true, poNo: po.poNo });
       }
-      case "receive": if (!d.id) return NextResponse.json({ error: "invalid_body" }, { status: 400 }); const rc = receivePo(d.id, d.note ?? "", v, d.recv_lines?.map((l) => ({ lineNo: l.line_no, qty: l.qty, unitPrice: l.unit_price }))); logPersonaAction(g.user.id, "purchasing.po.receive", d.id); if (rc.stockLines) logPersonaAction(g.user.id, "purchasing.po.stock_in", d.id); return NextResponse.json({ ok: true, stockLines: rc.stockLines });
+      case "receive": if (!d.id) return NextResponse.json({ error: "invalid_body" }, { status: 400 }); const rc = receivePo(d.id, d.note ?? "", v, d.recv_lines?.map((l) => ({ lineNo: l.line_no, qty: l.qty, unitPrice: l.unit_price })), d.recv_vat ?? null); logPersonaAction(g.user.id, "purchasing.po.receive", d.id); if (rc.stockLines) logPersonaAction(g.user.id, "purchasing.po.stock_in", d.id); return NextResponse.json({ ok: true, stockLines: rc.stockLines });
       case "receive_check": {
         if (!d.id || !d.receive) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
         const r = d.receive;
