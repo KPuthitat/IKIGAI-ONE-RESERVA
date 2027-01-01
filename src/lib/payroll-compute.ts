@@ -2193,14 +2193,16 @@ export function computePayrollPeriod(db: Database.Database, periodId: number): {
 
   // Approved leave overlapping period (count days within period)
   const leaves = db.prepare(`
-    SELECT user_id, date_from, date_to, days
+    SELECT user_id, date_from, date_to, days, type
     FROM leave_requests
     WHERE status = 'approved'
       AND NOT (date_to < ? OR date_from > ?)
   `).all(period.period_start, period.period_end) as Array<{
-    user_id: number; date_from: string; date_to: string; days: number;
+    user_id: number; date_from: string; date_to: string; days: number; type: string;
   }>;
   const leaveDaysByUser = new Map<number, number>();
+  // ลาไม่รับค่าจ้าง (type 'unpaid'): not a paid leave day — these are deducted (FT: salary/30 per day) unless the admin allocates the leave to another type (owner 2027-01-02).
+  const unpaidLeaveDaysByUser = new Map<number, number>();
   // Per-user set of approved-leave DATES in the period (Phase B no-show detection).
   const leaveDatesByUser = new Map<number, Set<string>>();
   for (const lv of leaves) {
@@ -2235,7 +2237,8 @@ export function computePayrollPeriod(db: Database.Database, periodId: number): {
         })();
         return totalRecorded * (d / totalSpanDays);
       })();
-    leaveDaysByUser.set(lv.user_id, (leaveDaysByUser.get(lv.user_id) || 0) + inPeriodDays);
+    if (lv.type === "unpaid") unpaidLeaveDaysByUser.set(lv.user_id, (unpaidLeaveDaysByUser.get(lv.user_id) || 0) + inPeriodDays);
+    else leaveDaysByUser.set(lv.user_id, (leaveDaysByUser.get(lv.user_id) || 0) + inPeriodDays);
   }
 
   // Approved OT requests in the period — keyed user → date → requested_until
@@ -2394,7 +2397,7 @@ export function computePayrollPeriod(db: Database.Database, periodId: number): {
       const hasRoster = (scheduledByUser.get(emp.user_id)?.size ?? 0) > 0;
       const hasEntries = (entriesByUser.get(emp.user_id)?.length ?? 0) > 0;
       const hasOverride = (overridesByUser.get(emp.user_id)?.length ?? 0) > 0;
-      const hasLeave = (leaveDaysByUser.get(emp.user_id) ?? 0) > 0;
+      const hasLeave = (leaveDaysByUser.get(emp.user_id) ?? 0) > 0 || (unpaidLeaveDaysByUser.get(emp.user_id) ?? 0) > 0;
       const hasOt = (approvedOtByUser.get(emp.user_id)?.size ?? 0) > 0;
       // An hourly helper is paid by the hour here, NOT salaried — so a no-footprint
       // hourly helper is skipped just like a PT (owner 2026-08-18), not kept as a
@@ -2432,6 +2435,7 @@ export function computePayrollPeriod(db: Database.Database, periodId: number): {
         shifts,
         unpaired,
         leaveDays,
+        unpaidLeaveDays: period.data_source === "manual" ? 0 : unpaidLeaveDaysByUser.get(emp.user_id) ?? 0,
         cycle: period.cycle,
         periodStart: period.period_start,
         periodEnd: period.period_end,
@@ -2507,6 +2511,20 @@ export function computePayrollPeriod(db: Database.Database, periodId: number): {
   });
 
   return tx();
+}
+
+/** Approved ลาไม่รับค่าจ้าง days of one person inside a period (pro-rated when the leave spans out of it) — same counting as computePayrollPeriod. */
+function unpaidLeaveDaysInPeriod(db: Database.Database, userId: number, periodStart: string, periodEnd: string): number {
+  const rows = db.prepare(`SELECT date_from, date_to, days FROM leave_requests WHERE status = 'approved' AND type = 'unpaid' AND user_id = ? AND NOT (date_to < ? OR date_from > ?)`)
+    .all(userId, periodStart, periodEnd) as Array<{ date_from: string; date_to: string; days: number }>;
+  const span = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000) + 1;
+  let total = 0;
+  for (const r of rows) {
+    const from = r.date_from < periodStart ? periodStart : r.date_from, to = r.date_to > periodEnd ? periodEnd : r.date_to;
+    const d = Math.max(0, span(from, to));
+    total += r.days ? r.days * (d / Math.max(1, span(r.date_from, r.date_to))) : d;
+  }
+  return total;
 }
 
 /**
@@ -2892,6 +2910,7 @@ export function recomputeLine(
   const computed = computeLineForEmployee({
     employee: rlEmp, shifts, unpaired: auto.unpaired,
     leaveDays: existing.leave_days,
+    unpaidLeaveDays: period.data_source === "manual" ? 0 : unpaidLeaveDaysInPeriod(db, userId, period.period_start, period.period_end),
     cycle: period.cycle, periodStart: period.period_start, periodEnd: period.period_end, payDate: period.pay_date,
     settings, holidaySet, doubleSet, scheduledByDate, restWorkDates: loadRestDayWorkDates(db, period.period_start, period.period_end, userId).get(userId), approvedOtByDate, approvedEarlyByDate, fieldOverridesByDate, leaveDates,
     dfAmount: dfPayRL, dfBranchPeriod: rlDfBranch, breakSkipDates, breakSkipMinutes
