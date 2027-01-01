@@ -32,14 +32,23 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("two days above the band → warning; statement 1 day old → no stale warning", p.daysOver === 2 && p.warnings.some((w) => w.includes("2 วันติดต่อกัน")) && !p.warnings.some((w) => w.includes("สเตทเมนต์ล่าสุด")));
 
   // the sweep itself is seen on both statements and paired automatically
-  load(kbank, ["2027-01-10,โอนไป SCB,\"12,000.00\",,\"10,000.00\""]);
+  const code = S.issueSweepCode(kbank, "sweep", 12000, 1, u);
+  ok("a SW transfer code is issued for the sweep", /^SW-\d{4}-\d{4}$/.test(code) && S.listSweepTransfers()[0].status === "issued");
+  load(kbank, [`2027-01-10,โอนไป SCB ${code},"12,000.00",,"10,000.00"`]);
   load(scb, ["2027-01-10,รับโอนจาก KBank,,\"12,000.00\",\"52,000.00\""]);
   R.autoMatch(null, u);
   const l1 = db.prepare("SELECT status, match_kind FROM bank_lines WHERE account_id = ? AND debit = 12000").get(kbank) as { status: string; match_kind: string };
-  ok("both sides of the sweep are matched as a transfer", l1.status === "matched" && l1.match_kind === "transfer");
+  const l2 = db.prepare("SELECT status, match_kind FROM bank_lines WHERE account_id = ? AND credit = 12000").get(scb) as { status: string; match_kind: string };
+  const t0 = S.listSweepTransfers()[0];
+  ok("the code matches the money-out line and the SCB receiving line; the transfer is done", l1.status === "ignored" && l1.match_kind === "explained" && l2.status === "ignored" && t0.status === "done" && t0.matchedOut && t0.matchedIn);
   p = S.position(kbank, today)!;
   ok("balance back to 10,000 → ok, no unexplained lines", p.action === "ok" && p.amount === 0 && p.unexplained.length === 0 && p.daysOver === 0);
 
+  const badCode = S.issueSweepCode(kbank, "sweep", 500, 1, u);
+  ok("a code for a different amount does not match a line", (() => { load(kbank, [`2027-01-10,โอน ${badCode},"999.00",,"9,000.00"`]); R.autoMatch(kbank, u); return S.listSweepTransfers()[0].status === "issued"; })());
+  S.voidSweepCode(S.listSweepTransfers()[0].id, u);
+  ok("an unused code can be cancelled", S.listSweepTransfers()[0].status === "void");
+  db.prepare("DELETE FROM bank_lines WHERE debit = 999").run();
   load(kbank, ["2027-01-10,ถอน ATM,\"9,200.00\",,\"800.00\""]);
   p = S.position(kbank, today)!;
   ok("balance 800 → refill 9,200 from SCB (petty cash short)", p.action === "refill" && p.amount === 9200);
