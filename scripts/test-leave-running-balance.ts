@@ -20,6 +20,11 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   const left = (t: string) => Number(/คงเหลือ ([\d.]+)/.exec(t)?.[1] ?? NaN);
   ok("both days of the 2-day request have a note", n("2027-03-02") !== "" && n("2027-03-03") !== "");
   ok("the first day shows one more day left than the second", left(n("2027-03-02")) === left(n("2027-03-03")) + 1);
+  db.prepare("INSERT INTO leave_requests (user_id,type,date_from,date_to,days,status) VALUES (?,?,?,?,?,'approved')").run(u, "unpaid", "2027-03-10", "2027-03-10", 1);
+  computePayrollPeriod(db, pid);
+  const bd2 = buildLineBreakdown(db, pid, u)!;
+  ok("the deduction is explained: 1 unpaid day = 500 and the request is listed", bd2.unpaidDeduction.amount === 500 && bd2.unpaidDeduction.days === 1 && bd2.unpaidDeduction.requests.length === 1 && bd2.unpaidDeduction.requests[0].from === "2027-03-10");
+  ok("the first period had no deduction", bd.unpaidDeduction.amount === 0 && bd.unpaidDeduction.requests.length === 0);
   cleanup();
   console.log(failed ? `\n${failed} FAILED` : "\nall passed");
   process.exit(failed ? 1 : 0);
