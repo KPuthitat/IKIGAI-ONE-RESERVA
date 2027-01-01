@@ -11,6 +11,7 @@ import crypto from "node:crypto";
 import * as XLSX from "xlsx";
 import { getDb } from "./db";
 import { autoMarkFromBank, undoAutoMark } from "./funding";
+import { matchStatementLineToDeposit, unlinkDepositLine } from "./cash-deposits";
 import { clearRefOfExpense, extractRefCode, refByCode, refSince, unclearRefOfLine } from "./transfer-refs";
 
 export class ReconError extends Error { constructor(public code: ReconErrorCode, public detail?: string) { super(code); } }
@@ -253,6 +254,7 @@ export function autoMatch(accountId: number | null, actorId: number): number {
     const cur = db.prepare("SELECT status FROM bank_lines WHERE id = ?").get(l.id) as { status: string };
     if (cur.status !== "unmatched") continue;                 // matched as the other side of a transfer a moment ago
     if (matchByCode(l, actorId)) { n++; continue; }
+    if (l.credit > 0 && matchStatementLineToDeposit(l, actorId)) { n++; continue; }   // cash deposited from the drawer
     let c = candidatesFor(l.id);
     const transfers = c.filter((x) => x.kind === "transfer"), others = c.filter((x) => x.kind !== "transfer");
     if (transfers.length === 1 && others.length === 0) {
@@ -311,6 +313,7 @@ export function explainLine(lineId: number, reason: string, actorId: number): vo
   const why = (reason ?? "").trim();
   if (!why) throw new ReconError("reason_required");
   unclearRefOfLine(l.id);
+  unlinkDepositLine(l.id);
   getDb().prepare("UPDATE bank_lines SET status = 'ignored', match_kind = 'explained', match_ref = NULL, reason = ?, auto = 0, matched_by = ?, matched_at = datetime('now') WHERE id = ?").run(why.slice(0, 200), actorId, l.id);
 }
 
@@ -323,6 +326,7 @@ export function unmatchLine(lineId: number): void {
     clear(l.id);
     undoAutoMark(l.id);
     unclearRefOfLine(l.id);
+    unlinkDepositLine(l.id);
   })();
 }
 

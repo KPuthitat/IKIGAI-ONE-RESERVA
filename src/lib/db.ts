@@ -4475,6 +4475,58 @@ function runMigrations(db: Database.Database): void {
     voided_at   TEXT
   )`);
   db.exec("CREATE INDEX IF NOT EXISTS idx_transfer_refs_pr ON transfer_refs(pr_id)");
+  // Cash flow, separate from income/expense (owner 2027-01-01): the drawer is not spent from any more, so its cash is deposited to the bank and every
+  // move of real money is a cash movement (no profit/loss effect). Per-branch drawer rules, deposits declared by staff and confirmed by a manager.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS cash_drawer_settings (
+      branch_id       INTEGER PRIMARY KEY REFERENCES branches(id),
+      enabled         INTEGER NOT NULL DEFAULT 0,
+      tracking_start  TEXT,
+      max_amount      REAL NOT NULL DEFAULT 0,      -- 0 = no limit
+      max_days        INTEGER NOT NULL DEFAULT 0,   -- 0 = no limit
+      bank_account_id INTEGER REFERENCES accounta_cash_accounts(id),
+      updated_by      INTEGER REFERENCES users(id),
+      updated_at      TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE TABLE IF NOT EXISTS cash_deposits (
+      id               INTEGER PRIMARY KEY AUTOINCREMENT,
+      branch_id        INTEGER NOT NULL REFERENCES branches(id),
+      covers_through   TEXT NOT NULL,              -- the cash sales up to this day are in this deposit
+      expected_amount  REAL NOT NULL,              -- cash-channel income since the previous deposit, up to covers_through
+      declared_amount  REAL NOT NULL,
+      declared_by      INTEGER NOT NULL REFERENCES users(id),
+      declared_at      TEXT NOT NULL DEFAULT (datetime('now')),
+      slip_ref         TEXT NOT NULL DEFAULT '',
+      note             TEXT NOT NULL DEFAULT '',
+      diff_reason      TEXT NOT NULL DEFAULT '',
+      bank_account_id  INTEGER REFERENCES accounta_cash_accounts(id),
+      status           TEXT NOT NULL DEFAULT 'declared' CHECK (status IN ('declared','confirmed','rejected','cancelled')),
+      confirmed_by     INTEGER REFERENCES users(id),
+      confirmed_at     TEXT,
+      confirmed_amount REAL,
+      deposit_date     TEXT,
+      confirm_note     TEXT NOT NULL DEFAULT '',
+      reject_reason    TEXT NOT NULL DEFAULT '',
+      bank_line_id     INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_cash_deposits_branch ON cash_deposits(branch_id, covers_through DESC);
+    CREATE TABLE IF NOT EXISTS cash_movements (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      branch_id  INTEGER REFERENCES branches(id),
+      move_date  TEXT NOT NULL,
+      kind       TEXT NOT NULL,                    -- drawer_deposit (later: petty_cash_topup, transfer, ...)
+      from_kind  TEXT NOT NULL,                    -- drawer | account | external
+      from_id    INTEGER,
+      to_kind    TEXT NOT NULL,
+      to_id      INTEGER,
+      amount     REAL NOT NULL,
+      ref_table  TEXT, ref_id INTEGER,
+      note       TEXT NOT NULL DEFAULT '',
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_cash_movements_branch ON cash_movements(branch_id, move_date DESC);
+  `);
   // New-year wishes board (owner 2027-01-01): each person may leave one short wish to colleagues and executives per year; everyone reads the board.
   db.exec(`CREATE TABLE IF NOT EXISTS newyear_wishes (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
