@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionUser, userCanViewPayroll } from "@/lib/auth";
 import { logPersonaAction } from "@/lib/db";
-import { addManualSalaryChange, deleteSalaryChange, listSalaryHistory, SalaryHistoryError, SALARY_HISTORY_ERROR_TH } from "@/lib/salary-history";
+import { addManualSalaryChange, applySalaryChange, deleteSalaryChange, listSalaryHistory, SalaryHistoryError, SALARY_HISTORY_ERROR_TH } from "@/lib/salary-history";
 
 // ประวัติการปรับเงินเดือน — payroll-access admins only (PDPA, same gate as the salary field itself).
 //   GET             → the history, newest first
@@ -39,6 +39,23 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     const rid = addManualSalaryChange({ userId: g.id, kind: p.data.kind, oldAmount: p.data.old_amount ?? null, newAmount: p.data.new_amount, effectiveDate: p.data.effective_date, reason: p.data.reason, byUserId: g.user.id });
     logPersonaAction(g.user.id, "salary_history.add", rid);
     return NextResponse.json({ ok: true, history: listSalaryHistory(g.id) });
+  } catch (e) {
+    if (e instanceof SalaryHistoryError) return NextResponse.json({ ok: false, error: e.code, message: SALARY_HISTORY_ERROR_TH[e.code] }, { status: e.code === "not_found" ? 404 : 400 });
+    throw e;
+  }
+}
+
+const Apply = z.object({ row: z.number().int().positive() });
+
+/** PUT {row} → make that (newest) recorded adjustment the current pay rate and refresh the draft pay lines it touches. */
+export async function PUT(req: Request, { params }: { params: { id: string } }) {
+  const g = gate(params.id); if ("error" in g) return g.error;
+  const p = Apply.safeParse(await req.json().catch(() => ({})));
+  if (!p.success) return NextResponse.json({ ok: false, error: "invalid_body", message: "ข้อมูลไม่ถูกต้อง" }, { status: 400 });
+  try {
+    const r = applySalaryChange(p.data.row, g.id);
+    logPersonaAction(g.user.id, "salary_history.apply", p.data.row);
+    return NextResponse.json({ ok: true, ...r, history: listSalaryHistory(g.id) });
   } catch (e) {
     if (e instanceof SalaryHistoryError) return NextResponse.json({ ok: false, error: e.code, message: SALARY_HISTORY_ERROR_TH[e.code] }, { status: e.code === "not_found" ? 404 : 400 });
     throw e;
