@@ -138,6 +138,15 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
           : [])
       ]
     },
+    // Every employee reaches the purchase request page (keying follows the supervisor-acknowledgement rule there) and sees the POs of their own PRs (owner 2027-01-02).
+    ...(!(purchaseMemo || prDecider || user.role === "super_admin" || purchasePrPo) ? [{
+      label: "จัดซื้อ · เบิกจ่าย",
+      pathPrefix: "/staff/inventa",
+      items: [
+        { href: "/staff/purchasing", label: "สั่งซื้อวัตถุดิบ (ใบขอซื้อ)" },
+        { href: "/staff/purchasing/orders", label: "ใบสั่งซื้อ (PO) ของฉัน" }
+      ]
+    }] : []),
     ...(purchaseMemo || prDecider || user.role === "super_admin" ? [{
       label: "จัดซื้อ · เบิกจ่าย",
       pathPrefix: "/staff/inventa",
@@ -146,6 +155,7 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
         ...(purchaseMemo ? [{ href: "/staff/inventa/purchasing/memos", label: "บันทึกข้อความ · ลงนาม", badge: memoAwaiting > 0 ? memoAwaiting : undefined, step: 1 }] : []),
         ...(purchasePrPo || prDecider ? [{ href: "/staff/inventa/purchasing/requests", label: purchasePrPo ? "ใบขอซื้อ (PR)" : "ใบขอซื้อ (PR) ที่รอท่านอนุมัติ", badge: pb.pr > 0 ? pb.pr : undefined, step: purchaseMemo ? 2 : 1 }] : []),
         ...(purchasePrPo ? [{ href: "/staff/inventa/purchasing/orders", label: "ใบสั่งซื้อ (PO)", badge: pb.po > 0 ? pb.po : undefined, step: (purchaseMemo ? 2 : 1) + 1 }] : []),
+        ...(!purchasePrPo ? [{ href: "/staff/purchasing", label: "สั่งซื้อวัตถุดิบ (ใบขอซื้อ)" }, { href: "/staff/purchasing/orders", label: "ใบสั่งซื้อ (PO) ของฉัน" }] : []),
         ...(purchasePrPo ? [{ href: "/staff/inventa/purchasing/receipts", label: "บันทึกรับสินค้า", badge: pb.receipt > 0 ? pb.receipt : undefined, step: (purchaseMemo ? 2 : 1) + 2 }] : []),
         ...(purchaseMemo ? [{ href: "/staff/inventa/purchasing/flow", label: "ติดตามการจัดซื้อ (Flow)", step: 1 + (purchasePrPo ? 3 : 0) + 1 }] : []),
         ...(user.role === "super_admin" ? [{ href: "/staff/inventa/purchasing/authority", label: "อำนาจอนุมัติใบขอซื้อ" }] : [])
