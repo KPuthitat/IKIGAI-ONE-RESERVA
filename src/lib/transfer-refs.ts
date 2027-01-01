@@ -5,7 +5,7 @@ import { getDb } from "./db";
 // in ACCOUNTA with the code, and the bank statement line carrying the same code is matched to it automatically.
 // Round 1 covers purchasing (prefix PO). New prefixes (capital spending, pay) are added to PREFIXES when those flows are wired.
 
-export const PREFIXES = { PO: "ซื้อของ/จ้างตามใบสั่งซื้อ", PC: "เติมเงินสดย่อย", SW: "ตัดยอดระหว่างบัญชีบริษัท" } as const;
+export const PREFIXES = { PO: "ซื้อของ/จ้างตามใบสั่งซื้อ", PC: "เติมเงินสดย่อย", SW: "ตัดยอดระหว่างบัญชีบริษัท", PT: "จ่ายเงินสดย่อยผ่าน KBiz" } as const;
 export type RefStatus = "issued" | "booked" | "cleared" | "void";
 export type TransferRef = {
   id: number; code: string; prefix: string; prId: number | null; branchId: number; payee: string; amount: number; status: RefStatus;

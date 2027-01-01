@@ -2,6 +2,7 @@ import { getDb } from "./db";
 import { createExpense, deleteExpense } from "./accounta-db";
 import { round2 } from "./accounta";
 import { refRequired } from "./transfer-refs";
+import { kbizMode } from "./petty-bank";
 
 // เงินสดย่อย — imprest system (owner 2026-12-24, stage 1). One fund per branch with one holder, a fixed
 // วงเงิน and an optional per-item cap. Spending is logged with a "จ่ายแล้ว" stamp (who recorded it) and
@@ -95,6 +96,7 @@ function activeFund(branchId: number): PettyFund {
 /** Add money to the box — only up to the วงเงิน (imprest: top back up to the limit, never above). */
 export function topUp(branchId: number, d: { amount: number; date: string; note: string | null }, byUserId: number): number {
   // Owner 2027-01-02: while transfer codes are required the box is only filled through a top-up request (petty-topup.ts).
+  if (kbizMode()) throw new PettyError("use_kbiz", "เงินสดย่อยจ่ายผ่าน KBiz ไม่มีกล่องเงินสดให้เติม");
   if (refRequired()) throw new PettyError("use_request", "เติมเงินสดย่อยต้องขอเติมเงินและใช้รหัสโอนก่อน");
   const f = activeFund(branchId);
   const amount = round2(d.amount);
@@ -109,6 +111,7 @@ export function topUp(branchId: number, d: { amount: number; date: string; note:
 
 /** Pay out of the box: enforces balance and per-item cap, stamps who paid, and posts a paid expense. */
 export function spend(branchId: number, d: { amount: number; date: string; description: string; vendorName: string | null; category: string | null }, byUserId: number): number {
+  if (kbizMode()) throw new PettyError("use_kbiz", "เงินสดย่อยจ่ายผ่าน KBiz เท่านั้น ใช้ฟอร์มจ่ายผ่าน KBiz");
   const db = getDb();
   const f = activeFund(branchId);
   const amount = round2(d.amount);

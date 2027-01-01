@@ -4582,6 +4582,28 @@ function runMigrations(db: Database.Database): void {
     );
     CREATE INDEX IF NOT EXISTS idx_sweep_transfers_status ON sweep_transfers(status, id DESC);
   `);
+  // Petty cash paid through KBiz (owner 2027-01-02): no cash box — every small payment is a transfer from the collection bank account, carrying a PT transfer code.
+  // The paid expense is created at once and tied to the code, so the statement line carrying the code is matched automatically.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS petty_bank_payments (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      branch_id   INTEGER NOT NULL REFERENCES branches(id),
+      account_id  INTEGER NOT NULL REFERENCES accounta_cash_accounts(id),
+      pay_date    TEXT NOT NULL,
+      amount      REAL NOT NULL,
+      description TEXT NOT NULL,
+      vendor_name TEXT,
+      category    TEXT,
+      expense_id  INTEGER,
+      ref_id      INTEGER NOT NULL REFERENCES transfer_refs(id),
+      paid_by     INTEGER NOT NULL REFERENCES users(id),
+      created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+      voided_at   TEXT,
+      voided_by   INTEGER REFERENCES users(id),
+      void_reason TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_petty_bank_payments_branch ON petty_bank_payments(branch_id, id DESC);
+  `);
   // Year-end choice for unused leave (owner 2027-01-02): at the new year a person decides what to do with the days left of last year — carry them
   // over (added to this year's quota) or take them as money (paid by the admin) — the manager approves. Rules per leave type are set by the owner.
   db.exec(`

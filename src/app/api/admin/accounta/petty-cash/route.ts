@@ -4,6 +4,7 @@ import { getSessionUser, canModule } from "@/lib/auth";
 import { PettyError, saveFund, spend, topUp, voidEntry } from "@/lib/petty-cash";
 import { approveTopup, bookTopup, cancelTopup, rejectTopup, requestTopup, withdrawApproval } from "@/lib/petty-topup";
 import { RefError } from "@/lib/transfer-refs";
+import { payViaKbiz, voidKbizPayment } from "@/lib/petty-bank";
 
 // เงินสดย่อย (owner 2026-12-24). POST {action: save_fund | spend | topup | void} for the admin's ACTIVE branch.
 export const dynamic = "force-dynamic";
@@ -18,6 +19,8 @@ const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("cancel_topup"), id: z.number().int().positive() }),
   z.object({ action: z.literal("withdraw_topup"), id: z.number().int().positive(), reason: z.string().trim().max(300) }),
   z.object({ action: z.literal("book_topup"), id: z.number().int().positive(), transferDate: date, bankAccountId: z.number().int().positive() }),
+  z.object({ action: z.literal("kbiz_pay"), amount: z.number().positive().max(10_000_000), date, description: z.string().trim().min(1).max(300), vendorName: z.string().trim().max(200).nullable().optional(), category: z.string().trim().max(100).nullable().optional() }),
+  z.object({ action: z.literal("kbiz_void"), id: z.number().int().positive(), reason: z.string().trim().min(5).max(300) }),
   z.object({ action: z.literal("void"), entryId: z.number().int().positive(), reason: z.string().trim().min(3).max(300) })
 ]);
 
@@ -39,6 +42,8 @@ export async function POST(req: Request) {
     else if (d.action === "cancel_topup") cancelTopup(b, d.id, user.id);
     else if (d.action === "withdraw_topup") withdrawApproval(b, d.id, d.reason, user.id);
     else if (d.action === "book_topup") bookTopup(b, d.id, { transferDate: d.transferDate, bankAccountId: d.bankAccountId }, user.id);
+    else if (d.action === "kbiz_pay") return NextResponse.json({ ok: true, code: payViaKbiz(b, { amount: d.amount, date: d.date, description: d.description, vendorName: d.vendorName ?? null, category: d.category ?? null }, user.id) });
+    else if (d.action === "kbiz_void") voidKbizPayment(b, d.id, d.reason, user.id);
     else voidEntry(b, d.entryId, d.reason, user.id);
     return NextResponse.json({ ok: true });
   } catch (e) {
