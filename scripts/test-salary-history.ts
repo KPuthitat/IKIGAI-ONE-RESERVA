@@ -42,6 +42,18 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
     && code(() => H.addManualSalaryChange({ userId: emp, kind: "monthly", oldAmount: 5, newAmount: 5, effectiveDate: "2025-01-01", byUserId: hr })) === "no_change");
   ok("only hand-typed rows can be deleted; rows made by editing stay as the audit trail", H.deleteSalaryChange(first!, emp) === false && H.deleteSalaryChange(past, emp) === true && H.deleteSalaryChange(past, emp2) === false);
 
+  console.log("applying a recorded adjustment as the current rate");
+  const e3 = mk("emp3");
+  db.prepare("UPDATE users SET monthly_salary = 12000 WHERE id = ?").run(e3);
+  const oldRow = H.addManualSalaryChange({ userId: e3, kind: "monthly", oldAmount: 10000, newAmount: 12000, effectiveDate: "2026-06-01", byUserId: hr });
+  const newRow = H.addManualSalaryChange({ userId: e3, kind: "monthly", oldAmount: 12000, newAmount: 13500, effectiveDate: "2026-12-01", byUserId: hr });
+  ok("an older record cannot be applied (it would roll the pay back)", code(() => H.applySalaryChange(oldRow, e3)) === "not_latest");
+  const fut = H.addManualSalaryChange({ userId: emp2, kind: "monthly", oldAmount: 1, newAmount: 2, effectiveDate: "2099-01-01", byUserId: hr });
+  ok("a future-dated record is refused", code(() => H.applySalaryChange(fut, emp2)) === "invalid_date");
+  ok("another person's row is not found", code(() => H.applySalaryChange(newRow, emp)) === "not_found");
+  const r = H.applySalaryChange(newRow, e3);
+  ok("the newest record becomes the current salary", r.amount === 13500 && (db.prepare("SELECT monthly_salary AS m FROM users WHERE id = ?").get(e3) as { m: number }).m === 13500);
+
   cleanup();
   if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
   console.log("\nall salary-history checks passed");

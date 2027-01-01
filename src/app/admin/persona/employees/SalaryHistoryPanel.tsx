@@ -39,6 +39,16 @@ export default function SalaryHistoryPanel({
     if (!r.ok) { setErr(j.message ?? "บันทึกไม่สำเร็จ"); return; }
     setRows(j.history); setAdding(false); setF({ old: "", nu: "", date: "", reason: "" });
   }
+  // The newest record is not the pay rate in use (owner 2027-01-02): apply it, then reload so the salary box and pay lines show the new rate.
+  async function apply(id: number) {
+    if (!window.confirm("ใช้รายการนี้เป็นอัตราปัจจุบัน และคำนวณเงินเดือนงวดที่ยังเป็นฉบับร่างและอยู่ในช่วงวันที่มีผลใหม่ใช่หรือไม่")) return;
+    setBusy(true); setErr(null);
+    const r = await fetch(apiUrl(`/api/admin/persona/employees/${employeeId}/salary-history`), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ row: id }) });
+    const j = await r.json().catch(() => ({}));
+    setBusy(false);
+    if (!r.ok) { setErr(j.message ?? "ดำเนินการไม่สำเร็จ"); return; }
+    window.location.reload();
+  }
   async function remove(id: number) {
     if (!window.confirm("ลบรายการที่บันทึกย้อนหลังนี้ใช่หรือไม่")) return;
     const r = await fetch(apiUrl(`/api/admin/persona/employees/${employeeId}/salary-history?row=${id}`), { method: "DELETE" });
@@ -49,6 +59,8 @@ export default function SalaryHistoryPanel({
   const label = kind === "monthly" ? "เงินเดือน" : "เรตรายชั่วโมง";
   const unit = kind === "monthly" ? "บาท/เดือน" : "บาท/ชม.";
   const mine = (rows ?? []).filter((x) => x.kind === kind);
+  const latest = mine[0];
+  const notApplied = !changed && original !== "" && latest != null && Number(original) !== latest.newAmount && latest.effectiveDate <= new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
 
   return (
     <div className="rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-3 space-y-2.5">
@@ -83,6 +95,14 @@ export default function SalaryHistoryPanel({
           <button type="button" className="btn-primary !py-1.5" disabled={busy || !f.nu || !f.date} onClick={() => void addPast()}>บันทึกรายการย้อนหลัง</button>
         </div>
       )}
+
+      {notApplied && latest && (
+        <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 space-y-1.5">
+          <p className="text-xs text-rose-900">ประวัติล่าสุดบันทึก{label} <b>{money(latest.newAmount)}</b> มีผลตั้งแต่ {thDate(latest.effectiveDate)} แต่{label}ที่ใช้อยู่จริงคือ <b>{money(Number(original))}</b> {unit}</p>
+          <button type="button" disabled={busy} onClick={() => void apply(latest.id)} className="btn-primary !py-1.5">ใช้เป็น{label}ปัจจุบัน</button>
+        </div>
+      )}
+      {err && <p className="text-xs text-rose-600">{err}</p>}
 
       {rows == null ? <p className="text-xs text-slate-500">กำลังโหลด…</p> : mine.length === 0 ? (
         <p className="text-xs text-slate-500">ยังไม่มีประวัติการปรับ{label} — เมื่อมีการเปลี่ยน{label}ในหน้านี้ ระบบจะบันทึกให้อัตโนมัติ</p>
