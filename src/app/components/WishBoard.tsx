@@ -1,19 +1,19 @@
 "use client";
 
 // New-year wishes (owner 2027-01-01): write one short wish to colleagues and executives (optional), read the others' on the board.
-// An admin checks each wish before it is published and can see who has / has not sent one.
+// A wish is on the board at once; an admin can take one off and sees who has / has not sent one.
 // Used inside the what's-new popup (compact) and on the full page /staff/newyear.
 import { useCallback, useEffect, useState } from "react";
 import { apiUrl } from "@/lib/url";
 
 type Wish = { id: number; userId: number; name: string; message: string; createdAt: string };
-type State = "pending" | "published" | "rejected";
+type State = "published" | "rejected";
 type Data = {
   wishes: Wish[]; mine: { message: string; state: State } | null; canModerate: boolean; max: number; me: number;
-  pending?: Wish[]; status?: { total: number; sent: Array<{ name: string; state: State }>; notSent: string[] };
+  status?: { total: number; sent: Array<{ name: string; state: State }>; notSent: string[] };
 };
-const STATE_TH: Record<State, string> = { pending: "รอตรวจ", published: "ขึ้นกระดานแล้ว", rejected: "ไม่ได้เผยแพร่" };
-const STATE_CLS: Record<State, string> = { pending: "bg-amber-100 text-amber-800", published: "bg-emerald-100 text-emerald-800", rejected: "bg-slate-200 text-slate-600" };
+const STATE_TH: Record<State, string> = { published: "ขึ้นกระดานแล้ว", rejected: "ถูกถอนออกจากกระดาน" };
+const STATE_CLS: Record<State, string> = { published: "bg-emerald-100 text-emerald-800", rejected: "bg-slate-200 text-slate-600" };
 
 export default function WishBoard({ compact = false }: { compact?: boolean }) {
   const [d, setD] = useState<Data | null>(null);
@@ -50,7 +50,7 @@ export default function WishBoard({ compact = false }: { compact?: boolean }) {
     <div className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50/60 p-4">
       <div>
         <div className="text-[15px] font-bold text-slate-800">ส่งความปรารถนาดีถึงเพื่อนร่วมงานและผู้บริหาร</div>
-        <p className="text-xs text-slate-500">ไม่บังคับ — ข้ามได้ ข้อความจะแสดงชื่อท่าน และขึ้นกระดานให้ทุกคนในระบบอ่านหลังผู้ดูแลระบบตรวจแล้ว</p>
+        <p className="text-xs text-slate-500">ไม่บังคับ — ข้ามได้ ข้อความจะแสดงชื่อท่าน และขึ้นกระดานให้ทุกคนในระบบอ่านทันทีที่กดส่ง</p>
       </div>
       {mine == null || text ? (
         <div className="space-y-2">
@@ -68,8 +68,8 @@ export default function WishBoard({ compact = false }: { compact?: boolean }) {
             <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${STATE_CLS[mine.state]}`}>{STATE_TH[mine.state]}</span>
           </div>
           <div className="whitespace-pre-wrap break-words">{mine.message}</div>
-          {mine.state === "pending" && <p className="mt-1 text-xs text-slate-500">ส่งแล้ว ขอบคุณครับ ผู้ดูแลระบบจะตรวจก่อนขึ้นกระดาน</p>}
-          {mine.state === "rejected" && <p className="mt-1 text-xs text-slate-500">ผู้ดูแลระบบไม่ได้เผยแพร่ข้อความนี้ ท่านแก้ไขแล้วส่งใหม่ได้</p>}
+          {mine.state === "published" && <p className="mt-1 text-xs text-slate-500">ส่งแล้ว ขอบคุณครับ</p>}
+          {mine.state === "rejected" && <p className="mt-1 text-xs text-slate-500">ผู้ดูแลระบบถอนข้อความนี้ออกจากกระดาน ท่านแก้ไขแล้วส่งใหม่ได้</p>}
           <div className="mt-2 flex gap-3 text-xs">
             <button type="button" className="underline text-slate-500" disabled={busy} onClick={() => setText(mine.message)}>แก้ไข</button>
             <button type="button" className="underline text-slate-500" disabled={busy} onClick={() => { if (window.confirm("ถอนคำอวยพรของท่านออกใช่ไหม")) void send({ remove: true }); }}>ถอนออก</button>
@@ -78,24 +78,11 @@ export default function WishBoard({ compact = false }: { compact?: boolean }) {
       )}
       {err && <p role="alert" className="text-xs text-rose-600">{err}</p>}
 
-      {d.canModerate && d.pending && (
+      {d.canModerate && d.status && (
         <div className="space-y-2 rounded-xl border border-sky-200 bg-sky-50 p-3">
-          <div className="text-xs font-bold text-sky-900">สำหรับผู้ดูแลระบบ: รอตรวจก่อนขึ้นกระดาน ({d.pending.length})</div>
-          {d.pending.length === 0 && <p className="text-xs text-slate-500">ไม่มีคำอวยพรที่รอตรวจ</p>}
-          <ul className="space-y-2">
-            {d.pending.map((w) => (
-              <li key={w.id} className="rounded-xl bg-white p-3 text-sm shadow-sm">
-                <div className="text-xs font-semibold text-brand">{w.name}</div>
-                <div className="mt-0.5 whitespace-pre-wrap break-words text-slate-700">{w.message}</div>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <button type="button" className="btn-primary min-h-[44px] px-4 text-sm" disabled={busy} onClick={() => void send({ review: w.id, publish: true })}>เผยแพร่</button>
-                  <button type="button" className="btn-secondary min-h-[44px] px-4 text-sm" disabled={busy} onClick={() => { if (window.confirm(`ไม่เผยแพร่คำอวยพรของ ${w.name} ใช่ไหม (เจ้าของเห็นสถานะว่าไม่ได้เผยแพร่ และแก้ไขส่งใหม่ได้)`)) void send({ review: w.id, publish: false }); }}>ไม่เผยแพร่</button>
-                </div>
-              </li>
-            ))}
-          </ul>
+          <div className="text-xs font-bold text-sky-900">สำหรับผู้ดูแลระบบ</div>
           {d.status && (
-            <div className="border-t border-sky-200 pt-2">
+            <div>
               <button type="button" className="text-xs font-semibold text-sky-900 underline" onClick={() => setShowStatus(!showStatus)}>
                 ส่งคำอวยพรแล้ว {d.status.sent.length} จาก {d.status.total} คน — {showStatus ? "ซ่อนรายชื่อ" : "ดูว่าใครส่งแล้ว ใครยังไม่ส่ง"}
               </button>
@@ -120,7 +107,7 @@ export default function WishBoard({ compact = false }: { compact?: boolean }) {
               <li key={w.id} className="rounded-xl bg-white p-3 text-sm shadow-sm">
                 <div className="flex items-start justify-between gap-2">
                   <div className="text-xs font-semibold text-brand">{w.name}</div>
-                  {d.canModerate && w.userId !== d.me && <button type="button" className="text-[11px] underline text-slate-400" disabled={busy} onClick={() => { if (window.confirm(`ถอนคำอวยพรของ ${w.name} ออกจากกระดานใช่ไหม`)) void send({ review: w.id, publish: false }); }}>ถอนออกจากกระดาน</button>}
+                  {d.canModerate && w.userId !== d.me && <button type="button" className="text-[11px] underline text-slate-400" disabled={busy} onClick={() => { if (window.confirm(`ถอนคำอวยพรของ ${w.name} ออกจากกระดานใช่ไหม (เจ้าของข้อความเห็นสถานะว่าถูกถอนออก และแก้ไขส่งใหม่ได้)`)) void send({ review: w.id, publish: false }); }}>ถอนออกจากกระดาน</button>}
                 </div>
                 <div className="mt-0.5 whitespace-pre-wrap break-words text-slate-700">{w.message}</div>
               </li>
@@ -129,7 +116,7 @@ export default function WishBoard({ compact = false }: { compact?: boolean }) {
           {compact && d.wishes.length > 3 && !showAll && <button type="button" className="text-xs underline text-slate-500" onClick={() => setShowAll(true)}>ดูทั้งหมด ({d.wishes.length})</button>}
         </div>
       )}
-      {d.wishes.length === 0 && <p className="text-xs text-slate-500">ยังไม่มีคำอวยพรบนกระดาน — จะปรากฏหลังผู้ดูแลระบบตรวจ</p>}
+      {d.wishes.length === 0 && <p className="text-xs text-slate-500">ยังไม่มีคำอวยพรบนกระดาน</p>}
     </div>
   );
 }

@@ -2,18 +2,18 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionUser, isAdminCapable } from "@/lib/auth";
 import { currentImpersonationContext } from "@/lib/impersonation";
-import { listWishes, myWish, pendingWishes, removeOwnWish, reviewWish, saveWish, sendStatus, WishError, WISH_MAX } from "@/lib/newyear-wishes";
+import { listWishes, myWish, removeOwnWish, reviewWish, saveWish, sendStatus, WishError, WISH_MAX } from "@/lib/newyear-wishes";
 
 export const dynamic = "force-dynamic";
 
-// GET  → the board (published wishes) + my own wish (+ for an admin: the wishes to check and who has / has not sent)
-// POST {message} → leave / replace my wish (an admin checks it before it is published) · {remove:true} → take mine back
-//      {review:id, publish:boolean} → an admin publishes or declines a wish
+// GET  → the board (everyone's wishes) + my own wish (+ for an admin: who has / has not sent)
+// POST {message} → leave / replace my wish (on the board at once) · {remove:true} → take mine back
+//      {review:id, publish:boolean} → an admin takes a wish off the board (publish:false) or puts it back
 export async function GET() {
   const user = getSessionUser();
   if (!user) return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
   const admin = isAdminCapable(user);
-  return NextResponse.json({ ok: true, wishes: listWishes(), mine: myWish(user.id), canModerate: admin, max: WISH_MAX, me: user.id, ...(admin ? { pending: pendingWishes(), status: sendStatus() } : {}) });
+  return NextResponse.json({ ok: true, wishes: listWishes(), mine: myWish(user.id), canModerate: admin, max: WISH_MAX, me: user.id, ...(admin ? { status: sendStatus() } : {}) });
 }
 
 const Body = z.object({ message: z.string().max(2000).optional(), remove: z.boolean().optional(), review: z.number().int().positive().optional(), publish: z.boolean().optional() });
