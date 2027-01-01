@@ -61,6 +61,8 @@ export type LeaveAdminRow = {
   // TC-R: roster-conflict warning surfaced on the approval modal.
   // Server pre-computes the affected dates so we don't run a DB
   // round-trip from the client when admin opens the modal.
+  // Pending unpaid leave: personal/annual types the person still has balance for — the approver may approve it as one of these.
+  allocateOptions?: Array<{ code: string; label: string; remaining: number }>;
   rosterConflict?: {
     affectedDates: string[];            // dates in the leave range with an assignment
     minStaffOnAffectedDay: number | null; // smallest staff count across those days (others still on)
@@ -94,12 +96,14 @@ export default function LeaveAdminClient({
   const [decideNote, setDecideNote] = useState("");
   // PIN state — required for approved + rejected decisions (#139 PIN gate)
   const [decidePin, setDecidePin] = useState("");
+  const [allocType, setAllocType] = useState("");
   const [decidePinErr, setDecidePinErr] = useState<string | null>(null);
 
   function decide(id: number, decision: DecideTarget["decision"]) {
     setDecideTarget({ id, decision });
     setDecideNote("");
     setDecidePin("");
+    setAllocType("");
     setDecidePinErr(null);
   }
 
@@ -130,7 +134,7 @@ export default function LeaveAdminClient({
       const isCancel = decision === "cancelled";
       const body: Record<string, unknown> = isCancel
         ? { pin: decidePin, note: decideNote.trim() || undefined }
-        : { decision, note: decideNote.trim() || undefined };
+        : { decision, note: decideNote.trim() || undefined, allocateType: decision === "approved" && allocType ? allocType : undefined };
       if (!isCancel && (decision === "approved" || decision === "rejected")) {
         body.pin = decidePin;
       }
@@ -427,6 +431,9 @@ export default function LeaveAdminClient({
           pin={decidePin}
           onPinChange={(v) => { setDecidePin(v); setDecidePinErr(null); }}
           pinErr={decidePinErr}
+          allocOptions={decideTarget.decision === "approved" ? requests.find((x) => x.id === decideTarget.id)?.allocateOptions ?? [] : []}
+          allocType={allocType}
+          onAllocChange={setAllocType}
           onConfirm={confirmDecide}
           onCancel={() => setDecideTarget(null)}
           busy={busyId === decideTarget.id}
@@ -442,6 +449,7 @@ export default function LeaveAdminClient({
 function DecisionModal({
   decision, note, onChange,
   pin, onPinChange, pinErr,
+  allocOptions, allocType, onAllocChange,
   onConfirm, onCancel, busy, translate, nsPrompt,
   forfeitSvc, onForfeitSvcChange,
   improperResignationConsequences
@@ -453,6 +461,9 @@ function DecisionModal({
   pin?: string;
   onPinChange?: (v: string) => void;
   pinErr?: string | null;
+  allocOptions?: Array<{ code: string; label: string; remaining: number }>;
+  allocType?: string;
+  onAllocChange?: (v: string) => void;
   onConfirm: () => void;
   onCancel: () => void;
   busy: boolean;
@@ -503,6 +514,15 @@ function DecisionModal({
           maxLength={500}
           autoFocus
         />
+        {decision === "approved" && (allocOptions?.length ?? 0) > 0 && (
+          <div className="rounded-xl bg-sky-50 p-3 text-sm space-y-1">
+            <div className="font-semibold text-slate-700">พนักงานยังมีสิทธิ์ลาประเภทอื่นเหลือ อนุมัติเป็นประเภทอื่นแทนลาไม่รับค่าจ้างได้</div>
+            <select className="input w-full" value={allocType ?? ""} onChange={(e) => onAllocChange?.(e.target.value)}>
+              <option value="">อนุมัติเป็นลาไม่รับค่าจ้างตามที่ขอ (หักค่าจ้าง)</option>
+              {allocOptions!.map((o) => <option key={o.code} value={o.code}>อนุมัติเป็น{o.label} (คงเหลือ {o.remaining} วัน)</option>)}
+            </select>
+          </div>
+        )}
         {/* Resignation-only: SVC forfeiture toggle. Shown only when
             the caller passes both forfeitSvc + handler, AND the
             decision is "approved" (forfeiting an SVC on a rejected

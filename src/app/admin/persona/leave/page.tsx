@@ -3,6 +3,7 @@ import { getDb, type Branch } from "@/lib/db";
 import { getLang } from "@/lib/lang-server";
 import { t } from "@/lib/i18n";
 import { computeStretch } from "@/lib/leave";
+import { reallocOptions, requestDays } from "@/lib/leave-realloc";
 import {
   userAssignmentDatesInRange,
   staffCountByDate
@@ -84,7 +85,11 @@ export default function AdminLeavePage({
   // typically planned far enough ahead that conflicts are obvious.
   const todayBkk = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const todayMs = new Date(`${todayBkk}T00:00:00Z`).getTime();
-  const requests: LeaveAdminRow[] = rawRequests.map((r) => {
+  const requests: LeaveAdminRow[] = rawRequests.map((r0) => {
+    // Unpaid leave that the person could cover with personal/annual leave still left (owner 2027-01-02)
+    const allocateOptions = r0.type === "unpaid" && r0.status === "pending" && r0.date_from.slice(0, 4) === r0.date_to.slice(0, 4)
+      ? reallocOptions(r0.user_id, requestDays(r0), r0.date_from.slice(0, 4)) : [];
+    const r = { ...r0, allocateOptions };
     let rosterConflict: LeaveAdminRow["rosterConflict"] = null;
     if (r.status === "pending") {
       const affectedDates = userAssignmentDatesInRange(branch.id, r.user_id, r.date_from, r.date_to);

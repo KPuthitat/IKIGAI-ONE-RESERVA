@@ -3,12 +3,15 @@ import { z } from "zod";
 import { getSessionUser } from "@/lib/auth";
 import { applyLeaveDecision, checkLeaveDecision } from "@/lib/leave-decide";
 import { verifyAdminPin } from "@/lib/admin-pin";
+import { ReallocError, reallocateUnpaid } from "@/lib/leave-realloc";
 
 const Body = z.object({
   decision: z.enum(["approved", "rejected", "revision_requested"]),
   note: z.string().max(500).optional(),
   /** PIN required for approved + rejected decisions (high-trust ops). */
-  pin: z.string().optional()
+  pin: z.string().optional(),
+  /** Approve an unpaid-leave request as this type instead (personal | annual) when the person still has balance (owner 2027-01-02). */
+  allocateType: z.enum(["personal", "annual"]).optional()
 });
 
 // POST /api/admin/persona/leave/[id]/decide — admin approve/reject
@@ -65,6 +68,13 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     }
   }
 
+  if (parsed.data.allocateType && parsed.data.decision === "approved") {
+    try { reallocateUnpaid(id, parsed.data.allocateType, user.id, parsed.data.note ?? "", { pending: true }); }
+    catch (e) {
+      if (e instanceof ReallocError) return NextResponse.json({ error: e.code, message: e.message }, { status: 400 });
+      throw e;
+    }
+  }
   const applied = applyLeaveDecision(id, check.row, actor, parsed.data.decision, parsed.data.note ?? null);
   return NextResponse.json({ ok: true, ...applied });
 }
