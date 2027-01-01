@@ -36,10 +36,9 @@ export function listWishes(year = bkkYear()): Wish[] {
       WHERE w.year = ? AND w.approved = 1 AND w.hidden = 0 AND u.status NOT IN ('disabled', 'resigned') ORDER BY w.updated_at DESC, w.id DESC LIMIT 500`).all(year) as Array<{ id: number; user_id: number; name: string; message: string; updated_at: string }>)
     .map((r) => ({ id: r.id, userId: r.user_id, name: r.name, message: r.message, createdAt: r.updated_at }));
 }
-/** For the admin: who has sent a wish (whatever its state) and who has not, among the people currently employed. */
-export function sendStatus(year = bkkYear()): { total: number; sent: Array<{ name: string; state: MyWish["state"] }>; notSent: string[] } {
-  const rows = getDb().prepare(`SELECT ${sqlNameWithPrefix("u")} AS name, w.approved, w.hidden, w.id AS wid FROM users u LEFT JOIN newyear_wishes w ON w.user_id = u.id AND w.year = ?
-      WHERE ${ACTIVE} ORDER BY u.display_name COLLATE NOCASE`).all(year) as Array<{ name: string; approved: number | null; hidden: number | null; wid: number | null }>;
-  const sent = rows.filter((r) => r.wid != null).map((r) => ({ name: r.name, state: (r.hidden ? "rejected" : "published") as MyWish["state"] }));
-  return { total: rows.length, sent, notSent: rows.filter((r) => r.wid == null).map((r) => r.name) };
+/** For the admin: who has sent a wish (whatever its state), among the people currently employed. Who has NOT sent is not listed — sending is optional. */
+export function sendStatus(year = bkkYear()): { sent: Array<{ name: string; state: MyWish["state"] }> } {
+  const rows = getDb().prepare(`SELECT ${sqlNameWithPrefix("u")} AS name, w.hidden FROM newyear_wishes w JOIN users u ON u.id = w.user_id
+      WHERE w.year = ? AND ${ACTIVE} ORDER BY w.updated_at DESC, w.id DESC`).all(year) as Array<{ name: string; hidden: number }>;
+  return { sent: rows.map((r) => ({ name: r.name, state: (r.hidden ? "rejected" : "published") as MyWish["state"] })) };
 }

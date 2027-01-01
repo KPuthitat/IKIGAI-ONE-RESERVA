@@ -27,9 +27,9 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("the sender can edit and send again — back on the board", W.listWishes(2027).some((w) => w.userId === a) && W.myWish(a, 2027)?.state === "published");
   W.reviewWish(id, false, admin);
   const st = W.sendStatus(2027);
-  ok("the admin sees who sent (with state) and who did not, among current staff only", st.total === 3 && st.sent.length === 2 && st.notSent.join() === "ผู้ดูแล" && st.sent.find((x) => x.name === "แอน")?.state === "rejected" && st.sent.find((x) => x.name === "บอย")?.state === "published");
+  ok("the admin sees who sent (with state), current staff only — nobody is listed as not sent", st.sent.length === 2 && st.sent.find((x) => x.name === "แอน")?.state === "rejected" && st.sent.find((x) => x.name === "บอย")?.state === "published" && !("notSent" in st));
   W.removeOwnWish(a, 2027);
-  ok("a person can take their own wish back", W.myWish(a, 2027) === null && W.sendStatus(2027).notSent.includes("แอน"));
+  ok("a person can take their own wish back", W.myWish(a, 2027) === null && !W.sendStatus(2027).sent.some((x) => x.name === "แอน"));
   ok("the board is per year", W.listWishes(2028).length === 0);
   cleanup();
   console.log(failed ? `\n${failed} FAILED` : "\nall passed");
