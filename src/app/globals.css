@@ -146,6 +146,13 @@ input[type="week"]::-webkit-date-and-time-value {
   /* iOS เพิ่ม inner padding รอบ icon — ลด px ลง */
   padding-right: 0.5rem;
   text-align: left;
+  /* An EMPTY date/time field with appearance:none collapses to a thin strip on iOS Safari (no value text to give it a line box), so it looked
+     shorter than the text boxes beside it (owner 2027-01-02). Same height as a text field (about 50px). */
+  min-height: 3.125rem;
+}
+.input[type="month"],
+.input[type="week"] {
+  min-height: 3.125rem;
 }
 /* iOS Safari CENTERS the displayed value inside date/time inputs, so a short
    date floats in the middle of a wide field and reads as broken (owner

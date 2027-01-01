@@ -1,4 +1,4 @@
-// One person cannot have more than a whole day of leave on one date; cancelling an approved leave refreshes the draft pay line (owner 2027-01-02).
+// A person cannot file a second leave for a date that already has one; cancelling an approved leave refreshes the draft pay line (owner 2027-01-02).
 // Run: node --import tsx scripts/test-leave-overlap.ts
 import fs from "node:fs";
 import path from "node:path";
@@ -18,7 +18,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   const ins = (days: number, hours: number | null, status = "approved") => Number(db.prepare("INSERT INTO leave_requests (user_id,type,date_from,date_to,days,hours,status) VALUES (?,?,?,?,?,?,?)").run(u, "unpaid", D, D, days, hours, status).lastInsertRowid);
   const a = ins(0.25, 2);
   ok("a full day on top of a 2-hour leave is refused (1.25 days)", leaveOverlap(u, D, D, 1, null) !== null);
-  ok("another 2 hours on the same date is fine (0.5 day)", leaveOverlap(u, D, D, 0.25, 2) === null);
+  ok("even another 2 hours on the same date is refused (no second leave on a day)", leaveOverlap(u, D, D, 0.25, 2) !== null);
   ok("a different date is fine", leaveOverlap(u, "2027-03-11", "2027-03-11", 1, null) === null);
   ok("a range that touches the date is checked too", leaveOverlap(u, "2027-03-09", "2027-03-11", 3, null) !== null);
   ok("a request being revised is not counted against itself", leaveOverlap(u, D, D, 1, null, a) === null);
