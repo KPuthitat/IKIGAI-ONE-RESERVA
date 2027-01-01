@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { fmtMoney } from "@/lib/format";
 import { apiUrl } from "@/lib/url";
@@ -53,8 +53,6 @@ export default function PurchasingClient({ openPrId, view = "pr" }: { openPrId: 
   const [data, setData] = useState<Overview | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("pending");
-  const branchPicked = useRef(false);
-  const [branchFilter, setBranchFilter] = useState<number | "all">("all");
   const [form, setForm] = useState<{ edit: number | null } | null>(null);
   const [detailId, setDetailId] = useState<number | null>(openPrId);
   const [budgetOpen, setBudgetOpen] = useState(false);
@@ -66,11 +64,11 @@ export default function PurchasingClient({ openPrId, view = "pr" }: { openPrId: 
     setErr(null); setData(r.j);
   }, [year]);
   useEffect(() => { void load(); }, [load]);
-  // open on the branch the person is working in, not every branch (owner 2026-12-12)
-  useEffect(() => { if (data?.activeBranchId != null && data.branches.some((b) => b.id === data.activeBranchId)) setBranchFilter((f) => (f === "all" && !branchPicked.current ? data.activeBranchId! : f)); }, [data?.activeBranchId]); // eslint-disable-line react-hooks/exhaustive-deps
   // land on the tab that has something to do the first time the data arrives
   useEffect(() => { if (data && !data.prs.some((p) => TABS[0].match(p))) setTab((t) => (t === "pending" ? "active" : t)); }, [data?.year]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The branch is the one chosen in the top bar (owner 2027-01-02: no second branch picker on this page); only when the person has no active branch here do we show every branch.
+  const branchFilter: number | "all" = data?.activeBranchId != null && data.branches.some((b) => b.id === data.activeBranchId) ? data.activeBranchId : "all";
   const usage = useMemo(() => (data?.usage ?? []).filter((u) => branchFilter === "all" || u.branchId === branchFilter), [data, branchFilter]);
   const sums = useMemo(() => {
     const z = () => ({ budget: 0, actual: 0, committed: 0, remaining: 0 });
@@ -93,10 +91,6 @@ export default function PurchasingClient({ openPrId, view = "pr" }: { openPrId: 
           <div className="w-24 text-center font-bold text-slate-800">ปี {year + 543}</div>
           <button type="button" aria-label="ปีถัดไป" className="chip" onClick={() => setYear((y) => y + 1)}>▶</button>
         </div>
-        <select className="input !w-auto" value={branchFilter} onChange={(e) => { branchPicked.current = true; setBranchFilter(e.target.value === "all" ? "all" : Number(e.target.value)); }}>
-          <option value="all">ทุกสาขา</option>
-          {data.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-        </select>
         <div className="flex-1" />
         {view === "pr" && data.me.isApprover && <button type="button" className="btn-sm !min-h-[44px] !px-4 !text-sm" onClick={() => setBudgetOpen(true)}>ตั้ง/แก้งบประมาณ</button>}
         {view === "pr" && !data.me.positionOnly && <button type="button" className="btn-primary !min-h-[44px] text-sm" onClick={() => setForm({ edit: null })}>+ สร้างใบขอซื้อ (PR)</button>}
