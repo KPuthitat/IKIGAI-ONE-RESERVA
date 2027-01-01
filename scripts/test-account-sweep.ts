@@ -59,6 +59,9 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("300 over the floor is inside the ±500 band → nothing to move", p.action === "ok");
   ok("a stale statement (3 days) is flagged", S.position(kbank, "2027-01-14")!.warnings.some((w) => w.includes("3 วันก่อน")));
   ok("the loan account is not a sweep position", S.allPositions(today).length === 1);
+  const k = R.refKpi("2027-01");
+  ok("KPI: 1 of 2 money-out lines carries a known code → 50%, below the 95% target", k.total === 2 && k.withCode === 1 && k.pct === 50 && k.target === 95 && k.meets === false);
+  ok("an unknown code does not count", (() => { load(kbank, ["2027-01-12,โอน ZZ-2701-9999,\"100.00\",,\"10,200.00\""]); const x = R.refKpi("2027-01"); return x.total === 3 && x.withCode === 1; })());
   S.saveRule({ accountId: kbank, role: "collection", floor: 0, tolerance: 0, targetAccountId: null, clear: true }, u);
   ok("clearing removes the rule", S.listRules().every((r) => r.accountId !== kbank));
   cleanup();
