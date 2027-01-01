@@ -1337,6 +1337,7 @@ type BreakdownDay = {
   // approved request alone (for the "ขออนุมัติถึง …" hint).
   otUntil: string | null;
   otApprovedUntil: string | null;
+  breakSkipMin?: number;
   // Work shift (กะ) assigned to this date — drives the tag on worked days.
   shift: { code: string; name: string | null; color: string | null } | null;
 };
@@ -2241,6 +2242,11 @@ function LineEditModal({
                               {day.otApprovedUntil ? "ขอ OT ถึง " : "ตั้ง OT ถึง "}{day.otUntil} น.
                             </span>
                           )}
+                          {!p.statusLabel && (day.breakSkipMin ?? 0) > 0 && (
+                            <span className="block text-[9px] font-sans text-blue-600">
+                              ทำงานช่วงพักกลางวัน {fmtMin(day.breakSkipMin ?? 0)} นับเป็นล่วงเวลา
+                            </span>
+                          )}
                         </td>
                         <td className="px-2 py-1.5 text-right font-mono text-slate-500">
                           {p.breakMinutes > 0 ? fmtMin(p.breakMinutes) : <span className="text-slate-300">—</span>}
@@ -2776,6 +2782,11 @@ function DayCalcModal({
                       {!p.statusLabel && day.otUntil && (
                         <span className="block text-[9px] font-sans text-blue-600">
                           {day.otApprovedUntil ? "ขอ OT ถึง " : "ตั้ง OT ถึง "}{day.otUntil} น.
+                        </span>
+                      )}
+                      {!p.statusLabel && (day.breakSkipMin ?? 0) > 0 && (
+                        <span className="block text-[9px] font-sans text-blue-600">
+                          ทำงานช่วงพักกลางวัน {fmtMin(day.breakSkipMin ?? 0)} นับเป็นล่วงเวลา
                         </span>
                       )}
                     </td>

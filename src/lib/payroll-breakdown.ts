@@ -41,6 +41,8 @@ export type DayPair = {
   pay: number;
   edited: boolean;
   lateMin: number;
+  /** Minutes of the lunch break worked on an approved break-skip — paid as OT (owner 2027-01-02: must be visible). */
+  breakSkipMin?: number;
   earlyMin: number;
   holiday: boolean;
   double: boolean;
@@ -101,6 +103,7 @@ export type BreakdownDay = {
   override: FieldOv | null;
   otUntil: string | null;
   otApprovedUntil: string | null;
+  breakSkipMin?: number;
   shift: ShiftTag | null;
 };
 
@@ -404,6 +407,7 @@ export function buildLineBreakdown(
       edited: edited || hasFieldOv,
       lateMin,
       earlyMin,
+      breakSkipMin: breakSkipReturned > 0 ? Math.round(breakSkipReturned) : 0,
       // Show the early-start marker only when it actually took effect (otFromTs
       // set ⇒ approved + scheduled + clocked out; null for execs / no-punch).
       otFrom: otFromTs ? reqFrom : null,
@@ -549,6 +553,7 @@ export function buildLineBreakdown(
     day.breakMinutes += p.breakMinutes;
     day.otMinutes += p.otMinutes;
     day.otPay += p.otPay;
+    if (p.breakSkipMin) day.breakSkipMin = (day.breakSkipMin ?? 0) + p.breakSkipMin;
     day.premiumPay += p.premiumPay;
     day.pay += p.pay;
     if (p.edited) day.edited = true;

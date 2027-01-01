@@ -28,6 +28,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   const day = bd.days.find((d) => d.date === D)!;
   ok("the pay run pays the skipped break as 1h OT (100)", line.ot_pay === 100);
   ok("the daily table shows the same OT (60 min, 100 baht)", day.otMinutes === 60 && day.otPay === 100);
+  ok("the day says how much of the lunch break was worked (60 min) so it can be shown as OT", day.breakSkipMin === 60);
   ok("no gap between the saved OT and the table", bd.otGap === 0);
   cleanup();
   console.log(failed ? `\n${failed} FAILED` : "\nall passed");
