@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { apiUrl } from "@/lib/url";
 import { useLang } from "@/lib/LangProvider";
 import { nameWithPrefix } from "@/lib/name";
+import FixRequests, { FixAsk } from "./FixRequests";
 
 // Roster monthly grid — admin clicks a cell to assign (or clear) a
 // staff/shift combo. Renders the full month in one HTML table; CSS
@@ -105,6 +106,8 @@ export default function RosterClient({
   const [publishKind, setPublishKind] = useState<"publish" | "edit">("publish");
   const [publishNote, setPublishNote] = useState("");
   const [unlockOpen, setUnlockOpen] = useState(false);
+  const [fixCtx, setFixCtx] = useState<{ date: string; positionId: number; kind: "clear" | "replace"; userId?: number; shiftCodeId?: number } | null>(null);
+  const [fixKey, setFixKey] = useState(0);
   const [unlockReasonText, setUnlockReasonText] = useState("");
   const [unlockPin, setUnlockPin] = useState("");
 
@@ -209,7 +212,11 @@ export default function RosterClient({
         })
       });
       const j = await res.json().catch(() => ({}));
-      if (!res.ok || !j.ok) { setErr(j.message ?? j.error ?? t("common.error")); return; }
+      if (!res.ok || !j.ok) {
+        setErr(j.message ?? j.error ?? t("common.error"));
+        if (j.error === "remove_needs_leave") setFixCtx({ date: args.date, positionId: args.positionId, kind: "replace", userId: args.userId, shiftCodeId: args.shiftCodeId });
+        return;
+      }
       setEditing(null);
       refresh();
       if (j.warning) window.alert(`⚠ ${j.warning}`);
@@ -227,7 +234,11 @@ export default function RosterClient({
         body: JSON.stringify({ date: args.date, position_id: args.positionId })
       });
       const j = await res.json().catch(() => ({}));
-      if (!res.ok || !j.ok) { setErr(j.message ?? j.error ?? t("common.error")); return; }
+      if (!res.ok || !j.ok) {
+        setErr(j.message ?? j.error ?? t("common.error"));
+        if (j.error === "remove_needs_leave") setFixCtx({ date: args.date, positionId: args.positionId, kind: "clear" });
+        return;
+      }
       setEditing(null);
       refresh();
     } finally {
@@ -613,6 +624,8 @@ export default function RosterClient({
       </div>
 
       {err && <div className="text-sm text-rose-600 text-center">✗ {err}</div>}
+      {fixCtx && <FixAsk ctx={fixCtx} onClose={() => setFixCtx(null)} onDone={() => { setFixCtx(null); setErr(null); setEditing(null); setFixKey((k) => k + 1); }} />}
+      <FixRequests refreshKey={fixKey} />
 
       {editing && (
         <AssignModal
