@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionUser } from "@/lib/auth";
-import { authoritySnapshot, AuthorityError, checkPin, setDoaPolicy, setAccountApprovers, setBranchExecs, setDeptPositionHolders, setFundRule, setOverQuotaRule, setPositionHolders, setPositionLimits, setTiers, setTopExec, setBranchTiers, copyBranchTiers } from "@/lib/pr-authority-admin";
+import { currentDoaSheet, doaShareToken, createDoaShareToken, revokeDoaShareToken, authoritySnapshot, AuthorityError, checkPin, setDoaPolicy, setAccountApprovers, setBranchExecs, setDeptPositionHolders, setFundRule, setOverQuotaRule, setPositionHolders, setPositionLimits, setTiers, setTopExec, setBranchTiers, copyBranchTiers } from "@/lib/pr-authority-admin";
 import { setQuotesRequired } from "@/lib/quotes";
 
 // Approval authority (owner only): GET → everything; POST {action: set_tiers | set_approvers | set_top}.
@@ -20,6 +20,7 @@ const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("copy_branch_tiers"), fromBranchId: z.number().int().positive(), toBranchId: z.number().int().positive() }),
   z.object({ action: z.literal("set_quotes_required"), value: z.boolean() }),
   z.object({ action: z.literal("set_doa_policy"), policy: z.unknown(), pin: z.string().optional() }),
+  z.object({ action: z.literal("doa_share"), mode: z.enum(["create", "revoke"]), pin: z.string().optional() }),
   z.object({ action: z.literal("verify_pin"), pin: z.string() })
 ]);
 
@@ -27,7 +28,7 @@ export async function GET() {
   const u = getSessionUser();
   if (!u) return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
   if (u.role !== "super_admin") return NextResponse.json({ error: "forbidden", message: "เฉพาะเจ้าของระบบ" }, { status: 403 });
-  return NextResponse.json({ ok: true, ...authoritySnapshot() });
+  return NextResponse.json({ ok: true, ...authoritySnapshot(), sheet: currentDoaSheet(), shareToken: doaShareToken() });
 }
 export async function POST(req: Request) {
   const u = getSessionUser();
@@ -38,7 +39,7 @@ export async function POST(req: Request) {
   try {
     const d = p.data;
     // who holds which position, and who the CEO is, are as sensitive as the policy itself: they need the owner's PIN (owner 2026-12-24)
-    if (d.action === "set_positions" || d.action === "set_top" || d.action === "set_branch_execs" || d.action === "set_dept_positions") checkPin(u.id, d.pin ?? "");
+    if (d.action === "doa_share" || d.action === "set_positions" || d.action === "set_top" || d.action === "set_branch_execs" || d.action === "set_dept_positions") checkPin(u.id, d.pin ?? "");
     if (d.action === "set_tiers") setTiers(d.accountId, d.tiers, u.id);
     else if (d.action === "set_branch_tiers") setBranchTiers(d.branchId, d.tiers, u.id);
     else if (d.action === "copy_branch_tiers") copyBranchTiers(d.fromBranchId, d.toBranchId, u.id);
@@ -50,6 +51,7 @@ export async function POST(req: Request) {
     else if (d.action === "set_dept_positions") setDeptPositionHolders(d.branchId, d.department, d.position, d.userIds, u.id);
     else if (d.action === "set_over_quota_rule") setOverQuotaRule(d.rule, u.id);
     else if (d.action === "set_quotes_required") setQuotesRequired(d.value, u.id);
+    else if (d.action === "doa_share") { if (d.mode === "create") createDoaShareToken(u.id); else revokeDoaShareToken(u.id); }
     else if (d.action === "verify_pin") checkPin(u.id, d.pin);
     else if (d.action === "set_doa_policy") setDoaPolicy(d.policy, u.id, d.pin);
     else setTopExec(d.userId, d.value, u.id);

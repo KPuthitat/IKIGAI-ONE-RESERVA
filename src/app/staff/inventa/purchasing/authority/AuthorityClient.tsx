@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { apiUrl } from "@/lib/url";
 import PinPromptModal from "@/app/components/PinPromptModal";
 import { BRANCH_POSITIONS, POSITION_TH, parseRule, type Position } from "@/lib/approval-rule";
+import DoaSheetView from "@/app/components/DoaSheetView";
+import type { DoaSheet } from "@/lib/doa-sheet";
 import { DOA_POSITIONS, breakpoints, compileRule, policyProblem, sanitizePolicy, type Band, type DoaPolicy } from "@/lib/doa-policy";
 
 type Rule = string;
@@ -14,7 +16,7 @@ type Account = { id: number; name: string; last4: string | null; purpose: string
 type Holders = Record<"am" | "bh" | "dh" | "sup", number[]>;
 type DeptRow = { name: string; dh: number[]; sup: number[]; suggested: number | null };
 type BranchRow = { id: number; name: string; tiers: Tier[]; positions: Holders; explicit: Holders; departments: DeptRow[]; execs: number[] };
-type Snap = { policy: DoaPolicy | null; defaultPolicy: DoaPolicy; limits: Record<"sup" | "dh" | "bh" | "am", number | null>; overQuotaRule: Rule; fundRule: Rule; quotesRequired: boolean; accounts: Account[]; globalTiers: Tier[]; defaultTiers: Tier[]; people: Person[]; executiveIds: number[]; branches: BranchRow[]; staff: Array<{ id: number; name: string }> };
+type Snap = { sheet: DoaSheet; shareToken: string | null; policy: DoaPolicy | null; defaultPolicy: DoaPolicy; limits: Record<"sup" | "dh" | "bh" | "am", number | null>; overQuotaRule: Rule; fundRule: Rule; quotesRequired: boolean; accounts: Account[]; globalTiers: Tier[]; defaultTiers: Tier[]; people: Person[]; executiveIds: number[]; branches: BranchRow[]; staff: Array<{ id: number; name: string }> };
 const PURPOSE_TH: Record<string, string> = { savings: "บัญชีออม", working: "เงินหมุนเวียน", payroll_tax: "Payroll + ภาษี", procurement: "จัดซื้อ", other: "อื่นๆ" };
 const baht = (n: number) => n.toLocaleString("th-TH");
 
@@ -42,6 +44,11 @@ export default function AuthorityClient() {
       {ask && <PinPromptModal title="ใส่ PIN เพื่อแก้ไข" description="ส่วนนี้กระทบการอนุมัติใบขอซื้อทุกใบ จึงต้องยืนยันตัวตนด้วย PIN 4 หลักก่อนแก้ ปลดล็อกแล้วแก้ได้ทุกส่วนในหน้านี้จนกว่าจะล็อกอีกครั้งหรือออกจากหน้า" submitLabel="ยืนยัน" onClose={() => setAsk(null)} onSubmit={async (v) => { const r = await call("POST", { action: "verify_pin", pin: v }); if (!r.ok) return { ok: false as const, message: (r.j.message as string) ?? "PIN ไม่ถูกต้อง" }; setPin(v); const run = ask.run; setAsk(null); run(); return { ok: true as const }; }} />}
       {pin && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800"><span>ปลดล็อกแล้ว แก้ไขได้ทุกส่วนในหน้านี้</span><button type="button" className="btn-secondary min-h-[36px] px-3 text-xs" onClick={() => setPin("")}>ล็อกอีกครั้ง</button></div>}
 
+      <section className="card space-y-4" aria-label="ภาพรวมอำนาจอนุมัติ">
+        <DoaSheetView sheet={snap.sheet} />
+        <ShareLink token={snap.shareToken} pinned={!!pin} requestUnlock={(run) => setAsk({ run })} onCreate={() => act({ action: "doa_share", mode: "create" }, "สร้างลิงก์แล้ว")} onRevoke={() => act({ action: "doa_share", mode: "revoke" }, "ปิดลิงก์แล้ว")} />
+      </section>
+
       <PolicySection saved={snap.policy} initial={snap.policy ?? snap.defaultPolicy} pinned={!!pin} requestUnlock={(run) => setAsk({ run })} onSave={(p) => act({ action: "set_doa_policy", policy: p }, "บันทึกเกณฑ์อำนาจอนุมัติแล้ว มีผลกับใบขอซื้อทุกใบทันที")} />
 
       {pin ? (
@@ -59,13 +66,13 @@ export default function AuthorityClient() {
         {execs.length === 0 && <p className="text-sm text-slate-500">ยังไม่มีผู้บริหาร — ตั้งป้ายผู้บริหารที่หน้าพนักงานก่อน</p>}
       </section>
       ) : (
-        <LockedCard title="ผู้ดำรงตำแหน่งผู้บริหารสูงสุด (CEO)" lines={[snap.people.filter((x) => x.top).map((x) => x.name).join(", ") || "ยังไม่ได้ตั้ง (เจ้าของระบบทำหน้าที่แทน)"]} onUnlock={() => setAsk({ run: () => undefined })} />
+        <LockedCard title="ผู้ดำรงตำแหน่งผู้บริหารสูงสุด (CEO)" lines={[]} onUnlock={() => setAsk({ run: () => undefined })} />
       )}
 
       {pin ? (
       <PositionsSection branches={snap.branches} staff={snap.staff} onSave={(branchId, position, ids, label) => act({ action: "set_positions", branchId, position, userIds: ids }, `บันทึก${label}แล้ว`)} onSaveExecs={(branchId, ids, label) => act({ action: "set_branch_execs", branchId, userIds: ids }, `บันทึก${label}แล้ว`)} execPeople={execs} onSaveDept={(branchId, department, position, ids, label) => act({ action: "set_dept_positions", branchId, department, position, userIds: ids }, `บันทึก${label}แล้ว`)} />
       ) : (
-        <LockedCard title="ตำแหน่งผู้อนุมัติรายสาขา" lines={snap.branches.map((br) => `${br.name} — Area Manager (AM): ${br.positions.am.map(nm).join(", ") || "-"} · Branch Manager (BM): ${br.positions.bh.map(nm).join(", ") || "-"} · Head of Department (HOD): ${br.positions.dh.map(nm).join(", ") || "-"} · Supervisor: ${br.positions.sup.map(nm).join(", ") || "-"}`)} onUnlock={() => setAsk({ run: () => undefined })} />
+        <LockedCard title="ตำแหน่งผู้อนุมัติรายสาขา" lines={[]} onUnlock={() => setAsk({ run: () => undefined })} />
       )}
     </div>
   );
@@ -76,7 +83,7 @@ function LockedCard({ title, lines, onUnlock }: { title: string; lines: string[]
   return (
     <section className="card space-y-2" aria-label={title}>
       <h2 className="font-bold text-slate-800">{title}</h2>
-      <ul className="space-y-1 text-sm text-slate-700">{lines.map((l) => <li key={l} className="break-words">{l}</li>)}</ul>
+      {lines.length > 0 && <ul className="space-y-1 text-sm text-slate-700">{lines.map((l) => <li key={l} className="break-words">{l}</li>)}</ul>}
       <button type="button" className="btn-secondary min-h-[44px] px-6" onClick={onUnlock}>แก้ไข (ต้องใส่ PIN)</button>
     </section>
   );
@@ -163,8 +170,8 @@ function PolicySection({ saved, initial, onSave, pinned, requestUnlock }: { save
 
       </>)}
 
-      <div className="space-y-2">
-        <h3 className="font-semibold text-slate-800">สรุปผลตามยอดเงิน</h3>
+      {!locked && <div className="space-y-2">
+        <h3 className="font-semibold text-slate-800">สรุปผลตามยอดเงิน (ตัวอย่างตามที่กำลังแก้)</h3>
         {problem ? <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{problem}</p> : (
           <div className="overflow-hidden rounded-xl border border-slate-200 text-sm">
             <div className="hidden grid-cols-[9rem_1fr_1fr_1fr] gap-3 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-500 lg:grid">
@@ -182,7 +189,7 @@ function PolicySection({ saved, initial, onSave, pinned, requestUnlock }: { save
             </ul>
           </div>
         )}
-      </div>
+      </div>}
 
       {locked ? (
         <div className="flex flex-wrap items-center gap-3">
@@ -345,6 +352,27 @@ function BranchExecs({ branch, people, onSave }: { branch: BranchRow; people: Ar
         </select>
         <button type="button" className="btn-secondary min-h-[40px] px-4 text-sm" disabled={!dirty} onClick={() => onSave(branch.id, ids, `ผู้บริหารของ ${branch.name}`)}>บันทึก</button>
       </div>
+    </div>
+  );
+}
+
+
+/** The always-current public link of the sheet: the page behind it reads the database every time it is opened. */
+function ShareLink({ token, pinned, requestUnlock, onCreate, onRevoke }: { token: string | null; pinned: boolean; requestUnlock: (run: () => void) => void; onCreate: () => void; onRevoke: () => void }) {
+  const [copied, setCopied] = useState(false);
+  const url = token && typeof window !== "undefined" ? `${window.location.origin}${apiUrl(`/doa/${token}`)}` : "";
+  const gated = (run: () => void) => () => (pinned ? run() : requestUnlock(run));
+  return (
+    <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50/60 p-4 print:hidden">
+      <div className="font-semibold text-slate-800">ลิงก์ดูอำนาจอนุมัติ (ไม่ต้องเข้าสู่ระบบ)</div>
+      <p className="text-xs text-slate-500">ใครมีลิงก์ก็เปิดดูได้ ข้อมูลที่เห็นเป็นปัจจุบันเสมอ เมื่อแก้เกณฑ์หรือตำแหน่งแล้ว ไม่ต้องส่งลิงก์ใหม่ ถ้าลิงก์หลุดไปให้ปิดลิงก์แล้วสร้างใหม่</p>
+      {token ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <input readOnly className="input min-w-0 flex-1 text-xs" value={url} aria-label="ลิงก์ดูอำนาจอนุมัติ" onFocus={(e) => e.currentTarget.select()} />
+          <button type="button" className="btn-secondary min-h-[44px] px-4 text-sm" onClick={async () => { try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* ignore */ } }}>{copied ? "คัดลอกแล้ว ✓" : "คัดลอกลิงก์"}</button>
+          <button type="button" className="btn-sm is-ghost !text-rose-600" onClick={gated(() => { if (window.confirm("ปิดลิงก์นี้? คนที่มีลิงก์เดิมจะเปิดไม่ได้อีก")) onRevoke(); })}>ปิดลิงก์</button>
+        </div>
+      ) : <button type="button" className="btn-secondary min-h-[44px] px-5 text-sm" onClick={gated(onCreate)}>สร้างลิงก์ (ต้องใส่ PIN)</button>}
     </div>
   );
 }
