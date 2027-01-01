@@ -2,6 +2,7 @@
 // ไฟล์นี้ใช้ node:fs/node:path → import ได้เฉพาะ server (route.ts / page.tsx)
 // ห้าม import จาก "use client" component → ใช้ ./leave-types แทน
 import { getDb } from "./db";
+import { closureHolidayDaysUsed } from "./holiday-closures";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -73,6 +74,8 @@ export function getLeaveHoursUsedThisYear(userId: number, type: LeaveType, yearO
       WHERE user_id = ? AND choice = 'use' AND substr(work_date, 1, 4) = ?
     `).get(userId, year) as { n: number };
     hours += (Number(c.n) || 0) * 8;
+    // days the branch closed for everyone on a public holiday (owner 2027-01-02)
+    hours += closureHolidayDaysUsed(userId, year) * 8;
   }
   return hours;
 }

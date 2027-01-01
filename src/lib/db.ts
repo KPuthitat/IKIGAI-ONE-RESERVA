@@ -4527,6 +4527,13 @@ function runMigrations(db: Database.Database): void {
     );
     CREATE INDEX IF NOT EXISTS idx_cash_movements_branch ON cash_movements(branch_id, move_date DESC);
   `);
+  // Branch closed for everyone on a day (owner 2027-01-02): NAMA closed 1 Jan, HYPO 1-3 Jan 2027 — stored in branch_closed_dates (shared with RESERVA).
+  // A closure on a non-workday public holiday counts against each person's traditional-holiday quota, computed live (holiday-closures.ts).
+  {
+    const ins = db.prepare("INSERT OR IGNORE INTO branch_closed_dates (branch_id, date) SELECT id, ? FROM branches WHERE name = ? COLLATE NOCASE");
+    ins.run("2027-01-01", "NAMA PASTA SRIRACHA");
+    for (const d of ["2027-01-01", "2027-01-02", "2027-01-03"]) ins.run(d, "HYPOPLARAEMIA");
+  }
   // New-year wishes board (owner 2027-01-01): each person may leave one short wish to colleagues and executives per year; everyone reads the board.
   db.exec(`CREATE TABLE IF NOT EXISTS newyear_wishes (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -2,6 +2,8 @@ import { requireAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { getLang } from "@/lib/lang-server";
 import { t } from "@/lib/i18n";
+import { listClosures } from "@/lib/holiday-closures";
+import ClosuresCard from "./ClosuresCard";
 import HolidaysClient, { type HolidayRow } from "./HolidaysClient";
 
 export const dynamic = "force-dynamic";
@@ -59,6 +61,7 @@ export default function AdminHolidaysPage({
         yearList={yearList}
         branches={branches}
       />
+      <ClosuresCard year={year} closures={listClosures(year)} branches={branches} />
     </div>
   );
 }
