@@ -13,6 +13,7 @@ import { getDb } from "./db";
 import { autoMarkFromBank, undoAutoMark } from "./funding";
 import { matchStatementLineToDeposit, unlinkDepositLine } from "./cash-deposits";
 import { matchStatementLineToTopup, unlinkTopupLine } from "./petty-topup";
+import { matchSweepIn, matchSweepOut, unlinkSweepLine } from "./account-sweep";
 import { clearRefOfExpense, extractRefCode, refByCode, refSince, unclearRefOfLine } from "./transfer-refs";
 
 export class ReconError extends Error { constructor(public code: ReconErrorCode, public detail?: string) { super(code); } }
@@ -239,6 +240,7 @@ function matchByCode(l: LineRow, actorId: number): boolean {
   if (!(l.debit > 0)) return false;
   const code = extractRefCode(l.description); if (!code) return false;
   const r = refByCode(code);
+  if (r && r.prefix === "SW") return matchSweepOut(l, code, actorId);   // a sweep between two company accounts
   if (r && r.prefix === "PC") return matchStatementLineToTopup(l, code, actorId);   // a petty-cash top-up (no expense behind it)
   if (!r || r.status !== "booked" || !r.expenseId || !same(r.amount, l.debit)) return false;
   if (getDb().prepare("SELECT 1 FROM bank_lines WHERE match_kind = 'expense' AND match_ref = ? AND id <> ?").get(r.expenseId, l.id)) return false;
@@ -256,6 +258,7 @@ export function autoMatch(accountId: number | null, actorId: number): number {
     const cur = db.prepare("SELECT status FROM bank_lines WHERE id = ?").get(l.id) as { status: string };
     if (cur.status !== "unmatched") continue;                 // matched as the other side of a transfer a moment ago
     if (matchByCode(l, actorId)) { n++; continue; }
+    if (l.credit > 0 && matchSweepIn(l, actorId)) { n++; continue; }   // the receiving side of a sweep
     if (l.credit > 0 && matchStatementLineToDeposit(l, actorId)) { n++; continue; }   // cash deposited from the drawer
     let c = candidatesFor(l.id);
     const transfers = c.filter((x) => x.kind === "transfer"), others = c.filter((x) => x.kind !== "transfer");
@@ -317,6 +320,7 @@ export function explainLine(lineId: number, reason: string, actorId: number): vo
   unclearRefOfLine(l.id);
   unlinkDepositLine(l.id);
   unlinkTopupLine(l.id);
+  unlinkSweepLine(l.id);
   getDb().prepare("UPDATE bank_lines SET status = 'ignored', match_kind = 'explained', match_ref = NULL, reason = ?, auto = 0, matched_by = ?, matched_at = datetime('now') WHERE id = ?").run(why.slice(0, 200), actorId, l.id);
 }
 
@@ -331,6 +335,7 @@ export function unmatchLine(lineId: number): void {
     unclearRefOfLine(l.id);
     unlinkDepositLine(l.id);
     unlinkTopupLine(l.id);
+    unlinkSweepLine(l.id);
   })();
 }
 

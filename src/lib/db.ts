@@ -4565,6 +4565,23 @@ function runMigrations(db: Database.Database): void {
       updated_at        TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
+  // Sweep transfers (owner 2027-01-02): each move between two company bank accounts also carries a transfer code (prefix SW) to paste in the bank app's memo;
+  // the money-out line is matched by the code and the money-in line on the other statement by amount + date. Cash movement, never income/expense.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS sweep_transfers (
+      id              INTEGER PRIMARY KEY AUTOINCREMENT,
+      from_account_id INTEGER NOT NULL REFERENCES accounta_cash_accounts(id),
+      to_account_id   INTEGER NOT NULL REFERENCES accounta_cash_accounts(id),
+      amount          REAL NOT NULL,
+      ref_id          INTEGER NOT NULL REFERENCES transfer_refs(id),
+      status          TEXT NOT NULL DEFAULT 'issued' CHECK (status IN ('issued','done','void')),
+      out_line_id     INTEGER,
+      in_line_id      INTEGER,
+      issued_by       INTEGER REFERENCES users(id),
+      issued_at       TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_sweep_transfers_status ON sweep_transfers(status, id DESC);
+  `);
   // Year-end choice for unused leave (owner 2027-01-02): at the new year a person decides what to do with the days left of last year — carry them
   // over (added to this year's quota) or take them as money (paid by the admin) — the manager approves. Rules per leave type are set by the owner.
   db.exec(`
