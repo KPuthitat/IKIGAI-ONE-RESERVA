@@ -18,7 +18,11 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   const a = lv("unpaid", "2026-12-08", 1);
   const opts = L.reallocOptions(u, 1, "2026");
   ok("annual leave is offered while it has balance; unpaid is not", opts.some((o) => o.code === "annual") && !opts.some((o) => o.code === "unpaid"));
-  ok("a pending request cannot be moved", err(() => L.reallocateUnpaid(lv("unpaid", "2026-12-09", 1, "pending"), "annual", admin, "")) === "bad_status");
+  ok("sick leave is never offered or accepted", !opts.some((o) => o.code === "sick") && err(() => L.reallocateUnpaid(a, "sick", admin, "")) === "bad_type");
+  const pend = lv("unpaid", "2026-12-09", 1, "pending");
+  ok("a pending request cannot be moved unless approving it now", err(() => L.reallocateUnpaid(pend, "personal", admin, "")) === "bad_status");
+  L.reallocateUnpaid(pend, "personal", admin, "", { pending: true });
+  ok("approving a pending unpaid leave as personal leave changes its type", (db.prepare("SELECT type FROM leave_requests WHERE id = ?").get(pend) as { type: string }).type === "personal");
   ok("only unpaid leave can be moved", err(() => L.reallocateUnpaid(lv("personal", "2026-12-10", 1), "annual", admin, "")) === "not_unpaid");
   ok("a type without the balance is refused", err(() => L.reallocateUnpaid(a, "maternity", admin, "")) === "no_balance");
   L.reallocateUnpaid(a, "annual", admin, "ยังเหลือพักร้อน");
@@ -30,7 +34,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   const b = lv("unpaid", "2026-12-15", 1);
   ok("annual exhausted → not offered, move refused", !L.reallocOptions(u, 1, "2026").some((o) => o.code === "annual") && err(() => L.reallocateUnpaid(b, "annual", admin, "")) === "no_balance");
   db.prepare("INSERT INTO payroll_periods (cycle, period_start, period_end, pay_date, status) VALUES ('monthly','2026-12-01','2026-12-31','2027-01-05','finalized')").run();
-  ok("a finalized pay period blocks the move", err(() => L.reallocateUnpaid(b, "sick", admin, "")) === "period_finalized");
+  ok("a finalized pay period blocks the move", err(() => L.reallocateUnpaid(b, "personal", admin, "")) === "period_finalized");
   cleanup();
   console.log(failed ? `\n${failed} FAILED` : "\nall passed");
   process.exit(failed ? 1 : 0);
