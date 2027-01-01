@@ -79,7 +79,7 @@ export async function POST(req: Request) {
   if (prev && prev.kind === "work") {
     const nowKind = (db.prepare("SELECT kind FROM shift_codes WHERE id = ?").get(d.shift_code_id) as { kind: string }).kind;
     if (prev.user_id !== d.user_id || nowKind !== "work") {
-      const rb = removalBlocked(user.activeBranchId, prev.user_id, d.date);
+      const rb = user.role === "super_admin" ? null : removalBlocked(user.activeBranchId, prev.user_id, d.date);
       if (rb) return NextResponse.json({ error: rb, message: ROSTER_LOCK_MESSAGES[rb] }, { status: 409 });
     }
   }
@@ -120,7 +120,8 @@ export async function DELETE(req: Request) {
   if (lockedDel) return NextResponse.json({ error: lockedDel, message: ROSTER_LOCK_MESSAGES[lockedDel] }, { status: 423 });
   const prevDel = previousAt(user.activeBranchId, d.date, d.position_id);
   if (prevDel && prevDel.kind === "work") {
-    const rb = removalBlocked(user.activeBranchId, prevDel.user_id, d.date);
+    // A super admin may correct a wrong assignment (owner 2027-01-02); the month still has to be unlocked first.
+    const rb = user.role === "super_admin" ? null : removalBlocked(user.activeBranchId, prevDel.user_id, d.date);
     if (rb) return NextResponse.json({ error: rb, message: ROSTER_LOCK_MESSAGES[rb] }, { status: 409 });
   }
   const removed = deleteAssignment({
@@ -131,6 +132,6 @@ export async function DELETE(req: Request) {
   const ym = d.date.slice(0, 7);
   recordPublish(user.activeBranchId, ym, "edit", user.id, null);
   markPendingEdit(user.activeBranchId, ym);
-  logPersonaAction(user.id, "roster.assignment.delete", d.position_id);
+  logPersonaAction(user.id, prevDel && prevDel.kind === "work" && user.role === "super_admin" && removalBlocked(user.activeBranchId, prevDel.user_id, d.date) ? "roster.assignment.delete_override" : "roster.assignment.delete", d.position_id);
   return NextResponse.json({ ok: true, removed });
 }
