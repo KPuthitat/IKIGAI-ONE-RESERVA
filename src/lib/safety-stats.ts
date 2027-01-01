@@ -47,9 +47,10 @@ export type SafetyBoard = {
   bestRecordDays: number;            // จำนวนวันสูงสุดที่ไม่มีอุบัติเหตุถึงขั้นหยุดงาน
 };
 
-/** Pure: the board from the dates of lost-time accidents. Counting starts at `startDate` and is NOT reset on
- *  1 Jan — only a new lost-time accident restarts it (the board's own rule). The best record is the longest
- *  gap between consecutive accidents (or the start, or today), so it is never below the current run. */
+/** Pure: the board from the dates of lost-time accidents. Counting starts at `startDate` — callers pass the current
+ *  counting window's start, so the board restarts every 1 Jan (owner 2027-01-01: "รีเซ็ตวันใหม่ปีใหม่") as well as after a
+ *  new lost-time accident. The best record is the longest gap between consecutive accidents (or the start, or today) within that window,
+ *  so it is never below the current run. */
 export function computeSafetyBoard(lostTimeDates: string[], todayBkk: string, startDate: string, targetDays: number): SafetyBoard {
   const dates = lostTimeDates.filter((d) => d >= startDate && d <= todayBkk).sort();
   const last = dates.length ? dates[dates.length - 1] : null;
@@ -97,7 +98,7 @@ export function computeSafetyStats(rows: Array<{ category: string; date: string 
   return {
     windowStart, workCount: work, offworkCount: off, lastAccidentDate: last,
     daysFree: daysBetween(last ?? windowStart, todayBkk),
-    board: computeSafetyBoard(lostTimeDates, todayBkk, startDate, targetDays)
+    board: computeSafetyBoard(lostTimeDates, todayBkk, windowStart, targetDays)
   };
 }
 
@@ -118,7 +119,7 @@ export function getSafetyStats(branchId: number, todayBkk: string): SafetyStats 
         AND incident_type = 'actual' AND status != 'dismissed' AND lost_days >= 1
         AND substr(occurred_at, 1, 10) >= ?
       ORDER BY d`
-  ).all(branchId, SAFETY_WORK_KEY, SAFETY_OFFWORK_KEY, startDate) as Array<{ d: string }>;
+  ).all(branchId, SAFETY_WORK_KEY, SAFETY_OFFWORK_KEY, safetyWindowStart(todayBkk, startDate)) as Array<{ d: string }>;
   return computeSafetyStats(rows, todayBkk, startDate, lost.map((x) => x.d), getSafetyTargetDays());
 }
 
