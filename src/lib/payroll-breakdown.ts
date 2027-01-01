@@ -17,6 +17,7 @@ import {
   type ScheduledShift
 } from "@/lib/payroll-compute";
 import { resolveSiblingPeriods } from "@/lib/payroll-cycle";
+import { leaveBalanceForYear } from "@/lib/leave";
 
 type EntryRow = { id: number; ts: string; type: "in" | "out"; selfie_path: string | null; branch_id: number | null };
 
@@ -50,6 +51,8 @@ export type DayPair = {
   branch: string | null;
   branch_id: number | null;
   statusLabel: string | null;
+  // On a leave day: the balance of that leave type for the year, e.g. "ใช้แล้ว 3 จาก 30 วัน · คงเหลือ 27 วัน (ปี 2026)" (owner 2027-01-02).
+  leaveNote?: string | null;
   // Approved early-start (HH:MM) when it actually applied to THIS pair — i.e. work
   // was counted from before the shift. Null unless an early OT was approved and a
   // scheduled shift + clock-out let it take effect (matches what the pay used).
@@ -436,7 +439,8 @@ export function buildLineBreakdown(
   const leaveLabelTh = (type: string): string => ({
     sick: "ลาป่วย", personal: "ลากิจ", annual: "ลาพักร้อน",
     pt_emergency: "ลาฉุกเฉิน", maternity: "ลาคลอด", ordination: "ลาอุปสมบท",
-    sterilization: "ลาทำหมัน", military: "ลาเกณฑ์ทหาร", business: "ลาประชุมงาน"
+    sterilization: "ลาทำหมัน", military: "ลาเกณฑ์ทหาร", business: "ลาประชุมงาน",
+    holiday: "ลาวันหยุดประเพณี", unpaid: "ลาไม่รับค่าจ้าง"
   } as Record<string, string>)[type] ?? "ลา";
   const leaveRows = db.prepare(`
     SELECT type, date_from, date_to FROM leave_requests
@@ -446,10 +450,19 @@ export function buildLineBreakdown(
     type: string; date_from: string; date_to: string;
   }>;
   const leaveByDate = new Map<string, string>();
+  const leaveNoteByDate = new Map<string, string>();
+  const balanceNote = (type: string, year: string): string | null => {
+    const b = leaveBalanceForYear(userId, type, year);
+    if (!b) return null;
+    const fmt = (n: number) => String(Math.round(n * 100) / 100);
+    return b.quota == null ? `ใช้แล้ว ${fmt(b.used)} วัน (ไม่จำกัดสิทธิ์) ปี ${year}` : `ใช้แล้ว ${fmt(b.used)} จาก ${fmt(b.quota)} วัน · คงเหลือ ${fmt(b.remaining ?? 0)} วัน (ปี ${year})`;
+  };
   for (const lv of leaveRows) {
     let cur = lv.date_from < period.period_start ? period.period_start : lv.date_from;
     const end = lv.date_to > period.period_end ? period.period_end : lv.date_to;
     while (cur <= end) {
+      const note = balanceNote(lv.type, cur.slice(0, 4));
+      if (note) leaveNoteByDate.set(cur, note);
       leaveByDate.set(cur, leaveLabelTh(lv.type));
       cur = addDayYmd(cur);
     }
@@ -584,7 +597,7 @@ export function buildLineBreakdown(
       effectiveMinutes: 0, otMinutes: 0, otPay: 0, premiumPay: 0, pay: 0, edited: false,
       lateMin: 0, earlyMin: 0, holiday: holidaySet.has(d), double: false, restDay: false,
       publicHoliday: publicHolidaySet.has(d), holidayChoice: holidayChoiceByDate.get(d) ?? null,
-      branch: null, branch_id: null, statusLabel: label, otFrom: null, walkOff: false, note: null
+      branch: null, branch_id: null, statusLabel: label, leaveNote: leaveByDate.has(d) ? (leaveNoteByDate.get(d) ?? null) : null, otFrom: null, walkOff: false, note: null
     });
   }
 

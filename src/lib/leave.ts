@@ -472,3 +472,14 @@ export function analyzeLongLeave(args: {
     blockReason
   };
 }
+
+/** Quota, days used (approved + pending) and days left of one leave type in a calendar year — for showing the balance next to a leave day. quota/remaining null = no ceiling. */
+export function leaveBalanceForYear(userId: number, code: string, year: string): { quota: number | null; used: number; remaining: number | null } | null {
+  const type = getAllLeaveTypes().find((t) => t.code === code);
+  if (!type) return null;
+  const nowBkk = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const asOf = year === nowBkk.slice(0, 4) ? nowBkk : `${year}-12-31`;
+  const quota = getEffectiveQuotaDays(userId, type, { year: Number(year), asOf });
+  const used = Math.round((getLeaveHoursUsedThisYear(userId, type.code, year) / 8) * 100) / 100;
+  return { quota, used, remaining: quota == null ? null : Math.max(0, Math.round((quota - used) * 100) / 100) };
+}
