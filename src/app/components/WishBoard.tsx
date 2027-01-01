@@ -10,7 +10,7 @@ type Wish = { id: number; userId: number; name: string; message: string; created
 type State = "published" | "rejected";
 type Data = {
   wishes: Wish[]; mine: { message: string; state: State } | null; canModerate: boolean; max: number; me: number;
-  status?: { total: number; sent: Array<{ name: string; state: State }>; notSent: string[] };
+  status?: { sent: Array<{ name: string; state: State }> };
 };
 const STATE_TH: Record<State, string> = { published: "ขึ้นกระดานแล้ว", rejected: "ถูกถอนออกจากกระดาน" };
 const STATE_CLS: Record<State, string> = { published: "bg-emerald-100 text-emerald-800", rejected: "bg-slate-200 text-slate-600" };
@@ -78,24 +78,17 @@ export default function WishBoard({ compact = false }: { compact?: boolean }) {
       )}
       {err && <p role="alert" className="text-xs text-rose-600">{err}</p>}
 
-      {d.canModerate && d.status && (
+      {d.canModerate && d.status && !compact && (
         <div className="space-y-2 rounded-xl border border-sky-200 bg-sky-50 p-3">
           <div className="text-xs font-bold text-sky-900">สำหรับผู้ดูแลระบบ</div>
-          {d.status && (
-            <div>
-              <button type="button" className="text-xs font-semibold text-sky-900 underline" onClick={() => setShowStatus(!showStatus)}>
-                ส่งคำอวยพรแล้ว {d.status.sent.length} จาก {d.status.total} คน — {showStatus ? "ซ่อนรายชื่อ" : "ดูว่าใครส่งแล้ว ใครยังไม่ส่ง"}
-              </button>
-              {showStatus && (
-                <div className="mt-2 grid gap-3 text-xs sm:grid-cols-2">
-                  <div><div className="mb-1 font-semibold text-slate-700">ส่งแล้ว ({d.status.sent.length})</div>
-                    <ul className="space-y-1">{d.status.sent.map((x, i) => <li key={i} className="flex items-center gap-2"><span className="min-w-0 break-words text-slate-800">{x.name}</span><span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${STATE_CLS[x.state]}`}>{STATE_TH[x.state]}</span></li>)}</ul></div>
-                  <div><div className="mb-1 font-semibold text-slate-700">ยังไม่ส่ง ({d.status.notSent.length})</div>
-                    <ul className="space-y-1">{d.status.notSent.map((n, i) => <li key={i} className="break-words text-slate-600">{n}</li>)}</ul></div>
-                </div>
-              )}
-            </div>
-          )}
+          <div>
+            <button type="button" className="text-xs font-semibold text-sky-900 underline" onClick={() => setShowStatus(!showStatus)}>
+              ส่งคำอวยพรแล้ว {d.status.sent.length} คน — {showStatus ? "ซ่อนรายชื่อ" : "ดูรายชื่อผู้ส่ง"}
+            </button>
+            {showStatus && (
+              <ul className="mt-2 space-y-1 text-xs">{d.status.sent.map((x, i) => <li key={i} className="flex items-center gap-2"><span className="min-w-0 break-words text-slate-800">{x.name}</span><span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${STATE_CLS[x.state]}`}>{STATE_TH[x.state]}</span></li>)}</ul>
+            )}
+          </div>
         </div>
       )}
 
