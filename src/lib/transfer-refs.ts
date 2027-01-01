@@ -5,7 +5,7 @@ import { getDb } from "./db";
 // in ACCOUNTA with the code, and the bank statement line carrying the same code is matched to it automatically.
 // Round 1 covers purchasing (prefix PO). New prefixes (capital spending, pay) are added to PREFIXES when those flows are wired.
 
-export const PREFIXES = { PO: "ซื้อของ/จ้างตามใบสั่งซื้อ" } as const;
+export const PREFIXES = { PO: "ซื้อของ/จ้างตามใบสั่งซื้อ", PC: "เติมเงินสดย่อย" } as const;
 export type RefStatus = "issued" | "booked" | "cleared" | "void";
 export type TransferRef = {
   id: number; code: string; prefix: string; prId: number | null; branchId: number; payee: string; amount: number; status: RefStatus;
@@ -96,3 +96,18 @@ export function clearRefOfExpense(expenseId: number, bankLineId: number): void {
 export function unclearRefOfLine(bankLineId: number): void {
   getDb().prepare("UPDATE transfer_refs SET status = 'booked', bank_line_id = NULL WHERE bank_line_id = ? AND status = 'cleared'").run(bankLineId);
 }
+
+/** A code that belongs to no purchase (e.g. PC = a petty-cash top-up). The caller has already checked who may and the amount. */
+export function issueStandaloneRef(a: { prefix: keyof typeof PREFIXES; branchId: number; payee: string; amount: number; note?: string; userId: number }): TransferRef {
+  const amount = round2(Number(a.amount));
+  if (!(amount > 0) || !Number.isFinite(amount) || amount > 1_000_000_000) throw new RefError("invalid_amount", "ยอดโอนไม่ถูกต้อง");
+  const db = getDb();
+  return db.transaction(() => {
+    const code = nextCode(a.prefix);
+    db.prepare("INSERT INTO transfer_refs (code, prefix, pr_id, branch_id, payee, amount, note, issued_by) VALUES (?, ?, NULL, ?, ?, ?, ?, ?)").run(code, a.prefix, a.branchId, a.payee.slice(0, 200), amount, (a.note ?? "").slice(0, 300), a.userId);
+    return refByCode(code)!;
+  })();
+}
+/** Mark a standalone code as booked (the transfer is recorded, e.g. the petty-cash top-up). */
+export function bookStandaloneRef(refId: number): void { getDb().prepare("UPDATE transfer_refs SET status = 'booked' WHERE id = ? AND status = 'issued'").run(refId); }
+export function clearStandaloneRef(refId: number, bankLineId: number): void { getDb().prepare("UPDATE transfer_refs SET status = 'cleared', bank_line_id = ? WHERE id = ? AND status = 'booked'").run(bankLineId, refId); }

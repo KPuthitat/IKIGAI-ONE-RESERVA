@@ -4527,6 +4527,30 @@ function runMigrations(db: Database.Database): void {
     );
     CREATE INDEX IF NOT EXISTS idx_cash_movements_branch ON cash_movements(branch_id, move_date DESC);
   `);
+  // Petty-cash top-up requests (owner 2027-01-02, round 1): money reaches the petty-cash box only through a request that a manager approves, which issues a
+  // transfer code (prefix PC); after the bank transfer is booked the top-up enters the box and a cash movement (bank → petty cash) — never income/expense.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS petty_topups (
+      id               INTEGER PRIMARY KEY AUTOINCREMENT,
+      fund_id          INTEGER NOT NULL REFERENCES petty_cash_funds(id),
+      amount           REAL NOT NULL,
+      note             TEXT NOT NULL DEFAULT '',
+      requested_by     INTEGER NOT NULL REFERENCES users(id),
+      requested_at     TEXT NOT NULL DEFAULT (datetime('now')),
+      status           TEXT NOT NULL DEFAULT 'requested' CHECK (status IN ('requested','approved','rejected','cancelled','booked')),
+      decided_by       INTEGER REFERENCES users(id),
+      decided_at       TEXT,
+      reject_reason    TEXT NOT NULL DEFAULT '',
+      ref_id           INTEGER REFERENCES transfer_refs(id),
+      bank_account_id  INTEGER REFERENCES accounta_cash_accounts(id),
+      transfer_date    TEXT,
+      booked_by        INTEGER REFERENCES users(id),
+      booked_at        TEXT,
+      entry_id         INTEGER,
+      bank_line_id     INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_petty_topups_fund ON petty_topups(fund_id, id DESC);
+  `);
   // Year-end choice for unused leave (owner 2027-01-02): at the new year a person decides what to do with the days left of last year — carry them
   // over (added to this year's quota) or take them as money (paid by the admin) — the manager approves. Rules per leave type are set by the owner.
   db.exec(`

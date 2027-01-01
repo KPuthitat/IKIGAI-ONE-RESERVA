@@ -4,13 +4,17 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiUrl } from "@/lib/url";
 import type { PettyEntry, PettyFund } from "@/lib/petty-cash";
+import type { Topup } from "@/lib/petty-topup";
 
 const baht = (n: number) => n.toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const MON = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
 const thDate = (d: string) => { const [y, m, dd] = d.split("-").map(Number); return `${dd} ${MON[m - 1]} ${y + 543}`; };
 
-export default function PettyCashClient({ staff, fund, balance, entries, categories, today }: {
+const TOPUP_STATE: Record<Topup["status"], string> = { requested: "รออนุมัติ", approved: "อนุมัติแล้ว รอโอนและบันทึก", rejected: "ไม่อนุมัติ", cancelled: "ยกเลิก", booked: "เติมเงินแล้ว" };
+
+export default function PettyCashClient({ staff, fund, balance, entries, categories, today, topups, requestRoom, directBlocked, banks, meId, isOwner }: {
   staff: Array<{ id: number; name: string }>; fund: PettyFund | null; balance: number; entries: PettyEntry[]; categories: string[]; today: string;
+  topups: Topup[]; requestRoom: number; directBlocked: boolean; banks: Array<{ id: number; name: string }>; meId: number; isOwner: boolean;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -22,6 +26,8 @@ export default function PettyCashClient({ staff, fund, balance, entries, categor
   const [active, setActive] = useState(fund?.active ?? true);
   const [sp, setSp] = useState({ date: today, description: "", vendor: "", category: "", amount: "" });
   const [tu, setTu] = useState({ date: today, amount: "" });
+  const [rq, setRq] = useState({ amount: "", note: "" });
+  const [bk, setBk] = useState<{ id: number; date: string; bank: string } | null>(null);
   const [voidId, setVoidId] = useState<number | null>(null);
   const [reason, setReason] = useState("");
 
@@ -113,6 +119,50 @@ export default function PettyCashClient({ staff, fund, balance, entries, categor
               </div>
 
               <div className="card space-y-3">
+                <h2 className="font-bold text-slate-800 text-sm">ขอเติมเงินสดย่อย</h2>
+                <p className="text-xs text-slate-500">ผู้จัดการอนุมัติแล้วระบบออกรหัสโอน (PC-…) ให้ใส่ในรายการโอนจากบัญชีธนาคาร จากนั้นบันทึกการโอนเพื่อให้เงินเข้ากองเงินสดย่อย การเติมเงินเป็นกระแสเงินสด ไม่ใช่รายรับหรือรายจ่าย ขอได้อีกไม่เกิน ฿{baht(Math.max(0, requestRoom))}</p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="text-xs text-slate-600">จำนวนเงิน (บาท)<input className="input mt-1 w-full" inputMode="decimal" value={rq.amount} onChange={(e) => setRq({ ...rq, amount: e.target.value })} /></label>
+                  <label className="text-xs text-slate-600">หมายเหตุ (ไม่บังคับ)<input className="input mt-1 w-full" value={rq.note} onChange={(e) => setRq({ ...rq, note: e.target.value })} /></label>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className="btn-secondary" disabled={requestRoom <= 0} onClick={() => setRq({ ...rq, amount: String(Math.round(requestRoom * 100) / 100) })}>ขอให้เต็มวงเงิน</button>
+                  <button type="button" className="btn-primary" disabled={busy || !(Number(rq.amount) > 0)} onClick={() => post({ action: "request_topup", amount: Number(rq.amount), note: rq.note || undefined }, () => setRq({ amount: "", note: "" }))}>ส่งคำขอเติมเงิน</button>
+                </div>
+                {topups.length > 0 && (
+                  <div className="space-y-2 border-t border-slate-100 pt-3">
+                    {topups.map((t) => (
+                      <div key={t.id} className="space-y-1 rounded-xl border border-slate-200 p-3 text-sm">
+                        <div className="flex flex-wrap items-center justify-between gap-2"><b>฿{baht(t.amount)}</b><span className="text-xs text-slate-500">{TOPUP_STATE[t.status]}</span></div>
+                        <div className="text-xs text-slate-500">ขอโดย {t.requestedByName}{t.note ? ` · ${t.note}` : ""}{t.decidedByName ? ` · ตัดสินโดย ${t.decidedByName}` : ""}{t.rejectReason ? ` · ${t.rejectReason}` : ""}</div>
+                        {t.refCode && <div className="text-sm">รหัสโอน <b className="font-mono text-brand">{t.refCode}</b> <span className="text-xs text-slate-500">(ใส่ในช่องบันทึกช่วยจำของการโอน)</span></div>}
+                        {t.status === "booked" && <div className="text-xs text-slate-500">โอนวันที่ {t.transferDate ? thDate(t.transferDate) : "-"} จาก {t.bankAccountName} · {t.bankLineId ? "จับคู่กับสเตทเมนต์แล้ว" : "ยังไม่พบในสเตทเมนต์"}</div>}
+                        {t.status === "requested" && (
+                          <div className="flex flex-wrap gap-2">
+                            <button type="button" className="btn-sm" disabled={busy} onClick={() => post({ action: "approve_topup", id: t.id })}>อนุมัติและออกรหัสโอน</button>
+                            <button type="button" className="btn-sm" disabled={busy} onClick={() => { const r = window.prompt("เหตุผลที่ไม่อนุมัติ (อย่างน้อย 5 ตัวอักษร)"); if (r) post({ action: "reject_topup", id: t.id, reason: r }); }}>ไม่อนุมัติ</button>
+                            <button type="button" className="btn-sm" disabled={busy} onClick={() => post({ action: "cancel_topup", id: t.id })}>ยกเลิก (ผู้ขอเท่านั้น)</button>
+                          </div>
+                        )}
+                        {t.status === "approved" && (bk?.id === t.id ? (
+                          <div className="grid gap-2 sm:grid-cols-3">
+                            <input type="date" className="input" max={today} value={bk.date} onChange={(e) => setBk({ ...bk, date: e.target.value })} />
+                            <select className="input" value={bk.bank} onChange={(e) => setBk({ ...bk, bank: e.target.value })}><option value="">บัญชีที่โอนออก</option>{banks.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
+                            <div className="flex gap-2"><button type="button" className="btn-primary" disabled={busy || !bk.bank} onClick={() => post({ action: "book_topup", id: t.id, transferDate: bk.date, bankAccountId: Number(bk.bank) }, () => setBk(null))}>บันทึกการโอน</button><button type="button" className="btn-sm" onClick={() => setBk(null)}>ปิด</button></div>
+                          </div>
+                        ) : (
+                          <div className="flex flex-wrap gap-2">
+                            <button type="button" className="btn-primary" onClick={() => setBk({ id: t.id, date: today, bank: "" })}>โอนแล้ว บันทึกการโอน</button>
+                            <button type="button" className="btn-sm" disabled={busy} onClick={() => { const r = window.prompt("เหตุผลที่ถอนการอนุมัติ (อย่างน้อย 5 ตัวอักษร)"); if (r) post({ action: "withdraw_topup", id: t.id, reason: r }); }}>ถอนการอนุมัติ</button>
+                          </div>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {!directBlocked && <div className="card space-y-3">
                 <h2 className="font-bold text-slate-800 text-sm">เติมเงินสดย่อย</h2>
                 <p className="text-xs text-slate-500">เติมกลับให้เต็มวงเงินเท่านั้น เติมได้อีกไม่เกิน ฿{baht(room)}</p>
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -124,7 +174,7 @@ export default function PettyCashClient({ staff, fund, balance, entries, categor
                   <button type="button" className="btn-primary" disabled={busy || !(Number(tu.amount) > 0)}
                     onClick={() => post({ action: "topup", amount: Number(tu.amount), date: tu.date, note: null }, () => setTu({ ...tu, amount: "" }))}>บันทึกการเติมเงิน</button>
                 </div>
-              </div>
+              </div>}
             </div>
           )}
 
