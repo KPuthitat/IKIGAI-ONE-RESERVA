@@ -2394,7 +2394,7 @@ function LineEditModal({
                 <div className="mt-2 rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-900">
                   หักจากเงินเดือน {fmtMoney(unpaidInfo.amount)} บาท ({unpaidInfo.days} วัน × เงินเดือน ÷ 30) ฐานประกันสังคมจึงลดลงตามนี้
                   {unpaidInfo.requests.length > 0
-                    ? <> — ใบลาไม่รับค่าจ้างที่ยังเป็นลาไม่รับค่าจ้างอยู่: {unpaidInfo.requests.map((r) => `${r.from === r.to ? r.from : `${r.from} ถึง ${r.to}`} (${r.days} วัน${r.status === "pending" ? " รออนุมัติ" : ""})`).join(", ")}</>
+                    ? <UnpaidRequests requests={unpaidInfo.requests} onDone={() => { void loadBreakdown(); }} />
                     : <> — ไม่พบใบลาไม่รับค่าจ้าง ยอดนี้มาจากวันที่มีตารางงานแต่ไม่มีการลงเวลาและไม่มีใบลา หรือแก้จำนวนวันหักเอง ดูแถวสีแดงในตารางรายวัน</>}
                 </div>
               )}
@@ -2928,5 +2928,35 @@ function DayCalcModal({
         </div>
       </div>
     </div>
+  );
+}
+
+/** The unpaid-leave requests behind a deduction, each with a button to cancel it (PIN) — e.g. a 0.25-day leave filed first and a full-day leave filed later for the same date. */
+function UnpaidRequests({ requests, onDone }: { requests: Array<{ id: number; from: string; to: string; days: number; status: string }>; onDone: () => void }) {
+  const [openId, setOpenId] = useState<number | null>(null);
+  const [pin, setPin] = useState(""); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  async function cancel(id: number) {
+    setBusy(true); setErr("");
+    const r = await fetch(`/api/admin/persona/leave/${id}/cancel`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin, note: "ยกเลิกใบลาที่ซ้ำ/ผิด จากหน้ารายละเอียดเงินเดือน" }) });
+    setBusy(false);
+    if (!r.ok) { setErr(((await r.json().catch(() => ({}))) as { message?: string }).message ?? "ยกเลิกไม่สำเร็จ"); return; }
+    setOpenId(null); setPin(""); onDone();
+  }
+  return (
+    <ul className="mt-1 space-y-1">
+      {requests.map((r) => (
+        <li key={r.id} className="flex flex-wrap items-center gap-2">
+          <span>ใบลาไม่รับค่าจ้าง {r.from === r.to ? r.from : `${r.from} ถึง ${r.to}`} ({r.days} วัน{r.status === "pending" ? " รออนุมัติ" : ""})</span>
+          {openId === r.id ? (
+            <>
+              <input type="password" inputMode="numeric" maxLength={4} placeholder="PIN" className="w-14 rounded border border-slate-300 px-1 py-0.5 text-slate-800" value={pin} onChange={(e) => setPin(e.target.value)} />
+              <button type="button" className="rounded bg-rose-600 px-2 py-0.5 text-white disabled:opacity-50" disabled={busy || pin.length < 4} onClick={() => cancel(r.id)}>ยืนยันยกเลิกใบลานี้</button>
+              <button type="button" className="text-slate-500" onClick={() => setOpenId(null)}>ปิด</button>
+              {err && <span>{err}</span>}
+            </>
+          ) : <button type="button" className="underline" onClick={() => { setOpenId(r.id); setPin(""); setErr(""); }}>ยกเลิกใบลานี้</button>}
+        </li>
+      ))}
+    </ul>
   );
 }

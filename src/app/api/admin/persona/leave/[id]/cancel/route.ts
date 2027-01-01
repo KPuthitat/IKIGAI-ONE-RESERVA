@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getSessionUser, userHasBranch } from "@/lib/auth";
 import { getDb, logPersonaAction } from "@/lib/db";
 import { verifyAdminPin } from "@/lib/admin-pin";
+import { refreshAfterLeaveCancel } from "@/lib/leave-realloc";
 
 // POST /api/admin/persona/leave/[id]/cancel
 //
@@ -75,6 +76,9 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     WHERE id = ?
   `).run(user.id, new Date().toISOString(), parsed.data.note?.trim() || "ยกเลิกโดยแอดมิน", id);
   logPersonaAction(user.id, "leave.cancel", id);
+  // draft pay lines that covered this leave are refreshed at once (owner 2027-01-02)
+  let recomputed: number[] = [];
+  if (row.status === "approved") { try { recomputed = refreshAfterLeaveCancel(id); } catch (e) { console.error("leave cancel recompute", e); } }
 
-  return NextResponse.json({ ok: true, status: "cancelled" });
+  return NextResponse.json({ ok: true, status: "cancelled", recomputedPeriods: recomputed });
 }
