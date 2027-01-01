@@ -59,6 +59,10 @@ export type DayPair = {
   leaveNote?: string | null;
   // An approved unpaid leave that the admin may move onto another type with balance left (owner 2027-01-02).
   leaveId?: number | null;
+  /** A leave that was moved off unpaid leave can be put back (deducted from the salary, not counted as leave). */
+  leaveRevertId?: number | null;
+  /** A one-day leave (unpaid, or moved off unpaid) whose hours can be corrected to what was really taken. */
+  leaveHoursId?: number | null;
   // Set when an admin moved an unpaid leave onto this type: "เปลี่ยนจากลาไม่รับค่าจ้างเป็นลาพักร้อน" (owner 2027-01-02).
   leaveChange?: string | null;
   reallocOptions?: Array<{ code: string; label: string; remaining: number }>;
@@ -485,6 +489,8 @@ export function buildLineBreakdown(
   const leaveByDate = new Map<string, string>();
   const leaveNoteByDate = new Map<string, string>();
   const leaveChangeByDate = new Map<string, string>();
+  const leaveRevertByDate = new Map<string, number>();
+  const leaveHoursByDate = new Map<string, number>();
   const leaveReallocByDate = new Map<string, { id: number; options: Array<{ code: string; label: string; remaining: number }> }>();
   // "1 วัน (คงเหลือ 2 วัน)" — the leave taken that day and what is left of the type for the year (owner 2027-01-02).
   const fmt = (n: number) => String(Math.round(n * 100) / 100);
@@ -510,6 +516,8 @@ export function buildLineBreakdown(
       leaveByDate.set(cur, leaveLabelTh(lv.type));
       if (lv.type !== "unpaid" && (lv.decision_note ?? "").includes("จัดสรรจากลาไม่รับค่าจ้างเป็น")) leaveChangeByDate.set(cur, `เปลี่ยนจากลาไม่รับค่าจ้างเป็น${leaveLabelTh(lv.type)}`);
       if (realloc) leaveReallocByDate.set(cur, realloc);
+      if (lv.type !== "unpaid" && (lv.decision_note ?? "").includes("จัดสรรจากลาไม่รับค่าจ้างเป็น")) leaveRevertByDate.set(cur, lv.id);
+      if (lv.date_from === lv.date_to && (lv.type === "unpaid" || (lv.decision_note ?? "").includes("จัดสรรจากลาไม่รับค่าจ้างเป็น"))) leaveHoursByDate.set(cur, lv.id);
       cur = addDayYmd(cur);
     }
   }
@@ -644,7 +652,7 @@ export function buildLineBreakdown(
       effectiveMinutes: 0, otMinutes: 0, otPay: 0, premiumPay: 0, pay: 0, edited: false,
       lateMin: 0, earlyMin: 0, holiday: holidaySet.has(d), double: false, restDay: false,
       publicHoliday: publicHolidaySet.has(d), holidayChoice: holidayChoiceByDate.get(d) ?? null,
-      branch: null, branch_id: null, statusLabel: label, leaveNote: leaveByDate.has(d) ? (leaveNoteByDate.get(d) ?? null) : null, leaveId: leaveReallocByDate.get(d)?.id ?? null, leaveChange: leaveChangeByDate.get(d) ?? null, reallocOptions: leaveReallocByDate.get(d)?.options ?? [], otFrom: null, walkOff: false, note: null
+      branch: null, branch_id: null, statusLabel: label, leaveNote: leaveByDate.has(d) ? (leaveNoteByDate.get(d) ?? null) : null, leaveId: leaveReallocByDate.get(d)?.id ?? null, leaveRevertId: leaveRevertByDate.get(d) ?? null, leaveHoursId: leaveHoursByDate.get(d) ?? null, leaveChange: leaveChangeByDate.get(d) ?? null, reallocOptions: leaveReallocByDate.get(d)?.options ?? [], otFrom: null, walkOff: false, note: null
     });
   }
 
