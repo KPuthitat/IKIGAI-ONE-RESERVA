@@ -29,7 +29,9 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 const same = (a: number, b: number) => Math.abs(a - b) < 0.005;
 
 // ── reading a statement ─────────────────────────────────────────────────────────────────────
-export type Columns = { date: number; desc: number | null; debit: number | null; credit: number | null; amount: number | null; type: number | null; balance: number | null };
+export type Columns = { date: number; desc: number | null; debit: number | null; credit: number | null; amount: number | null; type: number | null; balance: number | null;
+  /** Further description-like columns, joined after `desc` (KBank prints the transfer type in "รายการ" and the memo — where our PO27010001 code lives — in "รายละเอียด"). */
+  descExtra?: number[] };
 export type ParsedLine = { row: number; date: string; description: string; debit: number; credit: number; balance: number | null };
 export type ParsedStatement = {
   headerRow: number; headers: string[]; columns: Columns | null; lines: ParsedLine[]; problems: string[]; sample: string[][];
@@ -100,8 +102,9 @@ function detectColumns(headers: string[]): Columns | null {
   const amount = debit >= 0 && credit >= 0 ? -1 : find(HEAD.amount, used);
   const type = amount >= 0 ? find(HEAD.type, [...used, amount]) : -1;
   const desc = find(HEAD.desc, [...used, amount, type]);
+  const descExtra = desc >= 0 ? h.map((x, i) => (x && HEAD.desc.test(x) && ![...used, amount, type, desc].includes(i) ? i : -1)).filter((i) => i >= 0) : [];
   if (!(debit >= 0 && credit >= 0) && amount < 0) return null;
-  return { date, desc: desc >= 0 ? desc : null, debit: debit >= 0 && credit >= 0 ? debit : null, credit: debit >= 0 && credit >= 0 ? credit : null, amount: amount >= 0 ? amount : null, type: type >= 0 ? type : null, balance: balance >= 0 ? balance : null };
+  return { date, desc: desc >= 0 ? desc : null, debit: debit >= 0 && credit >= 0 ? debit : null, credit: debit >= 0 && credit >= 0 ? credit : null, amount: amount >= 0 ? amount : null, descExtra, type: type >= 0 ? type : null, balance: balance >= 0 ? balance : null };
 }
 
 export function parseStatement(buf: Buffer, fileName: string, mapping?: Columns): ParsedStatement {
@@ -143,7 +146,7 @@ export function parseStatement(buf: Buffer, fileName: string, mapping?: Columns)
     }
     if (!date) { if (debit || credit) out.problems.push(`แถว ${i + 1}: มียอดเงินแต่อ่านวันที่ไม่ได้ ("${String(r[cols.date] ?? "")}") — ข้ามแถวนี้`); continue; }
     if (!debit && !credit) continue;                          // an informational row (opening balance line, blank amount)
-    raw.push({ row: i + 1, date, description: cols.desc != null ? String(r[cols.desc] ?? "").replace(/\s+/g, " ").trim() : "", debit: round2(debit), credit: round2(credit), balance: cols.balance != null ? parseNumber(r[cols.balance]) : null });
+    raw.push({ row: i + 1, date, description: cols.desc != null ? [cols.desc, ...(cols.descExtra ?? [])].map((ci) => String(r[ci] ?? "").replace(/\s+/g, " ").trim()).filter(Boolean).join(" · ") : "", debit: round2(debit), credit: round2(credit), balance: cols.balance != null ? parseNumber(r[cols.balance]) : null });
   }
 
   // chronological order and the balance chain (a missing line breaks it)
