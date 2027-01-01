@@ -54,7 +54,7 @@ export function getEligibleLeaveTypesForUser(user: {
 
 /** ชั่วโมงที่ใช้ไปแล้วในปีนี้ — แปลง days → hours (1 day = 8h). yearOverride
  *  (YYYY) วัดปีอื่นได้ (เช่น ตรวจโควตาของใบลาย้อนปี) — default = ปีปัจจุบัน BKK. */
-export function getLeaveHoursUsedThisYear(userId: number, type: LeaveType, yearOverride?: string): number {
+export function getLeaveHoursUsedThisYear(userId: number, type: LeaveType, yearOverride?: string, opts?: { excludeYearEnd?: boolean }): number {
   const year = yearOverride ?? new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 4);
   const row = getDb().prepare(`
     SELECT COALESCE(SUM(
@@ -76,6 +76,11 @@ export function getLeaveHoursUsedThisYear(userId: number, type: LeaveType, yearO
     hours += (Number(c.n) || 0) * 8;
     // days the branch closed for everyone on a public holiday (owner 2027-01-02)
     hours += closureHolidayDaysUsed(userId, year) * 8;
+  }
+  // days decided at the year end (carried over or taken as money) leave that year's balance (owner 2027-01-02)
+  if (!opts?.excludeYearEnd) {
+    const y = getDb().prepare("SELECT COALESCE(SUM(carry_days + cash_days), 0) AS d FROM leave_yearend_choices WHERE user_id = ? AND leave_type = ? AND from_year = ? AND status IN ('pending','approved')").get(userId, type, Number(year)) as { d: number };
+    hours += (Number(y.d) || 0) * 8;
   }
   return hours;
 }
@@ -114,7 +119,10 @@ export function getEffectiveQuotaDays(
   const row = getDb().prepare(
     "SELECT quota_days FROM user_leave_quotas WHERE user_id = ? AND type = ?"
   ).get(userId, type.code) as { quota_days: number } | undefined;
-  if (row) return row.quota_days;               // admin override ชนะเสมอ
+  const carriedIn = (y: number): number => Number((getDb().prepare("SELECT COALESCE(SUM(carry_days), 0) AS d FROM leave_yearend_choices WHERE user_id = ? AND leave_type = ? AND from_year = ? AND status = 'approved'").get(userId, type.code, y - 1) as { d: number }).d) || 0;
+  const nowYearBkk = Number(new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 4));
+  const quotaYear = opts?.year ?? nowYearBkk;
+  if (row) return row.quota_days + carriedIn(quotaYear);               // admin override ชนะเสมอ (+ days carried in from last year)
   if (type.code === "holiday") {
     const u = getDb().prepare("SELECT hire_date FROM users WHERE id = ?")
       .get(userId) as { hire_date: string | null } | undefined;
@@ -124,9 +132,9 @@ export function getEffectiveQuotaDays(
     // completed past year has fully accrued (asOf = its Dec 31).
     const year = opts?.year ?? Number(nowBkk.slice(0, 4));
     const asOf = opts?.asOf ?? nowBkk;
-    return traditionalHolidayAccruedDays(u?.hire_date ?? null, year, asOf);
+    return traditionalHolidayAccruedDays(u?.hire_date ?? null, year, asOf) + carriedIn(year);
   }
-  return type.default_quota_days;
+  return type.default_quota_days == null ? null : type.default_quota_days + carriedIn(quotaYear);
 }
 
 /** โควตาวันหยุดประเพณีคงเหลือ "สำหรับปีของใบลานั้น" (owner 2026-08-04). ใช้ตอน

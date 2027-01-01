@@ -167,6 +167,7 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
         { href: "/staff/persona/food-cert", label: "ใบรับรองแพทย์ผู้สัมผัสอาหาร (สณ.๑๑)" },
         { href: "/staff/persona/discipline", label: t(lang, "staff.persona.nav.discipline") },
         { href: "/staff/persona/leave", label: t(lang, "staff.nav.leave") },
+        { href: "/staff/persona/leave-yearend", label: "สิทธิ์วันลาคงเหลือปีที่ผ่านมา" },
         { href: "/staff/persona/shift-request", label: "คำขอเปลี่ยนเวลางาน" },
         { href: "/staff/persona/shift-swap", label: "สลับกะ" },
         { href: "/staff/persona/time-certification", label: t(lang, "staff.persona.nav.timeCert") },

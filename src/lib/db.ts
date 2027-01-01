@@ -4527,6 +4527,42 @@ function runMigrations(db: Database.Database): void {
     );
     CREATE INDEX IF NOT EXISTS idx_cash_movements_branch ON cash_movements(branch_id, move_date DESC);
   `);
+  // Year-end choice for unused leave (owner 2027-01-02): at the new year a person decides what to do with the days left of last year — carry them
+  // over (added to this year's quota) or take them as money (paid by the admin) — the manager approves. Rules per leave type are set by the owner.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS leave_yearend_rules (
+      leave_type    TEXT PRIMARY KEY,
+      carry_enabled INTEGER NOT NULL DEFAULT 0,
+      max_carry_days REAL NOT NULL DEFAULT 0,      -- 0 = no ceiling
+      cash_enabled  INTEGER NOT NULL DEFAULT 0,
+      max_cash_days REAL NOT NULL DEFAULT 0,       -- 0 = no ceiling
+      deadline      TEXT,                          -- last day (YYYY-MM-DD) to make the choice; NULL = no deadline
+      updated_by    INTEGER REFERENCES users(id),
+      updated_at    TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE TABLE IF NOT EXISTS leave_yearend_choices (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id      INTEGER NOT NULL REFERENCES users(id),
+      leave_type   TEXT NOT NULL,
+      from_year    INTEGER NOT NULL,               -- the year whose unused days are decided
+      carry_days   REAL NOT NULL DEFAULT 0,
+      cash_days    REAL NOT NULL DEFAULT 0,
+      status       TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected','cancelled')),
+      requested_at TEXT NOT NULL DEFAULT (datetime('now')),
+      decided_by   INTEGER REFERENCES users(id),
+      decided_at   TEXT,
+      decision_note TEXT NOT NULL DEFAULT '',
+      rate_per_day REAL,                           -- snapshot when approved: FT salary/30, PT hourly x 8
+      cash_amount  REAL,
+      paid_at      TEXT,
+      paid_by      INTEGER REFERENCES users(id)
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_leave_yearend_live ON leave_yearend_choices(user_id, leave_type, from_year) WHERE status IN ('pending','approved');
+  `);
+  {
+    const ins = db.prepare("INSERT OR IGNORE INTO leave_yearend_rules (leave_type) VALUES (?)");
+    ins.run("annual"); ins.run("holiday");
+  }
   // Branch closed for everyone on a day (owner 2027-01-02): NAMA closed 1 Jan, HYPO 1-3 Jan 2027 — stored in branch_closed_dates (shared with RESERVA).
   // A closure on a non-workday public holiday counts against each person's traditional-holiday quota, computed live (holiday-closures.ts).
   {
