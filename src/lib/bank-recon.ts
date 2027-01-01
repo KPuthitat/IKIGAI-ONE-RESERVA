@@ -419,3 +419,25 @@ export function periodsOverview(): Array<{ accountId: number; period: string; to
       FROM bank_lines l LEFT JOIN bank_recon_periods p ON p.account_id = l.account_id AND p.period = l.period GROUP BY l.account_id, l.period ORDER BY l.period DESC`).all() as
     Array<{ account_id: number; period: string; total: number; unmatched: number; closed: number }>).map((r) => ({ accountId: r.account_id, period: r.period, total: r.total, unmatched: r.unmatched, closed: r.closed === 1 }));
 }
+
+// ── KPI: money-out lines that carry a valid transfer code (owner 2027-01-02: at least 95% of all transactions) ──────────────────────────────────────────────
+export type RefKpiRow = { accountId: number; accountName: string; period: string; total: number; withCode: number; pct: number | null };
+export type RefKpi = { target: number; period: string; total: number; withCode: number; pct: number | null; meets: boolean | null; rows: RefKpiRow[] };
+export function refKpiTarget(): number {
+  const v = Number((getDb().prepare("SELECT value FROM pr_authority_settings WHERE key = 'transfer_ref_kpi_target'").get() as { value: string } | undefined)?.value);
+  return v > 0 && v <= 100 ? v : 95;
+}
+/** For one month (YYYY-MM) and each bank account: the share of money-out lines whose memo carries a code that exists in the system. Every money-out line counts — fees and interest included. */
+export function refKpi(period: string): RefKpi {
+  const db = getDb();
+  const target = refKpiTarget();
+  const accounts = db.prepare("SELECT DISTINCT a.id, a.name FROM bank_lines l JOIN accounta_cash_accounts a ON a.id = l.account_id WHERE l.period = ? ORDER BY a.name").all(period) as Array<{ id: number; name: string }>;
+  const rows: RefKpiRow[] = accounts.map((a) => {
+    const lines = db.prepare("SELECT description FROM bank_lines WHERE account_id = ? AND period = ? AND debit > 0").all(a.id, period) as Array<{ description: string }>;
+    const withCode = lines.filter((l) => { const c = extractRefCode(l.description); return c != null && !!refByCode(c); }).length;
+    return { accountId: a.id, accountName: a.name, period, total: lines.length, withCode, pct: lines.length ? Math.round((withCode / lines.length) * 1000) / 10 : null };
+  });
+  const total = rows.reduce((s, r) => s + r.total, 0), withCode = rows.reduce((s, r) => s + r.withCode, 0);
+  const pct = total ? Math.round((withCode / total) * 1000) / 10 : null;
+  return { target, period, total, withCode, pct, meets: pct == null ? null : pct >= target, rows };
+}
