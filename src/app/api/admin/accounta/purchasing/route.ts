@@ -18,6 +18,7 @@ import {
 import { awaitingOrDecidedBy, Body, purchasingError, purchasingGate, visibleBranches } from "@/lib/purchasing-api";
 import { sendPoToSupplier, supplierGroupOf, supplierPoUrl } from "@/lib/purchase-po-doc";
 import { sendPrsToGroup } from "@/lib/pr-group-card";
+import { eraseTestPurchase, renumberPurchase } from "@/lib/purchase-erase";
 import { notifyApprovers, notifyHodPoIssued } from "@/lib/purchase-notify";
 
 // Executive purchasing console (owner 2026-10-27): OPEX/CAPEX budgets and PR → approval → PO → receiving → ACCOUNTA bills.
@@ -198,6 +199,22 @@ export async function POST(req: Request) {
         voidTransferRef(d.ref_id, d.ref_reason ?? "", v);
         logPersonaAction(g.user.id, "purchasing.transfer_ref.void", d.ref_id);
         return NextResponse.json({ ok: true });
+      }
+      case "erase_test":
+      case "renumber": {
+        // system owner only, PIN-gated: erasing a test document / moving a document number rewrites history
+        if (g.user.role !== "super_admin") return NextResponse.json({ error: "forbidden", message: "เฉพาะเจ้าของระบบเท่านั้น" }, { status: 403 });
+        if (!d.id) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
+        const bad = pinOk(); if (bad) return bad;
+        if (d.action === "erase_test") {
+          const r = eraseTestPurchase(d.id, d.cancel_reason ?? "", g.user.id);
+          logPersonaAction(g.user.id, "purchasing.erase_test", d.id);
+          return NextResponse.json({ ok: true, ...r });
+        }
+        if (!d.seq) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
+        const r = renumberPurchase(d.id, d.seq, d.renumber_codes === true);
+        logPersonaAction(g.user.id, "purchasing.renumber", d.id);
+        return NextResponse.json({ ok: true, ...r });
       }
       case "set_ref_required": {
         // the rule is the owner's: the system owner only

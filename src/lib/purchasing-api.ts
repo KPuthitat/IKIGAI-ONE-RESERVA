@@ -1,3 +1,4 @@
+import { EraseError } from "./purchase-erase";
 // Shared helpers for the purchasing (PR/PO + budget) admin route (Next route files may only export handlers).
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -42,7 +43,7 @@ export const PrBody = z.object({
 });
 
 export const Body = z.object({
-  action: z.enum(["issue_ref", "void_ref", "set_ref_required", "save_pr", "send_line", "po_pay", "po_terms", "import_accounta", "submit", "decide", "reopen", "cancel", "issue_po", "receive", "link_bills", "unlink_bill", "set_budget", "set_memo_skip", "receive_check", "bill_received", "pair_bill", "po_send", "assign", "add_account", "set_account_nickname"]),
+  action: z.enum(["issue_ref", "void_ref", "set_ref_required", "save_pr", "send_line", "po_pay", "po_terms", "import_accounta", "submit", "decide", "reopen", "cancel", "erase_test", "renumber", "issue_po", "receive", "link_bills", "unlink_bill", "set_budget", "set_memo_skip", "receive_check", "bill_received", "pair_bill", "po_send", "assign", "add_account", "set_account_nickname"]),
   pr: PrBody.optional(),
   id: z.number().int().positive().optional(),
   ids: z.array(z.number().int().positive()).max(30).optional(),
@@ -68,6 +69,7 @@ export const Body = z.object({
   po_credit_days: z.number().int().min(0).max(365).optional(),
   to_hod: z.boolean().optional(),
   cancel_reason: z.string().max(200).optional(),
+  seq: z.number().int().min(1).max(9999).optional(), renumber_codes: z.boolean().optional(),
   recv_vat: z.number().min(0).max(100_000_000).nullable().optional(),
   recv_lines: z.array(z.object({ line_no: z.number().int().positive(), qty: z.number().min(0).max(1_000_000), unit_price: z.number().min(0).max(100_000_000) })).max(100).optional(),
   receive: z.object({
@@ -91,5 +93,6 @@ export function purchasingError(e: unknown) {
     const status = e.code === "not_found" ? 404 : e.code === "forbidden" ? 403 : e.code === "bad_status" ? 409 : 400;
     return NextResponse.json({ error: e.code, message: (e.code === "compare_required" || e.code === "transfer_ref") && e.detail ? (e.code === "transfer_ref" ? e.detail : `${PURCHASING_ERROR_TH[e.code]}: ${e.detail}`) : PURCHASING_ERROR_TH[e.code] }, { status });
   }
+  if (e instanceof EraseError) return NextResponse.json({ error: e.code, message: e.message }, { status: e.code === "not_found" ? 404 : 400 });
   throw e;
 }

@@ -48,6 +48,11 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
   }, [id]);
   useEffect(() => { void load(); }, [load]);
 
+  const [ownerOpen, setOwnerOpen] = useState(false);
+  const [ownerPin, setOwnerPin] = useState("");
+  const [ownerWhy, setOwnerWhy] = useState("");
+  const [ownerSeq, setOwnerSeq] = useState("");
+  const [ownerCodes, setOwnerCodes] = useState(false);
   async function act(body: Record<string, unknown>, after?: () => void) {
     setBusy(true); setErr(null);
     try {
@@ -298,6 +303,33 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
                   </div>
                 </div>
                 <a className="btn-primary min-h-[44px] shrink-0 px-5 text-sm" href={apiUrl(`/staff/inventa/purchasing/receipts?pr=${pr.id}`)}>ไปที่บันทึกรับสินค้า →</a>
+              </div>
+            )}
+            {me.isSuperAdmin && (
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-semibold text-slate-700">เครื่องมือเจ้าของระบบ (รายการทดสอบ)</span>
+                  <button type="button" className="text-xs text-brand underline" onClick={() => setOwnerOpen((v) => !v)}>{ownerOpen ? "ซ่อน" : "แสดง"}</button>
+                </div>
+                {ownerOpen && (
+                  <div className="space-y-2">
+                    <p className="text-xs text-slate-500">ลบได้เฉพาะรายการที่ยังไม่ผูกบิลหรือบันทึกการชำระเงิน ระบบเก็บสำเนาข้อมูลที่ลบไว้พร้อมเหตุผล ลบแล้วเรียกคืนเองไม่ได้</p>
+                    <div className="grid sm:grid-cols-2 gap-2">
+                      <label className="text-xs text-slate-600">PIN ของคุณ<input type="password" inputMode="numeric" maxLength={4} className="input" value={ownerPin} onChange={(e) => setOwnerPin(e.target.value)} /></label>
+                      <label className="text-xs text-slate-600">เหตุผลที่ลบ (อย่างน้อย 5 ตัวอักษร)<input className="input" maxLength={200} value={ownerWhy} onChange={(e) => setOwnerWhy(e.target.value)} /></label>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" className="btn-secondary text-sm !text-rose-600" disabled={busy || ownerPin.length !== 4 || ownerWhy.trim().length < 5}
+                        onClick={() => { if (window.confirm(`ลบ ${pr.prNo}${poRow ? ` และ ${poRow.poNo}` : ""} ออกจากระบบถาวรใช่หรือไม่`)) void act({ action: "erase_test", pin: ownerPin, cancel_reason: ownerWhy.trim() }, () => { setOwnerPin(""); onClose(); }); }}>ลบรายการนี้ถาวร</button>
+                    </div>
+                    <div className="flex flex-wrap items-end gap-2 border-t border-slate-200 pt-2">
+                      <label className="text-xs text-slate-600">เปลี่ยนเลขที่เป็น (ลำดับ)<input type="number" min={1} max={9999} className="input !w-28" value={ownerSeq} onChange={(e) => setOwnerSeq(e.target.value)} /></label>
+                      <label className="flex items-center gap-1.5 text-xs text-slate-600 pb-3"><input type="checkbox" checked={ownerCodes} onChange={(e) => setOwnerCodes(e.target.checked)} />เปลี่ยนรหัสโอนให้ใช้เลขว่างต่ำสุดด้วย</label>
+                      <button type="button" className="btn-secondary text-sm mb-1" disabled={busy || ownerPin.length !== 4 || !ownerSeq}
+                        onClick={() => { if (window.confirm(`เปลี่ยนเลขที่ ${pr.prNo} เป็นลำดับ ${ownerSeq} ใช่หรือไม่`)) void act({ action: "renumber", pin: ownerPin, seq: Number(ownerSeq), renumber_codes: ownerCodes }, () => setOwnerPin("")); }}>เปลี่ยนเลขที่</button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
             {view === "po" && st === "ordered" && canAct && (() => {
