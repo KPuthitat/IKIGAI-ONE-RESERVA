@@ -1,5 +1,6 @@
 "use client";
 
+import StatementBadge from "../StatementBadge";
 import LiveSalesCard from "./LiveSalesCard";
 import { Fragment, useState, useTransition, useEffect, useRef, useMemo } from "react";
 import { useRouter } from "next/navigation";
@@ -54,14 +55,14 @@ export type LedgerExpenseRow = {
   capex_bucket: string | null; description: string | null; has_tax_invoice: boolean;
   wht_rate: number; awaiting_doc: boolean; is_fixed: boolean; due_mode: string | null;
   payment_method: string | null; paid_date: string | null;
-  branch_id: number | null; company_id: number | null;
+  branch_id: number | null; company_id: number | null; stmt_date?: string | null;
 };
 // Raw income row (matches /api/accounta/income) — id + source let the inline
 // daybook detail edit manual rows while leaving shift-close rows read-only.
 type IncomeDayRow = {
   id: number; branch_id: number | null; company_id: number | null;
   income_date: string; channel: string | null; amount: number; note: string | null;
-  source: string; is_outstanding: number; settled_date: string | null;
+  source: string; is_outstanding: number; settled_date: string | null; stmt_date?: string | null;
   is_vat?: number; is_revenue?: number;
 };
 // Pending scanned-bill draft the รายจ่าย panel can pull in (owner 2026-06-25).
@@ -640,6 +641,7 @@ function DayDetail({
                         {r.channel || (auto ? "ยอดขายรวม" : "—")}
                         {liveRow && <span className="pill pill-sky">ยอดขายปัจจุบัน · ยังไม่ปิดกะ</span>}
                         {auto && <span className="pill pill-sky">รายการตรวจสอบหลังเลิกงาน</span>}
+                        <StatementBadge date={r.stmt_date} />
                         {!!r.is_outstanding && (r.settled_date
                           ? <span className="pill pill-emerald">รับชำระแล้ว</span>
                           : <span className="pill pill-amber">ค้างชำระ</span>)}
@@ -739,6 +741,7 @@ function DayDetail({
                             {e.capex_bucket && <span className="pill pill-violet" title="ผูกกับ FEASIBILITY (เงินลงทุนตั้งต้น)">FEASIBILITY · {STARTUP_CATEGORY_LABEL[e.capex_bucket as keyof typeof STARTUP_CATEGORY_LABEL] ?? "ลงทุน"}</span>}
                             {overdue && <span className="pill pill-rose">เลยกำหนด</span>}
                             {dueToday && <span className="pill pill-amber">ครบกำหนดวันนี้</span>}
+                            <StatementBadge date={e.stmt_date} />
                             {e.awaiting_doc && <span className="pill pill-amber" title="ยังไม่ได้รับใบเสร็จ/ใบกำกับภาษี">รอเอกสาร</span>}
                             {unpaid && REMIT_CATEGORIES.has(e.category ?? "") && (
                               <span className="pill pill-slate"
@@ -1985,6 +1988,7 @@ export default function LedgerDashboardClient({
                       {fmtDayLabel(e.bill_date)}{e.category ? ` · ${e.category}` : ""}{e.payment_status === "unpaid" ? " · ค้างชำระ" : ""}{e.capex_bucket ? " · " : ""}
                       {e.capex_bucket ? <span className="text-violet-600">FEASIBILITY</span> : null}
                       {e.awaiting_doc ? <span className="text-amber-700"> · รอเอกสาร</span> : null}
+                      {e.stmt_date ? <span className="text-emerald-700"> · ✓ ตรง statement</span> : null}
                     </div>
                     <div className="mt-0.5 h-1.5 rounded-full bg-slate-100 overflow-hidden">
                       <div className="h-full bg-rose-300" style={{ width: `${Math.min(100, pct)}%` }} />
