@@ -215,6 +215,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         { href: "/admin/persona/leave", label: t(lang, "admin.persona.nav.leave"), badge: ab.leave > 0 ? ab.leave : undefined },
         { href: "/admin/persona/resignation", label: t(lang, "admin.persona.nav.resignation"), badge: ab.resignation > 0 ? ab.resignation : undefined },
         { href: "/admin/persona/holidays", label: t(lang, "admin.persona.nav.holidays") },
+        { href: "/admin/persona/leave-yearend", label: "สิทธิ์วันลาคงเหลือสิ้นปี" },
         { href: "/admin/persona/discipline", label: t(lang, "admin.persona.nav.discipline") }
       ]
     },
