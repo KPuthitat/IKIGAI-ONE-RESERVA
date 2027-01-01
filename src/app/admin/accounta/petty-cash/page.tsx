@@ -5,6 +5,7 @@ import { getDb } from "@/lib/db";
 import { listCategoriesForBranch } from "@/lib/accounta-db";
 import { fundBalance, getFund, listEntries } from "@/lib/petty-cash";
 import { directTopupBlocked, listTopups, roomForRequest } from "@/lib/petty-topup";
+import { kbizAccount, listKbizPayments } from "@/lib/petty-bank";
 import PettyCashClient from "./PettyCashClient";
 
 export const dynamic = "force-dynamic";
@@ -47,6 +48,7 @@ export default function PettyCashPage() {
         requestRoom={fund ? roomForRequest(fund.id, fund.limitAmount) : 0}
         directBlocked={directTopupBlocked()}
         banks={getDb().prepare("SELECT id, name FROM accounta_cash_accounts WHERE active = 1 AND type = 'bank' ORDER BY name COLLATE NOCASE").all() as Array<{ id: number; name: string }>}
+        kbiz={(() => { const a = kbizAccount(); return a ? { accountName: a.name, payments: listKbizPayments(branchId) } : null; })()}
         meId={user.id}
         isOwner={user.role === "super_admin"}
       />

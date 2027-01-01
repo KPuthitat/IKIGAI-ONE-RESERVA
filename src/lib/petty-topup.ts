@@ -1,5 +1,6 @@
 import { getDb } from "./db";
 import { PettyError, fundBalance, getFund } from "./petty-cash";
+import { kbizMode } from "./petty-bank";
 import { issueStandaloneRef, bookStandaloneRef, clearStandaloneRef, refByCode, refRequired, voidRef } from "./transfer-refs";
 
 // Petty-cash top-up by request (owner 2027-01-02, round 1). The box is no longer fed from the drawer: the holder (or an admin) asks for a top-up, a manager
@@ -28,6 +29,7 @@ export function roomForRequest(fundId: number, limit: number): number {
 }
 
 export function requestTopup(branchId: number, amount: number, note: string, userId: number): number {
+  if (kbizMode()) throw new PettyError("use_kbiz", "เงินสดย่อยจ่ายผ่าน KBiz ไม่มีกล่องเงินสดให้เติม");
   const f = getFund(branchId);
   if (!f || !f.active) throw new PettyError("no_fund", "สาขานี้ยังไม่ได้ตั้งเงินสดย่อย");
   const amt = round2(amount);

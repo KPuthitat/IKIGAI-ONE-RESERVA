@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { apiUrl } from "@/lib/url";
 import type { PettyEntry, PettyFund } from "@/lib/petty-cash";
 import type { Topup } from "@/lib/petty-topup";
+import type { KbizPayment } from "@/lib/petty-bank";
 
 const baht = (n: number) => n.toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const MON = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
@@ -12,9 +13,9 @@ const thDate = (d: string) => { const [y, m, dd] = d.split("-").map(Number); ret
 
 const TOPUP_STATE: Record<Topup["status"], string> = { requested: "รออนุมัติ", approved: "อนุมัติแล้ว รอโอนและบันทึก", rejected: "ไม่อนุมัติ", cancelled: "ยกเลิก", booked: "เติมเงินแล้ว" };
 
-export default function PettyCashClient({ staff, fund, balance, entries, categories, today, topups, requestRoom, directBlocked, banks, meId, isOwner }: {
+export default function PettyCashClient({ staff, fund, balance, entries, categories, today, topups, requestRoom, directBlocked, banks, kbiz, meId, isOwner }: {
   staff: Array<{ id: number; name: string }>; fund: PettyFund | null; balance: number; entries: PettyEntry[]; categories: string[]; today: string;
-  topups: Topup[]; requestRoom: number; directBlocked: boolean; banks: Array<{ id: number; name: string }>; meId: number; isOwner: boolean;
+  topups: Topup[]; requestRoom: number; directBlocked: boolean; banks: Array<{ id: number; name: string }>; kbiz: { accountName: string; payments: KbizPayment[] } | null; meId: number; isOwner: boolean;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -28,6 +29,8 @@ export default function PettyCashClient({ staff, fund, balance, entries, categor
   const [tu, setTu] = useState({ date: today, amount: "" });
   const [rq, setRq] = useState({ amount: "", note: "" });
   const [bk, setBk] = useState<{ id: number; date: string; bank: string } | null>(null);
+  const [kbCode, setKbCode] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const [voidId, setVoidId] = useState<number | null>(null);
   const [reason, setReason] = useState("");
 
@@ -83,7 +86,68 @@ export default function PettyCashClient({ staff, fund, balance, entries, categor
         )}
       </div>
 
-      {fund && (
+      {fund && kbiz && (
+        <>
+          <div className="card space-y-1 !border-sky-200 !bg-sky-50">
+            <div className="text-sm font-semibold text-slate-800">เงินสดย่อยจ่ายผ่าน KBiz จากบัญชี {kbiz.accountName}</div>
+            <p className="text-xs text-slate-600">ไม่มีกล่องเงินสด ทุกรายการจ่ายคือการโอนจากบัญชีนี้ กรอกรายการแล้วระบบออกรหัส PT-… ให้คัดลอกไปใส่ในบันทึกการโอนของ KBiz ระบบจะจับคู่กับสเตทเมนต์ให้เองเมื่อนำเข้า ยอดที่ต้องเหลือในบัญชีตั้งที่หน้าตัดยอดรายวัน</p>
+          </div>
+          {fund.active && (
+            <div className="card space-y-3">
+              <h2 className="font-bold text-slate-800 text-sm">บันทึกการจ่ายผ่าน KBiz</h2>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="text-xs text-slate-600">วันที่โอน<input type="date" className="input mt-1 w-full" max={today} value={sp.date} onChange={(e) => setSp({ ...sp, date: e.target.value })} /></label>
+                <label className="text-xs text-slate-600">จำนวนเงิน (บาท){fund.itemCap > 0 ? ` · ไม่เกิน ${baht(fund.itemCap)}` : ""}<input className="input mt-1 w-full" inputMode="decimal" value={sp.amount} onChange={(e) => setSp({ ...sp, amount: e.target.value })} /></label>
+                <label className="text-xs text-slate-600 sm:col-span-2">รายการที่จ่าย<input className="input mt-1 w-full" maxLength={300} value={sp.description} onChange={(e) => setSp({ ...sp, description: e.target.value })} /></label>
+                <label className="text-xs text-slate-600">ร้านค้า (ถ้ามี)<input className="input mt-1 w-full" maxLength={200} value={sp.vendor} onChange={(e) => setSp({ ...sp, vendor: e.target.value })} /></label>
+                <label className="text-xs text-slate-600">หมวดหมู่
+                  <select className="input mt-1 w-full" value={sp.category} onChange={(e) => setSp({ ...sp, category: e.target.value })}>
+                    <option value="">เลือกหมวดหมู่</option>{categories.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select></label>
+              </div>
+              <button type="button" className="btn-primary" disabled={busy || !(Number(sp.amount) > 0) || !sp.description.trim() || !sp.category}
+                onClick={async () => { setBusy(true); setMsg(null); try { const r = await fetch(apiUrl("/api/admin/accounta/petty-cash"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "kbiz_pay", amount: Number(sp.amount), date: sp.date, description: sp.description, vendorName: sp.vendor || null, category: sp.category || null }) }); const j = await r.json().catch(() => ({})); if (!r.ok) { setMsg({ ok: false, text: j.message ?? "ไม่สำเร็จ" }); return; } setKbCode(j.code); setCopied(false); setSp({ ...sp, description: "", vendor: "", amount: "" }); router.refresh(); } finally { setBusy(false); } }}>บันทึกและออกรหัสโอน</button>
+              {kbCode && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-300 bg-emerald-50 p-3">
+                  <div className="text-sm">รหัสโอน <b className="font-mono text-lg text-emerald-700">{kbCode}</b> ใส่ในบันทึกการโอนของ KBiz</div>
+                  <button type="button" className="btn-secondary" onClick={() => { void navigator.clipboard?.writeText(kbCode); setCopied(true); }}>{copied ? "คัดลอกแล้ว" : "คัดลอกรหัส"}</button>
+                </div>
+              )}
+            </div>
+          )}
+          <div className="card">
+            <h2 className="mb-3 font-bold text-slate-800 text-sm">รายการจ่ายผ่าน KBiz</h2>
+            {kbiz.payments.length === 0 ? <p className="text-sm text-slate-400">ยังไม่มีรายการ</p> : (
+              <div className="space-y-2">
+                {kbiz.payments.map((e) => (
+                  <div key={e.id} className={`rounded-2xl border px-3 py-2 text-sm ${e.voided ? "border-slate-200 bg-slate-50 text-slate-400" : "border-slate-200 bg-white"}`}>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <span className="text-xs text-slate-500">{thDate(e.payDate)}</span>
+                      <span className={`font-semibold ${e.voided ? "line-through" : "text-slate-800"}`}>{e.description}</span>
+                      {e.category && <span className="tag">{e.category}</span>}
+                      <span className={`ml-auto font-bold tabular-nums ${e.voided ? "line-through" : "text-rose-700"}`}>฿{baht(e.amount)}</span>
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
+                      <span className="font-mono text-brand">{e.code}</span>
+                      {e.voided ? <span className="tag tag-bad">ยกเลิกแล้ว · {e.voidReason}</span> : <span className={`tag ${e.matched ? "tag-ok" : ""}`}>{e.matched ? "จับคู่สเตทเมนต์แล้ว" : "รอสเตทเมนต์"}{e.paidByName ? ` · ${e.paidByName}` : ""}</span>}
+                      {!e.voided && !e.matched && fund.active && voidId !== e.id && <button type="button" className="text-rose-600 hover:underline" onClick={() => { setVoidId(e.id); setReason(""); }}>ยกเลิก</button>}
+                    </div>
+                    {voidId === e.id && (
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <input className="input min-w-[200px] flex-1" placeholder="เหตุผลที่ยกเลิก (อย่างน้อย 5 ตัวอักษร)" value={reason} maxLength={300} onChange={(ev) => setReason(ev.target.value)} />
+                        <button type="button" className="btn-sm is-ghost" onClick={() => setVoidId(null)}>ไม่ยกเลิก</button>
+                        <button type="button" className="btn-sm" disabled={busy || reason.trim().length < 5} onClick={() => post({ action: "kbiz_void", id: e.id, reason }, () => setVoidId(null))}>ยืนยันยกเลิก</button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      {fund && !kbiz && (
         <>
           <div className={`card space-y-2 ${low ? "!border-amber-300 !bg-amber-50" : ""}`}>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
