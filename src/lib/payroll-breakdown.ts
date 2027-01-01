@@ -56,6 +56,8 @@ export type DayPair = {
   leaveNote?: string | null;
   // An approved unpaid leave that the admin may move onto another type with balance left (owner 2027-01-02).
   leaveId?: number | null;
+  // Set when an admin moved an unpaid leave onto this type: "เปลี่ยนจากลาไม่รับค่าจ้างเป็นลาพักร้อน" (owner 2027-01-02).
+  leaveChange?: string | null;
   reallocOptions?: Array<{ code: string; label: string; remaining: number }>;
   // Approved early-start (HH:MM) when it actually applied to THIS pair — i.e. work
   // was counted from before the shift. Null unless an early OT was approved and a
@@ -447,14 +449,15 @@ export function buildLineBreakdown(
     holiday: "ลาวันหยุดประเพณี", unpaid: "ลาไม่รับค่าจ้าง"
   } as Record<string, string>)[type] ?? "ลา";
   const leaveRows = db.prepare(`
-    SELECT id, type, date_from, date_to, days, hours FROM leave_requests
+    SELECT id, type, date_from, date_to, days, hours, decision_note FROM leave_requests
     WHERE user_id = ? AND status = 'approved'
       AND NOT (date_to < ? OR date_from > ?)
   `).all(userId, period.period_start, period.period_end) as Array<{
-    id: number; type: string; date_from: string; date_to: string; days: number; hours: number | null;
+    id: number; type: string; date_from: string; date_to: string; days: number; hours: number | null; decision_note: string | null;
   }>;
   const leaveByDate = new Map<string, string>();
   const leaveNoteByDate = new Map<string, string>();
+  const leaveChangeByDate = new Map<string, string>();
   const leaveReallocByDate = new Map<string, { id: number; options: Array<{ code: string; label: string; remaining: number }> }>();
   // "1 วัน (คงเหลือ 2 วัน)" — the leave taken that day and what is left of the type for the year (owner 2027-01-02).
   const fmt = (n: number) => String(Math.round(n * 100) / 100);
@@ -472,6 +475,7 @@ export function buildLineBreakdown(
       const note = balanceNote(lv.type, cur.slice(0, 4), dayCount);
       if (note) leaveNoteByDate.set(cur, note);
       leaveByDate.set(cur, leaveLabelTh(lv.type));
+      if (lv.type !== "unpaid" && (lv.decision_note ?? "").includes("จัดสรรจากลาไม่รับค่าจ้างเป็น")) leaveChangeByDate.set(cur, `เปลี่ยนจากลาไม่รับค่าจ้างเป็น${leaveLabelTh(lv.type)}`);
       if (realloc) leaveReallocByDate.set(cur, realloc);
       cur = addDayYmd(cur);
     }
@@ -606,7 +610,7 @@ export function buildLineBreakdown(
       effectiveMinutes: 0, otMinutes: 0, otPay: 0, premiumPay: 0, pay: 0, edited: false,
       lateMin: 0, earlyMin: 0, holiday: holidaySet.has(d), double: false, restDay: false,
       publicHoliday: publicHolidaySet.has(d), holidayChoice: holidayChoiceByDate.get(d) ?? null,
-      branch: null, branch_id: null, statusLabel: label, leaveNote: leaveByDate.has(d) ? (leaveNoteByDate.get(d) ?? null) : null, leaveId: leaveReallocByDate.get(d)?.id ?? null, reallocOptions: leaveReallocByDate.get(d)?.options ?? [], otFrom: null, walkOff: false, note: null
+      branch: null, branch_id: null, statusLabel: label, leaveNote: leaveByDate.has(d) ? (leaveNoteByDate.get(d) ?? null) : null, leaveId: leaveReallocByDate.get(d)?.id ?? null, leaveChange: leaveChangeByDate.get(d) ?? null, reallocOptions: leaveReallocByDate.get(d)?.options ?? [], otFrom: null, walkOff: false, note: null
     });
   }
 

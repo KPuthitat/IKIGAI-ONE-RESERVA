@@ -1219,13 +1219,14 @@ function SummaryCard({ label, value, sub, accent }: {
 // Selfie captured at a clock punch (owner 2026-07-14) — for the review strip.
 /** The status chip of a day. Leave chips stay on ONE line; an unpaid leave that the person could cover with another leave type still having balance gets an
  *  admin action to allocate it (owner 2027-01-02) — done before the pay is run, then recompute. */
-function DayStatusChip({ p }: { p: { statusLabel: string | null; leaveNote?: string | null; leaveId?: number | null; reallocOptions?: Array<{ code: string; label: string; remaining: number }> } }) {
+function DayStatusChip({ p, onChanged }: { p: { statusLabel: string | null; leaveNote?: string | null; leaveId?: number | null; leaveChange?: string | null; reallocOptions?: Array<{ code: string; label: string; remaining: number }> }; onChanged?: () => void }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [type, setType] = useState("");
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [done, setDone] = useState("");
   const cls = p.statusLabel === "ขาดงาน" ? "bg-rose-100 text-rose-700" : p.statusLabel === "วันหยุด" ? "bg-slate-100 text-slate-600" : p.statusLabel === ROSTER_LABEL ? "bg-emerald-50 text-emerald-700" : "bg-sky-100 text-sky-700";
   const opts = p.reallocOptions ?? [];
   async function go() {
@@ -1233,12 +1234,16 @@ function DayStatusChip({ p }: { p: { statusLabel: string | null; leaveNote?: str
     const r = await fetch(`/api/admin/persona/leave/${p.leaveId}/reallocate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type, pin }) });
     setBusy(false);
     if (!r.ok) { setErr(((await r.json().catch(() => ({}))) as { message?: string }).message ?? "จัดสรรไม่สำเร็จ"); return; }
-    setOpen(false); router.refresh();
+    const j = (await r.json().catch(() => ({}))) as { fromLabel?: string; toLabel?: string; deductionRestored?: number };
+    setOpen(false);
+    setDone(`เปลี่ยนจาก${j.fromLabel ?? "ลาไม่รับค่าจ้าง"}เป็น${j.toLabel ?? ""}แล้ว คำนวณเงินใหม่แล้ว${j.deductionRestored ? ` (ไม่หักค่าจ้าง ${j.deductionRestored.toLocaleString("th-TH", { minimumFractionDigits: 2 })} บาทแล้ว)` : ""}`);
+    onChanged?.(); router.refresh();
   }
   return (
     <div className="font-sans">
       <span className={`${p.leaveNote ? "text-xs font-semibold px-2 py-0.5" : "text-[9px] px-1.5 py-0.5"} inline-block whitespace-nowrap rounded ${cls}`}>{p.statusLabel}{p.leaveNote ? ` ${p.leaveNote}` : ""}</span>
-      {p.leaveId != null && (opts.length > 0 ? (
+      {(p.leaveChange || done) && <div className="mt-1 text-[11px] font-semibold text-emerald-700">{done || p.leaveChange}</div>}
+      {onChanged && p.leaveId != null && (opts.length > 0 ? (
         <div className="mt-1">
           {!open ? (
             <button type="button" className="text-[11px] text-brand underline" onClick={() => { setOpen(true); setType(opts[0].code); }}>จัดสรรไปลาประเภทอื่นที่ยังมีสิทธิ์</button>
@@ -1287,6 +1292,7 @@ type BreakdownDay = {
     statusLabel: string | null;
     leaveNote?: string | null;
     leaveId?: number | null;
+    leaveChange?: string | null;
     reallocOptions?: Array<{ code: string; label: string; remaining: number }>;
     otFrom: string | null;   // approved early-start (HH:MM) when work counted before the shift
     walkOff: boolean;        // ละทิ้งงานกลางคัน (ทำโทษ) — ค่าตอบแทนยังคิดจากเวลาที่ลงออกให้
@@ -2161,7 +2167,7 @@ function LineEditModal({
                         <td className="px-3 py-2 font-mono align-middle">
                           {p.statusLabel ? (
                             <>
-                            <DayStatusChip p={p} />
+                            <DayStatusChip p={p} onChanged={() => { void loadBreakdown(); }} />
                             </>
                           ) : (
                             <>

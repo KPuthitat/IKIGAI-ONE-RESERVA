@@ -1,5 +1,6 @@
 import { getDb, logPersonaAction } from "./db";
 import { getEligibleLeaveTypesForUser, leaveBalanceForYear } from "./leave";
+import { recomputeLine } from "./payroll-compute";
 
 // Move an approved "unpaid leave" (ลาไม่รับค่าจ้าง) onto another leave type that still has balance (owner 2027-01-02): the person logged unpaid leave but, e.g., still has
 // annual leave left — the admin allocates it to that type BEFORE the pay is run, so the day is paid instead of deducted. Whole request only; a pay period already
@@ -29,7 +30,9 @@ export function reallocOptions(userId: number, days: number, year: string): Arra
   return out;
 }
 
-export function reallocateUnpaid(leaveId: number, newType: string, adminId: number, note: string, opts: { pending?: boolean } = {}): void {
+export type ReallocResult = { fromLabel: string; toLabel: string; days: number; recomputedPeriods: number[]; deductionRestored: number };
+
+export function reallocateUnpaid(leaveId: number, newType: string, adminId: number, note: string, opts: { pending?: boolean } = {}): ReallocResult {
   const db = getDb();
   const r = db.prepare("SELECT id, user_id, type, date_from, date_to, days, hours, status FROM leave_requests WHERE id = ?").get(leaveId) as Row | undefined;
   if (!r) throw new ReallocError("not_found", "ไม่พบใบลา");
@@ -43,8 +46,26 @@ export function reallocateUnpaid(leaveId: number, newType: string, adminId: numb
   const opt = reallocOptions(r.user_id, days, r.date_from.slice(0, 4)).find((o) => o.code === newType);
   if (!opt) throw new ReallocError("no_balance", "ประเภทการลานี้ไม่มีสิทธิ์คงเหลือพอสำหรับใบลานี้");
   const text = `จัดสรรจากลาไม่รับค่าจ้างเป็น${opt.label}${note.trim() ? ` · ${note.trim().slice(0, 200)}` : ""}`;
+  const lineBefore = (periodId: number) => (db.prepare("SELECT unpaid_leave_deduction AS d FROM payroll_lines WHERE period_id = ? AND user_id = ?").get(periodId, r.user_id) as { d: number } | undefined)?.d ?? null;
+  // draft pay periods that cover the leave AND already hold a line of this person — refreshed right after the change
+  const periods = (db.prepare("SELECT id, period_start, period_end FROM payroll_periods WHERE status = 'draft' AND NOT (period_end < ? OR period_start > ?)").all(r.date_from, r.date_to) as Array<{ id: number; period_start: string; period_end: string }>)
+    .filter((pp) => lineBefore(pp.id) != null);
+  const before = new Map(periods.map((pp) => [pp.id, lineBefore(pp.id) ?? 0] as const));
   db.transaction(() => {
     db.prepare("UPDATE leave_requests SET type = ?, decision_note = CASE WHEN COALESCE(decision_note, '') = '' THEN ? ELSE decision_note || ' | ' || ? END WHERE id = ?").run(newType, text, text, leaveId);
     logPersonaAction(adminId, "leave.reallocate", leaveId);
+    // the day is now a paid leave day on those lines (display count); the money is recomputed just below
+    for (const pp of periods) {
+      const from = r.date_from < pp.period_start ? pp.period_start : r.date_from, to = r.date_to > pp.period_end ? pp.period_end : r.date_to;
+      const span = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000) + 1;
+      const inPeriod = r.days ? r.days * (Math.max(0, span(from, to)) / Math.max(1, span(r.date_from, r.date_to))) : Math.max(0, span(from, to));
+      db.prepare("UPDATE payroll_lines SET leave_days = leave_days + ? WHERE period_id = ? AND user_id = ?").run(inPeriod, pp.id, r.user_id);
+    }
   })();
+  let restored = 0;
+  for (const pp of periods) {
+    recomputeLine(db, pp.id, r.user_id);
+    restored += round2((before.get(pp.id) ?? 0) - (lineBefore(pp.id) ?? 0));
+  }
+  return { fromLabel: "ลาไม่รับค่าจ้าง", toLabel: opt.label, days: round2(days), recomputedPeriods: periods.map((pp) => pp.id), deductionRestored: round2(restored) };
 }

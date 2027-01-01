@@ -24,8 +24,8 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const chk = verifyAdminPin(user.id, pin);
   if (!chk.ok) return NextResponse.json({ error: chk.reason, message: chk.reason === "no_pin" ? "ยังไม่ได้ตั้ง PIN" : "PIN ไม่ถูกต้อง" }, { status: 401 });
   try {
-    reallocateUnpaid(id, p.data.type, user.id, p.data.note ?? "");
-    return NextResponse.json({ ok: true });
+    const result = reallocateUnpaid(id, p.data.type, user.id, p.data.note ?? "");
+    return NextResponse.json({ ok: true, ...result });
   } catch (e) {
     if (e instanceof ReallocError) return NextResponse.json({ error: e.code, message: e.message }, { status: 400 });
     throw e;
