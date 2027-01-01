@@ -12,6 +12,7 @@ import * as XLSX from "xlsx";
 import { getDb } from "./db";
 import { autoMarkFromBank, undoAutoMark } from "./funding";
 import { matchStatementLineToDeposit, unlinkDepositLine } from "./cash-deposits";
+import { matchStatementLineToTopup, unlinkTopupLine } from "./petty-topup";
 import { clearRefOfExpense, extractRefCode, refByCode, refSince, unclearRefOfLine } from "./transfer-refs";
 
 export class ReconError extends Error { constructor(public code: ReconErrorCode, public detail?: string) { super(code); } }
@@ -238,6 +239,7 @@ function matchByCode(l: LineRow, actorId: number): boolean {
   if (!(l.debit > 0)) return false;
   const code = extractRefCode(l.description); if (!code) return false;
   const r = refByCode(code);
+  if (r && r.prefix === "PC") return matchStatementLineToTopup(l, code, actorId);   // a petty-cash top-up (no expense behind it)
   if (!r || r.status !== "booked" || !r.expenseId || !same(r.amount, l.debit)) return false;
   if (getDb().prepare("SELECT 1 FROM bank_lines WHERE match_kind = 'expense' AND match_ref = ? AND id <> ?").get(r.expenseId, l.id)) return false;
   setMatch(l, "expense", r.expenseId, actorId, true);
@@ -314,6 +316,7 @@ export function explainLine(lineId: number, reason: string, actorId: number): vo
   if (!why) throw new ReconError("reason_required");
   unclearRefOfLine(l.id);
   unlinkDepositLine(l.id);
+  unlinkTopupLine(l.id);
   getDb().prepare("UPDATE bank_lines SET status = 'ignored', match_kind = 'explained', match_ref = NULL, reason = ?, auto = 0, matched_by = ?, matched_at = datetime('now') WHERE id = ?").run(why.slice(0, 200), actorId, l.id);
 }
 
@@ -327,6 +330,7 @@ export function unmatchLine(lineId: number): void {
     undoAutoMark(l.id);
     unclearRefOfLine(l.id);
     unlinkDepositLine(l.id);
+    unlinkTopupLine(l.id);
   })();
 }
 

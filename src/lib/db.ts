@@ -4527,6 +4527,44 @@ function runMigrations(db: Database.Database): void {
     );
     CREATE INDEX IF NOT EXISTS idx_cash_movements_branch ON cash_movements(branch_id, move_date DESC);
   `);
+  // Petty-cash top-up requests (owner 2027-01-02, round 1): money reaches the petty-cash box only through a request that a manager approves, which issues a
+  // transfer code (prefix PC); after the bank transfer is booked the top-up enters the box and a cash movement (bank → petty cash) — never income/expense.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS petty_topups (
+      id               INTEGER PRIMARY KEY AUTOINCREMENT,
+      fund_id          INTEGER NOT NULL REFERENCES petty_cash_funds(id),
+      amount           REAL NOT NULL,
+      note             TEXT NOT NULL DEFAULT '',
+      requested_by     INTEGER NOT NULL REFERENCES users(id),
+      requested_at     TEXT NOT NULL DEFAULT (datetime('now')),
+      status           TEXT NOT NULL DEFAULT 'requested' CHECK (status IN ('requested','approved','rejected','cancelled','booked')),
+      decided_by       INTEGER REFERENCES users(id),
+      decided_at       TEXT,
+      reject_reason    TEXT NOT NULL DEFAULT '',
+      ref_id           INTEGER REFERENCES transfer_refs(id),
+      bank_account_id  INTEGER REFERENCES accounta_cash_accounts(id),
+      transfer_date    TEXT,
+      booked_by        INTEGER REFERENCES users(id),
+      booked_at        TEXT,
+      entry_id         INTEGER,
+      bank_line_id     INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_petty_topups_fund ON petty_topups(fund_id, id DESC);
+  `);
+  // Daily sweep rules per bank account (owner 2027-01-02): the collection account (KBank) keeps a floor of 10,000 as the petty-cash float; every day the
+  // balance is brought back to the floor — the excess is swept to the main account, a shortfall beyond the tolerance is refilled from it. role 'loan' = a
+  // repayment-only account (SME D Bank), left out of sweeps and warnings.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS account_sweep_rules (
+      account_id        INTEGER PRIMARY KEY REFERENCES accounta_cash_accounts(id),
+      role              TEXT NOT NULL DEFAULT 'collection' CHECK (role IN ('collection','main','loan')),
+      floor_amount      REAL NOT NULL DEFAULT 0,
+      tolerance         REAL NOT NULL DEFAULT 500,
+      target_account_id INTEGER REFERENCES accounta_cash_accounts(id),
+      updated_by        INTEGER REFERENCES users(id),
+      updated_at        TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+  `);
   // Year-end choice for unused leave (owner 2027-01-02): at the new year a person decides what to do with the days left of last year — carry them
   // over (added to this year's quota) or take them as money (paid by the admin) — the manager approves. Rules per leave type are set by the owner.
   db.exec(`
