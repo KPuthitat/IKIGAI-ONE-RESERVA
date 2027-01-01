@@ -14,6 +14,7 @@ import {
   applyPtGrace, pickScheduled, deductBreak, splitRegularOt, computeOtPay,
   overlaySwapShifts, branchHourlyRateSelect, keepEntryForBranch, loadDayBranchMap,
   holidayPremiumApplies, isFtPartialMonth, loadPayrollSettings, isRestDayWork, loadRestDayWorkDates, REST_DAY_OT_MULT,
+  approvedBreakSkipRows, breakSkipPartMinutes,
   type ScheduledShift
 } from "@/lib/payroll-compute";
 import { resolveSiblingPeriods } from "@/lib/payroll-cycle";
@@ -40,6 +41,8 @@ export type DayPair = {
   pay: number;
   edited: boolean;
   lateMin: number;
+  /** Minutes of the lunch break worked on an approved break-skip — paid as OT (owner 2027-01-02: must be visible). */
+  breakSkipMin?: number;
   earlyMin: number;
   holiday: boolean;
   double: boolean;
@@ -100,6 +103,7 @@ export type BreakdownDay = {
   override: FieldOv | null;
   otUntil: string | null;
   otApprovedUntil: string | null;
+  breakSkipMin?: number;
   shift: ShiftTag | null;
 };
 
@@ -274,6 +278,13 @@ export function buildLineBreakdown(
     fieldOvByDate.set(r.work_date, r);
   }
 
+  // Approved break-skips (owner 2026-09-13): the break is given back as worked time, and what lands above 8h pays as OT —
+  // the same rule the pay run applies, so the daily table adds up to the saved ค่าล่วงเวลา (owner 2027-01-02).
+  const breakSkipRows = approvedBreakSkipRows(db, period.period_start, period.period_end, userId);
+  const breakSkipDates = new Set(breakSkipRows.map((r) => r.work_date));
+  const breakSkipMinutes = new Map<string, number>();
+  for (const r of breakSkipRows) { const m = breakSkipPartMinutes(r.from_time, r.until_time); if (m != null) breakSkipMinutes.set(r.work_date, m); }
+
   const otApprovedRows = db.prepare(`
     SELECT work_date, requested_until, requested_from, status, early_status
     FROM ot_requests
@@ -348,8 +359,18 @@ export function buildLineBreakdown(
       workedMin = Math.max(0, grossForBreak - ov.break_min);
     }
 
+    let breakSkipReturned = 0;
+    if (!isExec && breakSkipDates.has(date) && ov?.break_min == null && breakMinutes > 0) {
+      const part = breakSkipMinutes.get(date);
+      breakSkipReturned = part != null ? Math.min(breakMinutes, Math.max(0, part)) : breakMinutes;
+      workedMin += breakSkipReturned;
+      breakMinutes -= breakSkipReturned;
+    }
     const split = splitRegularOt(workedMin);
-    const autoOt = otApproved ? split.ot : 0;
+    let autoOt = otApproved ? split.ot : 0;
+    if (!otApproved && breakSkipReturned > 0) {
+      autoOt = Math.max(0, split.ot - Math.max(0, (workedMin - breakSkipReturned) - 480));
+    }
     const regMin = ov?.worked_min != null ? ov.worked_min : split.regular + (split.ot - autoOt);
     const otMin = ov?.ot_min != null ? ov.ot_min : autoOt;
 
@@ -386,6 +407,7 @@ export function buildLineBreakdown(
       edited: edited || hasFieldOv,
       lateMin,
       earlyMin,
+      breakSkipMin: breakSkipReturned > 0 ? Math.round(breakSkipReturned) : 0,
       // Show the early-start marker only when it actually took effect (otFromTs
       // set ⇒ approved + scheduled + clocked out; null for execs / no-punch).
       otFrom: otFromTs ? reqFrom : null,
@@ -531,6 +553,7 @@ export function buildLineBreakdown(
     day.breakMinutes += p.breakMinutes;
     day.otMinutes += p.otMinutes;
     day.otPay += p.otPay;
+    if (p.breakSkipMin) day.breakSkipMin = (day.breakSkipMin ?? 0) + p.breakSkipMin;
     day.premiumPay += p.premiumPay;
     day.pay += p.pay;
     if (p.edited) day.edited = true;
