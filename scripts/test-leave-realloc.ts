@@ -24,7 +24,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   L.reallocateUnpaid(pend, "personal", admin, "", { pending: true });
   ok("approving a pending unpaid leave as personal leave changes its type", (db.prepare("SELECT type FROM leave_requests WHERE id = ?").get(pend) as { type: string }).type === "personal");
   ok("only unpaid leave can be moved", err(() => L.reallocateUnpaid(lv("personal", "2026-12-10", 1), "annual", admin, "")) === "not_unpaid");
-  ok("a type without the balance is refused", err(() => L.reallocateUnpaid(a, "maternity", admin, "")) === "no_balance");
+  ok("a type outside personal/annual is refused", err(() => L.reallocateUnpaid(a, "maternity", admin, "")) === "bad_type");
   L.reallocateUnpaid(a, "annual", admin, "ยังเหลือพักร้อน");
   const r = db.prepare("SELECT type, decision_note FROM leave_requests WHERE id = ?").get(a) as { type: string; decision_note: string };
   ok("moved: the type is now annual and the note says why", r.type === "annual" && r.decision_note.includes("จัดสรรจากลาไม่รับค่าจ้างเป็นลาพักร้อน"));
