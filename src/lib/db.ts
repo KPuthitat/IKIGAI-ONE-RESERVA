@@ -4487,6 +4487,11 @@ function runMigrations(db: Database.Database): void {
     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
     UNIQUE (year, user_id)
   )`);
+  // An admin checks a wish before it goes on the board (owner 2027-01-01): wishes already on the board when this was added stay published.
+  if (!(db.prepare("PRAGMA table_info(newyear_wishes)").all() as Array<{ name: string }>).some((c) => c.name === "approved")) {
+    db.exec("ALTER TABLE newyear_wishes ADD COLUMN approved INTEGER NOT NULL DEFAULT 0");
+    db.exec("UPDATE newyear_wishes SET approved = 1 WHERE hidden = 0");
+  }
   // หัวหน้างาน is set by hand like every other position (owner 2026-12-24): the PERSONA chain-of-command supervisors stop counting automatically,
   // so they are copied ONCE into the explicit list (nobody loses authority at deploy) and can then be removed or changed freely.
   if (tableExists(db, "branch_approval_tiers") && !db.prepare("SELECT 1 FROM pr_authority_settings WHERE key = 'sup_chain_imported'").get()) {
