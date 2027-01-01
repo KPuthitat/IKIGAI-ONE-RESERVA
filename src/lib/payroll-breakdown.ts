@@ -124,6 +124,8 @@ export type LineBreakdown = {
   actualTotal: number;
   /** Saved ค่าล่วงเวลา minus what the daily table adds up to (0 when they agree) and the days an admin typed OT minutes / baht on by hand — the usual cause of a gap. */
   otGap: number;
+  /** What was deducted from the salary for unpaid leave / unexcused absence, and the unpaid-leave requests that overlap the period (so the deduction can be traced). */
+  unpaidDeduction: { days: number; amount: number; requests: Array<{ id: number; from: string; to: string; days: number; status: string }> };
   otOverrides: Array<{ date: string; otMin: number | null; otPay: number | null }>;
   days: BreakdownDay[];
   selfies: Array<{ entryId: number; date: string; time: string; type: "in" | "out" }>;
@@ -186,8 +188,8 @@ export function buildLineBreakdown(
   const round2 = (x: number) => Math.round(x * 100) / 100;
   const ftMonthly = effType === "ft" && !!emp?.monthly_salary;
   const lineRow = db.prepare(
-    `SELECT base_pay, ot_pay FROM payroll_lines WHERE period_id = ? AND user_id = ?`
-  ).get(periodId, userId) as { base_pay: number; ot_pay: number } | undefined;
+    `SELECT base_pay, ot_pay, unpaid_leave_days, unpaid_leave_deduction FROM payroll_lines WHERE period_id = ? AND user_id = ?`
+  ).get(periodId, userId) as { base_pay: number; ot_pay: number; unpaid_leave_days: number | null; unpaid_leave_deduction: number | null } | undefined;
   const actualBase = lineRow?.base_pay ?? 0;
   const actualOt = lineRow?.ot_pay ?? 0;
   const branchNameById = new Map<number, string>(
@@ -716,6 +718,10 @@ export function buildLineBreakdown(
     actualBase,
     actualOt,
     actualTotal: round2(actualBase + actualOt),
+    unpaidDeduction: {
+      days: round2(lineRow?.unpaid_leave_days ?? 0), amount: round2(lineRow?.unpaid_leave_deduction ?? 0),
+      requests: (db.prepare("SELECT id, date_from, date_to, CASE WHEN hours IS NOT NULL AND date_from = date_to THEN hours / 8.0 ELSE days END AS d, status FROM leave_requests WHERE user_id = ? AND type = 'unpaid' AND status IN ('approved','pending') AND NOT (date_to < ? OR date_from > ?) ORDER BY date_from").all(userId, period.period_start, period.period_end) as Array<{ id: number; date_from: string; date_to: string; d: number; status: string }>).map((r) => ({ id: r.id, from: r.date_from, to: r.date_to, days: round2(r.d), status: r.status }))
+    },
     otGap: round2(actualOt - (sortedDays.reduce((t, d) => t + d.otPay, 0) + doublePremiumTotal + restDayPremiumTotal)),
     otOverrides: overrideRows.filter((r) => r.ot_min != null || r.ot_pay != null).map((r) => ({ date: r.work_date, otMin: r.ot_min, otPay: r.ot_pay })),
     days: sortedDays,

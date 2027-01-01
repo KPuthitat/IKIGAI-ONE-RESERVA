@@ -1449,6 +1449,7 @@ function LineEditModal({
   const [restDayPremium, setRestDayPremium] = useState(0);
   const [actualOt, setActualOt] = useState(0);
   const [otGap, setOtGap] = useState(0);
+  const [unpaidInfo, setUnpaidInfo] = useState<{ days: number; amount: number; requests: Array<{ id: number; from: string; to: string; days: number; status: string }> } | null>(null);
   const [otOverrides, setOtOverrides] = useState<Array<{ date: string; otMin: number | null; otPay: number | null }>>([]);
   const [actualTotal, setActualTotal] = useState(0);
   const [breakdownLoading, setBreakdownLoading] = useState(true);
@@ -1484,6 +1485,7 @@ function LineEditModal({
       setRestDayPremium(Number(j.restDayPremium) || 0);
       setActualOt(Number(j.actualOt) || 0);
       setOtGap(Number(j.otGap) || 0);
+      setUnpaidInfo(j.unpaidDeduction ?? null);
       setOtOverrides((j.otOverrides ?? []) as Array<{ date: string; otMin: number | null; otPay: number | null }>);
       setActualTotal(Number(j.actualTotal) || 0);
       setBreakdownErr(null);
@@ -2337,6 +2339,14 @@ function LineEditModal({
                   ยอดจ่ายจริงรอบนี้: <b className="text-brand">{fmtMoney(actualTotal)}</b>
                 </span>
               </div>
+              {unpaidInfo && unpaidInfo.amount > 0 && (
+                <div className="mt-2 rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-900">
+                  หักจากเงินเดือน {fmtMoney(unpaidInfo.amount)} บาท ({unpaidInfo.days} วัน × เงินเดือน ÷ 30) ฐานประกันสังคมจึงลดลงตามนี้
+                  {unpaidInfo.requests.length > 0
+                    ? <> — ใบลาไม่รับค่าจ้างที่ยังเป็นลาไม่รับค่าจ้างอยู่: {unpaidInfo.requests.map((r) => `${r.from === r.to ? r.from : `${r.from} ถึง ${r.to}`} (${r.days} วัน${r.status === "pending" ? " รออนุมัติ" : ""})`).join(", ")}</>
+                    : <> — ไม่พบใบลาไม่รับค่าจ้าง ยอดนี้มาจากวันที่มีตารางงานแต่ไม่มีการลงเวลาและไม่มีใบลา หรือแก้จำนวนวันหักเอง ดูแถวสีแดงในตารางรายวัน</>}
+                </div>
+              )}
               {Math.abs(otGap) >= 0.5 && (
                 <div className="mt-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
                   ค่าล่วงเวลาที่บันทึกไว้ต่างจากผลรวมในตารางรายวัน {fmtMoney(Math.abs(otGap))} บาท ({otGap > 0 ? "บันทึกไว้มากกว่า" : "บันทึกไว้น้อยกว่า"})
