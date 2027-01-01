@@ -4143,6 +4143,17 @@ function runMigrations(db: Database.Database): void {
       linked_at  TEXT NOT NULL DEFAULT (datetime('now')),
       PRIMARY KEY (po_id, expense_id)
     );
+    -- Test purchase documents erased by the system owner (owner 2027-01-02): what was removed, why, by whom. The snapshot is the only copy of the erased rows.
+    CREATE TABLE IF NOT EXISTS purchase_erasures (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      pr_no      TEXT NOT NULL,
+      po_no      TEXT,
+      branch_id  INTEGER,
+      reason     TEXT NOT NULL,
+      snapshot   TEXT NOT NULL,
+      erased_by  INTEGER REFERENCES users(id),
+      erased_at  TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
 
   // ── Memo → signatures → PR (owner 2026-11-26) ─────────────────────────────────────────────
