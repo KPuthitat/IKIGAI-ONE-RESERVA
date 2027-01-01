@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionUser } from "@/lib/auth";
+import { approvalNotifyLevels, setApprovalNotifyLevels } from "@/lib/pr-authority";
 import { currentDoaSheet, doaShareToken, createDoaShareToken, revokeDoaShareToken, authoritySnapshot, AuthorityError, checkPin, setDoaPolicy, setAccountApprovers, setBranchExecs, setDeptPositionHolders, setFundRule, setOverQuotaRule, setPositionHolders, setPositionLimits, setTiers, setTopExec, setBranchTiers, copyBranchTiers } from "@/lib/pr-authority-admin";
 import { setQuotesRequired } from "@/lib/quotes";
 
@@ -20,6 +21,7 @@ const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("copy_branch_tiers"), fromBranchId: z.number().int().positive(), toBranchId: z.number().int().positive() }),
   z.object({ action: z.literal("set_quotes_required"), value: z.boolean() }),
   z.object({ action: z.literal("set_doa_policy"), policy: z.unknown(), pin: z.string().optional() }),
+  z.object({ action: z.literal("set_notify_levels"), levels: z.array(z.string()).max(6) }),
   z.object({ action: z.literal("doa_share"), mode: z.enum(["create", "revoke"]), pin: z.string().optional() }),
   z.object({ action: z.literal("verify_pin"), pin: z.string() })
 ]);
@@ -28,7 +30,7 @@ export async function GET() {
   const u = getSessionUser();
   if (!u) return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
   if (u.role !== "super_admin") return NextResponse.json({ error: "forbidden", message: "เฉพาะเจ้าของระบบ" }, { status: 403 });
-  return NextResponse.json({ ok: true, ...authoritySnapshot(), sheet: currentDoaSheet(), shareToken: doaShareToken() });
+  return NextResponse.json({ ok: true, ...authoritySnapshot(), sheet: currentDoaSheet(), shareToken: doaShareToken(), notifyLevels: approvalNotifyLevels() });
 }
 export async function POST(req: Request) {
   const u = getSessionUser();
@@ -51,6 +53,7 @@ export async function POST(req: Request) {
     else if (d.action === "set_dept_positions") setDeptPositionHolders(d.branchId, d.department, d.position, d.userIds, u.id);
     else if (d.action === "set_over_quota_rule") setOverQuotaRule(d.rule, u.id);
     else if (d.action === "set_quotes_required") setQuotesRequired(d.value, u.id);
+    else if (d.action === "set_notify_levels") setApprovalNotifyLevels(d.levels);
     else if (d.action === "doa_share") { if (d.mode === "create") createDoaShareToken(u.id); else revokeDoaShareToken(u.id); }
     else if (d.action === "verify_pin") checkPin(u.id, d.pin);
     else if (d.action === "set_doa_policy") setDoaPolicy(d.policy, u.id, d.pin);

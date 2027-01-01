@@ -16,7 +16,7 @@ type Account = { id: number; name: string; last4: string | null; purpose: string
 type Holders = Record<"am" | "bh" | "dh" | "sup", number[]>;
 type DeptRow = { name: string; dh: number[]; sup: number[]; suggested: number | null };
 type BranchRow = { id: number; name: string; tiers: Tier[]; positions: Holders; explicit: Holders; departments: DeptRow[]; execs: number[] };
-type Snap = { sheet: DoaSheet; shareToken: string | null; policy: DoaPolicy | null; defaultPolicy: DoaPolicy; limits: Record<"sup" | "dh" | "bh" | "am", number | null>; overQuotaRule: Rule; fundRule: Rule; quotesRequired: boolean; accounts: Account[]; globalTiers: Tier[]; defaultTiers: Tier[]; people: Person[]; executiveIds: number[]; branches: BranchRow[]; staff: Array<{ id: number; name: string }> };
+type Snap = { notifyLevels: Position[]; sheet: DoaSheet; shareToken: string | null; policy: DoaPolicy | null; defaultPolicy: DoaPolicy; limits: Record<"sup" | "dh" | "bh" | "am", number | null>; overQuotaRule: Rule; fundRule: Rule; quotesRequired: boolean; accounts: Account[]; globalTiers: Tier[]; defaultTiers: Tier[]; people: Person[]; executiveIds: number[]; branches: BranchRow[]; staff: Array<{ id: number; name: string }> };
 const PURPOSE_TH: Record<string, string> = { savings: "บัญชีออม", working: "เงินหมุนเวียน", payroll_tax: "Payroll + ภาษี", procurement: "จัดซื้อ", other: "อื่นๆ" };
 const baht = (n: number) => n.toLocaleString("th-TH");
 
@@ -48,6 +48,8 @@ export default function AuthorityClient() {
         <DoaSheetView sheet={snap.sheet} />
         <ShareLink token={snap.shareToken} pinned={!!pin} requestUnlock={(run) => setAsk({ run })} onCreate={() => act({ action: "doa_share", mode: "create" }, "สร้างลิงก์แล้ว")} onRevoke={() => act({ action: "doa_share", mode: "revoke" }, "ปิดลิงก์แล้ว")} />
       </section>
+
+      <NotifyLevels levels={snap.notifyLevels} onSave={(levels) => act({ action: "set_notify_levels", levels }, "บันทึกระดับที่รับแจ้งเตือนแล้ว")} />
 
       <PolicySection saved={snap.policy} initial={snap.policy ?? snap.defaultPolicy} pinned={!!pin} requestUnlock={(run) => setAsk({ run })} onSave={(p) => act({ action: "set_doa_policy", policy: p }, "บันทึกเกณฑ์อำนาจอนุมัติแล้ว มีผลกับใบขอซื้อทุกใบทันที")} />
 
@@ -374,5 +376,24 @@ function ShareLink({ token, pinned, requestUnlock, onCreate, onRevoke }: { token
         </div>
       ) : <button type="button" className="btn-secondary min-h-[44px] px-5 text-sm" onClick={gated(onCreate)}>สร้างลิงก์ (ต้องใส่ PIN)</button>}
     </div>
+  );
+}
+
+/** Which levels are told, one by one, about a PR waiting for approval. The branch's purchasing LINE group always gets the card (set under LINE destinations). */
+function NotifyLevels({ levels, onSave }: { levels: Position[]; onSave: (levels: Position[]) => void }) {
+  const ALL: Position[] = ["top", "exec", "am", "bh", "dh", "sup"];
+  const toggle = (p: Position) => onSave(levels.includes(p) ? levels.filter((x) => x !== p) : [...levels, p]);
+  return (
+    <section className="card space-y-2" aria-label="ระดับที่รับแจ้งเตือนใบขอซื้อรออนุมัติ">
+      <h2 className="font-bold text-slate-800">ระดับที่รับแจ้งเตือนใบขอซื้อรออนุมัติ</h2>
+      <p className="text-xs text-slate-500">การ์ดแจ้งเตือนใบขอซื้อรออนุมัติจะส่งเข้ากลุ่มจัดซื้อของสาขาเสมอ และส่งรายบุคคลให้เฉพาะระดับที่เลือกไว้ด้านล่าง (เฉพาะคนที่มีสิทธิ์อนุมัติใบนั้น) การ์ดระบุสาขาที่ขอไว้ชัดเจน</p>
+      <div className="flex flex-wrap gap-2">
+        {ALL.map((p) => (
+          <label key={p} className={`flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-sm ${levels.includes(p) ? "border-brand bg-brand/5 font-semibold" : "border-slate-200"}`}>
+            <input type="checkbox" className="h-5 w-5" checked={levels.includes(p)} onChange={() => toggle(p)} />{POSITION_TH[p]}
+          </label>
+        ))}
+      </div>
+    </section>
   );
 }

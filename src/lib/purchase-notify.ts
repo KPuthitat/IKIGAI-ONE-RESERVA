@@ -6,7 +6,7 @@ import { getLineGroupId } from "./salesa-db";
 import { sendLinePush } from "./line";
 import { getPlatformChannel } from "./messaging-channels";
 import { noticeFlex, pushIndividually } from "./special-duty-notify";
-import { approvalState } from "./pr-authority";
+import { notifiableApprovers, approvalState } from "./pr-authority";
 import { userLine, listItems, getPo } from "./purchasing";
 import type { PrRow } from "./purchasing";
 import { getDb } from "./db";
@@ -47,11 +47,23 @@ export async function notifyHodGroup(branchId: number, n: HodNotice): Promise<{ 
 const baseUrl = () => (process.env.NEXT_PUBLIC_PUBLIC_BASE_URL || "").replace(/\/$/, "");
 const link = (prId: number): string => `${baseUrl()}/staff/inventa/purchasing/requests?pr=${prId}`;
 
-/** Tell the executives who may approve this PR (one by one, by LINE). Shared by the admin and the staff (delegated) routes. */
-export function notifyApprovers(pr: PrRow): void {
-  pushIndividually(approvalState(pr.id).eligible.map((e) => userLine(e.id)),
-    noticeFlex({ title: "มีใบขอซื้อรออนุมัติ", lines: prNoticeLines(pr), url: link(pr.id), button: "เปิดดูและอนุมัติ" }))
-    .catch((e) => console.error("purchasing notify approvers", e));
+/** A PR waiting for approval (owner 2027-01-02): the card goes to the branch's purchasing group and, one by one, only to the levels set to be notified —
+ *  never to everybody who could approve. The branch is in the card's header so it is clear where the request comes from. */
+export function notifyApprovers(pr: PrRow, opts: { remaining?: { approved: number; text: string } } = {}): void {
+  const card = noticeFlex({
+    title: opts.remaining ? "ใบขอซื้อรออนุมัติต่อ" : "มีใบขอซื้อรออนุมัติ", subtitle: `สาขา ${pr.branchName}`,
+    lines: [...prNoticeLines(pr), ...(opts.remaining ? [`อนุมัติแล้ว ${opts.remaining.approved} คน — ${opts.remaining.text}`] : [])],
+    url: link(pr.id), button: "เปิดดูและอนุมัติ"
+  });
+  pushIndividually(notifiableApprovers(pr.id).map((e) => userLine(e.id)), card).catch((e) => console.error("purchasing notify approvers", e));
+  void (async () => {
+    const token = getPlatformChannel()?.channel_token?.trim();
+    if (!token) return;
+    for (const g of routeFor("pr.approval.purchasing", pr.branchId, () => purchasingGroupsOfBranch(pr.branchId)).ids) {
+      const r = await sendLinePush(token, { to: g, messages: [card] }).catch(() => null);
+      if (r && !r.ok) console.warn(`[pr-notify] purchasing group ${pr.prNo}: ${r.error ?? r.status}`);
+    }
+  })().catch((e) => console.error("purchasing group notify", e));
 }
 
 /** A PO was issued for an approved PR. Fire-and-forget. */

@@ -77,12 +77,10 @@ export async function GET(req: Request) {
   });
 }
 
-/** One approval is in but the rule is not met yet: the executives who may still approve are asked. */
+/** One approval is in but the rule is not met yet: the purchasing group and the levels set to be notified are told who is still needed. */
 function notifyRemaining(pr: PrRow) {
   const st = approvalState(pr.id);
-  const to = st.eligible.map((e) => userLine(e.id));
-  pushIndividually(to, noticeFlex({ title: "ใบขอซื้อรออนุมัติต่อ", lines: [`${pr.prNo} · ${pr.title}`, `ยอดรวม ฿${fmt(pr.total)}`, `อนุมัติแล้ว ${st.approveCount} คน — ${st.remainingText}`], url: `${baseUrl()}/staff/inventa/purchasing/requests?pr=${pr.id}`, button: "เปิดดูและอนุมัติ" }))
-    .catch((e) => console.error("purchasing notify remaining", e));
+  notifyApprovers(pr, { remaining: { approved: st.approveCount, text: st.remainingText } });
 }
 function notifyRequester(pr: PrRow) {
   const approved = pr.status === "approved" || pr.status === "ordered";
