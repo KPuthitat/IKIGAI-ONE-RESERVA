@@ -486,18 +486,24 @@ export function buildLineBreakdown(
   const leaveReallocByDate = new Map<string, { id: number; options: Array<{ code: string; label: string; remaining: number }> }>();
   // "1 วัน (คงเหลือ 2 วัน)" — the leave taken that day and what is left of the type for the year (owner 2027-01-02).
   const fmt = (n: number) => String(Math.round(n * 100) / 100);
-  const balanceNote = (type: string, year: string, dayCount: number, asOf: string): string | null => {
+  // `daysAfter` = days of the SAME request that come after this day: the balance is as of the end of the request, so they are added back
+  // (a 2-day request must read 3 left, then 2 left — not 2 on both days).
+  const balanceNote = (type: string, year: string, dayCount: number, asOf: string, daysAfter: number): string | null => {
     const b = leaveBalanceForYear(userId, type, year, asOf);
     if (!b) return null;
-    return b.quota == null ? `${fmt(dayCount)} วัน (ไม่จำกัดสิทธิ์)` : `${fmt(dayCount)} วัน (คงเหลือ ${fmt(b.remaining ?? 0)} วัน)`;
+    return b.quota == null ? `${fmt(dayCount)} วัน (ไม่จำกัดสิทธิ์)` : `${fmt(dayCount)} วัน (คงเหลือ ${fmt(Math.min(b.quota, (b.remaining ?? 0) + daysAfter))} วัน)`;
   };
   for (const lv of leaveRows) {
     const realloc = lv.type === "unpaid" && lv.date_from.slice(0, 4) === lv.date_to.slice(0, 4) ? { id: lv.id, options: reallocOptions(userId, requestDays(lv), lv.date_from.slice(0, 4)) } : null;
     let cur = lv.date_from < period.period_start ? period.period_start : lv.date_from;
     const end = lv.date_to > period.period_end ? period.period_end : lv.date_to;
+    let dayNo = 0;
+    for (let d = lv.date_from; d < cur; d = addDayYmd(d)) dayNo++;   // days of this request before the period's first day
     while (cur <= end) {
       const dayCount = lv.hours != null && lv.date_from === lv.date_to ? lv.hours / 8 : 1;
-      const note = balanceNote(lv.type, cur.slice(0, 4), dayCount, lv.date_to);
+      dayNo++;
+      const daysAfter = lv.hours != null && lv.date_from === lv.date_to ? 0 : Math.max(0, (lv.days ?? 0) - dayNo);
+      const note = balanceNote(lv.type, cur.slice(0, 4), dayCount, lv.date_to, daysAfter);
       if (note) leaveNoteByDate.set(cur, note);
       leaveByDate.set(cur, leaveLabelTh(lv.type));
       if (lv.type !== "unpaid" && (lv.decision_note ?? "").includes("จัดสรรจากลาไม่รับค่าจ้างเป็น")) leaveChangeByDate.set(cur, `เปลี่ยนจากลาไม่รับค่าจ้างเป็น${leaveLabelTh(lv.type)}`);
