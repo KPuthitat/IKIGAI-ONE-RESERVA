@@ -1,3 +1,4 @@
+import { leaveOverlap, overlapMessage } from "@/lib/leave-overlap";
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
@@ -225,6 +226,8 @@ export async function POST(req: Request) {
   // starts at tier 2. pickInitialTier handles this.
   const initialTier = pickInitialTier(user.activeBranchId, user.id);
 
+  const dup = leaveOverlap(user.id, date_from, date_to, days, hours, replacesId ?? undefined);
+  if (dup) return NextResponse.json({ error: "leave_overlap", message: overlapMessage(dup) }, { status: 409 });
   const nowIso = new Date().toISOString();
   const refNo = generateRefNo("leave_requests");
   const result = db.prepare(`

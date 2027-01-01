@@ -88,6 +88,25 @@ export function setLeaveHours(leaveId: number, hours: number, adminId: number): 
   return { days: newDays, hours, recomputedPeriods: periods.map((pp) => pp.id) };
 }
 
+/** After an approved leave was cancelled: draft pay lines that cover it give back the paid-leave day count and are recomputed (unpaid leave is recomputed from the requests). */
+export function refreshAfterLeaveCancel(leaveId: number): number[] {
+  const db = getDb();
+  const r = db.prepare("SELECT id, user_id, type, date_from, date_to, days, hours, status FROM leave_requests WHERE id = ?").get(leaveId) as Row | undefined;
+  if (!r) return [];
+  const periods = (db.prepare("SELECT id, period_start, period_end FROM payroll_periods WHERE status = 'draft' AND NOT (period_end < ? OR period_start > ?)").all(r.date_from, r.date_to) as Array<{ id: number; period_start: string; period_end: string }>)
+    .filter((pp) => db.prepare("SELECT 1 FROM payroll_lines WHERE period_id = ? AND user_id = ?").get(pp.id, r.user_id));
+  const span = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000) + 1;
+  for (const pp of periods) {
+    if (r.type !== "unpaid") {
+      const from = r.date_from < pp.period_start ? pp.period_start : r.date_from, to = r.date_to > pp.period_end ? pp.period_end : r.date_to;
+      const inPeriod = r.days ? r.days * (Math.max(0, span(from, to)) / Math.max(1, span(r.date_from, r.date_to))) : Math.max(0, span(from, to));
+      db.prepare("UPDATE payroll_lines SET leave_days = MAX(0, leave_days - ?) WHERE period_id = ? AND user_id = ?").run(inPeriod, pp.id, r.user_id);
+    }
+    recomputeLine(db, pp.id, r.user_id);
+  }
+  return periods.map((pp) => pp.id);
+}
+
 export type ReallocResult = { fromLabel: string; toLabel: string; days: number; recomputedPeriods: number[]; deductionRestored: number };
 
 export function reallocateUnpaid(leaveId: number, newType: string, adminId: number, note: string, opts: { pending?: boolean } = {}): ReallocResult {

@@ -1,3 +1,4 @@
+import { leaveOverlap, overlapMessage } from "@/lib/leave-overlap";
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
@@ -92,6 +93,8 @@ export async function POST(req: Request) {
     evidenceFilename = saved.filename;
   }
 
+  const dup = leaveOverlap(target_user_id, date_from, date_to, days, hours);
+  if (dup) return NextResponse.json({ error: "leave_overlap", message: overlapMessage(dup) }, { status: 409 });
   const nowIso = new Date().toISOString();
   const refNo = generateRefNo("leave_requests");
   const result = db.prepare(`
