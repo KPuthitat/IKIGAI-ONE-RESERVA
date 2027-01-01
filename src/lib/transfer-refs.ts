@@ -1,6 +1,6 @@
 import { getDb } from "./db";
 
-// Transfer reference codes (owner 2026-12-31). Every transfer out of a company account is first given a code like PO-2701-0042
+// Transfer reference codes (owner 2026-12-31). Every transfer out of a company account is first given a code like PO27010042
 // (prefix = what the money is for · YYMM · running number). The code is pasted into the bank transfer's memo; the payment is booked
 // in ACCOUNTA with the code, and the bank statement line carrying the same code is matched to it automatically.
 // Round 1 covers purchasing (prefix PO). New prefixes (capital spending, pay) are added to PREFIXES when those flows are wired.
@@ -15,7 +15,8 @@ export type TransferRef = {
 export class RefError extends Error { constructor(public code: "ref_required" | "ref_unknown" | "ref_used" | "ref_wrong_po" | "ref_amount" | "ref_void" | "invalid_amount" | "reason_required" | "not_found" | "ref_over_total", message: string) { super(message); } }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
-const CODE_RE = /\b([A-Z]{2,3}-\d{4}-\d{4})\b/;
+// New codes are letters + digits only (PO27010042) because the bank app's memo rejects special characters (owner 2027-01-02); old hyphenated codes (PO-2701-0042) are still recognised.
+const CODE_RE = /\b([A-Z]{2,3}-\d{4}-\d{4}|[A-Z]{2,3}\d{8})\b/;
 /** The reference code found in a bank memo / description (upper-cased first, so a lower-case paste still matches). */
 export function extractRefCode(text: string | null | undefined): string | null { const m = CODE_RE.exec((text ?? "").toUpperCase()); return m ? m[1] : null; }
 
@@ -34,9 +35,11 @@ export function setRefRequired(on: boolean): void {
 
 function nextCode(prefix: string): string {
   const yymm = bkkToday().slice(2, 4) + bkkToday().slice(5, 7);
-  const head = `${prefix}-${yymm}-`;
+  const head = `${prefix}${yymm}`;
   const r = getDb().prepare("SELECT MAX(CAST(substr(code, ?) AS INTEGER)) AS n FROM transfer_refs WHERE code LIKE ?").get(head.length + 1, `${head}%`) as { n: number | null };
-  return `${head}${String((r.n ?? 0) + 1).padStart(4, "0")}`;
+  const code = `${head}${String((r.n ?? 0) + 1).padStart(4, "0")}`;
+  if (!/^[A-Z0-9]{1,20}$/.test(code)) throw new Error(`transfer code must be letters/digits, max 20 chars: ${code}`);   // the bank app's memo box limit (owner 2027-01-02)
+  return code;
 }
 
 const SELECT = `SELECT t.*, u.display_name AS by_name FROM transfer_refs t LEFT JOIN users u ON u.id = t.issued_by`;

@@ -68,6 +68,21 @@ export const putSetting = (key: string, value: string | null): void => {
   if (value == null) getDb().prepare("DELETE FROM pr_authority_settings WHERE key = ?").run(key);
   else getDb().prepare("INSERT INTO pr_authority_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value);
 };
+/** Which levels are told about a PR waiting for approval, one by one (owner 2027-01-02); the purchasing group always gets the card. Default: the executives. */
+export const NOTIFY_LEVEL_KEYS: Position[] = ["top", "exec", "am", "bh", "dh", "sup"];
+export function approvalNotifyLevels(): Position[] {
+  const raw = getSetting("approval_notify_levels");
+  if (raw == null) return ["top", "exec"];
+  try { const a = JSON.parse(raw); return Array.isArray(a) ? NOTIFY_LEVEL_KEYS.filter((k) => a.includes(k)) : ["top", "exec"]; } catch { return ["top", "exec"]; }
+}
+export function setApprovalNotifyLevels(levels: string[]): void { putSetting("approval_notify_levels", JSON.stringify(NOTIFY_LEVEL_KEYS.filter((k) => levels.includes(k)))); }
+/** Of the people who may still approve, only those holding a level that is set to be notified. */
+export function notifiableApprovers(prId: number): Array<{ id: number; name: string }> {
+  const pr = getDb().prepare("SELECT branch_id, department FROM purchase_requests WHERE id = ?").get(prId) as { branch_id: number | null; department: string | null } | undefined;
+  const roles = rolesFor(pr?.branch_id ?? null, pr?.department || null), on = new Set(approvalNotifyLevels());
+  return approvalState(prId).eligible.filter((e) => [...roles(e.id)].some((r) => on.has(r)));
+}
+
 /** The most a position may approve on ONE PR (null = no limit). Executives and the top executive are never limited. */
 export function positionLimits(): Record<LimitedPosition, number | null> {
   const out = { sup: null, dh: null, bh: null, am: null } as Record<LimitedPosition, number | null>;

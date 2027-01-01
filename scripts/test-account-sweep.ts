@@ -33,7 +33,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
 
   // the sweep itself is seen on both statements and paired automatically
   const code = S.issueSweepCode(kbank, "sweep", 12000, 1, u);
-  ok("a SW transfer code is issued for the sweep", /^SW-\d{4}-\d{4}$/.test(code) && S.listSweepTransfers()[0].status === "issued");
+  ok("a SW transfer code is issued for the sweep", /^SW\d{8}$/.test(code) && S.listSweepTransfers()[0].status === "issued");
   load(kbank, [`2027-01-10,โอนไป SCB ${code},"12,000.00",,"10,000.00"`]);
   load(scb, ["2027-01-10,รับโอนจาก KBank,,\"12,000.00\",\"52,000.00\""]);
   R.autoMatch(null, u);

@@ -28,18 +28,18 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
     return id;
   };
 
-  ok("a code is found inside a bank memo, lower-case too", T.extractRefCode("โอนค่าของ po-2701-0042 ขอบคุณ") === "PO-2701-0042" && T.extractRefCode("ไม่มีรหัส") === null);
+  ok("a code is found inside a bank memo, lower-case too", T.extractRefCode("โอนค่าของ po27010042 ขอบคุณ") === "PO27010042" && T.extractRefCode("po-2701-0042") === "PO-2701-0042" && T.extractRefCode("ไม่มีรหัส") === null);
   const a = mkPo("ก", 1000);
   ok("the rule is off by default", T.refRequired() === false);
   const r1 = P.issueTransferRef(a, 600, "งวดแรก", v);
-  ok("a code looks like PO-YYMM-0001 (prefix · month · running number)", /^PO-\d{4}-0001$/.test(r1.code) && r1.amount === 600 && r1.status === "issued");
-  ok("the second code of the month runs on", P.issueTransferRef(a, 400, "", v).code.endsWith("-0002"));
+  ok("a code looks like PO27010001: letters and digits only, at most 20 characters", /^PO\d{4}0001$/.test(r1.code) && r1.code.length <= 20 && r1.amount === 600 && r1.status === "issued");
+  ok("the second code of the month runs on", P.issueTransferRef(a, 400, "", v).code.endsWith("0002"));
   ok("codes together may not pass the PO total", code(() => P.issueTransferRef(a, 1, "", v)).startsWith("transfer_ref"));
   const emp = Number(db.prepare("INSERT INTO users (username,password_hash,display_name,role,status) VALUES ('emp','x','พนักงาน','staff','active')").run().lastInsertRowid);
   ok("only a branch admin issues a code", code(() => P.issueTransferRef(a, 1, "", P.viewerOf({ id: emp, role: "staff", adminBranchIds: [] }))) === "forbidden:");
   const [c1, c2] = P.listTransferRefs(a);
   P.voidTransferRef(c2.id, "ออกผิดยอด", v);
-  ok("an unused code can be cancelled with a reason; its amount is free again", P.listTransferRefs(a)[1].status === "void" && P.issueTransferRef(a, 400, "", v).code.endsWith("-0003"));
+  ok("an unused code can be cancelled with a reason; its amount is free again", P.listTransferRefs(a)[1].status === "void" && P.issueTransferRef(a, 400, "", v).code.endsWith("0003"));
   ok("cancelling needs a reason", code(() => P.voidTransferRef(P.listTransferRefs(a)[2].id, "x", v)).startsWith("transfer_ref"));
 
   // pay in advance: the rule on → a code is needed, for exactly the PO total

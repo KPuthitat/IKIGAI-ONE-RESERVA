@@ -88,14 +88,15 @@ export function schedulePublishedFlex(args: { branchName: string; yearMonth: str
   };
 }
 
-export function noticeFlex(args: { title: string; lines: string[]; url: string; button: string }): LineFlexMessage {
+export function noticeFlex(args: { title: string; lines: string[]; url: string; button: string; /** shown big under the title — e.g. the branch the item comes from */ subtitle?: string }): LineFlexMessage {
   return {
     type: "flex", altText: args.title,
     contents: {
       type: "bubble", size: "giga",
       header: { type: "box", layout: "vertical", backgroundColor: "#4C2FBF", paddingAll: "20px", contents: [
         { type: "text", text: "NOKHOOK OS", color: "#C9BEF5", size: "xxs", weight: "bold" },
-        { type: "text", text: args.title, color: "#ffffff", size: "lg", weight: "bold", wrap: true, margin: "md" }
+        { type: "text", text: args.title, color: "#ffffff", size: "lg", weight: "bold", wrap: true, margin: "md" },
+        ...(args.subtitle ? [{ type: "text" as const, text: args.subtitle, color: "#FFE58A", size: "md" as const, weight: "bold" as const, wrap: true, margin: "sm" as const }] : [])
       ] },
       body: { type: "box", layout: "vertical", spacing: "sm", paddingAll: "20px", contents: args.lines.map((t) => ({ type: "text", text: t, size: "sm", color: "#1a1a2e", wrap: true })) },
       footer: { type: "box", layout: "vertical", paddingAll: "12px", contents: [{ type: "button", style: "primary", color: "#0FA596", action: { type: "uri", label: args.button, uri: args.url } }] }

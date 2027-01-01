@@ -34,7 +34,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   const code = K.payViaKbiz(b, { amount: 250, date: today, description: "ซื้อกระดาษทิชชู่", vendorName: "ร้านค้า", category: null }, u);
   const ref = X.refByCode(code)!;
   const exp = db.prepare("SELECT payment_status, payment_method, cash_account_id, amount_total FROM accounta_expenses WHERE id = ?").get(ref.expenseId) as { payment_status: string; payment_method: string; cash_account_id: number; amount_total: number };
-  ok("a PT code is issued and tied to a paid transfer expense from KBank", /^PT-\d{4}-\d{4}$/.test(code) && ref.status === "booked" && exp.payment_status === "paid" && exp.payment_method === "transfer" && exp.cash_account_id === kb && exp.amount_total === 250);
+  ok("a PT code is issued and tied to a paid transfer expense from KBank", /^PT\d{8}$/.test(code) && ref.status === "booked" && exp.payment_status === "paid" && exp.payment_method === "transfer" && exp.cash_account_id === kb && exp.amount_total === 250);
   ok("it shows in the list as waiting for the statement", K.listKbizPayments(b)[0].code === code && !K.listKbizPayments(b)[0].matched);
 
   const csv = Buffer.from(["วันที่,รายละเอียด,ถอน,ฝาก,ยอดคงเหลือ", `${today},โอนเงิน ${code},250.00,,"9,750.00"`].join("\n"), "utf8");
