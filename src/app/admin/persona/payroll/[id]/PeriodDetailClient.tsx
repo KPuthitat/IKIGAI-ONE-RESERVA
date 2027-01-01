@@ -2125,8 +2125,7 @@ function LineEditModal({
                                 : p.statusLabel === ROSTER_LABEL
                                 ? "bg-emerald-50 text-emerald-700"
                                 : "bg-sky-100 text-sky-700"
-                            }`}>{p.statusLabel}</span>
-                            {p.leaveNote && <div className="mt-1 font-sans text-[11px] leading-snug text-slate-600">{p.leaveNote}</div>}
+                            }`}>{p.statusLabel}{p.leaveNote ? ` ${p.leaveNote}` : ""}</span>
                             </>
                           ) : (
                             <>
@@ -2676,8 +2675,7 @@ function DayCalcModal({
                         <>
                         <span className={`${p.leaveNote ? "text-xs font-semibold px-2 py-0.5" : "text-[9px] px-1.5 py-0.5"} font-sans rounded ${
                           p.statusLabel === "ขาดงาน" ? "bg-rose-100 text-rose-700"
-                            : p.statusLabel === "วันหยุด" ? "bg-slate-100 text-slate-600" : "bg-sky-100 text-sky-700"}`}>{p.statusLabel}</span>
-                        {p.leaveNote && <div className="mt-1 font-sans text-[11px] leading-snug text-slate-600">{p.leaveNote}</div>}
+                            : p.statusLabel === "วันหยุด" ? "bg-slate-100 text-slate-600" : "bg-sky-100 text-sky-700"}`}>{p.statusLabel}{p.leaveNote ? ` ${p.leaveNote}` : ""}</span>
                         </>
                       ) : (
                         <>

@@ -51,7 +51,7 @@ export type DayPair = {
   branch: string | null;
   branch_id: number | null;
   statusLabel: string | null;
-  // On a leave day: the balance of that leave type for the year, e.g. "ใช้แล้ว 3 จาก 30 วัน · คงเหลือ 27 วัน (ปี 2026)" (owner 2027-01-02).
+  // On a leave day: the balance of that leave type for the year, e.g. "1 วัน (คงเหลือ 2 วัน)" (owner 2027-01-02).
   leaveNote?: string | null;
   // Approved early-start (HH:MM) when it actually applied to THIS pair — i.e. work
   // was counted from before the shift. Null unless an early OT was approved and a
@@ -443,25 +443,27 @@ export function buildLineBreakdown(
     holiday: "ลาวันหยุดประเพณี", unpaid: "ลาไม่รับค่าจ้าง"
   } as Record<string, string>)[type] ?? "ลา";
   const leaveRows = db.prepare(`
-    SELECT type, date_from, date_to FROM leave_requests
+    SELECT type, date_from, date_to, hours FROM leave_requests
     WHERE user_id = ? AND status = 'approved'
       AND NOT (date_to < ? OR date_from > ?)
   `).all(userId, period.period_start, period.period_end) as Array<{
-    type: string; date_from: string; date_to: string;
+    type: string; date_from: string; date_to: string; hours: number | null;
   }>;
   const leaveByDate = new Map<string, string>();
   const leaveNoteByDate = new Map<string, string>();
-  const balanceNote = (type: string, year: string): string | null => {
+  // "1 วัน (คงเหลือ 2 วัน)" — the leave taken that day and what is left of the type for the year (owner 2027-01-02).
+  const fmt = (n: number) => String(Math.round(n * 100) / 100);
+  const balanceNote = (type: string, year: string, dayCount: number): string | null => {
     const b = leaveBalanceForYear(userId, type, year);
     if (!b) return null;
-    const fmt = (n: number) => String(Math.round(n * 100) / 100);
-    return b.quota == null ? `ใช้แล้ว ${fmt(b.used)} วัน (ไม่จำกัดสิทธิ์) ปี ${year}` : `ใช้แล้ว ${fmt(b.used)} จาก ${fmt(b.quota)} วัน · คงเหลือ ${fmt(b.remaining ?? 0)} วัน (ปี ${year})`;
+    return b.quota == null ? `${fmt(dayCount)} วัน (ไม่จำกัดสิทธิ์)` : `${fmt(dayCount)} วัน (คงเหลือ ${fmt(b.remaining ?? 0)} วัน)`;
   };
   for (const lv of leaveRows) {
     let cur = lv.date_from < period.period_start ? period.period_start : lv.date_from;
     const end = lv.date_to > period.period_end ? period.period_end : lv.date_to;
     while (cur <= end) {
-      const note = balanceNote(lv.type, cur.slice(0, 4));
+      const dayCount = lv.hours != null && lv.date_from === lv.date_to ? lv.hours / 8 : 1;
+      const note = balanceNote(lv.type, cur.slice(0, 4), dayCount);
       if (note) leaveNoteByDate.set(cur, note);
       leaveByDate.set(cur, leaveLabelTh(lv.type));
       cur = addDayYmd(cur);
