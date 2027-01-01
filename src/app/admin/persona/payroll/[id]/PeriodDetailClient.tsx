@@ -133,6 +133,11 @@ export type UnlockEntry = {
   action: string;  // 'unlock' | 'force_open'
 };
 
+/** Only part-timers and hourly helpers (is_helper = 2) earn the ×1.5 on a วันพิเศษ; full-time staff and day-rate helpers do not. */
+function getsSpecialDayPremium(l: { employment_type: "pt" | "ft" | null; is_helper?: number }): boolean {
+  return l.employment_type === "pt" || (l.is_helper ?? 0) === 2;
+}
+
 export default function PeriodDetailClient({
   lang, period, lines, addableStaff, missingStaff, unlockHistory, userPinSet, staleSnapshotCount,
   otApprovedAfterCompute = 0, pendingOt = []
@@ -424,7 +429,8 @@ export default function PeriodDetailClient({
       helperCount: acc.helperCount + ((l.is_helper ?? 0) > 0 ? 1 : 0),
       ssoCount: acc.ssoCount + (l.salary_tax_mode_snapshot === "sso" ? 1 : 0),
       whtCount: acc.whtCount + (l.salary_tax_mode_snapshot === "wht" ? 1 : 0),
-      holidayMin: acc.holidayMin + l.holiday_minutes
+      // ×1.5 applies to part-timers and hourly helpers only — full-time staff get no วันพิเศษ premium (company rule), so they are not summed here
+      holidayMin: acc.holidayMin + (getsSpecialDayPremium(l) ? l.holiday_minutes : 0)
     }),
     { gross: 0, sso: 0, tax: 0, net: 0, ot: 0, ptCount: 0, ftCount: 0, helperCount: 0, ssoCount: 0, whtCount: 0, holidayMin: 0 }
   );
@@ -778,9 +784,9 @@ export default function PeriodDetailClient({
                             : t(lang, "admin.persona.employees.cycleMonthly")}
                         </span>
                       )}
-                      {l.holiday_minutes > 0 && (
-                        <span className="ml-2 text-rose-600">{fmtMin(l.holiday_minutes)} {t(lang, "admin.persona.payroll.detail.onHoliday")}</span>
-                      )}
+                      {l.holiday_minutes > 0 && (getsSpecialDayPremium(l)
+                        ? <span className="ml-2 text-rose-600">{fmtMin(l.holiday_minutes)} {t(lang, "admin.persona.payroll.detail.onHoliday")}</span>
+                        : <span className="ml-2 text-slate-500">ทำงานในวันพิเศษ {fmtMin(l.holiday_minutes)} (ไม่มีค่าตอบแทนเพิ่ม)</span>)}
                       {l.unpaired_clockins > 0 && (
                         <span className="ml-2 text-amber-700">{l.unpaired_clockins} {t(lang, "admin.persona.payroll.detail.unpairedShort")}</span>
                       )}
