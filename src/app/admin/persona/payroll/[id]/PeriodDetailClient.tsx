@@ -1238,7 +1238,7 @@ function SummaryCard({ label, value, sub, accent }: {
 // Selfie captured at a clock punch (owner 2026-07-14) — for the review strip.
 /** The status chip of a day. Leave chips stay on ONE line; an unpaid leave that the person could cover with another leave type still having balance gets an
  *  admin action to allocate it (owner 2027-01-02) — done before the pay is run, then recompute. */
-function DayStatusChip({ p, onChanged }: { p: { statusLabel: string | null; leaveNote?: string | null; leaveId?: number | null; leaveRevertId?: number | null; leaveChange?: string | null; reallocOptions?: Array<{ code: string; label: string; remaining: number }> }; onChanged?: () => void }) {
+function DayStatusChip({ p, onChanged }: { p: { statusLabel: string | null; leaveNote?: string | null; leaveId?: number | null; leaveRevertId?: number | null; leaveHoursId?: number | null; leaveChange?: string | null; reallocOptions?: Array<{ code: string; label: string; remaining: number }> }; onChanged?: () => void }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [type, setType] = useState("");
@@ -1258,6 +1258,17 @@ function DayStatusChip({ p, onChanged }: { p: { statusLabel: string | null; leav
     setDone(`เปลี่ยนจาก${j.fromLabel ?? "ลาไม่รับค่าจ้าง"}เป็น${j.toLabel ?? ""}แล้ว คำนวณเงินใหม่แล้ว${j.deductionRestored ? ` (ไม่หักค่าจ้าง ${j.deductionRestored.toLocaleString("th-TH", { minimumFractionDigits: 2 })} บาทแล้ว)` : ""}`);
     onChanged?.(); router.refresh();
   }
+  const [hrsOpen, setHrsOpen] = useState(false);
+  const [hrs, setHrs] = useState("2");
+  async function saveHours() {
+    setBusy(true); setErr("");
+    const r = await fetch(`/api/admin/persona/leave/${p.leaveHoursId}/set-hours`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin, hours: Number(hrs) }) });
+    setBusy(false);
+    if (!r.ok) { setErr(((await r.json().catch(() => ({}))) as { message?: string }).message ?? "แก้ไม่สำเร็จ"); return; }
+    setHrsOpen(false);
+    setDone(`แก้เป็นลา ${hrs} ชั่วโมงแล้ว คำนวณเงินเดือนและสิทธิ์ลาใหม่แล้ว`);
+    onChanged?.(); router.refresh();
+  }
   async function revert() {
     setBusy(true); setErr("");
     const r = await fetch(`/api/admin/persona/leave/${p.leaveRevertId}/revert-realloc`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin }) });
@@ -1271,6 +1282,21 @@ function DayStatusChip({ p, onChanged }: { p: { statusLabel: string | null; leav
     <div className="font-sans">
       <span className={`${p.leaveNote ? "text-xs font-semibold px-2 py-0.5" : "text-[9px] px-1.5 py-0.5"} inline-block whitespace-nowrap rounded ${cls}`}>{p.statusLabel}{p.leaveNote ? ` ${p.leaveNote}` : ""}</span>
       {(p.leaveChange || done) && <div className="mt-1 text-[11px] font-semibold text-emerald-700">{done || p.leaveChange}</div>}
+      {onChanged && p.leaveHoursId != null && (
+        <div className="mt-1 text-xs">
+          {!hrsOpen ? (
+            <button type="button" className="text-[11px] text-brand underline" onClick={() => { setHrsOpen(true); setPin(""); }}>ลาจริงไม่เต็มวัน? แก้เป็นกี่ชั่วโมง</button>
+          ) : (
+            <div className="flex flex-wrap items-center gap-1">
+              <input type="number" min={0.5} max={8} step={0.5} className="w-14 rounded border border-slate-300 px-1 py-0.5" value={hrs} onChange={(e) => setHrs(e.target.value)} aria-label="ชั่วโมงที่ลา" /> ชั่วโมง
+              <input type="password" inputMode="numeric" maxLength={4} placeholder="PIN" className="w-14 rounded border border-slate-300 px-1 py-0.5" value={pin} onChange={(e) => setPin(e.target.value)} />
+              <button type="button" className="rounded bg-brand px-2 py-0.5 text-white disabled:opacity-50" disabled={busy || pin.length < 4 || !(Number(hrs) > 0)} onClick={saveHours}>ยืนยัน</button>
+              <button type="button" className="text-slate-500" onClick={() => setHrsOpen(false)}>ปิด</button>
+              {err && <span className="text-rose-600">{err}</span>}
+            </div>
+          )}
+        </div>
+      )}
       {onChanged && p.leaveRevertId != null && !done && (
         <div className="mt-1 text-xs">
           {!open ? (
@@ -1335,6 +1361,7 @@ type BreakdownDay = {
     leaveNote?: string | null;
     leaveId?: number | null;
     leaveRevertId?: number | null;
+    leaveHoursId?: number | null;
     leaveChange?: string | null;
     reallocOptions?: Array<{ code: string; label: string; remaining: number }>;
     otFrom: string | null;   // approved early-start (HH:MM) when work counted before the shift

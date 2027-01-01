@@ -63,6 +63,31 @@ export function revertRealloc(leaveId: number, adminId: number): ReallocResult {
   return { fromLabel, toLabel: "ลาไม่รับค่าจ้าง", days: round2(requestDays(r)), recomputedPeriods: periods.map((pp) => pp.id), deductionRestored: -round2(added) };
 }
 
+/** A one-day leave that was really only some hours (owner 2027-01-02: "น้องลาสองชั่วโมง"): set the hours, so the balance and, for unpaid leave, the
+ *  deduction follow the real time (days = hours / 8). Approved leave of one day only; draft pay lines are refreshed. */
+export function setLeaveHours(leaveId: number, hours: number, adminId: number): { days: number; hours: number; recomputedPeriods: number[] } {
+  const db = getDb();
+  const r = db.prepare("SELECT id, user_id, type, date_from, date_to, days, hours, status FROM leave_requests WHERE id = ?").get(leaveId) as Row | undefined;
+  if (!r) throw new ReallocError("not_found", "ไม่พบใบลา");
+  if (r.status !== "approved") throw new ReallocError("bad_status", "แก้ได้เฉพาะใบลาที่อนุมัติแล้ว");
+  if (r.date_from !== r.date_to) throw new ReallocError("bad_type", "แก้เป็นชั่วโมงได้เฉพาะใบลาวันเดียว");
+  if (!Number.isFinite(hours) || hours <= 0 || hours > 8) throw new ReallocError("bad_type", "จำนวนชั่วโมงต้องมากกว่า 0 และไม่เกิน 8");
+  if (db.prepare("SELECT 1 FROM payroll_periods WHERE status = 'finalized' AND NOT (period_end < ? OR period_start > ?)").get(r.date_from, r.date_to))
+    throw new ReallocError("period_finalized", "งวดเงินเดือนของวันลานี้ปิดแล้ว แก้ไขไม่ได้");
+  const oldDays = requestDays(r), newDays = round2(hours / 8);
+  const periods = (db.prepare("SELECT id FROM payroll_periods WHERE status = 'draft' AND NOT (period_end < ? OR period_start > ?)").all(r.date_from, r.date_to) as Array<{ id: number }>)
+    .filter((pp) => db.prepare("SELECT 1 FROM payroll_lines WHERE period_id = ? AND user_id = ?").get(pp.id, r.user_id));
+  const text = `แก้เป็นลา ${hours} ชั่วโมง (จากเดิม ${round2(oldDays * 8)} ชั่วโมง)`;
+  db.transaction(() => {
+    db.prepare("UPDATE leave_requests SET hours = ?, days = ?, decision_note = CASE WHEN COALESCE(decision_note, '') = '' THEN ? ELSE decision_note || ' | ' || ? END WHERE id = ?").run(hours, newDays, text, text, leaveId);
+    logPersonaAction(adminId, "leave.set_hours", leaveId);
+    // paid leave days are kept on the line (display count); unpaid leave is recomputed from the requests
+    if (r.type !== "unpaid") for (const pp of periods) db.prepare("UPDATE payroll_lines SET leave_days = MAX(0, leave_days + ?) WHERE period_id = ? AND user_id = ?").run(newDays - oldDays, pp.id, r.user_id);
+  })();
+  for (const pp of periods) recomputeLine(db, pp.id, r.user_id);
+  return { days: newDays, hours, recomputedPeriods: periods.map((pp) => pp.id) };
+}
+
 export type ReallocResult = { fromLabel: string; toLabel: string; days: number; recomputedPeriods: number[]; deductionRestored: number };
 
 export function reallocateUnpaid(leaveId: number, newType: string, adminId: number, note: string, opts: { pending?: boolean } = {}): ReallocResult {

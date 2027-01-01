@@ -6,7 +6,7 @@ function cleanup() { for (const f of [TMP, `${TMP}-wal`, `${TMP}-shm`]) { try { 
 cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DATABASE_PATH = TMP;
 (async () => {
   const { getDb } = await import("../src/lib/db");
-  const { reallocateUnpaid, revertRealloc, ReallocError } = await import("../src/lib/leave-realloc");
+  const { reallocateUnpaid, revertRealloc, setLeaveHours, ReallocError } = await import("../src/lib/leave-realloc");
   const { leaveBalanceForYear } = await import("../src/lib/leave");
   const { computePayrollPeriod } = await import("../src/lib/payroll-compute");
   const db = getDb();
@@ -30,6 +30,12 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("an unpaid leave that was never moved cannot be reverted", code === "not_unpaid");
   reallocateUnpaid(lid, to, adm, "");
   ok("it can be moved again after a revert", ded() === 0);
+  revertRealloc(lid, adm);
+  const h = setLeaveHours(lid, 2, adm);
+  ok("the day is corrected to 2 hours (0.25 day)", h.days === 0.25 && (db.prepare("SELECT hours, days FROM leave_requests WHERE id = ?").get(lid) as { hours: number; days: number }).hours === 2);
+  ok("the deduction follows the real hours: 2 hours = 15000/30/4 = 125", ded() === 125);
+  let c2 = ""; try { setLeaveHours(lid, 9, adm); } catch (e) { c2 = (e as InstanceType<typeof ReallocError>).code; }
+  ok("more than 8 hours is refused", c2 === "bad_type");
   cleanup();
   console.log(failed ? `\n${failed} FAILED` : "\nall passed");
   process.exit(failed ? 1 : 0);
