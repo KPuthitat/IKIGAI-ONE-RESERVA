@@ -28,7 +28,7 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("a second request beyond the room is refused", err(() => T.requestTopup(b, 1500, "", holder)) === "over_limit");
   ok("the requester cannot approve their own request", err(() => T.approveTopup(b, id, holder)) === "same_person");
   const code = T.approveTopup(b, id, mgr);
-  ok("approval issues a PC code for the amount", /^PC-\d{4}-\d{4}$/.test(code) && X.refByCode(code)!.amount === 2000 && X.refByCode(code)!.status === "issued" && X.refByCode(code)!.prId === null);
+  ok("approval issues a PC code for the amount", /^PC\d{8}$/.test(code) && X.refByCode(code)!.amount === 2000 && X.refByCode(code)!.status === "issued" && X.refByCode(code)!.prId === null);
   ok("nothing is in the box before the transfer is booked", P.fundBalance(fund.id) === 0);
   ok("booking needs a bank account and a real date", err(() => T.bookTopup(b, id, { transferDate: "2999-01-01", bankAccountId: bank }, holder)) === "bad_date" && err(() => T.bookTopup(b, id, { transferDate: today, bankAccountId: 9999 }, holder)) === "bad_account");
 
