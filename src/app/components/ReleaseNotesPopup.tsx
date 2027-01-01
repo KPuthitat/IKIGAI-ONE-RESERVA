@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import ModalPortal from "@/app/components/ModalPortal";
 import Mascot from "@/app/components/Mascot";
 import { apiUrl } from "@/lib/url";
+import WishBoard from "@/app/components/WishBoard";
 import type { ReleaseNote } from "@/lib/release-notes";
 
 const TH_MONTHS = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
@@ -85,6 +86,7 @@ export function ReleaseNotesView({ notes, busy, err, onAck, btnRef }: { notes: R
                     </li>
                   ))}
                 </ul>
+                {n.wishes && <div className="mt-3"><WishBoard compact /></div>}
               </section>
             ))}
           </div>

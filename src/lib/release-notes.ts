@@ -2,7 +2,7 @@
 // person sees the entries newer than the one they last acknowledged, presses "รับทราบ", and only that one id is remembered (users.release_ack) —
 // no history is kept. `id` sorts by time ('YYYY-MM-DD-NN'); `audience: "admin"` notes are shown to admin-capable accounts only.
 
-export type ReleaseNote = { id: string; date: string; title: string; audience: "all" | "admin"; items: string[] };
+export type ReleaseNote = { id: string; date: string; title: string; audience: "all" | "admin"; items: string[]; /** Show the optional new-year wishes box under this note. */ wishes?: boolean };
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
@@ -1132,12 +1132,13 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     ]
   },
   {
-    id: "2027-01-01-01", date: "2027-01-01", title: "สวัสดีปีใหม่ 2570", audience: "all",
+    id: "2027-01-01-01", date: "2027-01-01", title: "สวัสดีปีใหม่ 2570", audience: "all", wishes: true,
     items: [
       "สวัสดีปีใหม่ครับ ขอให้ทุกท่านและครอบครัวมีสุขภาพแข็งแรง มีความสุข และประสบความสำเร็จตลอดปี",
       "ขอบคุณทุกท่านที่ตั้งใจทำงานและดูแลผู้รับบริการอย่างเต็มที่ตลอดปีที่ผ่านมา ความทุ่มเทของทุกท่านคือสิ่งที่ทำให้เรามาถึงวันนี้",
       "ปีนี้เราจะพัฒนาระบบและการทำงานให้สะดวกขึ้นร่วมกัน หากมีข้อเสนอแนะหรือสิ่งที่อยากให้ปรับปรุง แจ้งผู้บังคับบัญชาหรือเจ้าของระบบได้เสมอ",
-      "ขอให้ปีนี้เป็นปีที่ดีของทุกท่านครับ"
+      "ขอให้ปีนี้เป็นปีที่ดีของทุกท่านครับ",
+      "ก่อนปิดหน้าต่างนี้ ท่านส่งความปรารถนาดีถึงเพื่อนร่วมงานและผู้บริหารได้ที่กล่องด้านล่าง (ไม่บังคับ) และอ่านคำอวยพรของคนอื่นได้ทันที"
     ]
   }
 ];

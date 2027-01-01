@@ -4475,6 +4475,18 @@ function runMigrations(db: Database.Database): void {
     voided_at   TEXT
   )`);
   db.exec("CREATE INDEX IF NOT EXISTS idx_transfer_refs_pr ON transfer_refs(pr_id)");
+  // New-year wishes board (owner 2027-01-01): each person may leave one short wish to colleagues and executives per year; everyone reads the board.
+  db.exec(`CREATE TABLE IF NOT EXISTS newyear_wishes (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    year       INTEGER NOT NULL,
+    user_id    INTEGER NOT NULL REFERENCES users(id),
+    message    TEXT NOT NULL,
+    hidden     INTEGER NOT NULL DEFAULT 0,
+    hidden_by  INTEGER REFERENCES users(id),
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (year, user_id)
+  )`);
   // หัวหน้างาน is set by hand like every other position (owner 2026-12-24): the PERSONA chain-of-command supervisors stop counting automatically,
   // so they are copied ONCE into the explicit list (nobody loses authority at deploy) and can then be removed or changed freely.
   if (tableExists(db, "branch_approval_tiers") && !db.prepare("SELECT 1 FROM pr_authority_settings WHERE key = 'sup_chain_imported'").get()) {
