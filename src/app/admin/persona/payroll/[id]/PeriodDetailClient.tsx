@@ -273,6 +273,18 @@ export default function PeriodDetailClient({
   }
 
   // "ตรวจแล้ว" toggle — review sign-off per line (owner 2026-08-03).
+  // Recompute ONE employee's line (owner 2027-01-02: per-person, not the whole round).
+  const [rowRecomputing, setRowRecomputing] = useState<number | null>(null);
+  async function recomputeRow(l: { user_id: number }) {
+    setRowRecomputing(l.user_id);
+    try {
+      const res = await fetch(apiUrl(`/api/admin/persona/payroll/periods/${period.id}/lines/${l.user_id}/recompute`), { method: "POST", headers: { "Content-Type": "application/json" } });
+      const j = await res.json().catch(() => ({}));
+      if (res.ok && j?.ok) { setMsg({ kind: "ok", text: "คำนวณใหม่เฉพาะคนนี้เรียบร้อย" }); router.refresh(); }
+      else setMsg({ kind: "err", text: j?.error ?? t(lang, "common.error") });
+    } finally { setRowRecomputing(null); }
+  }
+
   async function toggleReview(l: PayrollLineRow): Promise<void> {
     setReviewBusy(l.user_id);
     try {
@@ -843,6 +855,13 @@ export default function PeriodDetailClient({
                       <button type="button" onClick={() => setViewCalcLine(l)}
                         className="btn-sm">
                         ดูการคำนวณ
+                      </button>
+                    )}
+                    {isDraft && (
+                      <button type="button" onClick={() => recomputeRow(l)}
+                        disabled={rowRecomputing === l.user_id}
+                        className="btn-sm">
+                        {rowRecomputing === l.user_id ? "กำลังคำนวณ…" : "คำนวณใหม่"}
                       </button>
                     )}
                     {isDraft && (
@@ -1428,6 +1447,8 @@ function LineEditModal({
   const [doublePremium, setDoublePremium] = useState(0);
   const [restDayPremium, setRestDayPremium] = useState(0);
   const [actualOt, setActualOt] = useState(0);
+  const [otGap, setOtGap] = useState(0);
+  const [otOverrides, setOtOverrides] = useState<Array<{ date: string; otMin: number | null; otPay: number | null }>>([]);
   const [actualTotal, setActualTotal] = useState(0);
   const [breakdownLoading, setBreakdownLoading] = useState(true);
   const [breakdownErr, setBreakdownErr] = useState<string | null>(null);
@@ -1461,6 +1482,8 @@ function LineEditModal({
       setDoublePremium(Number(j.doublePremium) || 0);
       setRestDayPremium(Number(j.restDayPremium) || 0);
       setActualOt(Number(j.actualOt) || 0);
+      setOtGap(Number(j.otGap) || 0);
+      setOtOverrides((j.otOverrides ?? []) as Array<{ date: string; otMin: number | null; otPay: number | null }>);
       setActualTotal(Number(j.actualTotal) || 0);
       setBreakdownErr(null);
     } catch {
@@ -2290,6 +2313,7 @@ function LineEditModal({
             </div>
             {showMoney && (ftMonthly ? (
               // FT ประจำ — กระทบยอด: เงินเดือน (รวมวันหยุด/วัน off) + ส่วนเพิ่ม = ยอดจ่ายจริง.
+              <>
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs bg-rose-50/60 rounded-lg px-3 py-2 border border-rose-100">
                 <span className="text-slate-600">
                   คำนวณชั่วโมงทำงานรวม: <b className="text-slate-800">{fmtMin(tot.work)}</b>
@@ -2307,6 +2331,15 @@ function LineEditModal({
                   ยอดจ่ายจริงรอบนี้: <b className="text-brand">{fmtMoney(actualTotal)}</b>
                 </span>
               </div>
+              {Math.abs(otGap) >= 0.5 && (
+                <div className="mt-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                  ค่าล่วงเวลาที่บันทึกไว้ต่างจากผลรวมในตารางรายวัน {fmtMoney(Math.abs(otGap))} บาท ({otGap > 0 ? "บันทึกไว้มากกว่า" : "บันทึกไว้น้อยกว่า"})
+                  {otOverrides.length > 0
+                    ? <> — วันที่มีการแก้ค่าล่วงเวลาเอง: {otOverrides.map((o) => `${o.date}${o.otPay != null ? ` ${fmtMoney(o.otPay)} บาท` : ""}${o.otMin != null ? ` ${o.otMin} นาที` : ""}`).join(", ")} ตรวจวันเหล่านี้ และถ้าแก้แล้วให้กด &quot;คำนวณใหม่เฉพาะคนนี้&quot;</>
+                    : <> — ไม่พบวันที่แก้ค่าล่วงเวลาเอง ให้กด &quot;คำนวณใหม่เฉพาะคนนี้&quot; แล้วแจ้งผู้พัฒนาถ้ายังต่าง</>}
+                </div>
+              )}
+              </>
             ) : (
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs bg-rose-50/60 rounded-lg px-3 py-2 border border-rose-100">
                 <span className="text-slate-600">
@@ -2337,7 +2370,7 @@ function LineEditModal({
             <div className="flex items-center gap-2">
               <button type="button" onClick={recompute} disabled={recomputing}
                 className="text-[11px] px-2.5 py-1 rounded-md border border-slate-300 text-slate-600 hover:bg-slate-50 disabled:opacity-50">
-                {recomputing ? "กำลังคำนวณ…" : "คำนวณใหม่"}
+                {recomputing ? "กำลังคำนวณ…" : "คำนวณใหม่เฉพาะคนนี้"}
               </button>
               {periodStart && (
                 <label className="text-[11px] text-slate-500 flex items-center gap-1">

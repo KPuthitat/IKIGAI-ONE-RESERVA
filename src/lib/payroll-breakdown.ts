@@ -118,6 +118,9 @@ export type LineBreakdown = {
   actualBase: number;
   actualOt: number;
   actualTotal: number;
+  /** Saved ค่าล่วงเวลา minus what the daily table adds up to (0 when they agree) and the days an admin typed OT minutes / baht on by hand — the usual cause of a gap. */
+  otGap: number;
+  otOverrides: Array<{ date: string; otMin: number | null; otPay: number | null }>;
   days: BreakdownDay[];
   selfies: Array<{ entryId: number; date: string; time: string; type: "in" | "out" }>;
 };
@@ -684,6 +687,8 @@ export function buildLineBreakdown(
     actualBase,
     actualOt,
     actualTotal: round2(actualBase + actualOt),
+    otGap: round2(actualOt - (sortedDays.reduce((t, d) => t + d.otPay, 0) + doublePremiumTotal + restDayPremiumTotal)),
+    otOverrides: overrideRows.filter((r) => r.ot_min != null || r.ot_pay != null).map((r) => ({ date: r.work_date, otMin: r.ot_min, otPay: r.ot_pay })),
     days: sortedDays,
     selfies
   };
