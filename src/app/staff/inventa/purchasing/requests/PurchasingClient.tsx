@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { fmtMoney } from "@/lib/format";
 import { apiUrl } from "@/lib/url";
@@ -40,6 +40,9 @@ const VIEW_TEXT: Record<View, { list: string; empty: string }> = {
   gr: { list: "บันทึกรับสินค้า", empty: "ไม่มีรายการรอรับสินค้า" }
 };
 
+const TH_MONTHS = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
+const monthOf = (p: Pr) => Number((p.createdAt ?? "").slice(5, 7)) || 0;   // by the day the request was made (owner 2027-01-02: list split by month)
+
 function Bar({ used, budget }: { used: number; budget: number }) {
   const pct = budget > 0 ? Math.min(100, Math.round((used / budget) * 100)) : used > 0 ? 100 : 0;
   const over = used > budget;
@@ -53,6 +56,7 @@ export default function PurchasingClient({ openPrId, view = "pr" }: { openPrId: 
   const [data, setData] = useState<Overview | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("pending");
+  const [month, setMonth] = useState<number | "all">("all");
   const [form, setForm] = useState<{ edit: number | null } | null>(null);
   const [detailId, setDetailId] = useState<number | null>(openPrId);
   const [budgetOpen, setBudgetOpen] = useState(false);
@@ -64,6 +68,7 @@ export default function PurchasingClient({ openPrId, view = "pr" }: { openPrId: 
     setErr(null); setData(r.j);
   }, [year]);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => { setMonth("all"); }, [tab, year]);
   // land on the tab that has something to do the first time the data arrives
   useEffect(() => { if (data && !data.prs.some((p) => TABS[0].match(p))) setTab((t) => (t === "pending" ? "active" : t)); }, [data?.year]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -77,6 +82,14 @@ export default function PurchasingClient({ openPrId, view = "pr" }: { openPrId: 
     return s;
   }, [usage]);
   const prs = useMemo(() => (data?.prs ?? []).filter((p) => (branchFilter === "all" || p.branchId === branchFilter) && TABS.find((t) => t.key === tab)!.match(p)), [data, tab, branchFilter]);
+  const monthCounts = useMemo(() => { const c = new Map<number, number>(); for (const p of prs) c.set(monthOf(p), (c.get(monthOf(p)) ?? 0) + 1); return c; }, [prs]);
+  const shown = useMemo(() => prs.filter((p) => month === "all" || monthOf(p) === month), [prs, month]);
+  // newest month first, each with its own heading and total
+  const groups = useMemo(() => {
+    const m = new Map<number, Pr[]>();
+    for (const p of shown) (m.get(monthOf(p)) ?? m.set(monthOf(p), []).get(monthOf(p))!).push(p);
+    return [...m.entries()].sort((a, b) => b[0] - a[0]).map(([mo, rows]) => ({ mo, rows, total: rows.reduce((t, r) => t + r.total, 0) }));
+  }, [shown]);
   const pendingCount = (data?.prs ?? []).filter((p) => (branchFilter === "all" || p.branchId === branchFilter) && TABS[0].match(p)).length;   // the badge follows the branch picked, so it never counts another branch's request
   const branchName = (id: number) => data?.branches.find((b) => b.id === id)?.name ?? `#${id}`;
 
@@ -112,14 +125,59 @@ export default function PurchasingClient({ openPrId, view = "pr" }: { openPrId: 
             </button>
           ))}
         </div>
-        {prs.length === 0 ? <div className="text-sm text-slate-400 py-6 text-center">{VIEW_TEXT[view].empty}</div> : (
+        {prs.length > 0 && (
+          <div className="-mx-1 mb-3 flex gap-1.5 overflow-x-auto px-1 pb-1" role="group" aria-label="เลือกเดือน">
+            <button type="button" aria-pressed={month === "all"} className={`chip shrink-0 ${month === "all" ? "chip-active" : ""}`} onClick={() => setMonth("all")}>ทุกเดือน</button>
+            {[...monthCounts.keys()].sort((a, b) => a - b).map((mo) => (
+              <button key={mo} type="button" aria-pressed={month === mo} className={`chip shrink-0 ${month === mo ? "chip-active" : ""}`} onClick={() => setMonth(mo)}>
+                {TH_MONTHS[mo - 1] ?? "ไม่ระบุ"}<span className="chip-count ml-1">{monthCounts.get(mo)}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {shown.length === 0 ? <div className="text-sm text-slate-400 py-6 text-center">{VIEW_TEXT[view].empty}</div> : (
           <div>
-            <p className="mb-1 text-[11px] text-slate-400 md:hidden">เลื่อนซ้าย–ขวาเพื่อดูคอลัมน์อื่น →</p>
-            <div className="overflow-x-auto -mx-1 px-1 pb-1">
+            {/* phone: one card per document, grouped by month — no sideways scrolling */}
+            <div className="space-y-4 md:hidden">
+              {groups.map((g) => (
+                <section key={g.mo}>
+                  <div className="mb-2 flex items-baseline justify-between gap-2 px-1">
+                    <h3 className="text-sm font-bold text-slate-700">{TH_MONTHS[g.mo - 1] ?? "ไม่ระบุเดือน"} {year + 543}</h3>
+                    <span className="text-xs text-slate-500">{g.rows.length} รายการ · {fmtMoney(g.total)}</span>
+                  </div>
+                  <ul className="space-y-2">
+                    {g.rows.map((p) => (
+                      <li key={p.id} className="flex items-stretch gap-2">
+                        {view === "pr" && !data.me.positionOnly && (p.status === "draft" || p.status === "submitted") && (
+                          <label className="flex w-9 shrink-0 items-center justify-center" onClick={(e) => e.stopPropagation()}>
+                            <input type="checkbox" className="h-5 w-5" aria-label={`เลือก ${p.prNo} เพื่อส่งเข้ากลุ่ม`} checked={picked.has(p.id)} onChange={() => setPicked((st) => { const n = new Set(st); if (n.has(p.id)) n.delete(p.id); else n.add(p.id); return n; })} />
+                          </label>
+                        )}
+                        <button type="button" onClick={() => setDetailId(p.id)} className="min-h-[64px] w-full min-w-0 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-left shadow-sm active:bg-slate-50">
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="font-semibold text-brand">{view !== "pr" && p.poNo ? p.poNo : p.prNo}</span>
+                            <span className={`tag shrink-0 whitespace-nowrap ${STATUS[p.status].cls}`}>{STATUS[p.status].label}</span>
+                          </div>
+                          <div className="mt-1 break-words text-sm text-slate-800">{p.title}</div>
+                          <div className="mt-1.5 flex items-end justify-between gap-2">
+                            <span className="min-w-0 text-xs text-slate-500">{p.category}{(view === "pr" ? p.requestedByName : p.vendorName) ? ` · ${view === "pr" ? p.requestedByName : p.vendorName}` : ""}</span>
+                            <span className="shrink-0 font-bold tabular-nums text-slate-800">{fmtMoney(p.total)}</span>
+                          </div>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </div>
+            <div className="hidden overflow-x-auto -mx-1 px-1 pb-1 md:block">
             <table className="data-table is-compact">
               <thead><tr>{view === "pr" && <th className="w-8 py-2" aria-label="เลือกส่งเข้ากลุ่ม" />}<th className="py-2 pr-5 whitespace-nowrap">{view === "pr" ? "เลขที่" : "ใบสั่งซื้อ / ใบขอซื้อ"}</th><th className="pr-5 min-w-[16rem]">เรื่อง</th><th className="pr-5 whitespace-nowrap">สาขา</th><th className="pr-5 min-w-[12rem]">ประเภท/หมวด</th><th className="pr-5 text-right whitespace-nowrap">ยอดรวม</th><th className="pr-5 whitespace-nowrap">{view === "pr" ? "ผู้ขอ" : "ผู้ขาย"}</th><th className="whitespace-nowrap">สถานะ</th></tr></thead>
               <tbody>
-                {prs.map((p) => (
+                {groups.map((g) => (
+                  <Fragment key={g.mo}>
+                  <tr className="bg-slate-50"><td colSpan={view === "pr" ? 8 : 7} className="py-2 pl-2 text-xs font-bold text-slate-600">{TH_MONTHS[g.mo - 1] ?? "ไม่ระบุเดือน"} {year + 543} · {g.rows.length} รายการ · {fmtMoney(g.total)}</td></tr>
+                {g.rows.map((p) => (
                   <tr key={p.id} onClick={() => setDetailId(p.id)} className="border-b border-slate-100 last:border-0 hover:bg-slate-50 cursor-pointer">
                     {view === "pr" && <td className="w-8" onClick={(e) => e.stopPropagation()}>{(p.status === "draft" || p.status === "submitted") && !data.me.positionOnly && (
                       <input type="checkbox" className="h-5 w-5" aria-label={`เลือก ${p.prNo} เพื่อส่งเข้ากลุ่ม`} checked={picked.has(p.id)} onChange={() => setPicked((s) => { const n = new Set(s); if (n.has(p.id)) n.delete(p.id); else n.add(p.id); return n; })} />)}</td>}
@@ -131,6 +189,8 @@ export default function PurchasingClient({ openPrId, view = "pr" }: { openPrId: 
                     <td className="pr-5 whitespace-nowrap">{view === "pr" ? p.requestedByName : (p.vendorName || "—")}</td>
                     <td className="whitespace-nowrap"><span className={`tag whitespace-nowrap ${STATUS[p.status].cls}`}>{STATUS[p.status].label}</span></td>
                   </tr>
+                ))}
+                  </Fragment>
                 ))}
               </tbody>
             </table>
