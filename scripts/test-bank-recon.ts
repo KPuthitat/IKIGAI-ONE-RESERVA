@@ -90,6 +90,27 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("numbers and dates: (1,234.50) negative, trailing minus, Thai month names, Buddhist 4-digit year, Excel serial", R.parseNumber("(1,234.50)") === -1234.5 && R.parseNumber("1,000.00-") === -1000 && R.parseNumber("฿ 99") === 99 && R.parseDate("5 พ.ย. 69") === "2026-11-05" && R.parseDate("05/11/2569") === "2026-11-05" && R.parseDate(46331) === "2026-11-05");
   ok("a file with no recognisable columns says so; manual mapping then works", (() => { const bad = Buffer.from("a,b,c\n1,2,3\n", "utf8"); const r = R.parseStatement(bad, "x.csv"); const mp = R.parseStatement(Buffer.from("x,y,z\n05/11/2026,foo,100\n", "utf8"), "y.csv", { date: 0, desc: 1, debit: null, credit: null, amount: 2, type: null, balance: null }); return r.columns === null && mp.lines.length === 1 && mp.lines[0].credit === 100; })());
 
+  // ── the KBank "K-DEPOSIT" CSV (owner 2027-01-02): preamble rows, blank spacer columns, and the memo (with our transfer code) in "รายละเอียด", not "รายการ"
+  const kb = [
+    "รายการเดินบัญชีเงินฝากออมทรัพย์ (มีรายละเอียด),,,,,,,,,,,,", "K-DEPOSIT STATEMENT OF SAVING ACCOUNT (WITH DETAIL),,,,,,,,,,,,", ",ที่ DD.048 : N27010200190342746443O/2570,หน้าที่ 1/1,,,0966,,,,,,,",
+    ",,,,,,,เลขที่บัญชีเงินฝาก,,,,174-2-96767-7,", ",,,,,,,ยอดยกไป,,,,,\"298,990.00\"",
+    ",วันที่,เวลา/ วันที่มีผล,รายการ,ถอนเงิน,,ฝากเงิน,,ยอดคงเหลือ,,ช่องทาง,,รายละเอียด", ",01-01-27,,ยอดยกมา,,,,,\"298,990.00\",,,,",
+    ",02-01-27,10:15,โอนเงิน,\"1,000.00\",,,,\"297,990.00\",,K PLUS,,โอนไป X1234 นาย ทดสอบ PO27010001", ",02-01-27,14:02,รับโอนเงิน,,,\"5,500.50\",,\"303,490.50\",,K PLUS,,จาก X9999 ลูกค้า"
+  ].join("\n");
+  const pk = R.parseStatement(Buffer.from(kb, "utf8"), "kbank-detail.csv");
+  const T = await import("../src/lib/transfer-refs");
+  ok("KBank detail CSV: 2 movements, opening 298,990 (the opening line is not a movement), closing 303,490.50, chain intact", pk.lines.length === 2 && pk.opening === 298990 && pk.closing === 303490.5 && pk.chainBreaks === 0 && pk.problems.length === 0);
+  ok("KBank detail CSV: the description joins รายการ + ช่องทาง + รายละเอียด, so the transfer code in the memo is found", T.extractRefCode(pk.lines[0].description) === "PO27010001" && pk.lines[0].debit === 1000 && pk.lines[1].credit === 5500.5);
+
+  // ── the SCB "HISTSTMTAN" CSV: English headings, Tr Description / Channel / Description / Note — the memo (our code) is in Note
+  const scbHist = [
+    "Account Number,Account Name,Account Type,Currency Code,Branch Code,Date,Time,Tr Code,Tr Description,Channel,Cheque No.,Withdrawal,Deposit,Outstanding Balance,Description,Note",
+    '1234567890,บจก ทดสอบ,Saving,THB,0001,02/01/2027,10:15:00,TRN,โอนเงินออก,KNEXT,,"1,000.00",,"297,990.00",โอนไป KBANK X1234,PO27010001',
+    '1234567890,บจก ทดสอบ,Saving,THB,0001,02/01/2027,14:02:00,TRN,รับโอน,ATS,,,"5,500.50","303,490.50",จาก X9999,'
+  ].join("\n");
+  const ps = R.parseStatement(Buffer.from("\uFEFF" + scbHist, "utf8"), "HISTSTMTAN.CSV");
+  ok("SCB history CSV: 2 movements, chain intact, and the transfer code in Note is part of the description", ps.lines.length === 2 && ps.chainBreaks === 0 && ps.problems.length === 0 && T.extractRefCode(ps.lines[0].description) === "PO27010001" && ps.lines[0].debit === 1000 && ps.lines[1].credit === 5500.5);
+
   cleanup();
   if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
   console.log("\nall bank reconciliation checks passed");
