@@ -26,6 +26,8 @@ export type VendorRow = {
 
 export type ExpenseRow = {
   id: number;
+  /** Date of the bank statement line this payment is matched to (null = not matched yet). */
+  stmt_date?: string | null;
   branch_id: number | null;
   branch_name: string | null;
   company_id: number | null;
@@ -313,6 +315,8 @@ export function moveIncomeChannel(id: number, branchId: number, dir: "up" | "dow
 
 export type IncomeRow = {
   id: number;
+  /** Date of the bank statement line this income is matched to (null = not matched yet). */
+  stmt_date?: string | null;
   branch_id: number | null;
   branch_name: string | null;
   company_id: number | null;
@@ -354,7 +358,8 @@ export function listIncome(f: IncomeFilter = {}): IncomeRow[] {
   const sql = `
     SELECT i.id, i.branch_id, b.name AS branch_name, i.company_id, c.name_th AS company_name,
            i.income_date, i.channel, i.amount, i.note, i.source, i.is_outstanding, i.settled_date,
-           COALESCE(i.is_vat,1) AS is_vat, COALESCE(i.is_revenue,1) AS is_revenue
+           COALESCE(i.is_vat,1) AS is_vat, COALESCE(i.is_revenue,1) AS is_revenue,
+           (SELECT MIN(bl.tx_date) FROM bank_lines bl WHERE bl.match_kind = 'income' AND bl.match_ref = i.id AND bl.status = 'matched') AS stmt_date
       FROM accounta_income i
       LEFT JOIN branches b  ON b.id = i.branch_id
       LEFT JOIN companies c ON c.id = i.company_id
@@ -1230,6 +1235,7 @@ const SELECT_EXPENSE = `
          b.name AS branch_name,
          c.name_th AS company_name,
          (e.doc_path IS NOT NULL) AS has_doc,
+         (SELECT MIN(bl.tx_date) FROM bank_lines bl WHERE bl.match_kind = 'expense' AND bl.match_ref = e.id AND bl.status = 'matched') AS stmt_date,
          (SELECT po.po_no FROM purchase_order_bills pb JOIN purchase_orders po ON po.id = pb.po_id WHERE pb.expense_id = e.id LIMIT 1) AS bill_po_no,
          (SELECT COUNT(*) FROM purchase_order_bills pb
             JOIN purchase_order_bills px ON px.po_id = pb.po_id

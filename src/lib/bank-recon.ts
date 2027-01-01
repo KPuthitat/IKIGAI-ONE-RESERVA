@@ -304,7 +304,9 @@ export function autoMatch(accountId: number | null, actorId: number): number {
       if (!isClosed(o.account_id, o.period) && candidatesFor(o.id).filter((x) => x.kind === "transfer").length === 1) { setMatch(l, "transfer", o.id, actorId, true); setMatch(o, "transfer", l.id, actorId, true); n += 2; markFunding(l, o, actorId); }
       continue;
     }
-    if (others.length > 1) { const named = others.filter((x) => l.description && x.label.split(" #")[0] && l.description.toLowerCase().includes(x.label.split(" #")[0].toLowerCase())); if (named.length === 1) c = named; else continue; } else c = others;
+    if (others.length > 1) { const named = others.filter((x) => l.description && x.label.split(" #")[0] && l.description.toLowerCase().includes(x.label.split(" #")[0].toLowerCase())); if (named.length === 1) c = named;
+      else { const sameDay = others.filter((x) => x.date === l.tx_date); if (sameDay.length === 1) c = sameDay; else continue; }   // several with the same amount: the one booked on the very day of the statement line (owner 2027-01-02: match as many as can be matched safely)
+    } else c = others;
     if (c.length === 1 && transfers.length === 0) { setMatch(l, c[0].kind as "expense" | "income", c[0].ref, actorId, true); n++; }
   }
   return n;

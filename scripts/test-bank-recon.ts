@@ -120,6 +120,18 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("one clear match → that account (KBank by full number, SCB by dashed number)", R.detectAccount(pk.accountNo) === kAcc && R.detectAccount(ps.accountNo) === sAcc);
   ok("a file with no account number, or an unknown one, picks nothing", R.detectAccount(null) === null && R.detectAccount("9999999999") === null);
 
+  // ── several expenses of the same amount: the one booked on the statement line's own day wins; a matched row carries the date for the ACCOUNTA badge
+  const tie1 = exp("ร้านเอ", 777, "2027-02-03"), tie2 = exp("ร้านบี", 777, "2027-02-05");
+  const tieStmt = "วันที่,รายการ,ถอน,ฝาก,คงเหลือ\n05/02/2027,โอนเงิน,777.00,,10000.00\n";
+  const pt = R.parseStatement(Buffer.from(tieStmt, "utf8"), "tie.csv");
+  R.importStatement(kbank, "tie.csv", pt, user);
+  R.autoMatch(kbank, user);
+  const tieLine = db.prepare("SELECT status, match_ref FROM bank_lines WHERE account_id = ? AND tx_date = '2027-02-05' AND debit = 777").get(kbank) as { status: string; match_ref: number } | undefined;
+  ok("same amount, two candidates: matched to the one booked on the statement line's own day", tieLine?.status === "matched" && tieLine.match_ref === tie2);
+  const A = await import("../src/lib/accounta-db");
+  ok("the matched payment carries the statement date (badge); the other one does not", A.listExpenses({}).find((e) => e.id === tie2)?.stmt_date === "2027-02-05" && !A.listExpenses({}).find((e) => e.id === tie1)?.stmt_date);
+  void tie1;
+
   cleanup();
   if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
   console.log("\nall bank reconciliation checks passed");

@@ -1,5 +1,6 @@
 "use client";
 
+import StatementBadge from "../StatementBadge";
 import { visibleCategories, categoryLabel, type CategoryScopeData } from "@/lib/category-scope";
 import { MoveBar, MoveHistory, PickBox, useSelection } from "../MoveBranch";
 import { Fragment, useState, useRef, useTransition, useMemo } from "react";
@@ -70,7 +71,7 @@ type VendorLastBill = {
 };
 type Vendor = { id: number; name: string; tax_id: string | null; category: string | null; last_bill?: VendorLastBill | null };
 type Expense = {
-  bill_po_no?: string | null; bill_parts?: number;
+  bill_po_no?: string | null; bill_parts?: number; stmt_date?: string | null;
   id: number; branch_id: number | null; branch_name: string | null;
   company_id: number | null; company_name: string | null;
   bill_date: string; vendor_id: number | null; vendor_name: string | null; invoice_no: string | null;
@@ -1154,6 +1155,7 @@ export default function ExpensesClient(props: {
                     <div className="font-medium text-slate-800 flex items-center gap-1.5 flex-wrap">
                       {e.vendor_name || "—"}
                       {e.capex_bucket && <span className="pill pill-violet" title="ผูกกับ FEASIBILITY (เงินลงทุนตั้งต้น)">FEASIBILITY · {STARTUP_CATEGORY_LABEL[e.capex_bucket as keyof typeof STARTUP_CATEGORY_LABEL] ?? "ลงทุน"}</span>}
+                      <StatementBadge date={e.stmt_date} />
                       {!!e.awaiting_doc && <span className="pill pill-amber" title="ยังไม่ได้รับใบเสร็จ/ใบกำกับภาษี">รอเอกสาร</span>}
                       {!!e.is_fixed && <span className="pill pill-sky" title="นับเป็นต้นทุนคงที่ในจุดคุ้มทุน">คงที่</span>}
                     </div>

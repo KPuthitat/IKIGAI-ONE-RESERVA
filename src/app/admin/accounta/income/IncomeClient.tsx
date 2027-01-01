@@ -1,5 +1,6 @@
 "use client";
 
+import StatementBadge from "../StatementBadge";
 import { MoveBar, MoveHistory, PickBox, useSelection } from "../MoveBranch";
 import { useState, useRef } from "react";
 import Link from "next/link";
@@ -17,7 +18,7 @@ type Income = {
   company_id: number | null; company_name: string | null;
   income_date: string; channel: string | null; amount: number; note: string | null;
   source: string;
-  is_outstanding: number; settled_date: string | null; is_vat: number; is_revenue: number;
+  is_outstanding: number; settled_date: string | null; is_vat: number; is_revenue: number; stmt_date?: string | null;
 };
 type Summary = { total: number; byChannel: Array<{ channel: string; total: number }> };
 
@@ -386,6 +387,7 @@ export default function IncomeClient(props: {
                               {r.source === "shift_close" && (
                                 <span className="pill pill-sky">รายการตรวจสอบหลังเลิกงาน</span>
                               )}
+                              <StatementBadge date={r.stmt_date} />
                               {!!r.is_outstanding && (
                                 r.settled_date
                                   ? <span className="pill pill-emerald">รับชำระแล้ว</span>
