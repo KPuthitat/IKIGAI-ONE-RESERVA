@@ -4896,6 +4896,28 @@ function runMigrations(db: Database.Database): void {
       PRIMARY KEY (branch_id, year_month)
     );
   `);
+  // A correction of a published roster that the admin may not make alone (owner 2027-01-02): the admin files a request, a super admin approves it
+  // (which performs the change and is logged) or rejects it with a note.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS roster_fix_requests (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      branch_id INTEGER NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
+      work_date TEXT NOT NULL,
+      position_id INTEGER NOT NULL,
+      action TEXT NOT NULL CHECK (action IN ('clear','replace')),
+      from_user_id INTEGER,
+      new_user_id INTEGER,
+      new_shift_code_id INTEGER,
+      reason TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected','cancelled')),
+      requested_by INTEGER NOT NULL REFERENCES users(id),
+      requested_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      decided_by INTEGER REFERENCES users(id),
+      decided_at TEXT,
+      decision_note TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_roster_fix_status ON roster_fix_requests(status, branch_id);
+  `);
   if (!hadMonthState) {
     db.exec(`
       INSERT OR IGNORE INTO roster_month_state (branch_id, year_month, published_at)
