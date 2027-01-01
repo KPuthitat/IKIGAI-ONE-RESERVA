@@ -24,7 +24,7 @@ export default function TransferToggle({
   if (periodIds.length === 0) return null;
   if (locked) {
     return done
-      ? <span className="mt-1 inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full border border-sky-300 bg-sky-50 text-sky-700">✓ ทำรายการแล้ว</span>
+      ? <span className="mt-1 inline-flex items-center gap-1 whitespace-nowrap text-[11px] px-2 py-0.5 rounded-full border border-sky-300 bg-sky-50 text-sky-700">✓ ทำรายการแล้ว</span>
       : null;
   }
 
@@ -46,10 +46,10 @@ export default function TransferToggle({
   }
 
   return (
-    <span className="inline-flex items-center gap-1">
+    <span className="inline-flex flex-wrap items-center gap-1 whitespace-nowrap">
       <button
         type="button" onClick={toggle} disabled={busy}
-        className={`mt-1 inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full border transition disabled:opacity-50 ${
+        className={`mt-1 inline-flex items-center gap-1 whitespace-nowrap text-[11px] px-2 py-0.5 rounded-full border transition disabled:opacity-50 ${
           done ? "border-sky-300 bg-sky-50 text-sky-700 hover:bg-sky-100" : "border-slate-300 text-slate-500 hover:bg-slate-50"
         }`}
         title={done ? "กดเพื่อยกเลิก" : "กดเมื่อทำรายการโอนค่าตอบแทนของคนนี้แล้ว"}
