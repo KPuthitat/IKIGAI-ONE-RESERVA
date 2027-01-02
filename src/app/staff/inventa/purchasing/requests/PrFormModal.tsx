@@ -152,7 +152,7 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
           <div className="px-6 py-4 space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="field"><span>สาขา</span><select className="input" value={branchId} disabled={!!editId || activeAllowed != null} onChange={(e) => { setBranchId(Number(e.target.value)); setVendorId(""); }}>{allowed.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
-              {allowed.length === 0 && <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800 sm:col-span-2">ยังไม่มีสาขาที่ท่านเปิดใบขอซื้อได้ในวันนี้ กรุณาให้หัวหน้ากดรับทราบการคีย์ใบขอซื้อแทน หรือติดต่อผู้ดูแลระบบให้กำหนดสิทธิ์สาขา</p>}
+              {allowed.length === 0 && <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800 sm:col-span-2">ยังไม่มีสาขาที่ท่านเปิดใบขอซื้อได้ในวันนี้ กรุณาขอให้หัวหน้ากดรับทราบการคีย์ใบขอซื้อแทน (<a className="font-semibold underline" href={apiUrl("/staff/inventa/purchasing/requests/delegations")}>ไปหน้าขอให้หัวหน้ารับทราบ</a>) หรือติดต่อผู้ดูแลระบบให้กำหนดสิทธิ์สาขา</p>}
               <label className="field"><span>หมวดค่าใช้จ่าย <span className={`tag ${kind === "capex" ? "tag-info" : "tag-mute"} ml-1`}>{KIND_LABEL[kind]}</span></span>
                 <select className="input" value={category} onChange={(e) => setCategory(e.target.value)}>{cats.map((c) => <option key={c.name} value={c.name}>{c.label}</option>)}</select></label>
               <label className="block"><span className="label">จ่ายจากบัญชี</span>
