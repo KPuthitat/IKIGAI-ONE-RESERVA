@@ -4394,7 +4394,7 @@ function runMigrations(db: Database.Database): void {
       created_at       TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
-  // Medical certificates for food handlers, form สณ.๑๑ (owner 2026-12-09): issued by a clinic doctor to the staff of the restaurants (Well Trade:
+  // Medical certificates for food handlers, form สณ.11 (owner 2026-12-09): issued by a clinic doctor to the staff of the restaurants (Well Trade:
   // NAMA / HYPO …). Everything printed on the certificate is copied into the row when it is issued (doctor, licence, facility, stamp text, the
   // doctor's signature at that moment), so later edits never change a certificate already given out. Valid one month from the exam date.
   db.exec(`

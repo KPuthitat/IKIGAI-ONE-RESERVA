@@ -4,7 +4,7 @@ import { getSessionUser } from "@/lib/auth";
 import { logPersonaAction } from "@/lib/db";
 import { CERT_ERROR_TH, FoodCertError, certStatus, isDoctorIssuer, issueCerts, listAllCerts, listCertsOf, pickableStaff, validUntil, voidCert, bkkToday, DEFAULT_OPINION, type Cert } from "@/lib/food-cert";
 
-// Medical certificates for food handlers, form สณ.๑๑ (owner 2026-12-09).
+// Medical certificates for food handlers, form สณ.11 (owner 2026-12-09).
 //   GET              → my certificates; for an issuing doctor / the system owner also everyone's, and (doctor) the staff to pick from
 //   POST {action:"issue", userIds, examDate, opinion?, otherDisease?, pin}   → a doctor issues one certificate per person (doctor's saved signature + PIN)
 //   POST {action:"void", id, reason}                                          → a doctor cancels one
