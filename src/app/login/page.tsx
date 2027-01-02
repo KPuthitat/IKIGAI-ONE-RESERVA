@@ -38,7 +38,7 @@ const ERROR_MESSAGES: Record<string, string> = {
 
 export default function LoginPage({
   searchParams
-}: { searchParams: { next?: string; error?: string } }) {
+}: { searchParams: { next?: string; error?: string; manual?: string } }) {
   return (
     <div className="min-h-screen flex flex-col bg-amber-50/40">
       <main className="flex-1 flex flex-col items-center justify-center px-4 py-8">
@@ -62,6 +62,8 @@ export default function LoginPage({
               next={searchParams.next}
               error={searchParams.error ? (ERROR_MESSAGES[searchParams.error] ?? searchParams.error) : undefined}
               lineLoginEnabled={lineLoginConfigured()}
+              liffPortal={!!process.env.NEXT_PUBLIC_LIFF_ID_PORTAL}
+              manual={searchParams.manual === "1"}
             />
           </div>
         </div>
