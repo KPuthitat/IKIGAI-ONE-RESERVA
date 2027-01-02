@@ -50,18 +50,13 @@ export type PoPdfData = {
 const FONT_REG = path.join(process.cwd(), "public", "fonts", "LINESeedSansTH-Regular.ttf");
 const FONT_BOLD = path.join(process.cwd(), "public", "fonts", "LINESeedSansTH-Bold.ttf");
 
-const TH_MONTHS = [
-  "มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
-  "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"
-];
-
-/** "6 มิถุนายน 2569" — full Thai month + Buddhist-era year. */
+/** "02/01/2027" — day/month/year, Gregorian year, Bangkok calendar date (owner 2027-01-02). */
 function thaiDate(iso: string): string {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return iso.slice(0, 10);
   // Use Bangkok-local calendar date.
   const bkk = new Date(d.getTime() + 7 * 3600_000);
-  return `${bkk.getUTCDate()} ${TH_MONTHS[bkk.getUTCMonth()]} พ.ศ. ${bkk.getUTCFullYear() + 543}`;
+  return `${String(bkk.getUTCDate()).padStart(2, "0")}/${String(bkk.getUTCMonth() + 1).padStart(2, "0")}/${bkk.getUTCFullYear()}`;
 }
 
 function baht(n: number): string {
@@ -248,8 +243,7 @@ export function generatePoPdf(data: PoPdfData): Promise<Buffer> {
       if (data.approvedAtIso && data.approverName) {
         // Red rounded-rectangle stamp, slightly tilted, with the approver's name and the approval date (Bangkok time).
         const sx = right - sigW, cx = sx + sigW / 2, cy = sigTop - 16, w = 150, h = 50;
-        const d = new Date(data.approvedAtIso);
-        const dateTh = Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Bangkok", calendar: "buddhist" } as Intl.DateTimeFormatOptions);
+        const dateTh = thaiDate(data.approvedAtIso);
         const RED = "#dc2626";
         doc.save();
         doc.rotate(-6, { origin: [cx, cy] });
