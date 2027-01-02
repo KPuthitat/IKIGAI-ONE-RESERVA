@@ -10043,6 +10043,9 @@ function runMigrations(db: Database.Database): void {
     db.exec("ALTER TABLE accounta_expenses ADD COLUMN invoice_no TEXT");
     db.exec("CREATE INDEX IF NOT EXISTS idx_accounta_exp_invoice ON accounta_expenses(branch_id, invoice_no) WHERE invoice_no IS NOT NULL");
   }
+  // ข้อความในสลิปโอน (owner 2027-01-02): a payment made without a PR/PO carries free text in the bank memo instead of a transfer code;
+  // the same text is keyed here so the statement import can match the line on it.
+  if (!expCols.some((c) => c.name === "slip_memo")) db.exec("ALTER TABLE accounta_expenses ADD COLUMN slip_memo TEXT");
   // ประเภทเอกสาร (owner 2026-06-20): receipt / tax_invoice / cash_bill /
   // transfer_slip / invoice / … (see DOC_TYPES in accounta.ts). Descriptive;
   // nullable.

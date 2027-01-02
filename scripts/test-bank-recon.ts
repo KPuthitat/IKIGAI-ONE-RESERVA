@@ -132,6 +132,19 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   ok("the matched payment carries the statement date (badge); the other one does not", A.listExpenses({}).find((e) => e.id === tie2)?.stmt_date === "2027-02-05" && !A.listExpenses({}).find((e) => e.id === tie1)?.stmt_date);
   void tie1;
 
+  // ── free text typed in the bank slip instead of a PR/PO code: keyed on the expense as slip_memo, matched on the statement memo + exact amount
+  const sm1 = exp("ร้านซี", 1234, "2027-03-02"), sm2 = exp("ร้านดี", 1234, "2027-03-02"), sm3 = exp("ร้านอี", 555, "2027-03-02");
+  db.prepare("UPDATE accounta_expenses SET slip_memo = ? WHERE id = ?").run("ค่าน้ำมัน รถตู้", sm1);
+  db.prepare("UPDATE accounta_expenses SET slip_memo = ? WHERE id = ?").run("ซื้อผักตลาด", sm2);
+  db.prepare("UPDATE accounta_expenses SET slip_memo = ? WHERE id = ?").run("ค่าน้ำมัน", sm3);
+  const smStmt = "วันที่,รายการ,ถอน,ฝาก,คงเหลือ\n02/03/2027,โอนเงิน ค่าน้ำมันรถตู้,1234.00,,9000.00\n02/03/2027,โอนเงิน ค่าน้ำมัน,999.00,,8000.00\n";
+  R.importStatement(kbank, "slipmemo.csv", R.parseStatement(Buffer.from(smStmt, "utf8"), "slipmemo.csv"), user);
+  R.autoMatch(kbank, user);
+  const smA = db.prepare("SELECT status, match_ref FROM bank_lines WHERE account_id = ? AND tx_date = '2027-03-02' AND debit = 1234").get(kbank) as { status: string; match_ref: number } | undefined;
+  ok("statement memo contains the slip text (spaces ignored) + same amount → matched to that expense, not the other one of the same amount", smA?.status === "matched" && smA.match_ref === sm1);
+  const smB = db.prepare("SELECT status FROM bank_lines WHERE account_id = ? AND tx_date = '2027-03-02' AND debit = 999").get(kbank) as { status: string } | undefined;
+  ok("same text but a different amount → not matched", smB?.status === "unmatched");
+
   cleanup();
   if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
   console.log("\nall bank reconciliation checks passed");

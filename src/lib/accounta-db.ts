@@ -40,6 +40,7 @@ export type ExpenseRow = {
   capex_bucket: string | null;    // FEASIBILITY investment bucket when category is CapEx
   ocr_tax_id: string | null;      // 13-digit เลขผู้เสียภาษี OCR read off a LINE bill
   invoice_no: string | null;      // เลขที่ใบกำกับภาษี/บิล (duplicate-detection key)
+  slip_memo: string | null;       // ข้อความในสลิปโอน (ใช้จับคู่ statement)
   description: string | null;
   amount_total: number;
   has_tax_invoice: number;
@@ -1452,14 +1453,14 @@ export function createExpense(
   const d = normalise(input);
   const info = getDb().prepare(`
     INSERT INTO accounta_expenses (
-      branch_id, company_id, bill_date, vendor_id, vendor_name, doc_type, category, capex_bucket, ocr_tax_id, invoice_no, description,
+      branch_id, company_id, bill_date, vendor_id, vendor_name, doc_type, category, capex_bucket, ocr_tax_id, invoice_no, slip_memo, description,
       amount_total, has_tax_invoice, vat_amount, base_amount, wht_rate, wht_amount, awaiting_doc, is_fixed,
       payment_status, payment_method, paid_date, due_date, due_mode,
       ocr_source, ocr_cost_baht, review_status, line_message_id, note, created_by
-    ) VALUES (?,?,?,?,?,?,?,?,?,?,?, ?,?,?,?,?,?,?,?, ?,?,?,?,?, ?,?,?,?,?,?)
+    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?, ?,?,?,?,?,?,?,?, ?,?,?,?,?, ?,?,?,?,?,?)
   `).run(
     d.branch_id, d.company_id, d.bill_date, d.vendor_id, d.vendor_name?.trim() || null,
-    d.doc_type, d.category, d.capex_bucket ?? null, d.ocr_tax_id ?? null, d.invoice_no?.trim() || null, d.description?.trim() || null,
+    d.doc_type, d.category, d.capex_bucket ?? null, d.ocr_tax_id ?? null, d.invoice_no?.trim() || null, d.slip_memo?.trim() || null, d.description?.trim() || null,
     d.amount_total, d.has_tax_invoice ? 1 : 0, d.vat_amount, d.base_amount, d.wht_rate ?? 0, d.wht_amount ?? 0, d.awaiting_doc ? 1 : 0, d.is_fixed ? 1 : 0,
     d.payment_status, d.payment_method, d.paid_date, d.due_date, d.due_mode ?? null,
     ocr?.source ?? null, ocr?.costBaht ?? null,
@@ -1474,7 +1475,7 @@ export function updateExpense(id: number, input: ExpenseInput): boolean {
   const info = getDb().prepare(`
     UPDATE accounta_expenses SET
       branch_id = ?, company_id = ?, bill_date = ?, vendor_id = ?, vendor_name = ?,
-      doc_type = ?, category = ?, capex_bucket = ?, invoice_no = ?, description = ?, amount_total = ?, has_tax_invoice = ?,
+      doc_type = ?, category = ?, capex_bucket = ?, invoice_no = ?, slip_memo = ?, description = ?, amount_total = ?, has_tax_invoice = ?,
       vat_amount = ?, base_amount = ?, wht_rate = ?, wht_amount = ?, awaiting_doc = ?, is_fixed = ?, payment_status = ?, payment_method = ?,
       paid_date = ?, due_date = ?, due_mode = ?,
       -- reschedule/edit clears the reminder stamp so a re-dated bill can alert again
@@ -1483,7 +1484,7 @@ export function updateExpense(id: number, input: ExpenseInput): boolean {
     WHERE id = ?
   `).run(
     d.branch_id, d.company_id, d.bill_date, d.vendor_id, d.vendor_name?.trim() || null,
-    d.doc_type, d.category, d.capex_bucket ?? null, d.invoice_no?.trim() || null, d.description?.trim() || null, d.amount_total, d.has_tax_invoice ? 1 : 0,
+    d.doc_type, d.category, d.capex_bucket ?? null, d.invoice_no?.trim() || null, d.slip_memo?.trim() || null, d.description?.trim() || null, d.amount_total, d.has_tax_invoice ? 1 : 0,
     d.vat_amount, d.base_amount, d.wht_rate ?? 0, d.wht_amount ?? 0, d.awaiting_doc ? 1 : 0, d.is_fixed ? 1 : 0, d.payment_status, d.payment_method,
     d.paid_date, d.due_date, d.due_mode ?? null, d.note?.trim() || null, id
   );

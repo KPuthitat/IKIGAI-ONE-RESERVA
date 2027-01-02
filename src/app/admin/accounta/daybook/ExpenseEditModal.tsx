@@ -23,6 +23,7 @@ export type EditableExpense = {
   bill_date: string;
   vendor_name: string | null;
   invoice_no: string | null;
+  slip_memo?: string | null;
   doc_type: string | null;
   category: string | null;
   capex_bucket: string | null;
@@ -66,6 +67,7 @@ export default function ExpenseEditModal({
   const isCreate = mode === "create";
   const [vendor, setVendor] = useState(expense.vendor_name ?? "");
   const [invoiceNo, setInvoiceNo] = useState(expense.invoice_no ?? "");
+  const [slipMemo, setSlipMemo] = useState(expense.slip_memo ?? "");
   const [category, setCategory] = useState(expense.category ?? "");
   const [capexBucket, setCapexBucket] = useState(
     expense.capex_bucket && (STARTUP_CATEGORIES as readonly string[]).includes(expense.capex_bucket) ? expense.capex_bucket : ""
@@ -159,7 +161,7 @@ export default function ExpenseEditModal({
     try {
       const body = {
         branch_id: expense.branch_id, company_id: expense.company_id,
-        bill_date: billDate, vendor_name: vendor.trim() || null, invoice_no: invoiceNo.trim() || null,
+        bill_date: billDate, vendor_name: vendor.trim() || null, invoice_no: invoiceNo.trim() || null, slip_memo: slipMemo.trim() || null,
         doc_type: docType || null, category: category || null,
         capex_bucket: isCapex ? (capexBucket || null) : null,
         description: description.trim() || null, amount_total: round2(total),
@@ -265,6 +267,11 @@ export default function ExpenseEditModal({
           <div>
             <label className="label !text-xs">เลขที่ใบกำกับ/บิล</label>
             <input className="input font-mono" value={invoiceNo} onChange={(e) => setInvoiceNo(e.target.value)} placeholder="เลขที่บนบิล (เช็คบิลซ้ำ)" />
+          </div>
+
+          <div>
+            <label className="label !text-xs">ข้อความในสลิปโอน</label>
+            <input className="input" value={slipMemo} maxLength={100} onChange={(e) => setSlipMemo(e.target.value)} placeholder="ใช้จับคู่ statement (กรณีไม่มีรหัส PO/PR)" />
           </div>
 
           <div className="sm:col-span-2">

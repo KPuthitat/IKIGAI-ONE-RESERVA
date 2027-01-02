@@ -285,6 +285,21 @@ function matchByCode(l: LineRow, actorId: number): boolean {
   return true;
 }
 
+const squash = (t: string) => t.toLowerCase().replace(/\s+/g, "");
+/** Money out whose memo contains the free text keyed on a paid expense ("ข้อความในสลิปโอน") for exactly that amount → matched to it. Used when no PR/PO code was typed in the bank app.
+ *  Only a single such expense counts; with two alike the line is left for a person to choose. */
+function matchBySlipMemo(l: LineRow, actorId: number): boolean {
+  if (!(l.debit > 0) || !l.description) return false;
+  const hay = squash(l.description);
+  const rows = getDb().prepare(`SELECT id, slip_memo, COALESCE(paid_date, bill_date) AS d FROM accounta_expenses
+      WHERE payment_status = 'paid' AND slip_memo IS NOT NULL AND TRIM(slip_memo) <> '' AND ABS(amount_total - ?) < 0.005 AND COALESCE(review_status, 'confirmed') = 'confirmed'
+        AND id NOT IN (SELECT match_ref FROM bank_lines WHERE match_kind = 'expense' AND match_ref IS NOT NULL)`).all(l.debit) as Array<{ id: number; slip_memo: string; d: string }>;
+  const hit = rows.filter((r) => { const m = squash(r.slip_memo); return m.length >= 3 && hay.includes(m) && dayDiff(r.d, l.tx_date) <= 14; });
+  if (hit.length !== 1) return false;
+  setMatch(l, "expense", hit[0].id, actorId, true);
+  return true;
+}
+
 /** Matches every line that has exactly one candidate. A vendor name found in the description breaks a tie between expenses. Returns how many lines were matched. */
 export function autoMatch(accountId: number | null, actorId: number): number {
   const db = getDb();
@@ -295,6 +310,7 @@ export function autoMatch(accountId: number | null, actorId: number): number {
     const cur = db.prepare("SELECT status FROM bank_lines WHERE id = ?").get(l.id) as { status: string };
     if (cur.status !== "unmatched") continue;                 // matched as the other side of a transfer a moment ago
     if (matchByCode(l, actorId)) { n++; continue; }
+    if (matchBySlipMemo(l, actorId)) { n++; continue; }   // free text typed in the slip instead of a PR/PO code
     if (l.credit > 0 && matchSweepIn(l, actorId)) { n++; continue; }   // the receiving side of a sweep
     if (l.credit > 0 && matchStatementLineToDeposit(l, actorId)) { n++; continue; }   // cash deposited from the drawer
     let c = candidatesFor(l.id);
