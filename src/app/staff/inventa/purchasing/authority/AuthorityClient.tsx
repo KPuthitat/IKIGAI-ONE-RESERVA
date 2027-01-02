@@ -222,7 +222,7 @@ function RuleCell({ tag, tagClass, rule }: { tag: string; tagClass: string; rule
   return (
     <div className="space-y-0.5">
       <div className={`text-[11px] font-semibold lg:hidden ${tagClass}`}>{tag}</div>
-      {solo.length > 0 && <div><span className="text-slate-400">คนเดียว: </span>{solo.join(" · ")}</div>}
+      {solo.length > 0 && <div><div className="text-slate-400">คนเดียว:</div>{solo.map((x) => <div key={x}>{x}</div>)}</div>}
       {combos.map((c) => <div key={c}>{c}</div>)}
       {!alts.length && <div className="text-slate-400">—</div>}
     </div>

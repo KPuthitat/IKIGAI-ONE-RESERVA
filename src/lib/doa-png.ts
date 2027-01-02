@@ -42,7 +42,7 @@ export async function drawDoaPng(sheet: DoaSheet): Promise<Blob> {
       row.cells.forEach((c, i) => {
         const lines: string[] = [];
         ctx.font = font(24);
-        if (c.solo.length) lines.push(...wrap(ctx, `คนเดียว: ${c.solo.join(" · ")}`, cw - 24));
+        if (c.solo.length) { lines.push("คนเดียว:"); for (const s of c.solo) lines.push(...wrap(ctx, s, cw - 24)); }
         for (const combo of c.combos) lines.push(...wrap(ctx, combo, cw - 24));
         if (!lines.length) lines.push("—");
         lines.forEach((ln, k) => { const sy = y; y = top + k * 32; text(ln, PAD + c0 + i * cw, 24, INK); y = sy; });
