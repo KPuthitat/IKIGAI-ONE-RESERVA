@@ -4375,6 +4375,7 @@ function runMigrations(db: Database.Database): void {
       new_total  REAL NOT NULL,
       before_json TEXT NOT NULL,
       after_json  TEXT NOT NULL,
+      fields     TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
     CREATE INDEX IF NOT EXISTS idx_pr_edits_pr ON pr_edits(pr_id);
@@ -4413,6 +4414,7 @@ function runMigrations(db: Database.Database): void {
       created_at       TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
+  if (!columnExists(db, "pr_edits", "fields")) db.exec("ALTER TABLE pr_edits ADD COLUMN fields TEXT NOT NULL DEFAULT ''");   // #891 shipped the table without it
   // Medical certificates for food handlers, form สณ.11 (owner 2026-12-09): issued by a clinic doctor to the staff of the restaurants (Well Trade:
   // NAMA / HYPO …). Everything printed on the certificate is copied into the row when it is issued (doctor, licence, facility, stamp text, the
   // doctor's signature at that moment), so later edits never change a certificate already given out. Valid one month from the exam date.

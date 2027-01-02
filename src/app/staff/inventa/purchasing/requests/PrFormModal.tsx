@@ -82,13 +82,16 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
   const [lump, setLump] = useState(editId == null); const [lumpAmount, setLumpAmount] = useState(""); const [lumpNote, setLumpNote] = useState("");
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(editId == null);
+  const [editStatus, setEditStatus] = useState<string>("draft");   // not a draft: this is an edit after sending, with a required reason (owner 2027-01-02)
+  const [editNote, setEditNote] = useState("");
+  const postSend = editId != null && editStatus !== "draft";
 
   useEffect(() => {
     if (editId == null) return;
     void (async () => {
       const r = await api<Detail>(apiUrl(`/api/admin/accounta/purchasing?id=${editId}`));
       if (!r.ok) { setErr(r.j.message ?? "โหลดไม่สำเร็จ"); return; }
-      const { pr, items } = r.j;
+      const { pr, items } = r.j; setEditStatus(pr.status);
       setBranchId(pr.branchId); setCategory(pr.category); setTitle(pr.title); setReason(pr.reason); setNeeded(pr.neededDate ?? "");
       setVendorId(pr.vendorId ? String(pr.vendorId) : ""); setVendorName(pr.vendorName); setVatText(pr.vatAmount > 0 ? String(pr.vatAmount) : ""); setOver(pr.overBudgetReason); setPayAccount(pr.payAccountId ? String(pr.payAccountId) : ""); setDept(pr.department ?? ""); setSkip(pr.memoSkipReason?.trim() ? pr.memoSkipReason : (data.memoSkipDefault ?? ""));
       setLump(!!pr.lumpSum);
@@ -126,7 +129,7 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
     setBusy(true); setErr(null);
     try {
       const pr = {
-        ...(editId ? { id: editId } : {}), branch_id: branchId, category, title, reason, needed_date: needed || null,
+        ...(editId ? { id: editId } : {}), ...(postSend ? { edit_note: editNote.trim() } : {}), branch_id: branchId, category, title, reason, needed_date: needed || null,
         vendor_id: vendorId ? Number(vendorId) : null, vendor_name: vendorId ? undefined : vendorName, vat_amount: vatAmount,over_budget_reason: over, memo_skip_reason: skip.trim(), pay_account_id: payAccount ? Number(payAccount) : null, department: dept,
         items: lump ? [] : rows.filter((r) => r.description.trim()).map((r) => ({ description: r.description, qty: n(r.qty), unit: r.unit, unit_price: n(r.price), inventa_item_id: r.itemId ?? null, category: r.category || null })),
         ...(lump ? { lump_amount: n(lumpAmount), lump_note: lumpNote } : {})
@@ -237,11 +240,21 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
               {isOver && <label className="field mt-2"><span>เหตุผลขอเกินงบ</span><textarea className="input" rows={2} value={over} onChange={(e) => setOver(e.target.value)} /></label>}
             </div>
 
+            {postSend && (
+              <label className="field rounded-xl border border-amber-300 bg-amber-50 p-3"><span className="font-semibold text-amber-900">เหตุผลที่แก้ไข (จำเป็น อย่างน้อย 5 ตัวอักษร)</span>
+                <textarea className="input" rows={2} maxLength={500} value={editNote} onChange={(e) => setEditNote(e.target.value)} />
+                <span className="text-xs text-amber-800">{editStatus === "submitted" ? "ใบนี้ยังรออนุมัติ — ลายเซนที่ให้ไว้แล้วจะถูกล้างและผู้อนุมัติได้รับแจ้งใหม่" : "อนุมัติแล้ว — ยอดเพิ่มขึ้นได้เฉพาะผู้ที่มีอำนาจอนุมัติยอดใหม่ ใบสั่งซื้อจะปรับตาม"}</span>
+              </label>
+            )}
             {err && <div className="text-sm text-rose-600">{err}</div>}
             <div className="flex flex-col-reverse sm:flex-row gap-2 sm:justify-end">
               <button type="button" className="btn-secondary text-sm" onClick={onClose}>ปิด</button>
-              <button type="button" className="btn-secondary text-sm" disabled={busy} onClick={() => save(false)}>บันทึกร่าง</button>
-              <button type="button" className="btn-primary text-sm" disabled={busy} onClick={() => save(true)}>{busy ? "…" : "บันทึกและส่งอนุมัติ"}</button>
+              {postSend
+                ? <button type="button" className="btn-primary text-sm" disabled={busy || editNote.trim().length < 5} onClick={() => save(false)}>{busy ? "…" : "บันทึกการแก้ไข"}</button>
+                : <>
+                    <button type="button" className="btn-secondary text-sm" disabled={busy} onClick={() => save(false)}>บันทึกร่าง</button>
+                    <button type="button" className="btn-primary text-sm" disabled={busy} onClick={() => save(true)}>{busy ? "…" : "บันทึกและส่งอนุมัติ"}</button>
+                  </>}
             </div>
           </div>
         )}
