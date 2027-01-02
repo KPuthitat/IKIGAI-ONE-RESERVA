@@ -99,7 +99,7 @@ export default function PdpaImageUploader({ hasImage }: { hasImage: boolean }) {
         <input type="file" accept="image/png,image/jpeg,image/webp"
           onChange={(e) => { setFile(e.target.files?.[0] ?? null); setMsg(null); }}
           disabled={busy}
-          className="text-sm flex-1 file:mr-2 file:rounded file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-xs file:font-semibold" />
+          className="text-sm flex-1 min-w-0 file:mr-2 file:rounded file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-xs file:font-semibold" />
         <button type="button" onClick={upload} disabled={busy || !file}
           className="btn-primary px-4 py-2 text-sm disabled:opacity-50 whitespace-nowrap">
           {busy ? "กำลังอัปโหลด…" : hasImage ? "เปลี่ยนรูป" : "อัปโหลด"}
