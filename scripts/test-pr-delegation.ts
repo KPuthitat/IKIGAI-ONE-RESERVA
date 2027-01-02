@@ -109,6 +109,7 @@ process.env.DATABASE_PATH = TMP;
   const lines = N.prNoticeLines(P.getPr(id)!);
   ok("the card names who keyed it and for whom", lines.some((l) => l.includes("nong") && l.includes("คีย์แทน boss")));
   ok("the card carries the PR number, title and total", lines[0].includes(P.getPr(id)!.prNo) && lines.some((l) => l.includes("1,000")));
+  ok("the card names the vendor, or says none was given", lines.some((l) => l.startsWith("ผู้ขาย ")));
   const skip = await N.notifyHodGroup(B1, { title: "t", lines: [], url: "/", button: "b" });
   ok("no HOD group set → a quiet skip, not an error", skip.ok === false && skip.skipped === "no_group");
 

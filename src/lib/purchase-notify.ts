@@ -24,6 +24,7 @@ export function prNoticeLines(pr: PrRow, extra: string[] = []): string[] {
     `${pr.prNo} · ${pr.branchName}`,
     pr.title,
     `${pr.kind === "capex" ? "รายจ่ายลงทุน" : "ค่าใช้จ่ายดำเนินงาน"} · ${pr.category}`,
+    `ผู้ขาย ${pr.vendorName?.trim() || "ยังไม่ระบุ"}`,
     `ยอดรวม ฿${fmt(pr.total)}${pr.overBudget ? " · เกินงบ/เกินโควตา" : ""}`,
     `ผู้ขอ ${pr.requestedByName}${pr.delegatedForName ? ` (คีย์แทน ${pr.delegatedForName})` : ""}`,
     ...(pr.overBudget && pr.overBudgetReason ? [`เหตุผล: ${pr.overBudgetReason}`] : []),
