@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 export default function AdminEmployeesPage({
   searchParams
 }: {
-  searchParams: { show_test?: string; status?: string };
+  searchParams: { show_test?: string; status?: string; edit?: string };
 }) {
   const user = requireAdmin();
   const lang = getLang();
@@ -134,9 +134,9 @@ export default function AdminEmployeesPage({
   const grants =
     empIds.length > 0
       ? (db.prepare(
-          `SELECT user_id, branch_id, is_primary, hourly_rate, daily_rate FROM user_branches
+          `SELECT user_id, branch_id, is_primary, is_admin, hourly_rate, daily_rate FROM user_branches
            WHERE user_id IN (${empIds.map(() => "?").join(",")})`
-        ).all(...empIds) as Array<{ user_id: number; branch_id: number; is_primary: number; hourly_rate: number | null; daily_rate: number | null }>)
+        ).all(...empIds) as Array<{ user_id: number; branch_id: number; is_primary: number; is_admin: number; hourly_rate: number | null; daily_rate: number | null }>)
           // PDPA: per-branch rate is pay data — blank it for admins without
           // payroll access, same as the salary fields on the employee rows.
           .map((g) => canSeePayroll ? g : { ...g, hourly_rate: null, daily_rate: null })
@@ -219,6 +219,7 @@ export default function AdminEmployeesPage({
       )}
       <EmployeesClient
         statusFilter={empStatus}
+        openEditId={Number(searchParams.edit) > 0 ? Number(searchParams.edit) : undefined}
         formerCount={formerCount}
         showTest={showTest}
         employees={safeEmployees}

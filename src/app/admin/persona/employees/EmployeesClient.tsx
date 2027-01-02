@@ -129,8 +129,10 @@ export default function EmployeesClient({
   employees, allBranches, grants, editableBranchIds,
   currentUserRole, canViewPayroll,
   allRoles = [], roleIdsByUser = {}, offers = {},
-  statusFilter = "active", formerCount = 0, showTest = false
+  statusFilter = "active", formerCount = 0, showTest = false, openEditId
 }: {
+  /** Opens this employee's edit dialog on load (link from the access overview page). */
+  openEditId?: number;
   /** The RECRUITA offer each employee was taken on (owner 2026-11-10): special terms sent when the
    *  offer was made, viewable from the name cell. Pay is already blanked server-side for admins
    *  without payroll access. Employees with no matching offer are simply absent. */
@@ -143,7 +145,7 @@ export default function EmployeesClient({
   showTest?: boolean;
   employees: EmployeeRow[];
   allBranches: BranchLite[];
-  grants: Array<{ user_id: number; branch_id: number; is_primary?: number; hourly_rate?: number | null; daily_rate?: number | null }>;
+  grants: Array<{ user_id: number; branch_id: number; is_primary?: number; is_admin?: number; hourly_rate?: number | null; daily_rate?: number | null }>;
   editableBranchIds: number[];
   currentUserRole: "super_admin" | "admin" | "staff";
   /** PDPA (2026-05-30) — when false, hide salary inputs in the edit
@@ -160,7 +162,7 @@ export default function EmployeesClient({
   const router = useRouter();
   const { t, formatDate } = useLang();
   const [pending, startTransition] = useTransition();
-  const [editTarget, setEditTarget] = useState<EmployeeRow | null>(null);
+  const [editTarget, setEditTarget] = useState<EmployeeRow | null>(() => (openEditId ? employees.find((e) => e.id === openEditId) ?? null : null));
   const [offerTarget, setOfferTarget] = useState<EmployeeRow | null>(null);
   // Hand-typed offer conditions (owner 2026-11-10): the draft being typed, and what was just saved
   // (the server props refresh afterwards, this keeps the dialog right in the meantime).
@@ -303,6 +305,8 @@ export default function EmployeesClient({
 
   // userId → branchIds the employee currently belongs to.
   const branchIdsByUser = new Map<number, number[]>();
+  // userId → branches this person administers (user_branches.is_admin)
+  const adminBranchIdsByUser = new Map<number, number[]>();
   // userId → the branch flagged as their home/primary (FT salary lands there).
   const primaryByUser = new Map<number, number>();
   // userId → (branchId → per-branch PT rate). Only branches with a rate set
@@ -315,6 +319,7 @@ export default function EmployeesClient({
     arr.push(g.branch_id);
     branchIdsByUser.set(g.user_id, arr);
     if (g.is_primary === 1) primaryByUser.set(g.user_id, g.branch_id);
+    if (g.is_admin === 1) adminBranchIdsByUser.set(g.user_id, [...(adminBranchIdsByUser.get(g.user_id) ?? []), g.branch_id]);
     if (g.hourly_rate != null) {
       const m = branchRatesByUser.get(g.user_id) ?? new Map<number, number>();
       m.set(g.branch_id, g.hourly_rate);
@@ -681,6 +686,7 @@ export default function EmployeesClient({
           allEmployees={employees}
           allBranches={allBranches}
           currentBranchIds={branchIdsByUser.get(editTarget.id) ?? []}
+          currentAdminBranchIds={adminBranchIdsByUser.get(editTarget.id) ?? []}
           currentPrimary={primaryByUser.get(editTarget.id) ?? null}
           currentBranchRates={branchRatesByUser.get(editTarget.id) ?? new Map()}
           currentBranchDailyRates={branchDailyRatesByUser.get(editTarget.id) ?? new Map()}
@@ -702,7 +708,7 @@ export default function EmployeesClient({
 }
 
 function EditModal({
-  employee, allEmployees, allBranches, currentBranchIds, currentPrimary, currentBranchRates,
+  employee, allEmployees, allBranches, currentBranchIds, currentAdminBranchIds, currentPrimary, currentBranchRates,
   currentBranchDailyRates, editableSet,
   onClose, onSaved, onRefresh, canViewPayroll, currentUserRole,
   allRoles, assignedRoleIds
@@ -714,6 +720,8 @@ function EditModal({
   allEmployees: EmployeeRow[];
   allBranches: BranchLite[];
   currentBranchIds: number[];
+  /** Branches this person administers (user_branches.is_admin = 1). */
+  currentAdminBranchIds: number[];
   /** The employee's current home/primary branch (FT salary lands there), or
    *  null if unset. Only editable by super_admin. */
   currentPrimary: number | null;
@@ -744,6 +752,21 @@ function EditModal({
   // ── Branch access (สิทธิ์เข้าสาขา) ───────────────────────────────
   // Independent of the main profile save: its own selection + save
   // button, hitting the dedicated endpoint that preserves is_admin.
+  const [adminSel, setAdminSel] = useState<Set<number>>(new Set(currentAdminBranchIds));
+  const [adminBusy, setAdminBusy] = useState(false);
+  const [adminMsg, setAdminMsg] = useState<string | null>(null);
+  // Branch-admin right lives here, on the person (owner 2027-01-02) — same endpoint the companies page used; saves at once.
+  async function setBranchAdmin(bid: number, on: boolean) {
+    setAdminBusy(true); setAdminMsg(null);
+    try {
+      const res = await fetch(apiUrl("/api/admin/companies/branch-admin"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ branch_id: bid, user_id: employee.id, is_admin: on }) });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) { setAdminMsg("บันทึกไม่สำเร็จ"); return; }
+      setAdminSel((prev) => { const n = new Set(prev); if (on) n.add(bid); else n.delete(bid); return n; });
+      if (on) setBranchSel((prev) => new Set(prev).add(bid));
+      setAdminMsg(on ? "ตั้งเป็นผู้ดูแลสาขาแล้ว" : "ถอนสิทธิ์ผู้ดูแลสาขาแล้ว");
+    } catch { setAdminMsg("บันทึกไม่สำเร็จ"); } finally { setAdminBusy(false); }
+  }
   const [branchSel, setBranchSel] = useState<Set<number>>(
     new Set(currentBranchIds)
   );
@@ -2163,6 +2186,24 @@ function EditModal({
               );
             })}
           </div>
+          {/* Branch administration — which branches this person manages (purchasing, approvals, staff of the branch). super_admin only. */}
+          {currentUserRole === "super_admin" && (
+            <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+              <div className="text-sm font-medium text-slate-700 mb-1">ผู้ดูแลสาขา</div>
+              <p className="text-[11px] text-slate-500 mb-2">
+                เลือกสาขาที่คนนี้เป็นผู้ดูแล จะเปิดใบขอซื้อ จัดการพนักงานและใช้เมนูหลังบ้านของสาขานั้นได้ ตามโมดูลที่ให้สิทธิ์ไว้ · บันทึกทันทีเมื่อกด · ถ้าเป็นพนักงานทั่วไป ระบบจะปรับเป็นผู้ดูแลระบบให้ และผู้ใช้ต้องล็อกอินใหม่
+              </p>
+              <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+                {allBranches.map((b) => (
+                  <label key={b.id} className="flex items-center gap-2 text-sm text-slate-700">
+                    <input type="checkbox" checked={adminSel.has(b.id)} disabled={adminBusy} onChange={(e) => setBranchAdmin(b.id, e.target.checked)} />
+                    {b.name}
+                  </label>
+                ))}
+              </div>
+              {adminMsg && <p className="mt-1.5 text-[11px] text-slate-600">{adminMsg}</p>}
+            </div>
+          )}
           {/* Home/primary branch picker — only when super_admin AND the
               employee is in 2+ branches (rotating). FT monthly salary is paid
               at the home branch only; the other branch(es) still pay OT + SVC
