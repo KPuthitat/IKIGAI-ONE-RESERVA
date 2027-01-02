@@ -83,7 +83,7 @@ export default function AdminModeToggle({
       <button
         type="button"
         onClick={go}
-        className={`group flex items-center justify-center gap-2 h-10 px-3
+        className={`group flex items-center justify-center gap-2 h-9 md:h-10 px-3
                    rounded-xl border border-white/20 bg-white/10
                    hover:bg-white/20
                    text-white/90 hover:text-white text-[13px] font-semibold

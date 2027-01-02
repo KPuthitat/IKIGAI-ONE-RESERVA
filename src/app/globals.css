@@ -383,7 +383,7 @@ h1, h2, h3, h4, summary, th, label, button, .btn, .btn-primary, .btn-secondary, 
 [class~="font-bold"], [class~="font-semibold"], [class~="font-medium"], [class~="font-extrabold"] { text-wrap: balance; }
 /* `text-wrap: balance` also resets text-wrap-mode to "wrap", which silently cancels white-space: nowrap on any bold / medium text
    (owner 2026-12-10: "PR-2026-0001" broke into three lines although the cell was nowrap). Put nowrap back, later in the cascade at equal specificity. */
-[class~="whitespace-nowrap"], [class~="nowrap-th"], .nowrap-th { text-wrap: nowrap; }
+[class~="whitespace-nowrap"], [class~="nowrap-th"], .nowrap-th, .truncate { text-wrap: nowrap; }  /* .truncate too: bold truncated names (branch pill) wrapped instead of ellipsis */
 
 /* ── Design set v2 (owner 2026-12-14): airy, light, numbers first — same colours and font, calmer shapes ──
    .stat-tile  a figure card (label · big number · note)     .data-table  a clean list/table (soft header, hairline rows, hover)
