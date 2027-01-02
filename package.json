@@ -64,6 +64,7 @@
     "test:budget-plan": "node --import tsx scripts/test-budget-plan.ts",
     "test:closures": "node --import tsx scripts/test-branch-closures.ts",
     "test:doc-numbers": "node --import tsx scripts/test-doc-numbers.ts",
+    "test:pr-edit": "node --import tsx scripts/test-pr-edit.ts",
     "test:purchasing": "node --import tsx scripts/test-purchasing.ts",
     "test:inventa-forecast": "node --import tsx scripts/test-inventa-forecast.ts",
     "test:ir-categories": "node --import tsx scripts/test-ir-categories.ts",

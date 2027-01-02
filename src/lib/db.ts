@@ -4365,6 +4365,19 @@ function runMigrations(db: Database.Database): void {
       decided_at TEXT NOT NULL DEFAULT (datetime('now')),
       UNIQUE (pr_id, user_id)
     );
+    -- An approver changed the lines / amount of a PR that was waiting for approval (owner 2027-01-02): what it was, what it became, and why.
+    CREATE TABLE IF NOT EXISTS pr_edits (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      pr_id      INTEGER NOT NULL REFERENCES purchase_requests(id) ON DELETE CASCADE,
+      edited_by  INTEGER NOT NULL REFERENCES users(id),
+      note       TEXT NOT NULL DEFAULT '',
+      old_total  REAL NOT NULL,
+      new_total  REAL NOT NULL,
+      before_json TEXT NOT NULL,
+      after_json  TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_pr_edits_pr ON pr_edits(pr_id);
     CREATE TABLE IF NOT EXISTS pr_approval_tiers (
       id         INTEGER PRIMARY KEY AUTOINCREMENT,
       account_id INTEGER REFERENCES accounta_cash_accounts(id) ON DELETE CASCADE,   -- NULL = every account without its own tiers

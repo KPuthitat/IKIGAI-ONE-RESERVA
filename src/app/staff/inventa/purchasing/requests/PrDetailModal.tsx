@@ -14,6 +14,7 @@ import TransferRefs, { RefPicker } from "./TransferRefs";
 import NextStepBar from "./NextStepBar";
 import LineLogo from "@/app/components/LineLogo";
 import ApproverAssign from "./ApproverAssign";
+import ApproverEdit, { EditHistory } from "./ApproverEdit";
 import PayAccountPicker, { acctLabel, type PayAcct } from "./PayAccountPicker";
 import { PAY_TERMS, type PayTerms } from "@/lib/pay-terms";
 import { ApprovalCard, BudgetImpactCard } from "./PrInfographics";
@@ -40,6 +41,7 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
   const [picked, setPicked] = useState<number[]>([]);
   const [skip, setSkip] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
+  const [editing, setEditing] = useState(false);   // an approver is changing the lines before approving
 
   const load = useCallback(async () => {
     const r = await api<Detail>(apiUrl(`${URL_}?id=${id}`));
@@ -119,6 +121,8 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
           </div>
 
           {view === "pr" && <BudgetImpactCard impact={impact} pr={pr} />}
+
+          {view === "pr" && d.edits && <EditHistory edits={d.edits} />}
 
           {/* who must approve, and where it stands */}
           {view === "pr" && d.authority && <ApprovalCard a={d.authority} status={st} pr={pr} />}
@@ -258,10 +262,12 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
             {view === "pr" && st === "submitted" && (
               <div className="space-y-2">
                 {canDecide && d.boxes && d.accounts && <ApproverAssign id={id} pr={pr} boxes={d.boxes} total={pr.total} onChanged={async () => { await load(); await onChanged(); }} />}
-                {canDecide && !rejecting && (
+                {canDecide && editing && <ApproverEdit id={id} items={items} vatAmount={pr.vatAmount} onClose={() => setEditing(false)} onSaved={async () => { await load(); await onChanged(); }} />}
+                {canDecide && !rejecting && !editing && (
                   <>
                   <div className="flex flex-wrap gap-2">
                     <button type="button" className="btn-success text-sm" disabled={busy} onClick={() => setPin(true)}>อนุมัติ (ใส่ PIN)</button>
+                    <button type="button" className="btn-secondary text-sm" disabled={busy} onClick={() => setEditing(true)}>แก้ไขรายการ / ยอด</button>
                     <button type="button" className="btn-danger text-sm" disabled={busy} onClick={() => setRejecting(true)}>ไม่อนุมัติ</button>
                   </div>
                   </>
