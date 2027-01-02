@@ -9,7 +9,14 @@ export class EraseError extends Error {
 }
 
 type Pr = { id: number; pr_no: string; branch_id: number };
-const YEAR_SEQ = /^(PR|PO)-(?:([A-Z0-9]{2,6})-)?(\d{4})-(\d{4})$/;
+/** The same number with another running part: PR-2027-0003 → PR-2027-0007 (4 digits), PR-NAMA-2027-0003 likewise, PR-NAMA-270102003 → PR-NAMA-270102007 (3 digits, its own date kept). null = unknown format or too big. */
+const OLD_SEQ = /^((?:PR|PO)-(?:[A-Z0-9]{2,6}-)?\d{4}-)(\d{4})$/;
+const DAY_SEQ = /^((?:PR|PO)-[A-Z0-9]{2,6}-\d{6})(\d{3})$/;
+function withSeq(no: string, seq: number): string | null {
+  const o = OLD_SEQ.exec(no); if (o) return `${o[1]}${String(seq).padStart(4, "0")}`;
+  const d = DAY_SEQ.exec(no); if (d && seq <= 999) return `${d[1]}${String(seq).padStart(3, "0")}`;
+  return null;
+}
 
 export function eraseTestPurchase(prId: number, reason: string, byUserId: number): { prNo: string; poNo: string | null; refsErased: number } {
   const why = (reason ?? "").trim();
@@ -52,16 +59,15 @@ export function renumberPurchase(prId: number, seq: number, renumberCodes: boole
   return db.transaction(() => {
     const pr = db.prepare("SELECT id, pr_no FROM purchase_requests WHERE id = ?").get(prId) as { id: number; pr_no: string } | undefined;
     if (!pr) throw new EraseError("not_found", "ไม่พบใบขอซื้อ");
-    const m = YEAR_SEQ.exec(pr.pr_no);
-    if (!m) throw new EraseError("bad_number", "รูปแบบเลขที่ใบขอซื้อเดิมไม่รู้จัก");
-    const n = String(seq).padStart(4, "0");
-    const mid = m[2] ? `${m[2]}-` : "";   // the branch code stays as it was
-    const newPr = `PR-${mid}${m[3]}-${n}`, newPo = `PO-${mid}${m[3]}-${n}`;
+    const newPr = withSeq(pr.pr_no, seq);
+    if (!newPr) throw new EraseError("bad_number", "รูปแบบเลขที่ใบขอซื้อเดิมไม่รู้จัก หรือเลขที่ไม่อยู่ในช่วงที่ใช้ได้");
     const po = db.prepare("SELECT id, po_no FROM purchase_orders WHERE pr_id = ?").get(prId) as { id: number; po_no: string } | undefined;
+    const newPo = po ? withSeq(po.po_no, seq) : null;
+    if (po && !newPo) throw new EraseError("bad_number", "รูปแบบเลขที่ใบสั่งซื้อเดิมไม่รู้จัก หรือเลขที่ไม่อยู่ในช่วงที่ใช้ได้");
     if (newPr !== pr.pr_no && db.prepare("SELECT 1 FROM purchase_requests WHERE pr_no = ?").get(newPr)) throw new EraseError("number_taken", `เลข ${newPr} มีอยู่แล้ว`);
-    if (po && newPo !== po.po_no && db.prepare("SELECT 1 FROM purchase_orders WHERE po_no = ?").get(newPo)) throw new EraseError("number_taken", `เลข ${newPo} มีอยู่แล้ว`);
+    if (po && newPo && newPo !== po.po_no && db.prepare("SELECT 1 FROM purchase_orders WHERE po_no = ?").get(newPo)) throw new EraseError("number_taken", `เลข ${newPo} มีอยู่แล้ว`);
     db.prepare("UPDATE purchase_requests SET pr_no = ? WHERE id = ?").run(newPr, prId);
-    if (po) db.prepare("UPDATE purchase_orders SET po_no = ? WHERE id = ?").run(newPo, po.id);
+    if (po && newPo) db.prepare("UPDATE purchase_orders SET po_no = ? WHERE id = ?").run(newPo, po.id);
     const codes: string[] = [];
     if (renumberCodes) {
       const refs = db.prepare("SELECT id, code FROM transfer_refs WHERE pr_id = ? ORDER BY id").all(prId) as Array<{ id: number; code: string }>;

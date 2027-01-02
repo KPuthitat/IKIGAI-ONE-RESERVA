@@ -275,15 +275,22 @@ function cleanItems(items: PrItemInput[]): Array<{ description: string; qty: num
   });
 }
 
-/** Next document number. A branch with a doc_code (NAMA, HYPO) counts on its own: PR-NAMA-2027-0001. A branch without one keeps the company-wide PR-2027-0001. */
+/** Next document number. A branch with a doc_code (NAMA, HYPO) numbers by the day, with no dashes after the code: PR-NAMA-270102001 = the 1st PR of the branch on 2 Jan 2027 (Bangkok date).
+ *  A branch without a code keeps the company-wide PR-2027-0001. */
 function nextNo(prefix: "PR" | "PO", table: "purchase_requests" | "purchase_orders", col: "pr_no" | "po_no", branchId: number): string {
-  const year = new Date().getFullYear();
   const raw = (getDb().prepare("SELECT doc_code FROM branches WHERE id = ?").get(branchId) as { doc_code: string | null } | undefined)?.doc_code?.trim().toUpperCase() ?? "";
   const code = /^[A-Z0-9]{2,6}$/.test(raw) ? raw : "";
-  const head = code ? `${prefix}-${code}-${year}-` : `${prefix}-${year}-`;
+  if (code) {
+    const day = new Date(Date.now() + 7 * 3600_000).toISOString().slice(2, 10).replace(/-/g, "");   // YYMMDD
+    const head = `${prefix}-${code}-${day}`;
+    const rows = getDb().prepare(`SELECT ${col} AS n FROM ${table} WHERE ${col} LIKE ? AND length(${col}) = ?`).all(`${head}%`, head.length + 3) as Array<{ n: string }>;
+    const last = rows.reduce((m, r) => Math.max(m, Number(r.n.slice(head.length)) || 0), 0);
+    return `${head}${String(last + 1).padStart(3, "0")}`;
+  }
+  const year = new Date().getFullYear();
+  const head = `${prefix}-${year}-`;
   const last = (getDb().prepare(`SELECT ${col} AS n FROM ${table} WHERE ${col} LIKE ? ORDER BY ${col} DESC LIMIT 1`).get(`${head}%`) as { n: string } | undefined)?.n;
-  const seq = last ? Number(last.split("-").pop()) + 1 : 1;
-  return `${head}${String(seq).padStart(4, "0")}`;
+  return `${head}${String((last ? Number(last.split("-").pop()) : 0) + 1).padStart(4, "0")}`;
 }
 
 /** The material (GD) category — the only one a delegated staff member may key (the quota it is deducted from). */
