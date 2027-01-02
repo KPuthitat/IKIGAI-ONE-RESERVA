@@ -12,7 +12,7 @@ export type Item = { lineNo: number; description: string; qty: number; unit: str
 export type Bill = { expenseId: number; billDate: string; vendorName: string; description: string; amount: number; awaitingDoc?: boolean };
 export type Po = { poNo: string; vendorName: string; total: number; expectedDate: string | null; note: string; issuedAt: string; receivedAt: string | null; receiveNote: string; stockAppliedAt: string | null; invoiceNo?: string | null; invoiceDate?: string | null; invoiceTotal?: number | null; receiveDiffReason?: string | null };
 export type Overview = {
-  year: number; activeBranchId?: number | null; me: { userId: number; isApprover: boolean; isSuperAdmin?: boolean; adminBranchIds: number[]; positionOnly?: boolean };
+  year: number; activeBranchId?: number | null; me: { userId: number; isApprover: boolean; isSuperAdmin?: boolean; adminBranchIds: number[]; delegatedBranchIds?: number[]; positionOnly?: boolean };
   branches: Array<{ id: number; name: string }>; departments?: Record<number, string[]>; phrases?: Record<number, { titles: string[]; reasons: string[] }>; vendors: Record<number, Array<{ id: number; name: string; creditDays?: number | null }>>;
   categories: Array<{ name: string; kind: Kind }>; catScope?: import("@/lib/category-scope").CategoryScopeData; usage: Usage[]; prs: Pr[];
   accounts: Array<{ id: number; name: string; last4: string | null; purpose: string | null }>;
