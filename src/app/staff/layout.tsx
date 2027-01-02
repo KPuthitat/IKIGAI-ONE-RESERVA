@@ -174,7 +174,7 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
         { href: "/staff/persona/surveys", label: "แบบสำรวจ" },
         { href: "/staff/newyear", label: "กระดานคำอวยพรปีใหม่" },
         { href: "/staff/persona/payslip", label: "สลิปเงินเดือน" },
-        { href: "/staff/persona/food-cert", label: "ใบรับรองแพทย์ผู้สัมผัสอาหาร (สณ.๑๑)" },
+        { href: "/staff/persona/food-cert", label: "ใบรับรองแพทย์ผู้สัมผัสอาหาร (สณ.11)" },
         { href: "/staff/persona/discipline", label: t(lang, "staff.persona.nav.discipline") },
         { href: "/staff/persona/leave", label: t(lang, "staff.nav.leave") },
         { href: "/staff/persona/leave-yearend", label: "สิทธิ์วันลาคงเหลือปีที่ผ่านมา" },

@@ -1,4 +1,4 @@
-// The สณ.๑๑ medical certificate on the ORIGINAL form (public/forms/sn11-template.pdf, owner 2026-12-16: the form itself is never
+// The สณ.11 medical certificate on the ORIGINAL form (public/forms/sn11-template.pdf, owner 2026-12-16: the form itself is never
 // redrawn or altered). The data is typed onto its dotted blanks, the clinic stamp and the doctor's signature are laid over it.
 // Built only from the stored certificate row, so a reprint is identical.
 import PDFDocument from "pdfkit";
@@ -63,7 +63,7 @@ function overlay(c: Cert): Promise<Buffer> {
         put(v, x0 + 1 + Math.max(0, (w - vw) / 2), top, size);
       };
       const ip = dateParts(c.issued_on), ep = dateParts(c.exam_date);
-      // the (๑) blank is only ~70pt wide: a long clinic name stays on ONE line, in the free space just above it, right-aligned to the dots
+      // the (1) blank is only ~70pt wide: a long clinic name stays on ONE line, in the free space just above it, right-aligned to the dots
       {
         const [x0, x1, top] = B.facility, name = c.facility_name.trim();
         if (wOf(name) <= x1 - x0 - 2) fill(name, B.facility);
@@ -102,7 +102,7 @@ function overlay(c: Cert): Promise<Buffer> {
       }
       { const nm = `(${c.doctor_name})`; put(nm, (sx0 + sx1) / 2 - wOf(nm) / 2, sTop + 16); }
 
-      // the clinic's logo stands in for the stamp (note (๑) of the form), under the signature
+      // the clinic's logo stands in for the stamp (note (1) of the form), under the signature
       try { if (fs.existsSync(LOGO)) doc.image(LOGO, 392, 596, { fit: [128, 56], align: "center" }); } catch { /* the logo is decoration */ }
 
       // certificate number and expiry, small, in the bottom margin (outside the form itself)
@@ -117,7 +117,7 @@ function overlay(c: Cert): Promise<Buffer> {
 export async function generateFoodCertPdf(c: Cert): Promise<Buffer> {
   const [tpl, ov] = await Promise.all([cleanTemplate(), overlay(c)]);
   const out = await PdfLib.create();
-  out.setTitle(`ใบรับรองแพทย์ แบบ สณ.๑๑ ${certNo(c.id)}`); out.setAuthor(c.facility_name);
+  out.setTitle(`ใบรับรองแพทย์ แบบ สณ.11 ${certNo(c.id)}`); out.setAuthor(c.facility_name);
   const [tplPage] = await out.embedPdf(tpl, [0]);
   const [ovPage] = await out.embedPdf(ov, [0]);
   const page = out.addPage([595.44, 841.92]);

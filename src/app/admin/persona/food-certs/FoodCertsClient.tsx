@@ -58,7 +58,7 @@ export default function FoodCertsClient() {
           <h2 className="font-bold text-slate-800">ออกใบรับรองใหม่</h2>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-xs font-medium text-slate-600">วันที่ตรวจร่างกาย<input type="date" className="input mt-1 w-full" max={d.today} value={exam} onChange={(e) => setExam(e.target.value)} /></label>
-            <label className="block text-xs font-medium text-slate-600">โรคอื่น ๆ (ข้อ ๑๐) <span className="font-normal text-slate-400">เว้นว่าง = “ไม่พบ”</span><input className="input mt-1 w-full" maxLength={120} value={other} onChange={(e) => setOther(e.target.value)} /></label>
+            <label className="block text-xs font-medium text-slate-600">โรคอื่น ๆ (ข้อ 10) <span className="font-normal text-slate-400">เว้นว่าง = “ไม่พบ”</span><input className="input mt-1 w-full" maxLength={120} value={other} onChange={(e) => setOther(e.target.value)} /></label>
           </div>
           <label className="block text-xs font-medium text-slate-600">สรุปความเห็นและข้อแนะนำของแพทย์<textarea className="input mt-1 w-full" rows={2} maxLength={600} value={opinion} onChange={(e) => setOpinion(e.target.value)} /></label>
 

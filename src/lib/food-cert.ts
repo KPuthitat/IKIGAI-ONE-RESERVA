@@ -1,6 +1,6 @@
-// Medical certificate for food handlers, form สณ.๑๑ (owner 2026-12-09). A clinic doctor examines the restaurant staff and issues the
+// Medical certificate for food handlers, form สณ.11 (owner 2026-12-09). A clinic doctor examines the restaurant staff and issues the
 // certificate: stamped with the clinic (name, licence, address) and signed with the doctor's saved signature. Staff open their own.
-// Valid ONE MONTH from the exam date (note ๓ of the form). Lab results are attached by the clinic outside the system (note ๔).
+// Valid ONE MONTH from the exam date (note 3 of the form). Lab results are attached by the clinic outside the system (note 4).
 import { getDb } from "./db";
 import { verifyAdminPin } from "./admin-pin";
 import { getSignature } from "./memos";
@@ -41,7 +41,7 @@ export type Cert = {
 };
 const COLS = "id, user_id, exam_date, issued_on, person_name, person_age, doctor_id, doctor_name, doctor_license, doctor_position, facility_name, facility_license, facility_address, other_disease, opinion, signature_png, created_at, voided_at, void_reason";
 
-export const certNo = (id: number) => `สณ.๑๑-${String(id).padStart(5, "0")}`;
+export const certNo = (id: number) => `สณ.11-${String(id).padStart(5, "0")}`;
 
 /** A clinic doctor: clinical role doctor with a licence number, active. */
 export function doctorInfo(userId: number): { id: number; name: string; license: string; position: string } | null {

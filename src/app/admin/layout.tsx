@@ -319,7 +319,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         { href: "/admin/persona/health", label: t(lang, "admin.persona.nav.health") },
         // annual check-up: set up the round, import, queue, stations, permissions, settings (all health menus live in this one group)
         ...(canImportCheckup(user) ? [{ href: "/admin/persona/annual-checkup", label: "ตรวจสุขภาพประจำปี (ตั้งค่า)" }] : []),
-        ...(user.clinical_role === "doctor" || isSuperAdmin ? [{ href: "/admin/persona/food-certs", label: "ใบรับรองแพทย์ (สณ.๑๑)" }] : []),
+        ...(user.clinical_role === "doctor" || isSuperAdmin ? [{ href: "/admin/persona/food-certs", label: "ใบรับรองแพทย์ (สณ.11)" }] : []),
         ...(user.clinical_role === "doctor"
           ? [{ href: "/admin/mounjaro", label: "ควบคุมน้ำหนัก (แพทย์)" }] : []),
         ...(user.is_hr_analytics === 1
