@@ -306,22 +306,25 @@ export default function PayrollMonthlySummaryPage({
         </p>
       </div>
 
-      {/* Month nav */}
-      <div className="card flex items-center justify-between gap-3 flex-wrap">
+      {/* Month nav — one row on every screen: round arrow buttons either side of the month */}
+      <div className="flex items-center justify-between gap-2 rounded-3xl border border-slate-200 bg-white p-2 shadow-card">
         <Link
           href={`/admin/persona/payroll/summary?m=${prev}`}
-          className="text-sm px-3 py-1.5 rounded-md text-slate-700 hover:bg-slate-100 whitespace-nowrap"
+          aria-label={`เดือนก่อนหน้า ${monthLabel(prev, lang)}`} title={monthLabel(prev, lang)}
+          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-2xl leading-none text-slate-600 hover:bg-slate-100 active:bg-slate-200"
         >
-          ← {monthLabel(prev, lang)}
+          ‹
         </Link>
-        <div className="text-lg font-bold text-slate-800 whitespace-nowrap">
-          {monthLabel(month, lang)}
+        <div className="min-w-0 text-center">
+          <div className="text-lg font-bold text-slate-800">{monthLabel(month, lang)}</div>
+          <div className="text-xs text-slate-400">รวมทุกรอบจ่ายที่จ่ายในเดือนนี้</div>
         </div>
         <Link
           href={`/admin/persona/payroll/summary?m=${next}`}
-          className="text-sm px-3 py-1.5 rounded-md text-slate-700 hover:bg-slate-100 whitespace-nowrap"
+          aria-label={`เดือนถัดไป ${monthLabel(next, lang)}`} title={monthLabel(next, lang)}
+          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-2xl leading-none text-slate-600 hover:bg-slate-100 active:bg-slate-200"
         >
-          {monthLabel(next, lang)} →
+          ›
         </Link>
       </div>
 
@@ -340,70 +343,79 @@ export default function PayrollMonthlySummaryPage({
         </div>
       ) : (
         <>
-          {/* Aggregate cards */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="card">
-              <div className="text-xs text-slate-500">
-                รวมรายรับ (ค่าตอบแทน + เซอร์วิสชาร์จ + เบี้ยประชุม + ค่าตอบแทนพิเศษ)
+          {/* Headline figures: what reaches the bank first, then the gross and the two deductions (owner 2027-01-02: tidier, no repeated numbers) */}
+          {(() => {
+            const grossAll = totals.gross + grandSvc.gross + grandSvc.mtgGross + grandSvc.dutyGross + grandSvc.special;
+            const netAll = totals.net + grandSvc.net + grandSvc.mtgNet + grandSvc.dutyNet + grandSvc.special - grandSvc.specialWht;
+            const taxAll = totals.tax + grandSvc.wht + grandSvc.mtgWht + grandSvc.dutyWht + grandSvc.specialWht;
+            const parts = (vals: Array<[string, number]>) => vals.filter(([, v]) => v > 0);
+            const grossParts = parts([["ค่าตอบแทน", totals.gross], ["เซอร์วิสชาร์จ", grandSvc.gross], ["เบี้ยประชุม", grandSvc.mtgGross], ["ค่าตอบแทนพิเศษ", grandSvc.dutyGross], ["จ่ายนอกรอบ", grandSvc.special]]);
+            const netParts = parts([["เงินเดือนสุทธิ", totals.net], ["เซอร์วิสชาร์จ", grandSvc.net], ["เบี้ยประชุม", grandSvc.mtgNet], ["ค่าตอบแทนพิเศษ", grandSvc.dutyNet], ["จ่ายนอกรอบ", grandSvc.special - grandSvc.specialWht]]);
+            const Parts = ({ rows }: { rows: Array<[string, number]> }) => (
+              <dl className="mt-3 space-y-1.5 border-t border-slate-200/70 pt-3 text-sm">
+                {rows.map(([k, v]) => (<div key={k} className="flex items-baseline justify-between gap-3"><dt className="text-slate-500">{k}</dt><dd className="font-medium tabular-nums text-slate-700">{fmtMoney(v)}</dd></div>))}
+              </dl>
+            );
+            return (
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <div className="col-span-2 rounded-3xl border-2 border-emerald-300 bg-emerald-50/60 p-5 lg:col-span-2">
+                  <div className="text-sm font-medium text-emerald-900">รวมรับจริง (โอนเข้าบัญชี)</div>
+                  <div className="mt-1 text-4xl font-bold tabular-nums text-emerald-700">{fmtMoney(netAll)}</div>
+                  {netParts.length > 1 && <Parts rows={netParts} />}
+                </div>
+                <div className="col-span-2 rounded-3xl border border-slate-200 bg-white p-5 shadow-card lg:col-span-2">
+                  <div className="text-sm font-medium text-slate-600">รวมรายรับ</div>
+                  <div className="mt-1 text-3xl font-bold tabular-nums text-slate-800">{fmtMoney(grossAll)}</div>
+                  {grossParts.length > 1 && <Parts rows={grossParts} />}
+                </div>
+                <div className="rounded-3xl border border-sky-200 bg-sky-50/50 p-4">
+                  <div className="text-sm font-medium text-sky-900">{t(lang, "admin.persona.payroll.col.sso")}</div>
+                  <div className="mt-1 text-2xl font-bold tabular-nums text-sky-700">{fmtMoney(totals.sso)}</div>
+                  <div className="mt-1 text-xs text-slate-500">{totals.ssoEmployees} {t(lang, "admin.persona.payroll.summary.ssoEmpLabel")}</div>
+                </div>
+                <div className="rounded-3xl border border-amber-200 bg-amber-50/50 p-4">
+                  <div className="text-sm font-medium text-amber-900">{t(lang, "admin.persona.payroll.col.tax")}</div>
+                  <div className="mt-1 text-2xl font-bold tabular-nums text-amber-700">{fmtMoney(taxAll)}</div>
+                  <div className="mt-1 text-xs text-slate-500">
+                    {totals.whtEmployees} {t(lang, "admin.persona.payroll.summary.whtEmpLabel")}
+                    {grandSvc.gi > 0 ? ` · ประกันกลุ่ม ${fmtMoney(grandSvc.gi)}` : ""}
+                  </div>
+                </div>
               </div>
-              <div className="text-2xl font-bold mt-1 text-slate-800">{fmtMoney(totals.gross + grandSvc.gross + grandSvc.mtgGross + grandSvc.dutyGross + grandSvc.special)}</div>
-              <div className="text-xs text-slate-500 mt-1">
-                ค่าตอบแทน {fmtMoney(totals.gross)}{grandSvc.gross > 0 ? ` + SVC ${fmtMoney(grandSvc.gross)}` : ""}{grandSvc.mtgGross > 0 ? ` + เบี้ยประชุม ${fmtMoney(grandSvc.mtgGross)}` : ""}{grandSvc.dutyGross > 0 ? ` + ค่าตอบแทนพิเศษ ${fmtMoney(grandSvc.dutyGross)}` : ""}{grandSvc.special > 0 ? ` + จ่ายนอกรอบ ${fmtMoney(grandSvc.special)}` : ""}
-              </div>
-            </div>
-            <div className="card">
-              <div className="text-xs text-slate-500">
-                {t(lang, "admin.persona.payroll.col.sso")}
-              </div>
-              <div className="text-2xl font-bold mt-1 text-sky-700">{fmtMoney(totals.sso)}</div>
-              <div className="text-xs text-slate-500 mt-1">
-                {totals.ssoEmployees} {t(lang, "admin.persona.payroll.summary.ssoEmpLabel")}
-              </div>
-            </div>
-            <div className="card">
-              <div className="text-xs text-slate-500">
-                {t(lang, "admin.persona.payroll.col.tax")}
-              </div>
-              <div className="text-2xl font-bold mt-1 text-amber-700">{fmtMoney(totals.tax + grandSvc.wht + grandSvc.mtgWht + grandSvc.dutyWht + grandSvc.specialWht)}</div>
-              <div className="text-xs text-slate-500 mt-1">
-                {totals.whtEmployees} {t(lang, "admin.persona.payroll.summary.whtEmpLabel")}
-                {grandSvc.gi > 0 ? ` · ประกันกลุ่ม ${fmtMoney(grandSvc.gi)}` : ""}{grandSvc.specialWht > 0 ? ` · รวมหัก ณ ที่จ่ายจากจ่ายนอกรอบ ${fmtMoney(grandSvc.specialWht)}` : ""}
-              </div>
-            </div>
-            <div className="card border-2 border-emerald-300 bg-emerald-50/40">
-              <div className="text-xs text-slate-500">
-                รวมรับจริง (โอนเข้าบัญชี)
-              </div>
-              <div className="text-2xl font-bold mt-1 text-emerald-700">{fmtMoney(totals.net + grandSvc.net + grandSvc.mtgNet + grandSvc.dutyNet + grandSvc.special - grandSvc.specialWht)}</div>
-              <div className="text-xs text-slate-500 mt-1">
-                เงินเดือนสุทธิ {fmtMoney(totals.net)}{grandSvc.net > 0 ? ` + SVC ${fmtMoney(grandSvc.net)}` : ""}{grandSvc.mtgNet > 0 ? ` + เบี้ยประชุม ${fmtMoney(grandSvc.mtgNet)}` : ""}{grandSvc.dutyNet > 0 ? ` + ค่าตอบแทนพิเศษ ${fmtMoney(grandSvc.dutyNet)}` : ""}{grandSvc.special > 0 ? ` + จ่ายนอกรอบ ${fmtMoney(grandSvc.special)}` : ""}
-              </div>
-            </div>
-          </div>
+            );
+          })()}
 
-          {/* COL ÷ company sales (owner 2026-12-08) */}
-          <div className="card flex items-center justify-between gap-4 flex-wrap border-2 border-indigo-200 bg-indigo-50/40">
-            <div className="min-w-0">
-              <div className="text-xs text-slate-500">งบ COL เดือนนี้ คิดเป็น % ของยอดขายทั้งบริษัท ({monthLabel(month, lang)})</div>
-              <div className="text-3xl font-bold mt-1 text-indigo-700">{colPct == null ? "—" : `${colPct.toLocaleString("th-TH", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`}</div>
-            </div>
-            <div className="text-xs text-slate-500 space-y-0.5 text-right">
-              {colSales > 0 ? (
-                <>
-                  <div>COL (รวมรายรับ) <b className="text-slate-700">{fmtMoney(colIncome)}</b> ÷ ยอดขายสุทธิทุกสาขา <b className="text-slate-700">{fmtMoney(colSales)}</b></div>
-                  <div>ไม่รวมเซอร์วิสชาร์จ/เบี้ยประชุม ({fmtMoney(colExSvc)}): <b className="text-slate-700">{colPctExSvc == null ? "—" : `${colPctExSvc.toLocaleString("th-TH", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`}</b></div>
-                </>
-              ) : <div>ยังไม่มียอดขายของเดือนนี้ในระบบ (SALESA) จึงยังคำนวณ % ไม่ได้</div>}
-              <div className="text-[11px] text-slate-400">ยอดขาย = ยอดขายสุทธิ (nett) ทุกสาขา เดือนปฏิทินเดียวกับที่เลือก · COL = ยอดที่จ่ายในเดือนนี้ตามการ์ด “รวมรายรับ”</div>
-            </div>
+          {/* Personnel cost as a share of the company's sales (owner 2026-12-08) */}
+          <div className="rounded-3xl border-2 border-indigo-200 bg-indigo-50/50 p-5">
+            <div className="text-sm font-medium text-indigo-900">สัดส่วนค่าตอบแทนบุคลากรต่อยอดขายทั้งบริษัท ({monthLabel(month, lang)})</div>
+            <div className="mt-1 text-4xl font-bold tabular-nums text-indigo-700">{colPct == null ? "—" : `${colPct.toLocaleString("th-TH", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`}</div>
+            {colSales > 0 && colPct != null && (
+              <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-indigo-100" role="img" aria-label={`ค่าตอบแทนบุคลากรคิดเป็นร้อยละ ${colPct.toFixed(1)} ของยอดขาย`}>
+                <div className="h-full rounded-full bg-indigo-500" style={{ width: `${Math.min(100, Math.max(0, colPct))}%` }} />
+              </div>
+            )}
+            {colSales > 0 ? (
+              <dl className="mt-4 space-y-1.5 text-sm">
+                <div className="flex items-baseline justify-between gap-3"><dt className="text-slate-500">ยอดขายสุทธิทุกสาขา</dt><dd className="font-medium tabular-nums text-slate-700">{fmtMoney(colSales)}</dd></div>
+                <div className="flex items-baseline justify-between gap-3"><dt className="text-slate-500">ไม่รวมเซอร์วิสชาร์จและเบี้ยประชุม</dt><dd className="font-medium tabular-nums text-slate-700">{colPctExSvc == null ? "—" : `${colPctExSvc.toLocaleString("th-TH", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`}</dd></div>
+              </dl>
+            ) : <p className="mt-3 text-sm text-slate-500">ยังไม่มียอดขายของเดือนนี้ในระบบ (SALESA) จึงยังคำนวณร้อยละไม่ได้</p>}
+            <p className="mt-3 text-xs text-slate-400">คำนวณจาก รวมรายรับ หารด้วยยอดขายสุทธิของทุกสาขาในเดือนปฏิทินเดียวกับที่เลือก</p>
           </div>
 
           {/* Per-employee breakdown — read-only overview. Split per บริษัท, then
               per ประเภทพนักงาน × โหมดภาษี (owner 2026-09-03). Every figure is the
               month's accumulation across pay rounds. */}
-          <p className="text-xs text-slate-400">
-            แยกตามบริษัท (บัญชีแยกกัน) → แยกพนักงานประจำ/พาร์ทไทม์ → แยกประกันสังคม/หัก ณ ที่จ่าย · ทุกยอดคือ<b>ยอดสะสมทั้งเดือน</b>จากทุกรอบจ่าย (ดูอย่างเดียว แก้ที่หน้าค่าตอบแทนรายสาขา) · ค่าตอบแทน + เซอร์วิสชาร์จ + เบี้ยประชุม = รวมรายรับ → หัก ปกส./ภาษี/ประกันกลุ่ม/หักระหว่างเดือน (เครื่องดื่ม · อาหารข้ามบริษัท · อื่นๆ) → รวมรับจริง (= ยอดโอนจริง) · ค่าตอบแทนที่มีบรรทัดแดงใต้ยอด = ฐานเงินเดือนถูกตัดจากลาไม่รับค่าจ้าง/ขาดงาน (ประกันสังคมจึงคิดจากฐานที่ลดแล้ว) · เซอร์วิสชาร์จและเบี้ยประชุมเป็นของเดือน{monthLabel(svcMonth, lang)} (จ่ายพร้อมกันในรอบเซอร์วิสชาร์จ)
-          </p>
+          <details className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600">
+            <summary className="flex min-h-[44px] cursor-pointer items-center font-medium text-slate-700">วิธีอ่านตัวเลขในหน้านี้</summary>
+            <ul className="mt-1 list-disc space-y-1.5 pl-5 text-xs leading-relaxed text-slate-500">
+              <li>แยกตามบริษัท (บัญชีแยกกัน) แล้วแยกพนักงานประจำและพาร์ทไทม์ จากนั้นแยกกลุ่มประกันสังคมกับกลุ่มหักภาษี ณ ที่จ่าย</li>
+              <li>ทุกยอดคือ<b>ยอดสะสมทั้งเดือน</b>จากทุกรอบจ่าย ดูได้อย่างเดียว ถ้าต้องแก้ให้แก้ที่หน้าค่าตอบแทนรายสาขา</li>
+              <li>ค่าตอบแทน เซอร์วิสชาร์จ และเบี้ยประชุม รวมเป็น รวมรายรับ จากนั้นหักประกันสังคม ภาษี ประกันกลุ่ม และรายการหักระหว่างเดือน (เครื่องดื่ม อาหารข้ามบริษัท อื่น ๆ) เหลือเป็น รวมรับจริง ซึ่งเท่ากับยอดโอนจริง</li>
+              <li>ค่าตอบแทนที่มีบรรทัดสีแดงใต้ยอด แปลว่าฐานเงินเดือนถูกตัดจากลาไม่รับค่าจ้างหรือขาดงาน ประกันสังคมจึงคิดจากฐานที่ลดแล้ว</li>
+              <li>เซอร์วิสชาร์จและเบี้ยประชุมเป็นของเดือน{monthLabel(svcMonth, lang)} จ่ายพร้อมกันในรอบเซอร์วิสชาร์จ</li>
+            </ul>
+          </details>
           {/* One section per company — the books are separate, so NAMA+HYPO and
               AT HOME never share a table (owner 2026-08-01). */}
           {companyGroups.map((g) => {
