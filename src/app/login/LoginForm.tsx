@@ -9,8 +9,10 @@ import LineLogo from "@/app/components/LineLogo";
 export default function LoginForm({
   next,
   error: initialError,
-  lineLoginEnabled
-}: { next?: string; error?: string; lineLoginEnabled?: boolean }) {
+  lineLoginEnabled,
+  liffPortal,
+  manual
+}: { next?: string; error?: string; lineLoginEnabled?: boolean; liffPortal?: boolean; manual?: boolean }) {
   const router = useRouter();
   const { t } = useLang();
   const [username, setUsername] = useState("");
@@ -20,6 +22,18 @@ export default function LoginForm({
   // Passkey sign-in (owner 2026-12-08): Face ID / fingerprint / Windows Hello — shown only where the browser can do it. It is an extra way in, not a replacement.
   const [passkeyOk, setPasskeyOk] = useState(false);
   useEffect(() => { setPasskeyOk(typeof window !== "undefined" && !!window.PublicKeyCredential); }, []);
+  // Opened inside the LINE app (a tapped notification card / link lands here through /login?next=…): sign in by the LINE userId at once
+  // through the LIFF portal instead of asking for a password (owner 2027-01-02). Not when the portal could not sign this person in
+  // (it links back with ?manual=1), not after an error, and only once per tab so it can never loop.
+  const [autoLine, setAutoLine] = useState(false);
+  useEffect(() => {
+    if (!liffPortal || manual || initialError || typeof window === "undefined") return;
+    if (!/\bLine\//i.test(navigator.userAgent)) return;
+    try { if (sessionStorage.getItem("os_line_auto") === "1") return; sessionStorage.setItem("os_line_auto", "1"); } catch { /* private mode: go ahead once */ }
+    setAutoLine(true);
+    const target = next && /^\/(?!\/)/.test(next) ? `?next=${encodeURIComponent(next)}` : "";
+    window.location.replace(apiUrl(`/persona/portal${target}`));
+  }, [liffPortal, manual, initialError, next]);
 
   // Self-service password reset (owner 2026-07-02) — an inline panel so the
   // staff never leaves the login screen. Submitting always shows the same
@@ -130,6 +144,8 @@ export default function LoginForm({
       setBusy(false);
     }
   }
+
+  if (autoLine) return <p className="py-8 text-center text-sm text-slate-500">กำลังเข้าสู่ระบบด้วย LINE</p>;
 
   return (
     <>

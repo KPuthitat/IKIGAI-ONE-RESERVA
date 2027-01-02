@@ -368,7 +368,7 @@ export default function PortalClient({ liffId }: { liffId: string }) {
 
         {showManualLoginCta && (
           <Link
-            href="/login"
+            href="/login?manual=1"
             className="block w-full py-2.5 rounded-lg bg-brand text-white text-sm font-bold"
           >
             เข้าระบบด้วย username/password
