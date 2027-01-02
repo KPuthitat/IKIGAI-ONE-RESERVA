@@ -20,7 +20,7 @@ export function DoaBands({ sheet }: { sheet: DoaSheet }) {
             {r.cells.map((c, i) => (
               <div key={c.tag} className="space-y-1">
                 <div className={`text-[11px] font-semibold lg:hidden ${TAG_CLS[i]}`}>{c.tag}</div>
-                {c.solo.length > 0 && <div className="flex flex-wrap items-center gap-1.5"><span className="text-xs text-slate-400">คนเดียว</span>{c.solo.map((s) => <span key={s} className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">{s}</span>)}</div>}
+                {c.solo.length > 0 && <div className="space-y-1"><div className="text-xs text-slate-400">คนเดียว</div>{c.solo.map((x) => <div key={x} className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">{x}</div>)}</div>}
                 {c.combos.map((x) => <div key={x} className="rounded-lg bg-violet-50 px-2.5 py-1 text-xs font-medium text-violet-900">{x}</div>)}
                 {!c.solo.length && !c.combos.length && <span className="text-slate-300">—</span>}
               </div>
