@@ -214,7 +214,7 @@ select.input:not([multiple]) {
 /* Card — soft elevation + a warm hairline border (owner redesign 2026-08).
    The border keeps cards legible against cream page backgrounds now that
    the drop shadow is subtle. */
-.card { @apply bg-white shadow-card p-6 border; border-radius: var(--radius-card); border-color: var(--card-border); }
+.card { @apply bg-white shadow-card p-4 sm:p-6 border; border-radius: var(--radius-card); border-color: var(--card-border); }
 
 /* ── Brand wordmark used in headers ── */
 .brand-wordmark {
@@ -458,4 +458,10 @@ h1, h2, h3, h4, summary, th, label, button, .btn, .btn-primary, .btn-secondary, 
 @media screen {
   .text-\[9px\] { font-size: 11px; }
   .text-\[10px\], .text-\[11px\] { font-size: 12px; }
+}
+
+/* Touch devices: small text-link buttons (edit / delete in table rows) get a larger invisible tap area without changing layout */
+@media (pointer: coarse) {
+  button[class~="hover:underline"], a[class~="hover:underline"] { position: relative; }
+  button[class~="hover:underline"]::after, a[class~="hover:underline"]::after { content: ""; position: absolute; inset: -10px -6px; }
 }
