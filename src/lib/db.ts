@@ -1478,6 +1478,12 @@ function runMigrations(db: Database.Database): void {
   if (!bnames2.has("status")) {
     db.exec("ALTER TABLE branches ADD COLUMN status TEXT NOT NULL DEFAULT 'open'");
   }
+  // Document-number code of a branch (owner 2027-01-02): PR/PO numbers of a branch read PR-NAMA-2027-0001 and run separately per branch.
+  if (!bnames2.has("doc_code")) {
+    db.exec("ALTER TABLE branches ADD COLUMN doc_code TEXT");
+  }
+  db.prepare("UPDATE branches SET doc_code = 'NAMA' WHERE doc_code IS NULL AND name LIKE 'NAMA%'").run();
+  db.prepare("UPDATE branches SET doc_code = 'HYPO' WHERE doc_code IS NULL AND name = 'HYPOPLARAEMIA'").run();
   if (!bnames2.has("opens_on")) {
     db.exec("ALTER TABLE branches ADD COLUMN opens_on TEXT");
   }

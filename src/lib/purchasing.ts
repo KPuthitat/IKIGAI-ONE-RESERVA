@@ -274,12 +274,15 @@ function cleanItems(items: PrItemInput[]): Array<{ description: string; qty: num
   });
 }
 
-function nextNo(prefix: "PR" | "PO", table: "purchase_requests" | "purchase_orders", col: "pr_no" | "po_no"): string {
+/** Next document number. A branch with a doc_code (NAMA, HYPO) counts on its own: PR-NAMA-2027-0001. A branch without one keeps the company-wide PR-2027-0001. */
+function nextNo(prefix: "PR" | "PO", table: "purchase_requests" | "purchase_orders", col: "pr_no" | "po_no", branchId: number): string {
   const year = new Date().getFullYear();
-  const like = `${prefix}-${year}-%`;
-  const last = (getDb().prepare(`SELECT ${col} AS n FROM ${table} WHERE ${col} LIKE ? ORDER BY ${col} DESC LIMIT 1`).get(like) as { n: string } | undefined)?.n;
-  const seq = last ? Number(last.split("-")[2]) + 1 : 1;
-  return `${prefix}-${year}-${String(seq).padStart(4, "0")}`;
+  const raw = (getDb().prepare("SELECT doc_code FROM branches WHERE id = ?").get(branchId) as { doc_code: string | null } | undefined)?.doc_code?.trim().toUpperCase() ?? "";
+  const code = /^[A-Z0-9]{2,6}$/.test(raw) ? raw : "";
+  const head = code ? `${prefix}-${code}-${year}-` : `${prefix}-${year}-`;
+  const last = (getDb().prepare(`SELECT ${col} AS n FROM ${table} WHERE ${col} LIKE ? ORDER BY ${col} DESC LIMIT 1`).get(`${head}%`) as { n: string } | undefined)?.n;
+  const seq = last ? Number(last.split("-").pop()) + 1 : 1;
+  return `${head}${String(seq).padStart(4, "0")}`;
 }
 
 /** The material (GD) category — the only one a delegated staff member may key (the quota it is deducted from). */
@@ -419,7 +422,7 @@ export function createPr(input: PrInput, viewer: Viewer): number {
   return db.transaction(() => {
     const id = Number(db.prepare(`INSERT INTO purchase_requests (pr_no, branch_id, kind, category, title, reason, needed_date, vendor_id, vendor_name, vat_rate, subtotal, vat_amount, total, over_budget_reason, requested_by, pay_account_id, delegated_for, memo_skip_reason, department, lump_sum, lump_note)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(nextNo("PR", "purchase_requests", "pr_no"), input.branchId, kindOfCategory(input.category), input.category, c.title, (input.reason ?? "").trim(), input.neededDate || null,
+      .run(nextNo("PR", "purchase_requests", "pr_no", input.branchId), input.branchId, kindOfCategory(input.category), input.category, c.title, (input.reason ?? "").trim(), input.neededDate || null,
         c.vendorId, c.vendorName, c.vatRate, c.subtotal, c.vatAmount, c.total, (input.overBudgetReason ?? "").trim(), viewer.userId, accountOrNull(input.payAccountId), delegatedFor, (input.memoSkipReason ?? "").trim().slice(0, 500), departmentOf(input.branchId, input.department, viewer.userId), c.lumpSum, c.lumpNote).lastInsertRowid);
     const pt = cleanTerms(input);
     db.prepare("UPDATE purchase_requests SET pay_terms = ?, credit_days = ? WHERE id = ?").run(pt.terms, pt.days, id);
@@ -609,7 +612,7 @@ function autoIssuePo(pr: PrRow, byUserId: number): void {
   if (db.prepare("SELECT 1 FROM purchase_orders WHERE pr_id = ?").get(pr.id)) return;
   db.transaction(() => {
     db.prepare("INSERT INTO purchase_orders (po_no, pr_id, vendor_id, vendor_name, total, expected_date, note, issued_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(nextNo("PO", "purchase_orders", "po_no"), pr.id, pr.vendorId, pr.vendorName, pr.total, pr.neededDate, "ออกใบสั่งซื้ออัตโนมัติหลังอนุมัติ", byUserId);
+      .run(nextNo("PO", "purchase_orders", "po_no", pr.branchId), pr.id, pr.vendorId, pr.vendorName, pr.total, pr.neededDate, "ออกใบสั่งซื้ออัตโนมัติหลังอนุมัติ", byUserId);
     db.prepare("UPDATE purchase_requests SET status = 'ordered', updated_at = datetime('now') WHERE id = ?").run(pr.id);
   })();
 }
@@ -676,7 +679,7 @@ export function issuePo(prId: number, args: { expectedDate?: string | null; note
   const db = getDb();
   db.transaction(() => {
     db.prepare("INSERT INTO purchase_orders (po_no, pr_id, vendor_id, vendor_name, total, expected_date, note, issued_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(nextNo("PO", "purchase_orders", "po_no"), prId, cur.vendorId, vendorName, cur.total, args.expectedDate || null, (args.note ?? "").trim(), viewer.userId);
+      .run(nextNo("PO", "purchase_orders", "po_no", cur.branchId), prId, cur.vendorId, vendorName, cur.total, args.expectedDate || null, (args.note ?? "").trim(), viewer.userId);
     db.prepare("UPDATE purchase_requests SET status = 'ordered', vendor_name = ?, updated_at = datetime('now') WHERE id = ?").run(vendorName, prId);
     // payment terms are chosen on the PO (owner 2026-12-14); a vendor with credit days starts as credit, anything else the buyer picks on the PO page
     if (!cur.payTerms && cur.vendorId != null) {
