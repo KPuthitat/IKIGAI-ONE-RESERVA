@@ -27,7 +27,8 @@ export function awaitingOrDecidedBy(prId: number, userId: number): boolean {
 export function visibleBranches(user: SessionUser, viewer: Viewer): Array<{ id: number; name: string }> {
   const db = getDb();
   if (isApprover(viewer)) return db.prepare("SELECT id, name FROM branches ORDER BY display_order, name").all() as Array<{ id: number; name: string }>;
-  const ids = [...new Set([...(canModule(user, "accounta.manage") ? viewer.adminBranchIds : []), ...positionBranchIds(user.id)])];
+  // a staff member keying PRs under today's supervisor acknowledgement works with that branch too (owner 2027-01-02: the branch list was empty for them)
+  const ids = [...new Set([...(canModule(user, "accounta.manage") ? viewer.adminBranchIds : []), ...positionBranchIds(user.id), ...(viewer.delegatedBranchIds ?? [])])];
   if (ids.length === 0) return [];
   return db.prepare(`SELECT id, name FROM branches WHERE id IN (${ids.map(() => "?").join(",")}) ORDER BY display_order, name`).all(...ids) as Array<{ id: number; name: string }>;
 }

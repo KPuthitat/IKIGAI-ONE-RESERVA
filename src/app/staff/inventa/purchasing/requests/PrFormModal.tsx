@@ -62,7 +62,7 @@ const uniq = (a: string[]) => a.filter((x, i) => x && a.indexOf(x) === i).slice(
 export default function PrFormModal({ data, editId, defaultBranch, onClose, onSaved }: {
   data: Overview; editId: number | null; defaultBranch: number | undefined; onClose: () => void; onSaved: (id: number) => void;
 }) {
-  const allowed = data.me.isApprover ? data.branches : data.branches.filter((b) => data.me.adminBranchIds.includes(b.id));
+  const allowed = data.me.isApprover ? data.branches : data.branches.filter((b) => data.me.adminBranchIds.includes(b.id) || (data.me.delegatedBranchIds ?? []).includes(b.id));
   // A request belongs to the branch the person is working in (owner 2026-12-12): its vendors, items, approvers and budget are all that branch's, so the branch is fixed, not switchable.
   const activeAllowed = data.activeBranchId != null && allowed.some((b) => b.id === data.activeBranchId) ? data.activeBranchId : null;
   const [branchId, setBranchId] = useState<number>(activeAllowed ?? (defaultBranch && allowed.some((b) => b.id === defaultBranch) ? defaultBranch : (allowed[0]?.id ?? 0)));
@@ -152,6 +152,7 @@ export default function PrFormModal({ data, editId, defaultBranch, onClose, onSa
           <div className="px-6 py-4 space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="field"><span>สาขา</span><select className="input" value={branchId} disabled={!!editId || activeAllowed != null} onChange={(e) => { setBranchId(Number(e.target.value)); setVendorId(""); }}>{allowed.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+              {allowed.length === 0 && <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800 sm:col-span-2">ยังไม่มีสาขาที่ท่านเปิดใบขอซื้อได้ในวันนี้ กรุณาให้หัวหน้ากดรับทราบการคีย์ใบขอซื้อแทน หรือติดต่อผู้ดูแลระบบให้กำหนดสิทธิ์สาขา</p>}
               <label className="field"><span>หมวดค่าใช้จ่าย <span className={`tag ${kind === "capex" ? "tag-info" : "tag-mute"} ml-1`}>{KIND_LABEL[kind]}</span></span>
                 <select className="input" value={category} onChange={(e) => setCategory(e.target.value)}>{cats.map((c) => <option key={c.name} value={c.name}>{c.label}</option>)}</select></label>
               <label className="block"><span className="label">จ่ายจากบัญชี</span>

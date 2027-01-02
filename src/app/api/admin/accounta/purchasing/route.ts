@@ -67,7 +67,7 @@ export async function GET(req: Request) {
     (vendors[v.branch_id] ??= []).push({ id: v.id, name: v.name, creditDays: v.v_credit_days });
   return NextResponse.json({
     ok: true, year, activeBranchId: g.user.activeBranchId ?? null,
-    me: { userId: g.user.id, isApprover: isApprover(g.viewer), isSuperAdmin: g.user.role === "super_admin", adminBranchIds: g.viewer.adminBranchIds, positionOnly: g.positionOnly },
+    me: { userId: g.user.id, isApprover: isApprover(g.viewer), isSuperAdmin: g.user.role === "super_admin", adminBranchIds: g.viewer.adminBranchIds, delegatedBranchIds: g.viewer.delegatedBranchIds ?? [], positionOnly: g.positionOnly },
     branches, vendors, phrases: phrasesFor(ids), departments: Object.fromEntries(ids.map((i) => [i, departmentsOf(i)])),
     accounts: listBankAccounts().map((a) => ({ id: a.id, name: a.name, nickname: a.nickname ?? null, last4: a.accountLast4, purpose: a.purpose, bank: a.bankName, type: a.accountType ?? null })),
     categories: listCategories().map((c) => ({ name: c.name, kind: c.name === CAPEX_CATEGORY_NAME ? "capex" : "opex" })), catScope: categoryScope(),
