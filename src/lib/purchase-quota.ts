@@ -124,6 +124,15 @@ export function prCommitments(branchId: number, ym: string, category: string): P
   return { total: round2(total), count: rows.length };
 }
 
+/** PRs keyed on one Bangkok calendar day for the material category (released PRs excluded) — what the DAILY quota warning counts (owner 2027-01-02). */
+export function prCommitmentsOnDay(branchId: number, day: string, category: string): PrCommitment {
+  const r = getDb().prepare(
+    `SELECT COALESCE(SUM(s.share), 0) AS total, COUNT(DISTINCT s.pr_id) AS n FROM (${PR_SHARE_SQL}) s
+      WHERE s.branch_id = ? AND s.category = ? AND s.status NOT IN (${RELEASED.map(() => "?").join(",")}) AND date(s.created_at, '+7 hours') = ?`
+  ).get(branchId, category, ...RELEASED, day) as { total: number; n: number };
+  return { total: round2(r.total), count: r.n };
+}
+
 /** Confirmed bills of the material category in `ym` that are NOT already inside a live PR (such a bill is counted through its PR). */
 export function unlinkedBillsSpent(branchId: number, ym: string, category: string): number {
   const r = getDb().prepare(

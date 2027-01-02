@@ -59,6 +59,16 @@ export function BudgetImpactCard({ impact, pr }: { impact: Impact; pr: Pr }) {
         <Meter title={u.scope === "month" ? `โควตาหลัก${q?.mainPct ? ` ${q.mainPct}%` : ""} · เดือน ${u.ym}` : `งบ${KIND_LABEL[pr.kind]} ของหมวดนี้ทั้งปี`} limit={u.budget} actual={u.actual} others={others} thisPr={u.budget > 0 ? thisPr : 0} remaining={impact.afterRemaining} over={impact.afterRemaining < 0 || (impact.over && !q)} note={u.scope === "month" && q ? "เกินโควตาหลัก ต้องใส่เหตุผลและต้องมี C-level ร่วมอนุมัติ" : "เกินงบหมวด ต้องมีเหตุผล"} />
         {q && <Meter title={`โควตาสำรอง${q.ceilingPct ? ` ${q.ceilingPct}%` : ""} · รวมเงินสำรอง`} limit={q.monthBudget} actual={Math.max(0, q.spent - pr.total)} others={0} thisPr={Math.min(pr.total, q.spent)} remaining={q.remaining} over={q.over} note="เกินโควตาสำรอง ต้องใส่เหตุผลและต้องมี CEO ร่วมอนุมัติ" />}
       </div>
+      {q?.dayOver && q.dayBudget != null && q.daySpent != null && (
+        <div className="mt-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900">
+          <b>เกินโควตาของวันนี้</b> ใบขอซื้อวัตถุดิบที่คีย์ในวันที่ {q.day} รวม {bahtShort(q.daySpent)} เกินโควตาต่อวัน {bahtShort(q.dayBudget)} อยู่ {bahtShort(q.daySpent - q.dayBudget)} (โควตารายเดือน หารด้วยจำนวนวันขาย) เป็นเพียงคำเตือน ยังส่งได้ตามปกติ ผู้อนุมัติจะเห็นข้อความนี้
+        </div>
+      )}
+      {q?.paceOver && q.paceBudget != null && (
+        <div className="mt-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900">
+          <b>ยอดสะสมของเดือนนี้เกินกว่าที่ควรใช้ถึงวันนี้</b> ใช้ไปแล้ว {bahtShort(q.spent)} เทียบกับ {bahtShort(q.paceBudget)} ที่ควรใช้ถึงวันนี้ ถ้าสั่งเกินต่อเนื่อง โควตาจะหมดก่อนสิ้นเดือน {q.daysLeft ? `เหลือโควตา ${bahtShort(Math.max(0, q.remaining))} สำหรับอีก ${q.daysLeft} วันขาย (เฉลี่ยวันละ ${bahtShort(Math.max(0, q.perDayLeft ?? 0))})` : ""}
+        </div>
+      )}
       {(impact.parts?.length ?? 0) > 1 && (
         <div className="mt-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
           <div className="mb-1 font-semibold text-slate-500">ใบนี้มีสินค้าหลายหมวดหมู่ แต่ละหมวดตัดงบของตัวเอง</div>
