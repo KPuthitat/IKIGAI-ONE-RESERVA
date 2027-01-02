@@ -27,7 +27,7 @@ export type PrStatus = "draft" | "submitted" | "approved" | "rejected" | "ordere
 export type PurchasingErrorCode =
   | "transfer_ref" | "po_paid_superadmin" | "cancel_reason_required" | "po_bank_matched"
   | "not_found" | "forbidden" | "bad_status" | "po_in_use" | "no_items" | "invalid_item" | "invalid_category" | "invalid_vendor" | "invalid_amount"
-  | "over_budget_reason_required" | "memo_skip_reason_required" | "reject_note_required" | "own_request" | "not_authorised" | "over_limit" | "bad_capacity" | "invalid_department" | "bill_invalid" | "already_paid" | "pay_match_invalid" | "invalid_vat" | "invalid_terms" | "invalid_account" | "bill_taken" | "no_bills" | "invalid_branch" | "compare_required" | "receive_diff_reason_required" | "invoice_invalid" | "invoice_duplicate" | "already_imported" | "po_not_paid" | "receive_empty" | "lump_invalid";
+  | "over_budget_reason_required" | "memo_skip_reason_required" | "reject_note_required" | "own_request" | "not_authorised" | "over_limit" | "bad_capacity" | "invalid_department" | "bill_invalid" | "edit_note_required" | "already_paid" | "pay_match_invalid" | "invalid_vat" | "invalid_terms" | "invalid_account" | "bill_taken" | "no_bills" | "invalid_branch" | "compare_required" | "receive_diff_reason_required" | "invoice_invalid" | "invoice_duplicate" | "already_imported" | "po_not_paid" | "receive_empty" | "lump_invalid";
 export class PurchasingError extends Error { constructor(public code: PurchasingErrorCode, public detail?: string) { super(code); } }
 export const PURCHASING_ERROR_TH: Record<PurchasingErrorCode, string> = {
   transfer_ref: "รหัสอ้างอิงโอนไม่ถูกต้อง",
@@ -63,6 +63,7 @@ export const PURCHASING_ERROR_TH: Record<PurchasingErrorCode, string> = {
   bad_capacity: "ท่านไม่สามารถอนุมัติในฐานะนี้ได้กับใบนี้",
   own_request: "ไม่สามารถอนุมัติใบขอซื้อของตัวเองได้",
   not_authorised: "ท่านไม่อยู่ในผู้มีอำนาจอนุมัติใบขอซื้อนี้ (ตามบัญชีที่จ่ายและยอดเงิน)",
+  edit_note_required: "กรุณาระบุเหตุผลที่แก้ไข (อย่างน้อย 5 ตัวอักษร)",
   bill_invalid: "บิลนี้ผูกไม่ได้ (ต้องเป็นบิลที่ลงบัญชีแล้วของสาขาเดียวกัน)",
   bill_taken: "บิลนี้ผูกกับใบสั่งซื้ออื่นแล้ว",
   no_bills: "ยังไม่ได้ผูกบิล",
@@ -581,6 +582,46 @@ export function decidePr(id: number, approve: boolean, note: string, viewer: Vie
   })();
   const done = load(id);
   if (done.status === "approved") autoIssuePo(done, viewer.userId);   // material PRs go straight to "ordered" (owner 2026-12-11)
+  return load(id);
+}
+
+export type PrEdit = { id: number; editedBy: number; editedByName: string; note: string; oldTotal: number; newTotal: number; before: PrItem[]; after: PrItem[]; createdAt: string };
+export function listPrEdits(prId: number): PrEdit[] {
+  const rows = getDb().prepare("SELECT e.*, u.display_name AS name FROM pr_edits e JOIN users u ON u.id = e.edited_by WHERE e.pr_id = ? ORDER BY e.id DESC").all(prId) as Array<{ id: number; edited_by: number; name: string; note: string; old_total: number; new_total: number; before_json: string; after_json: string; created_at: string }>;
+  return rows.map((r) => ({ id: r.id, editedBy: r.edited_by, editedByName: r.name, note: r.note, oldTotal: r.old_total, newTotal: r.new_total, before: JSON.parse(r.before_json) as PrItem[], after: JSON.parse(r.after_json) as PrItem[], createdAt: r.created_at }));
+}
+
+/**
+ * An approver changes the lines (add / remove / quantity / price) or the VAT of a PR that is waiting for approval, before it becomes a PO (owner 2027-01-02).
+ * Whoever may decide the PR may do it, a reason is required, the change is logged, and the signatures already given are cleared — they were given to a different amount,
+ * and the new total may fall under another rule. The editor still has to approve (PIN) afterwards; the PR stays "submitted".
+ */
+export function approverEditPr(id: number, input: { items: PrItemInput[]; vatAmount?: number | null; note: string }, viewer: Viewer): PrRow {
+  const cur = load(id);
+  const { rule } = ruleForPr(cur);
+  const dept = cur.department || null;
+  if (cur.status !== "submitted") throw new PurchasingError("bad_status");
+  if (!isApprover(viewer) && !canApprove(viewer.userId, cur.payAccountId, rule, cur.branchId, null, dept)) throw new PurchasingError("forbidden");
+  if (!canApprove(viewer.userId, cur.payAccountId, rule, cur.branchId, null, dept)) throw new PurchasingError("not_authorised");
+  const note = (input.note ?? "").trim();
+  if (note.length < 5) throw new PurchasingError("edit_note_required");
+  const items = cleanItems(input.items);
+  const subtotal = round2(items.reduce((s, i) => s + i.amount, 0));
+  const vat = input.vatAmount != null && Number.isFinite(Number(input.vatAmount)) ? round2(Number(input.vatAmount)) : cur.vatAmount;
+  if (vat < 0 || vat > subtotal) throw new PurchasingError("invalid_vat");
+  const total = round2(subtotal + vat);
+  if (!(total > 0)) throw new PurchasingError("invalid_amount");
+  const before = listItems(id);
+  const db = getDb();
+  db.transaction(() => {
+    writeItems(id, items);
+    db.prepare("UPDATE purchase_requests SET subtotal = ?, vat_amount = ?, vat_rate = ?, total = ?, updated_at = datetime('now') WHERE id = ?").run(subtotal, vat, vat > 0 ? 7 : 0, total, id);
+    db.prepare("DELETE FROM pr_approvals WHERE pr_id = ?").run(id);
+    const bi = budgetImpact(load(id));
+    db.prepare("UPDATE purchase_requests SET over_budget = ?, over_ceiling = ? WHERE id = ?").run(bi.over ? 1 : 0, bi.overCeiling ? 1 : 0, id);
+    db.prepare("INSERT INTO pr_edits (pr_id, edited_by, note, old_total, new_total, before_json, after_json) VALUES (?,?,?,?,?,?,?)")
+      .run(id, viewer.userId, note.slice(0, 500), cur.total, total, JSON.stringify(before), JSON.stringify(listItems(id)));
+  })();
   return load(id);
 }
 

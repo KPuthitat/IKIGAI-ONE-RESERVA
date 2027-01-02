@@ -44,7 +44,7 @@ export const PrBody = z.object({
 });
 
 export const Body = z.object({
-  action: z.enum(["issue_ref", "void_ref", "set_ref_required", "save_pr", "send_line", "po_pay", "po_terms", "import_accounta", "submit", "decide", "reopen", "cancel", "erase_test", "renumber", "issue_po", "receive", "link_bills", "unlink_bill", "set_budget", "set_memo_skip", "receive_check", "bill_received", "pair_bill", "po_send", "assign", "add_account", "set_account_nickname"]),
+  action: z.enum(["issue_ref", "void_ref", "set_ref_required", "save_pr", "send_line", "po_pay", "po_terms", "import_accounta", "submit", "decide", "reopen", "cancel", "erase_test", "renumber", "issue_po", "receive", "link_bills", "unlink_bill", "set_budget", "set_memo_skip", "receive_check", "bill_received", "pair_bill", "po_send", "assign", "add_account", "set_account_nickname", "edit_items"]),
   pr: PrBody.optional(),
   id: z.number().int().positive().optional(),
   ids: z.array(z.number().int().positive()).max(30).optional(),
@@ -81,6 +81,7 @@ export const Body = z.object({
     due_mode: z.enum(["on_receipt", "cycle", "date"]).nullable().optional(), due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(), diff_reason: z.string().max(500).optional(), bill_pending: z.boolean().optional()
   }).optional(),
   then_submit: z.boolean().optional(),
+  edit_items: z.array(Item).max(100).optional(), edit_vat: z.number().min(0).max(100_000_000).nullable().optional(),
   assign_category: z.string().max(200).optional(), assign_account: z.number().int().positive().nullable().optional(),
   acct_name: z.string().max(80).optional(), acct_bank: z.string().max(80).optional(), acct_no: z.string().max(40).optional(), acct_type: z.string().max(40).optional(), acct_nickname: z.string().max(40).optional(), acct_id: z.number().int().positive().optional(),   // save_pr that is about to be submitted: no "new draft" card
   approve: z.boolean().optional(), as_position: z.enum(["top", "exec", "am", "bh", "dh", "sup"]).optional(), memo_skip_reason: z.string().max(500).optional(), note: z.string().max(1000).optional(), pin: z.string().optional(),

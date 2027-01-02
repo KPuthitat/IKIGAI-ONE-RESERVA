@@ -12,7 +12,7 @@ import { refRequired, setRefRequired } from "@/lib/transfer-refs";
 import { CAPEX_CATEGORY_NAME } from "@/lib/accounta";
 import { noticeFlex, pushIndividually } from "@/lib/special-duty-notify";
 import {
-  approverRecipients, issueTransferRef, voidTransferRef, listTransferRefs, budgetImpact, payPo, unpayPo, listPayCandidates, cancelPr, createPr, decidePr, memoSkipDefault, receiveWithInvoice, importToAccounta, type ImportPayment, setMemoSkipReason, getPo, getPr, isApprover, issuePo, linkBills, listItems, listLinkableBills, listLinkedBills, listPrs, markBillReceived,
+  approverRecipients, approverEditPr, listPrEdits, issueTransferRef, voidTransferRef, listTransferRefs, budgetImpact, payPo, unpayPo, listPayCandidates, cancelPr, createPr, decidePr, memoSkipDefault, receiveWithInvoice, importToAccounta, type ImportPayment, setMemoSkipReason, getPo, getPr, isApprover, issuePo, linkBills, listItems, listLinkableBills, listLinkedBills, listPrs, markBillReceived,
   receivePo, monthlyUsageOf, assignPr, addPayAccount, setPayAccountNickname, budgetBoxes, reopenPr, pairBill, suggestBillMatches, itemCostInfo, setBudget, submitPr, unlinkBill, updatePr, usageTable, userLine, type PrInput, type PrRow
 , settleApprovedPrs } from "@/lib/purchasing";
 import { awaitingOrDecidedBy, Body, purchasingError, purchasingGate, visibleBranches } from "@/lib/purchasing-api";
@@ -57,7 +57,7 @@ export async function GET(req: Request) {
   if (prId) {
     const pr = getPr(prId);
     if (!pr || !ids.includes(pr.branchId) || (g.positionOnly && !awaitingOrDecidedBy(prId, g.user.id))) return NextResponse.json({ error: "not_found" }, { status: 404 });
-    return NextResponse.json({ ok: true, flow: buildFlow({ prId }), authority: { ...approvalState(prId), myCapacities: pr.status === "submitted" ? capacitiesFor(g.user.id, approvalState(prId).rule, pr.branchId, pr.total, pr.department || null) : [] }, fund: fundWarning({ id: prId, payAccountId: pr.payAccountId, total: pr.total }), pr, items: listItems(prId), po: getPo(prId), transferRefs: listTransferRefs(prId), refRequired: refRequired(), poShare: getPo(prId) ? { url: supplierPoUrl(prId), hasGroup: !!supplierGroupOf(prId), payStatus: ((getDb().prepare("SELECT pay_status AS s FROM purchase_orders WHERE pr_id = ?").get(prId) as { s: string | null } | undefined)?.s ?? "pending"), paidDate: ((getDb().prepare("SELECT paid_date AS s FROM purchase_orders WHERE pr_id = ?").get(prId) as { s: string | null } | undefined)?.s ?? null), payNote: ((getDb().prepare("SELECT pay_note AS s FROM purchase_orders WHERE pr_id = ?").get(prId) as { s: string | null } | undefined)?.s ?? null), payAccountId: ((getDb().prepare("SELECT pay_account_id AS s FROM purchase_orders WHERE pr_id = ?").get(prId) as { s: number | null } | undefined)?.s ?? null), sentAt: (getDb().prepare("SELECT supplier_sent_at AS t FROM purchase_orders WHERE pr_id = ?").get(prId) as { t: string | null } | undefined)?.t ?? null } : null, itemCosts: itemCostInfo(prId), boxes: budgetBoxes(pr.branchId, (pr.neededDate ?? pr.createdAt).slice(0, 7)), accounts: listBankAccounts().map((a) => ({ id: a.id, name: a.name, nickname: a.nickname ?? null, last4: a.accountLast4, purpose: a.purpose, bank: a.bankName, type: a.accountType ?? null })), bills: listLinkedBills(prId), matches: suggestBillMatches(prId), payCandidates: pr.status === "ordered" ? listPayCandidates(prId) : [], linkable: ["ordered", "received", "closed"].includes(pr.status) ? listLinkableBills(prId) : [], impact: budgetImpact(pr), paymentMethods: listPaymentMethods().map((m) => m.name), categories: listCategories().map((c) => c.name), cashAccounts: (getDb().prepare("SELECT id, name FROM accounta_cash_accounts WHERE type = 'cash' AND active = 1 ORDER BY sort_order, name").all() as Array<{ id: number; name: string }>), payees: (getDb().prepare("SELECT DISTINCT u.id, u.display_name AS name FROM users u JOIN user_branches ub ON ub.user_id = u.id AND ub.branch_id = ? WHERE u.status NOT IN ('disabled','resigned','terminated') AND COALESCE(u.is_test_account,0) = 0 AND u.role IN ('staff','admin') ORDER BY u.display_name").all(pr.branchId) as Array<{ id: number; name: string }>) });
+    return NextResponse.json({ ok: true, flow: buildFlow({ prId }), authority: { ...approvalState(prId), myCapacities: pr.status === "submitted" ? capacitiesFor(g.user.id, approvalState(prId).rule, pr.branchId, pr.total, pr.department || null) : [] }, fund: fundWarning({ id: prId, payAccountId: pr.payAccountId, total: pr.total }), pr, items: listItems(prId), edits: listPrEdits(prId), po: getPo(prId), transferRefs: listTransferRefs(prId), refRequired: refRequired(), poShare: getPo(prId) ? { url: supplierPoUrl(prId), hasGroup: !!supplierGroupOf(prId), payStatus: ((getDb().prepare("SELECT pay_status AS s FROM purchase_orders WHERE pr_id = ?").get(prId) as { s: string | null } | undefined)?.s ?? "pending"), paidDate: ((getDb().prepare("SELECT paid_date AS s FROM purchase_orders WHERE pr_id = ?").get(prId) as { s: string | null } | undefined)?.s ?? null), payNote: ((getDb().prepare("SELECT pay_note AS s FROM purchase_orders WHERE pr_id = ?").get(prId) as { s: string | null } | undefined)?.s ?? null), payAccountId: ((getDb().prepare("SELECT pay_account_id AS s FROM purchase_orders WHERE pr_id = ?").get(prId) as { s: number | null } | undefined)?.s ?? null), sentAt: (getDb().prepare("SELECT supplier_sent_at AS t FROM purchase_orders WHERE pr_id = ?").get(prId) as { t: string | null } | undefined)?.t ?? null } : null, itemCosts: itemCostInfo(prId), boxes: budgetBoxes(pr.branchId, (pr.neededDate ?? pr.createdAt).slice(0, 7)), accounts: listBankAccounts().map((a) => ({ id: a.id, name: a.name, nickname: a.nickname ?? null, last4: a.accountLast4, purpose: a.purpose, bank: a.bankName, type: a.accountType ?? null })), bills: listLinkedBills(prId), matches: suggestBillMatches(prId), payCandidates: pr.status === "ordered" ? listPayCandidates(prId) : [], linkable: ["ordered", "received", "closed"].includes(pr.status) ? listLinkableBills(prId) : [], impact: budgetImpact(pr), paymentMethods: listPaymentMethods().map((m) => m.name), categories: listCategories().map((c) => c.name), cashAccounts: (getDb().prepare("SELECT id, name FROM accounta_cash_accounts WHERE type = 'cash' AND active = 1 ORDER BY sort_order, name").all() as Array<{ id: number; name: string }>), payees: (getDb().prepare("SELECT DISTINCT u.id, u.display_name AS name FROM users u JOIN user_branches ub ON ub.user_id = u.id AND ub.branch_id = ? WHERE u.status NOT IN ('disabled','resigned','terminated') AND COALESCE(u.is_test_account,0) = 0 AND u.role IN ('staff','admin') ORDER BY u.display_name").all(pr.branchId) as Array<{ id: number; name: string }>) });
   }
 
   const year = Number(q.get("year")) || new Date(Date.now() + 7 * 3600_000).getUTCFullYear();
@@ -88,6 +88,13 @@ function notifyRequester(pr: PrRow) {
   const lines = [`${pr.prNo} · ${pr.title}`, `ยอดรวม ฿${fmt(pr.total)}`, ...(pr.decisionNote ? [`หมายเหตุ: ${pr.decisionNote}`] : []), ...(pr.status === "ordered" ? ["ออกใบสั่งซื้อให้แล้ว — ได้ของแล้วกดรับของ/ตัดเข้าบัญชีได้เลย (แม้ยังไม่ได้บิล)"] : approved ? ["ออกใบสั่งซื้อได้เลย"] : [])];
   pushIndividually([userLine(pr.requestedBy)], noticeFlex({ title: approved ? "ใบขอซื้อได้รับอนุมัติ" : "ใบขอซื้อไม่ได้รับอนุมัติ", lines, url: `${baseUrl()}/staff/inventa/purchasing/requests?pr=${pr.id}`, button: "เปิดดู" }))
     .catch((e) => console.error("purchasing notify requester", e));
+}
+
+/** The requester is told that an approver changed the request (what it was, what it is now, why). */
+function notifyEdited(pr: PrRow, oldTotal: number, note: string, byName: string) {
+  const lines = [`${pr.prNo} · ${pr.title}`, `ยอดเดิม ฿${fmt(oldTotal)} → ยอดใหม่ ฿${fmt(pr.total)}`, ...(byName ? [`แก้ไขโดย ${byName}`] : []), `เหตุผล: ${note}`];
+  pushIndividually([userLine(pr.requestedBy)], noticeFlex({ title: "ผู้อนุมัติแก้ไขใบขอซื้อ", lines, url: `${baseUrl()}/staff/inventa/purchasing/requests?pr=${pr.id}`, button: "เปิดดูรายการที่แก้ไข" }))
+    .catch((e) => console.error("purchasing notify edited", e));
 }
 
 export async function POST(req: Request) {
@@ -130,6 +137,15 @@ export async function POST(req: Request) {
         if (pr.status === "submitted") notifyRemaining(pr); else notifyRequester(pr);   // still waiting for the rule: tell the executives who may still approve
         logPersonaAction(g.user.id, d.approve ? "purchasing.pr.approve" : "purchasing.pr.reject", d.id);
         return NextResponse.json({ ok: true, status: pr.status });
+      }
+      case "edit_items": {
+        if (!d.id || !d.edit_items?.length) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
+        const before = getPr(d.id);
+        const pr = approverEditPr(d.id, { items: d.edit_items, vatAmount: d.edit_vat ?? null, note: d.note ?? "" }, v);
+        notifyEdited(pr, before?.total ?? pr.total, d.note ?? "", g.user.display_name ?? "");
+        notifyApprovers(pr);   // the signatures were cleared: the levels that may sign are asked again, with the new amount
+        logPersonaAction(g.user.id, "purchasing.pr.edit_items", d.id);
+        return NextResponse.json({ ok: true, total: pr.total });
       }
       case "assign": {
         if (!d.id) return NextResponse.json({ error: "invalid_body" }, { status: 400 });
