@@ -29,6 +29,8 @@ export type PoPdfData = {
   status: string;          // already-localised Thai status label
   createdAtIso: string;
   note: string | null;
+  /** What was ordered, typed by hand (a lump-sum PO has no item lines) — printed in its own box under the table so the vendor can see it (owner 2027-01-02). */
+  detail?: string | null;
   requesterName: string | null;
   approverName: string | null;
   supplierName: string;
@@ -207,6 +209,17 @@ export function generatePoPdf(data: PoPdfData): Promise<Buffer> {
         doc.font("th-b").fontSize(14).fillColor(BRAND_D).text(baht(subtotal), right - 120, y + 8, { width: 106, align: "right", lineBreak: false });
         y += 34 + 14;
       } else y += 4;
+
+      // Typed description of what is ordered (lump-sum PO): its own box, full width, so it is never lost in the small note
+      if (data.detail && data.detail.trim()) {
+        doc.font("th").fontSize(10);
+        const dh = doc.heightOfString(data.detail, { width: contentW - 28 });
+        if (y + dh + 44 > bottom) { doc.addPage(); y = top; }
+        doc.roundedRect(left, y, contentW, dh + 40, 10).lineWidth(0.8).strokeColor(HAIR).stroke();
+        label("รายละเอียดสิ่งที่สั่ง", left + 14, y + 8, 260);
+        doc.font("th").fontSize(10).fillColor(INK).text(data.detail, left + 14, y + 24, { width: contentW - 28 });
+        y += dh + 40 + 14;
+      }
 
       // Note
       if (data.note) {
