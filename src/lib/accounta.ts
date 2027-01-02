@@ -138,6 +138,7 @@ export type ExpenseInput = {
   // 'date' (ตามวันครบกำหนดที่ระบุ). null for paid bills.
   due_mode?: "on_receipt" | "cycle" | "date" | null;
   note: string | null;
+  slip_memo?: string | null;     // ข้อความที่พิมพ์ในสลิปโอน — ใช้จับคู่กับ statement แทนรหัส PO/PR
   // When this bill is CapEx (category === CAPEX_CATEGORY_NAME), the FEASIBILITY
   // investment bucket it belongs to (a StartupCategory key) — feeds the project
   // editor's "เงินลงทุนตั้งต้น" live. Optional/null for non-CapEx / unassigned.

@@ -74,7 +74,7 @@ type Expense = {
   bill_po_no?: string | null; bill_parts?: number; stmt_date?: string | null;
   id: number; branch_id: number | null; branch_name: string | null;
   company_id: number | null; company_name: string | null;
-  bill_date: string; vendor_id: number | null; vendor_name: string | null; invoice_no: string | null;
+  bill_date: string; vendor_id: number | null; vendor_name: string | null; invoice_no: string | null; slip_memo: string | null;
   doc_type: string | null; category: string | null; capex_bucket: string | null; description: string | null;
   amount_total: number; has_tax_invoice: number; vat_amount: number; base_amount: number; wht_rate: number;
   awaiting_doc: number; is_fixed: number;
@@ -93,7 +93,7 @@ type Usage = { monthCount: number; monthBaht: number; totalCount: number; totalB
 type FormState = {
   id: number | null;
   branch_id: string; company_id: string;
-  bill_date: string; vendor_name: string; invoice_no: string; doc_type: string; category: string; capex_bucket: string; description: string;
+  bill_date: string; vendor_name: string; invoice_no: string; slip_memo: string; doc_type: string; category: string; capex_bucket: string; description: string;
   amount_total: string; has_tax_invoice: boolean; vat_override: string; wht_rate: string;
   awaiting_doc: boolean; is_fixed: boolean;
   payment_status: PaymentStatus; payment_method: string; paid_date: string; due_date: string;
@@ -136,7 +136,7 @@ function groupExpenses<T extends { bill_date: string; amount_total: number }>(ro
 function blankForm(defaultMethod = ""): FormState {
   return {
     id: null, branch_id: "", company_id: "",
-    bill_date: todayISO(), vendor_name: "", invoice_no: "", doc_type: "", category: "", capex_bucket: "", description: "",
+    bill_date: todayISO(), vendor_name: "", invoice_no: "", slip_memo: "", doc_type: "", category: "", capex_bucket: "", description: "",
     amount_total: "", has_tax_invoice: false, vat_override: "", wht_rate: "0",
     awaiting_doc: false, is_fixed: false,
     payment_status: "paid", payment_method: defaultMethod, paid_date: todayISO(), due_date: "", due_mode: "",
@@ -398,6 +398,7 @@ export default function ExpensesClient(props: {
       bill_date: e.bill_date,
       vendor_name: e.vendor_name ?? "",
       invoice_no: e.invoice_no ?? "",
+      slip_memo: e.slip_memo ?? "",
       // Only keep a doc_type the dropdown can actually represent — legacy/imported
       // rows may carry a non-standard value (e.g. a Thai label) that the <select>
       // can't show but would still be re-sent and rejected by z.enum on save,
@@ -520,6 +521,7 @@ export default function ExpensesClient(props: {
         vendor_id: matchVendor?.id ?? null,
         vendor_name: form.vendor_name.trim() || null,
         invoice_no: form.invoice_no.trim() || null,
+        slip_memo: form.slip_memo.trim() || null,
         doc_type: form.doc_type || null,
         category: form.category || null,
         capex_bucket: form.capex_bucket || null,   // server drops it if category ≠ CapEx
@@ -583,6 +585,7 @@ export default function ExpensesClient(props: {
         vendor_id: matchVendor?.id ?? null,
         vendor_name: form.vendor_name.trim() || null,
         invoice_no: form.invoice_no.trim() || null,
+        slip_memo: form.slip_memo.trim() || null,
         doc_type: form.doc_type || null,
         category: form.category || null,
         capex_bucket: form.capex_bucket || null,   // server drops it if category ≠ CapEx
@@ -1340,6 +1343,10 @@ export default function ExpensesClient(props: {
               <div>
                 <label className="label !text-xs">เลขที่ใบกำกับ/บิล</label>
                 <input className="input font-mono" value={form.invoice_no} onChange={(e) => set("invoice_no", e.target.value)} placeholder="เลขที่บนบิล (ใช้เช็คบิลซ้ำ)" />
+              </div>
+              <div>
+                <label className="label !text-xs">ข้อความในสลิปโอน</label>
+                <input className="input" value={form.slip_memo} maxLength={100} onChange={(e) => set("slip_memo", e.target.value)} placeholder="ข้อความที่พิมพ์ในสลิป ใช้จับคู่ statement (กรณีไม่มีรหัส PO/PR)" />
               </div>
               <div>
                 <label className="label !text-xs">รายละเอียด</label>
