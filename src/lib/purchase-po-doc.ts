@@ -44,9 +44,9 @@ export function poPdfData(prId: number, hideCost: boolean): PoPdfData | null {
   const lines = db.prepare(`SELECT l.description, l.qty, l.unit, l.unit_price, i.item_code FROM purchase_request_items l LEFT JOIN inventa_items i ON i.id = l.inventa_item_id WHERE l.pr_id = ? ORDER BY l.line_no`).all(prId) as Array<{ description: string; qty: number; unit: string; unit_price: number; item_code: string | null }>;
   const pre = (p: unknown, n: unknown) => `${(p as string | null) ?? ""}${(n as string | null) ?? ""}`.trim() || null;
   const terms = poPayLine({ terms: isPayTerms(pr.pay_terms) ? pr.pay_terms : null, days: pr.credit_days as number | null, status: po.pay_status, paidDate: po.paid_date, payNote: po.pay_note });
-  const notes = [pr.lump_sum === 1 ? (pr.lump_note as string) : "", terms, po.expected_date ? `กำหนดส่ง ${po.expected_date}` : "", po.note].filter((x) => x && String(x).trim()).join(" · ");
+  const notes = [terms, po.expected_date ? `กำหนดส่ง ${po.expected_date}` : "", po.note].filter((x) => x && String(x).trim()).join(" · ");
   return {
-    orderId: 0, poNo: po.po_no, status: PR_STATUS_TH[pr.status as string] ?? String(pr.status), createdAtIso: po.issued_at.replace(" ", "T") + "Z", note: notes || null,
+    orderId: 0, poNo: po.po_no, status: PR_STATUS_TH[pr.status as string] ?? String(pr.status), createdAtIso: po.issued_at.replace(" ", "T") + "Z", note: notes || null, detail: pr.lump_sum === 1 ? ((pr.lump_note as string) || null) : null,
     requesterName: pre(pr.requester_prefix, pr.requester), approverName: pr.decided_by ? pre(pr.decider_prefix, pr.decider) : null,
     supplierName: po.vendor_name || (pr.vendor_name as string) || "(ไม่ระบุผู้จำหน่าย)",
     buyerName: company?.name_th ?? (pr.branch_name as string), buyerAddress: (pr.reg_address as string | null) || company?.address || "", buyerTaxId: company?.tax_id ?? null,
