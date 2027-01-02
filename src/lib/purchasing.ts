@@ -10,7 +10,7 @@
 import { isPayTerms, type PayTerms } from "./pay-terms";
 import { getDb } from "./db";
 import { RefError, bookRef, checkRefFor, issueRef, refRequired, refsOfPr, releaseRefOfExpense, voidRef, type TransferRef } from "./transfer-refs";
-import { PR_SHARE_SQL, prCategoryParts } from "./purchase-quota";
+import { PR_SHARE_SQL, prCategoryParts, prCommitmentsOnDay } from "./purchase-quota";
 import { setPoPayment } from "./purchase-po-doc";
 import { addStockQty, onHandQty } from "./inventa-stock";
 import { compareProblems } from "./quotes";
@@ -466,7 +466,8 @@ export function listItems(prId: number): PrItem[] {
     .map((r) => ({ lineNo: r.line_no, description: r.description, qty: r.qty, unit: r.unit, unitPrice: r.unit_price, amount: r.amount, inventaItemId: r.inventa_item_id, category: r.category, receivedQty: r.received_qty, invoiceUnitPrice: r.invoice_unit_price }));
 }
 
-export type QuotaImpact = { monthBudget: number; spent: number; remaining: number; over: boolean; mainPct?: number; ceilingPct?: number };
+/** `dayBudget` / `daySpent` / `dayOver`: the DAILY quota is a warning only (owner 2027-01-02) — month quota ÷ selling days; it never sets `over` and never blocks. */
+export type QuotaImpact = { monthBudget: number; spent: number; remaining: number; over: boolean; mainPct?: number; ceilingPct?: number; dayBudget?: number; daySpent?: number; dayOver?: boolean; day?: string; paceBudget?: number; paceOver?: boolean; daysLeft?: number; perDayLeft?: number };
 
 /** The monthly material-purchase quota (owner 2026-12-05) as it stands after this PR. A PR counts against the quota from the moment it is
  *  keyed, so `remaining` already includes it. Only a live PR of the material (GD) category keyed in the CURRENT month, of a branch that
@@ -481,7 +482,15 @@ export function quotaImpact(pr: PrRow): QuotaImpact | null {
     const md = ledgerDashboard(pr.branchId, "month", today);
     const q = materialQuotaFor(pr.branchId, today, md.salesRevenue, md.forecast);
     if (!q) return null;
-    return { monthBudget: q.monthBudget, spent: q.spentThisMonth, remaining: q.remainingBudget, over: q.remainingBudget < 0, mainPct: q.goalPct ?? q.budgetPct, ceilingPct: Math.round((q.budgetPct + q.reservePct) * 100) / 100 };
+    // daily warning: the PR's own keyed day, against the month quota shared evenly over the selling days
+    const day = (getDb().prepare("SELECT date(created_at, '+7 hours') AS d FROM purchase_requests WHERE id = ?").get(pr.id) as { d: string } | undefined)?.d ?? today;
+    const dayBudget = q.sellingDaysTotal > 0 ? round2(q.monthBudget / q.sellingDaysTotal) : 0;
+    const daySpent = dayBudget > 0 ? prCommitmentsOnDay(pr.branchId, day, gd.name).total : 0;
+    return { monthBudget: q.monthBudget, spent: q.spentThisMonth, remaining: q.remainingBudget, over: q.remainingBudget < 0, mainPct: q.goalPct ?? q.budgetPct, ceilingPct: Math.round((q.budgetPct + q.reservePct) * 100) / 100,
+      dayBudget, daySpent, dayOver: dayBudget > 0 && daySpent > dayBudget + 0.005, day,
+      // month to date against an even pace: overspending early leaves nothing for the rest of the month (owner 2027-01-02)
+      paceBudget: round2(dayBudget * Math.max(1, q.elapsedSellingDays)), paceOver: dayBudget > 0 && q.spentThisMonth > dayBudget * Math.max(1, q.elapsedSellingDays) + 0.005,
+      daysLeft: Math.max(0, q.sellingDaysTotal - q.elapsedSellingDays), perDayLeft: q.sellingDaysTotal - q.elapsedSellingDays > 0 ? round2(q.remainingBudget / (q.sellingDaysTotal - q.elapsedSellingDays)) : 0 };
   } catch { return null; }
 }
 
