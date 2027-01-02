@@ -9,7 +9,7 @@ export class EraseError extends Error {
 }
 
 type Pr = { id: number; pr_no: string; branch_id: number };
-const YEAR_SEQ = /^(PR|PO)-(\d{4})-(\d{4})$/;
+const YEAR_SEQ = /^(PR|PO)-(?:([A-Z0-9]{2,6})-)?(\d{4})-(\d{4})$/;
 
 export function eraseTestPurchase(prId: number, reason: string, byUserId: number): { prNo: string; poNo: string | null; refsErased: number } {
   const why = (reason ?? "").trim();
@@ -55,7 +55,8 @@ export function renumberPurchase(prId: number, seq: number, renumberCodes: boole
     const m = YEAR_SEQ.exec(pr.pr_no);
     if (!m) throw new EraseError("bad_number", "รูปแบบเลขที่ใบขอซื้อเดิมไม่รู้จัก");
     const n = String(seq).padStart(4, "0");
-    const newPr = `PR-${m[2]}-${n}`, newPo = `PO-${m[2]}-${n}`;
+    const mid = m[2] ? `${m[2]}-` : "";   // the branch code stays as it was
+    const newPr = `PR-${mid}${m[3]}-${n}`, newPo = `PO-${mid}${m[3]}-${n}`;
     const po = db.prepare("SELECT id, po_no FROM purchase_orders WHERE pr_id = ?").get(prId) as { id: number; po_no: string } | undefined;
     if (newPr !== pr.pr_no && db.prepare("SELECT 1 FROM purchase_requests WHERE pr_no = ?").get(newPr)) throw new EraseError("number_taken", `เลข ${newPr} มีอยู่แล้ว`);
     if (po && newPo !== po.po_no && db.prepare("SELECT 1 FROM purchase_orders WHERE po_no = ?").get(newPo)) throw new EraseError("number_taken", `เลข ${newPo} มีอยู่แล้ว`);
