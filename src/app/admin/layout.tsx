@@ -159,6 +159,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         // The pages still enforce requireSuperAdmin() server-side as
         // a belt-and-braces second check.
         ...(isSuperAdmin ? [
+          { href: "/admin/access-overview", label: "ภาพรวมสิทธิ์ผู้ใช้" },
           { href: "/admin/roles", label: "บทบาทและสิทธิ์" },
           { href: "/admin/permissions", label: "สิทธิ์ตามตำแหน่ง" },
           { href: "/admin/system-settings", label: t(lang, "admin.systemSettings.title") },
