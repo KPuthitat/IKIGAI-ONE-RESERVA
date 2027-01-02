@@ -39,7 +39,7 @@ export default function TodaysBranchPill({
   // Shared topbar-control shell so the branch pill matches the view-switch
   // button (owner 2026-08: same look + balanced). h-10 rounded-xl on the dark
   // gradient.
-  const shell = `flex items-center gap-2 h-10 px-3 rounded-xl bg-white/10 border border-white/20 text-[13px] min-w-0 ${className}`;
+  const shell = `flex items-center gap-2 h-9 md:h-10 px-3 whitespace-nowrap rounded-xl bg-white/10 border border-white/20 text-[13px] min-w-0 ${className}`;
 
   // RECRUITA is a company-wide module — applications are NOT scoped to
   // the selected branch (the branch is decided at hire time, when the

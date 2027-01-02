@@ -348,7 +348,7 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
           collapsing to a single row on md+ via CSS order + a full-basis break
           (no duplicated controls). */}
       <header className="bg-coffee-gradient text-white shadow-md">
-        <div className="w-full max-w-screen-2xl mx-auto px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="w-full max-w-screen-2xl mx-auto px-4 py-2 md:py-3 flex flex-wrap items-center gap-x-2 md:gap-x-3 gap-y-1.5 md:gap-y-2">
           <div className="order-1 flex-shrink-0 min-w-0">
             <HeaderBrand role="staff" />
           </div>
@@ -361,11 +361,11 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
                 branchName={activeBranch.name}
                 hasChoice={hasBranchChoice}
                 pickerPath="/staff/branch-picker"
-                className="flex-1 md:flex-none"
+                className="flex-[3] md:flex-none"
               />
             )}
             {canSwitchView && (
-              <AdminModeToggle view={adminView ? "admin" : "staff"} className="flex-1 md:flex-none" />
+              <AdminModeToggle view={adminView ? "admin" : "staff"} className="flex-[2] md:flex-none" />
             )}
           </div>
 

@@ -18,7 +18,7 @@ export default function LangToggle({
         onClick={() => setLang(lang === "th" ? "en" : "th")}
         aria-label="เปลี่ยนภาษา / switch language"
         title="เปลี่ยนภาษา / switch language"
-        className={`flex-shrink-0 inline-flex items-center justify-center h-10 w-10 rounded-xl border text-xs font-bold tracking-[1px] transition-colors ${
+        className={`flex-shrink-0 inline-flex items-center justify-center h-9 w-9 md:h-10 md:w-10 rounded-xl border text-xs font-bold tracking-[1px] transition-colors ${
           isDark
             ? "text-white border-white/20 bg-white/10 hover:bg-white/20"
             : "text-slate-700 border-slate-300 bg-white hover:bg-slate-100"
