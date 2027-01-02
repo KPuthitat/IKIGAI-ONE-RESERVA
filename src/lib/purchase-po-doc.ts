@@ -47,7 +47,7 @@ export function poPdfData(prId: number, hideCost: boolean): PoPdfData | null {
   const notes = [terms, po.expected_date ? `กำหนดส่ง ${po.expected_date}` : "", po.note].filter((x) => x && String(x).trim()).join(" · ");
   return {
     orderId: 0, poNo: po.po_no, status: PR_STATUS_TH[pr.status as string] ?? String(pr.status), createdAtIso: po.issued_at.replace(" ", "T") + "Z", note: notes || null, detail: pr.lump_sum === 1 ? ((pr.lump_note as string) || null) : null,
-    requesterName: pre(pr.requester_prefix, pr.requester), approverName: pr.decided_by ? pre(pr.decider_prefix, pr.decider) : null,
+    requesterName: pre(pr.requester_prefix, pr.requester), approverName: pr.decided_by ? pre(pr.decider_prefix, pr.decider) : null, approvedAtIso: pr.decided_by && pr.decided_at ? String(pr.decided_at).replace(" ", "T") + "Z" : null,
     supplierName: po.vendor_name || (pr.vendor_name as string) || "(ไม่ระบุผู้จำหน่าย)",
     buyerName: company?.name_th ?? (pr.branch_name as string), buyerAddress: (pr.reg_address as string | null) || company?.address || "", buyerTaxId: company?.tax_id ?? null,
     buyerBranchCode: (pr.tax_branch_code as string | null) ?? null, buyerPhone: (pr.contact_phone as string | null) || company?.phone || null, hideCost,
