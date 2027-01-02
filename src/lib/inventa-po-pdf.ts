@@ -33,6 +33,8 @@ export type PoPdfData = {
   detail?: string | null;
   requesterName: string | null;
   approverName: string | null;
+  /** When the PO was approved (ISO). Present → the approver box shows a red APPROVED stamp instead of a blank signature line (owner 2027-01-02). */
+  approvedAtIso?: string | null;
   supplierName: string;
   buyerName: string;
   buyerAddress: string;
@@ -48,18 +50,13 @@ export type PoPdfData = {
 const FONT_REG = path.join(process.cwd(), "public", "fonts", "LINESeedSansTH-Regular.ttf");
 const FONT_BOLD = path.join(process.cwd(), "public", "fonts", "LINESeedSansTH-Bold.ttf");
 
-const TH_MONTHS = [
-  "มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
-  "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"
-];
-
-/** "6 มิถุนายน 2569" — full Thai month + Buddhist-era year. */
+/** "02/01/2027" — day/month/year, Gregorian year, Bangkok calendar date (owner 2027-01-02). */
 function thaiDate(iso: string): string {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return iso.slice(0, 10);
   // Use Bangkok-local calendar date.
   const bkk = new Date(d.getTime() + 7 * 3600_000);
-  return `${bkk.getUTCDate()} ${TH_MONTHS[bkk.getUTCMonth()]} พ.ศ. ${bkk.getUTCFullYear() + 543}`;
+  return `${String(bkk.getUTCDate()).padStart(2, "0")}/${String(bkk.getUTCMonth() + 1).padStart(2, "0")}/${bkk.getUTCFullYear()}`;
 }
 
 function baht(n: number): string {
@@ -243,7 +240,22 @@ export function generatePoPdf(data: PoPdfData): Promise<Buffer> {
         doc.text("วันที่ ........ / ........ / ........", x, sigTop + 33, { width: sigW, align: "center", lineBreak: false });
       };
       sig(left, "ผู้ขอสั่งซื้อ", data.requesterName);
-      sig(right - sigW, "ผู้อนุมัติ", data.approverName);
+      if (data.approvedAtIso && data.approverName) {
+        // Red rounded-rectangle stamp, slightly tilted, with the approver's name and the approval date (Bangkok time).
+        const sx = right - sigW, cx = sx + sigW / 2, cy = sigTop - 16, w = 150, h = 50;
+        const dateTh = thaiDate(data.approvedAtIso);
+        const RED = "#dc2626";
+        doc.save();
+        doc.rotate(-6, { origin: [cx, cy] });
+        doc.roundedRect(cx - w / 2, cy - h / 2, w, h, 6).lineWidth(2).strokeColor(RED).stroke();
+        doc.roundedRect(cx - w / 2 + 3, cy - h / 2 + 3, w - 6, h - 6, 4).lineWidth(0.6).strokeColor(RED).stroke();
+        doc.font("th-b").fontSize(17).fillColor(RED).text("APPROVED", cx - w / 2, cy - h / 2 + 6, { width: w, align: "center", lineBreak: false, characterSpacing: 1.5 });
+        doc.font("th").fontSize(8).fillColor(RED).text(`${data.approverName} · ${dateTh}`, cx - w / 2 + 6, cy + 8, { width: w - 12, align: "center", lineBreak: false, ellipsis: true });
+        doc.restore();
+        doc.moveTo(sx, sigTop + 16).lineTo(sx + sigW, sigTop + 16).lineWidth(0.8).strokeColor("#9ca3af").stroke();
+        doc.font("th-b").fontSize(9.5).fillColor(INK).text(data.approverName, sx, sigTop + 22, { width: sigW, align: "center", lineBreak: false, ellipsis: true });
+        doc.font("th").fontSize(8.5).fillColor(MUTED).text("ผู้อนุมัติ", sx, sigTop + 36, { width: sigW, align: "center", lineBreak: false });
+      } else sig(right - sigW, "ผู้อนุมัติ", data.approverName);
 
       // ── Footer + page numbers on every page ──
       const range = doc.bufferedPageRange();
