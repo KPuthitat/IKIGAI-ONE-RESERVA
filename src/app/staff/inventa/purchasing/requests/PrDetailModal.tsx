@@ -14,7 +14,7 @@ import TransferRefs, { RefPicker } from "./TransferRefs";
 import NextStepBar from "./NextStepBar";
 import LineLogo from "@/app/components/LineLogo";
 import ApproverAssign from "./ApproverAssign";
-import ApproverEdit, { EditHistory } from "./ApproverEdit";
+import EditHistory from "./EditHistory";
 import PayAccountPicker, { acctLabel, type PayAcct } from "./PayAccountPicker";
 import { PAY_TERMS, type PayTerms } from "@/lib/pay-terms";
 import { ApprovalCard, BudgetImpactCard } from "./PrInfographics";
@@ -41,7 +41,6 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
   const [picked, setPicked] = useState<number[]>([]);
   const [skip, setSkip] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
-  const [editing, setEditing] = useState(false);   // an approver is changing the lines before approving
 
   const load = useCallback(async () => {
     const r = await api<Detail>(apiUrl(`${URL_}?id=${id}`));
@@ -250,6 +249,15 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
           )}
           {err && <div className="text-rose-600">{err}</div>}
 
+          {/* Everything can be edited until it is paid (owner 2027-01-02): the requester and whoever may approve */}
+          {view === "pr" && ["submitted", "approved", "ordered"].includes(st) && (canAct || canDecide || pr.requestedBy === me.userId) && (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+              {d.editLock
+                ? <span className="text-slate-500">{d.editLock}</span>
+                : <><button type="button" className="btn-secondary text-sm" disabled={busy} onClick={() => onEdit(pr.id)}>แก้ไขข้อมูล</button><span className="text-xs text-slate-500">แก้ไขได้ทุกอย่างจนกว่าจะชำระเงิน ต้องระบุเหตุผลและระบบบันทึกประวัติไว้{st === "submitted" ? " · ลายเซนที่ให้ไว้แล้วจะถูกล้าง" : ""}</span></>}
+            </div>
+          )}
+
           {/* actions for the current step */}
           <div className="border-t border-slate-100 pt-3 space-y-3">
             {view === "pr" && st === "draft" && canAct && (
@@ -262,12 +270,10 @@ export default function PrDetailModal({ id, me, view = "pr", memoSkipDefault, on
             {view === "pr" && st === "submitted" && (
               <div className="space-y-2">
                 {canDecide && d.boxes && d.accounts && <ApproverAssign id={id} pr={pr} boxes={d.boxes} total={pr.total} onChanged={async () => { await load(); await onChanged(); }} />}
-                {canDecide && editing && <ApproverEdit id={id} items={items} vatAmount={pr.vatAmount} onClose={() => setEditing(false)} onSaved={async () => { await load(); await onChanged(); }} />}
-                {canDecide && !rejecting && !editing && (
+                {canDecide && !rejecting && (
                   <>
                   <div className="flex flex-wrap gap-2">
                     <button type="button" className="btn-success text-sm" disabled={busy} onClick={() => setPin(true)}>อนุมัติ (ใส่ PIN)</button>
-                    <button type="button" className="btn-secondary text-sm" disabled={busy} onClick={() => setEditing(true)}>แก้ไขรายการ / ยอด</button>
                     <button type="button" className="btn-danger text-sm" disabled={busy} onClick={() => setRejecting(true)}>ไม่อนุมัติ</button>
                   </div>
                   </>

@@ -22,21 +22,39 @@ cleanup(); fs.mkdirSync(path.dirname(TMP), { recursive: true }); process.env.DAT
   db.prepare("INSERT INTO pr_approval_tiers (account_id, up_to, rule) VALUES (NULL, NULL, 'one_exec')").run();
   const opex = (db.prepare("SELECT name FROM accounta_categories WHERE active = 1 AND name != 'CapEx' LIMIT 1").get() as { name: string }).name;
   const id = P.createPr({ branchId: br, category: opex, title: "ของใช้", neededDate: "2027-02-01", vatRate: 0, items: [{ description: "ก", qty: 2, unit_price: 100 }, { description: "ข", qty: 1, unit_price: 300 }], memoSkipReason: "ทดสอบ ไม่ทำ Memo", overBudgetReason: "ทดสอบ" }, vMgr);
-  const items = [{ description: "ก", qty: 3, unit_price: 100 }, { description: "ค (เพิ่ม)", qty: 1, unit_price: 50 }];
+  const base = { branchId: br, category: opex, title: "ของใช้", neededDate: "2027-02-01", vatRate: 0, overBudgetReason: "ทดสอบ" };
+  const edit = (title: string, qty: number, price: number, extra: Record<string, unknown> = {}) => ({ ...base, title, items: [{ description: "ก", qty, unit_price: price }], ...extra });
+  const stranger = P.viewerOf({ id: mk("x", "staff"), role: "staff", adminBranchIds: [] });
 
-  ok("a draft cannot be edited this way", code(() => P.approverEditPr(id, { items, note: "ปรับตามงบ" }, vOwner)) === "bad_status");
+  ok("a draft cannot be edited this way", code(() => P.editPr(id, edit("ใหม่", 1, 100), "ปรับตามงบ", vOwner)) === "bad_status");
   P.submitPr(id, vMgr);
-  ok("a reason is required", code(() => P.approverEditPr(id, { items, note: "สั้น" }, vOwner)) === "edit_note_required");
-  ok("a branch admin who is not an approver cannot edit", code(() => P.approverEditPr(id, { items, note: "ปรับตามงบ" }, vMgr)) !== null);
-  ok("an empty list is refused", code(() => P.approverEditPr(id, { items: [], note: "ปรับตามงบ" }, vOwner)) === "no_items");
-  const pr = P.approverEditPr(id, { items, note: "ปรับตามงบ" }, vOwner);
-  ok("lines and totals are replaced (300 + 50 = 350)", pr.total === 350 && pr.subtotal === 350 && P.listItems(id).length === 2 && P.listItems(id)[1].description === "ค (เพิ่ม)");
-  ok("it stays waiting for approval", pr.status === "submitted");
-  const log = P.listPrEdits(id);
-  ok("the change is logged with before / after and the reason", log.length === 1 && log[0].oldTotal === 500 && log[0].newTotal === 350 && log[0].before.length === 2 && log[0].after[0].qty === 3 && log[0].note === "ปรับตามงบ" && log[0].editedByName === "owner");
+  ok("a reason is required", code(() => P.editPr(id, edit("ใหม่", 1, 100), "สั้น", vOwner)) === "edit_note_required");
+  ok("someone unrelated cannot edit", code(() => P.editPr(id, edit("ใหม่", 1, 100), "ปรับตามงบ", stranger)) === "forbidden");
+  const r1 = P.editPr(id, edit("ของใช้ (แก้)", 3, 100, { vendorName: "ร้านใหม่", reason: "เพิ่ม" }), "ผู้ขอแก้เอง", vMgr);
+  ok("the requester edits everything while it waits (title, vendor, lines); 3 × 100 = 300", r1.pr.title === "ของใช้ (แก้)" && r1.pr.vendorName === "ร้านใหม่" && r1.pr.total === 300 && r1.oldTotal === 500 && r1.pr.status === "submitted");
+  ok("the log names the changed fields and the reason", (() => { const l = P.listPrEdits(id)[0]; return l.fields.includes("ชื่อเรื่อง") && l.fields.includes("ผู้ขาย") && l.fields.includes("รายการสินค้า") && l.note === "ผู้ขอแก้เอง" && l.before.length === 2 && l.after.length === 1; })());
+  const r2 = P.editPr(id, edit("ของใช้ (แก้)", 4, 100, { vendorName: "ร้านใหม่" }), "ปรับตามงบ", vOwner);
+  ok("an approver edits too", r2.pr.total === 400);
   ok("editing clears the signatures already given", (db.prepare("SELECT COUNT(*) AS n FROM pr_approvals WHERE pr_id = ?").get(id) as { n: number }).n === 0);
-  db.prepare("UPDATE purchase_requests SET status = 'approved' WHERE id = ?").run(id);
-  ok("once approved the request can no longer be edited", code(() => P.approverEditPr(id, { items, note: "แก้ซ้ำหลังอนุมัติ" }, vOwner)) === "bad_status");
+
+  // approved + a PO
+  db.prepare("UPDATE purchase_requests SET status = 'ordered' WHERE id = ?").run(id);
+  db.prepare("INSERT INTO purchase_orders (po_no, pr_id, vendor_name, total) VALUES ('PO-T-1', ?, 'ร้านใหม่', 400)").run(id);
+  const low = P.editPr(id, edit("ของใช้ (แก้)", 2, 100, { vendorName: "ร้านสาม", neededDate: "2027-02-05" }), "ลดจำนวน", vMgr);
+  const po = db.prepare("SELECT vendor_name, total, expected_date FROM purchase_orders WHERE pr_id = ?").get(id) as { vendor_name: string; total: number; expected_date: string };
+  ok("after approval the requester may lower it and the PO follows (vendor, total, date)", low.pr.total === 200 && po.vendor_name === "ร้านสาม" && po.total === 200 && po.expected_date === "2027-02-05" && low.pr.status === "ordered");
+  ok("after approval the requester may NOT raise the amount", code(() => P.editPr(id, edit("ของใช้ (แก้)", 5, 100, { vendorName: "ร้านสาม" }), "เพิ่มจำนวน", vMgr)) === "raise_needs_approver");
+  ok("the failed raise left everything as it was", P.getPr(id)!.total === 200);
+  const up = P.editPr(id, edit("ของใช้ (แก้)", 5, 100, { vendorName: "ร้านสาม" }), "เพิ่มจำนวน", vOwner);
+  ok("someone who may approve the new amount can raise it", up.pr.total === 500);
+
+  // locks
+  db.prepare("UPDATE purchase_orders SET received_at = datetime('now') WHERE pr_id = ?").run(id);
+  ok("received goods lock the request", code(() => P.editPr(id, edit("x", 1, 1, { vendorName: "ร้านสาม" }), "แก้หลังรับของ", vOwner)) === "edit_locked" && P.editLock(id) !== null);
+  db.prepare("UPDATE purchase_orders SET received_at = NULL, pay_status = 'paid' WHERE pr_id = ?").run(id);
+  ok("payment locks the request", P.editLock(id) === "ชำระเงินแล้ว แก้ไขไม่ได้");
+  db.prepare("UPDATE purchase_orders SET pay_status = 'pending' WHERE pr_id = ?").run(id);
+  ok("before payment it is editable", P.editLock(id) === null);
   cleanup();
   if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
   console.log("\nall pr-edit checks passed");
